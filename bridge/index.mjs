@@ -393,22 +393,45 @@ const humanMuted = (jid) => Date.now() - (humanActive.get(jid) ?? 0) < HUMAN_MUT
  * then wrote nothing more, that message stayed unanswered for good: the bot woke only for the customer's NEXT message, and many do
  * not write twice. Now the latest such message is kept, and when the 15 minutes end with no word from the holder after it, it goes
  * through the usual path once, as if it had just come: every rule is asked again (AI on, plan, never-reply, "not interested",
- * closed, night, only new numbers). Older than 2 hours it is left alone. (Owner's launch list of 26 Dec 2026, A3.) */
-const waitingAfterHuman = new Map(); // jid -> { m, at }
-let replayUpsert = null;             // the live socket's own "messages.upsert" handler
+ * closed, night, only new numbers). Older than 2 hours it is left alone. (Owner's launch list of 26 Dec 2026, A3.)
+ * Since 28 Dec 2026 a message waits here as well when nobody can say whose chat it is (`unsure`: the database gave no answer, see
+ * leadFlags): the holder may have taken it over, so the bot stands aside, and looks again after 3 seconds and then every minute. */
+const waitingAfterHuman = new Map(); // jid -> { m, at, unsure, earlier }: the latest message; `earlier` = those before it that came unsure
+let replayUpsert = null;             // the live socket's own "messages.upsert" handler; `replay` = the entry of a message that waited
 const WAITING_MAX_MS = 2 * 60 * 60 * 1000;
-setInterval(() => {
-  const now = Date.now();
-  for (const [jid, w] of waitingAfterHuman) {
-    const human = humanActive.get(jid) ?? 0;
-    if (human > w.at) { waitingAfterHuman.delete(jid); continue; }            // the holder answered after it
-    if (now - human < HUMAN_MUTE_MS) continue;                                 // still the holder's time
-    waitingAfterHuman.delete(jid);
-    if (now - w.at > WAITING_MAX_MS || !replayUpsert) continue;
-    console.log(`[wa] ${jid}: no word from the holder after the customer's message — the usual path takes it now`);
-    Promise.resolve().then(() => replayUpsert({ messages: [w.m], type: "notify", replay: true })).catch((e) => console.error("[wa] waiting message:", e?.message ?? e));
-  }
-}, 60_000).unref();
+function letWait(jid, m, unsure, replay) {
+  const w = waitingAfterHuman.get(jid);
+  if (replay && w) return;           // a newer message waits already
+  const earlier = replay ? replay.earlier : w?.unsure ? [...w.earlier, w.m].slice(-10) : [];
+  waitingAfterHuman.set(jid, { m, at: replay?.at ?? Date.now(), unsure: unsure || earlier.length > 0, earlier });
+  if (unsure && !replay) setTimeout(takeUpWaiting, 3000).unref();
+}
+let takingUp = false;
+async function takeUpWaiting() {
+  if (takingUp) return;
+  takingUp = true;
+  try {
+    await keepHandOvers();
+    let room = 10, silent = 0, read = false;   // after a long silence not everybody in the same second; a database that is still silent is not asked for every chat
+    for (const [jid, w] of [...waitingAfterHuman]) {
+      const human = humanActive.get(jid) ?? 0;
+      if (human > w.at) { waitingAfterHuman.delete(jid); continue; }            // the holder answered after it
+      if (Date.now() - human < HUMAN_MUTE_MS) continue;                          // still the holder's time
+      if (Date.now() - w.at > WAITING_MAX_MS || !replayUpsert) { waitingAfterHuman.delete(jid); continue; }
+      if (w.unsure) {
+        if (!room || silent >= 3) continue;
+        if (!(await leadFlags(jid).catch(() => null))) { silent += 1; continue; }
+        if (!read) { await Promise.all([facts.refresh(), savedFlow.refresh()]); read = true; }   // the card and the menu may be missing for the same reason
+        if (waitingAfterHuman.get(jid) !== w) continue;                          // a newer message came meanwhile
+        room -= 1;
+      }
+      waitingAfterHuman.delete(jid);
+      console.log(`[wa] ${jid}: ${w.unsure ? "the CRM can say again whose chat this is" : "no word from the holder after the customer's message"} — the usual path takes it now`);
+      Promise.resolve().then(() => replayUpsert({ messages: [w.m], type: "notify", replay: w })).catch((e) => console.error("[wa] waiting message:", e?.message ?? e));
+    }
+  } finally { takingUp = false; }
+}
+setInterval(takeUpWaiting, 60_000).unref();
 
 /* ---------------- voice notes → text (local Whisper) ----------------
  * WhatsApp voice notes are OGG/Opus. ffmpeg converts to 16 kHz WAV, then
@@ -601,11 +624,14 @@ function noteContact(jid, name) {
 }
 // New AI: who is who. `saved` = the name in the holder's phone book ("Mummy", "Sharma Hardware"); `hist` = a chat
 // that already existed when WhatsApp was linked (friends, family, old customers). Both help the assistant tell a
-// personal chat from a new lead. LID chats (…@lid) are kept too.
+// personal chat from a new lead. `seen` = every chat that had a message since, also while the bot was off. LID chats (…@lid) are kept too.
 const PEOPLE_PATH = path.join(DATA_DIR, "people.json");
-let people = { saved: {}, hist: {} };
-try { const p = JSON.parse(readFileSync(PEOPLE_PATH, "utf8")); people = { saved: p.saved || {}, hist: p.hist || {} }; } catch { /* none yet */ }
+let people = { saved: {}, hist: {}, seen: {} };
+try { const p = JSON.parse(readFileSync(PEOPLE_PATH, "utf8")); people = { saved: p.saved || {}, hist: p.hist || {}, seen: p.seen || {} }; } catch { /* none yet */ }
 let peopleDirty = false;
+const noteSeen = (jid) => { if (!people.seen[jid] && /@(s\.whatsapp\.net|lid)$/.test(jid)) { people.seen[jid] = 1; peopleDirty = true; } };
+/** Any trace of an earlier chat under this address (asked before the message at hand is noted). */
+const seenBefore = (jid) => Boolean(people.seen[jid] || people.hist[jid] || knownContacts[jid] || followups[jid] || agentState[jid] || lidPn.has(jid));
 function notePerson(c, fromHistory) {
   const ids = [c?.id, c?.lid, c?.phoneNumber, c?.jid].filter((x) => typeof x === "string" && /@(s\.whatsapp\.net|lid)$/.test(x));
   const name = typeof c?.name === "string" ? c.name.trim().slice(0, 60) : "";
@@ -630,7 +656,7 @@ setInterval(() => {
   }
   if (peopleDirty) {
     peopleDirty = false;
-    for (const k of ["saved", "hist"]) {
+    for (const k of ["saved", "hist", "seen"]) {
       const keys = Object.keys(people[k]);
       if (keys.length > 6000) people[k] = Object.fromEntries(keys.slice(-6000).map((j) => [j, people[k][j]]));
     }
@@ -706,6 +732,18 @@ async function fromDb(q, body) {
     return r.ok ? await r.json() : undefined;
   } catch { return undefined; }
 }
+/** Rows that decide whether the AI may speak in a chat. null = no answer, and then nobody knows; [] = nothing is marked, also when this
+ *  database does not have such a table or column. */
+async function rowsOf(q) {
+  try {
+    const r = await fetch(`${SUPA_URL}/rest/v1/${q}`, { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` }, signal: AbortSignal.timeout(10_000) });
+    const d = await r.json().catch(() => null);
+    if (r.ok) return Array.isArray(d) ? d : null;
+    return ["42703", "42P01", "PGRST204", "PGRST205"].includes(d?.code) ? [] : null;
+  } catch { return null; }
+}
+/** Whose number this is, also as long as the card could not be read. */
+const ownerId = () => cardContext?.owner_id || (TENANT_ID && TENANT_ID !== "legacy" ? TENANT_ID : "");
 async function refreshCard() {
   if (!SUPA_URL || !SUPA_KEY) return;
   const mine = `cards?select=id,owner_id,username,data,active&owner_id=eq.${encodeURIComponent(TENANT_ID)}`;
@@ -1105,22 +1143,24 @@ async function bookStep(jid, name, text) {
   return true;
 }
 
-/** The lead of this chat gets these fields / tags (the row is made by the message log a moment earlier: looked for twice). */
+/** The lead of this chat gets these fields / tags (the row is made by the message log a moment earlier: looked for twice). True = they are
+ *  in the CRM now; false = not written (no answer, or no such lead yet). */
 async function patchLead(jid, { fields = {}, tags = [], note = "" }) {
-  if (!cardContext || !SUPA_URL || !SUPA_KEY) return;
+  if (!cardContext || !SUPA_URL || !SUPA_KEY) return false;
   const pn = await phoneOf(jid);
   const phone = pn ? "+" + pn : jid;
   const headers = { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, "Content-Type": "application/json" };
-  const read = () => fetch(`${SUPA_URL}/rest/v1/leads?owner_id=eq.${cardContext.owner_id}&phone=eq.${encodeURIComponent(phone)}&select=id,tags,name&order=created_at&limit=1`, { headers }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  const read = () => rowsOf(`leads?owner_id=eq.${cardContext.owner_id}&phone=eq.${encodeURIComponent(phone)}&select=id,tags,name&order=created_at&limit=1`);
   let rows = await read();
-  if (!Array.isArray(rows) || !rows.length) { await new Promise((r) => setTimeout(r, 4000)); rows = await read(); }
-  const row = Array.isArray(rows) ? rows[0] : null;
-  if (!row) return;
+  if (!rows?.length) { await new Promise((r) => setTimeout(r, 4000)); rows = await read(); }
+  const row = rows?.[0];
+  if (!row) return false;
   const have = Array.isArray(row.tags) ? row.tags : [];
   const add = tags.filter((t) => !have.includes(t));
   const body = { ...fields, ...(add.length ? { tags: [...have, ...add].slice(0, 30) } : {}) };
-  if (Object.keys(body).length) await fetch(`${SUPA_URL}/rest/v1/leads?id=eq.${row.id}`, { method: "PATCH", headers: { ...headers, Prefer: "return=minimal" }, body: JSON.stringify(body) }).catch(() => {});
+  if (Object.keys(body).length && !(await fetch(`${SUPA_URL}/rest/v1/leads?id=eq.${row.id}`, { method: "PATCH", headers: { ...headers, Prefer: "return=minimal" }, body: JSON.stringify(body) }).catch(() => null))?.ok) return false;   // no note that says so either
   if (note) await fetch(`${SUPA_URL}/rest/v1/lead_events`, { method: "POST", headers: { ...headers, Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: cardContext.owner_id, lead_id: row.id, kind: "ai", text: String(note).slice(0, 500) }) }).catch(() => {});
+  return true;
 }
 /** AI Training → More settings → "Tags by the customer's words": the lead is tagged by what they wrote. */
 function tagByWords(jid, text) {
@@ -1617,7 +1657,7 @@ async function runFollowups() {
   if (!aiActive()) return;
   const fu = config.followup || {};
   if (!config.enabled || fu.enabled === false) return;
-  if (await stopAllOn()) return;   // "Stop all automatic sending": what is due waits, and ends by itself when 3 days late (endReason)
+  if ((await stopAllOn()) !== false) return;   // "Stop all automatic sending" (or not known): what is due waits, and ends by itself when 3 days late (endReason)
   if (state !== "connected" || !sock) return;
   const now = Date.now();
   const hour = istHour(now);
@@ -1636,15 +1676,18 @@ async function runFollowups() {
     return;
   }
 
-  let sent = 0;
+  let sent = 0, silent = 0;
   const cap = Number.isInteger(ownPlan().perTick) && ownPlan().perTick >= 1 && ownPlan().perTick <= 10 ? ownPlan().perTick : fu.maxPerTick ?? 3;
   for (const [jid, e] of due) {
-    if (sent >= cap) break;
+    if (sent >= cap || silent >= 3) break;
     // Never follow up a number on the never-reply list, or (new AI) a personal contact.
-    if ((await isNeverReply(jid).catch(() => false)) || (agentMode() && agentState[jid]?.personalAt) || (await leadFlags(jid).then((f) => f.stop || f.closed).catch(() => false))) {
+    const never = (await isNeverReply(jid).catch(() => false)) || (agentMode() && agentState[jid]?.personalAt);
+    const flags = never ? null : await leadFlags(jid, { now: true }).catch(() => null);
+    if (never || flags?.stop || flags?.closed) {
       e.active = false; e.updatedAt = Date.now(); saveFollowups();
       continue;
     }
+    if (!flags) { silent += 1; continue; }   // the CRM gave no answer: neither sent nor ended, the next round asks again
     // The owner's plan for this step: off = skipped (the next one keeps its own days), their own words / picture, or the AI's.
     const own = (e.step ?? 0) <= 2 ? planStep(e.step ?? 0) : null;
     if ((e.step ?? 0) >= 3 && !knownPlan()) continue; // weekly or finished? wait until the card is loaded
@@ -1806,35 +1849,40 @@ async function markAdLead(jid, msg) {
 /** WhatsApp settings → "Never auto-reply to these numbers" (family, friends). Matched on the last 10 digits. */
 /** Personal numbers removed from the CRM in the app (CRM → "Personal number", owner_prefs.crm.blocked; owner, 23 Oct 2026):
  *  last 10 digits, read every minute. Kept on failure, so a database hiccup never lets the bot answer family. */
-let crmBlocked = { at: 0, list: [] };
+const crmBlocked = { at: 0, list: [], read: false };   // read = the database has answered at least once since this worker started
 async function crmBlockedList() {
-  if (!cardContext || !SUPA_URL || !SUPA_KEY) return crmBlocked.list;
-  if (Date.now() - crmBlocked.at < 60_000) return crmBlocked.list;
+  if (!ownerId() || !SUPA_URL || !SUPA_KEY) return crmBlocked.list;
+  if (crmBlocked.read && Date.now() - crmBlocked.at < 60_000) return crmBlocked.list;
   crmBlocked.at = Date.now();
-  try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/owner_prefs?owner_id=eq.${cardContext.owner_id}&select=crm`, { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } });
-    if (r.ok) { const rows = await r.json(); const b = rows?.[0]?.crm?.blocked; crmBlocked.list = Array.isArray(b) ? b.map((n) => String(n).replace(/[^0-9]/g, "").slice(-10)).filter((n) => n.length === 10) : []; }
-  } catch { /* keep the last list */ }
+  const rows = await rowsOf(`owner_prefs?owner_id=eq.${ownerId()}&select=crm`);
+  if (!rows) return crmBlocked.list;   // no answer: the last list
+  const b = rows[0]?.crm?.blocked;
+  crmBlocked.list = Array.isArray(b) ? b.map((n) => String(n).replace(/[^0-9]/g, "").slice(-10)).filter((n) => n.length === 10) : [];
+  crmBlocked.read = true;
   return crmBlocked.list;
 }
 /** AI Manager team (migration 0106, src/lib/ai-manager.ts): the owner's own people answer the manager's questions in this chat —
  *  the AI Manager reads their replies from the CRM log, so the sales bot never answers them. Cached a minute. */
-const mgrTeam = { at: 0, list: [] };
+const mgrTeam = { at: 0, list: [], read: false };
+async function teamList() {
+  if (!ownerId() || !SUPA_URL || !SUPA_KEY) return mgrTeam.list;
+  if (mgrTeam.read && Date.now() - mgrTeam.at <= 60_000) return mgrTeam.list;
+  mgrTeam.at = Date.now();
+  // The owner's own number too: what they write here is an order to the AI Manager (work, money, dues), not a customer.
+  const [staff, own] = await Promise.all([rowsOf(`mgr_people?owner_id=eq.${ownerId()}&active=is.true&select=phone`), rowsOf(`mgr_settings?owner_id=eq.${ownerId()}&enabled=is.true&select=owner_phone`)]);
+  if (!staff || !own) return mgrTeam.list;   // no answer: the last list
+  const tail = (phone) => String(phone ?? "").replace(/[^0-9]/g, "").slice(-10);
+  mgrTeam.list = staff.map((x) => tail(x.phone));
+  const mine = tail(own[0]?.owner_phone);
+  if (mine.length === 10 && !mgrTeam.list.includes(mine)) mgrTeam.list.push(mine);
+  mgrTeam.read = true;
+  return mgrTeam.list;
+}
 async function isTeamNumber(jid) {
-  if (!cardContext || !SUPA_URL || !SUPA_KEY) return false;
-  if (Date.now() - mgrTeam.at > 60_000) {
-    mgrTeam.at = Date.now();
-    try {
-      const r = await fetch(`${SUPA_URL}/rest/v1/mgr_people?owner_id=eq.${cardContext.owner_id}&active=is.true&select=phone`, { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } });
-      if (r.ok) { const rows = await r.json(); mgrTeam.list = Array.isArray(rows) ? rows.map((x) => String(x.phone).replace(/[^0-9]/g, "").slice(-10)) : []; }
-      // The owner's own number too: what they write here is an order to the AI Manager (work, money, dues), not a customer.
-      const o = await fetch(`${SUPA_URL}/rest/v1/mgr_settings?owner_id=eq.${cardContext.owner_id}&enabled=is.true&select=owner_phone`, { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } });
-      if (o.ok) { const op = String((await o.json())?.[0]?.owner_phone ?? "").replace(/[^0-9]/g, "").slice(-10); if (op.length === 10 && !mgrTeam.list.includes(op)) mgrTeam.list.push(op); }
-    } catch { /* keep the last list */ }
-  }
-  if (!mgrTeam.list.length) return false;
+  const list = await teamList();
+  if (!list.length) return false;
   const pn = phoneSync(jid) ?? (await phoneOf(jid));
-  return !!pn && mgrTeam.list.includes(pn.slice(-10));
+  return !!pn && list.includes(pn.slice(-10));
 }
 /** A team member answered the AI Manager with a voice note (staff mostly speak, not type): the words are put into the CRM log row
  *  the manager reads ("🎤 …" instead of "[audio]"). Whisper on this box first; Gemini hears it when Whisper is missing or busy. */
@@ -1879,26 +1927,33 @@ const AI_STOP_TAG = "not-interested";
 const AI_OFF_TAG = "ai-off";
 // Personal chats (owner, 23 Oct 2026): the AI tags them "personal" (markPersonal) and from then on stays silent; the app keeps
 // them out of Today and the call list. "not-personal" = the owner said it is a customer: never marked personal again.
-const aiStopCache = new Map();   // jid -> { at, stop, notPersonal }
-async function leadFlags(jid) {
-  const none = { stop: false, notPersonal: false, closed: false, aiOff: false };
-  if (!cardContext || !SUPA_URL || !SUPA_KEY) return none;
+const aiStopCache = new Map();   // jid -> { at, stop, notPersonal, closed, aiOff }: the marks as they were last read
+const noMarks = () => ({ at: Date.now(), stop: false, notPersonal: false, closed: false, aiOff: false });
+const keepMarks = (jid, flags) => { aiStopCache.set(jid, flags); if (aiStopCache.size > 5000) aiStopCache.delete(aiStopCache.keys().next().value); return flags; };
+/** null = nobody knows: the database gave no answer. Until 28 Dec 2026 that counted as "no marks", so right after a restart the AI spoke in a
+ *  chat the owner had taken over. Now the AI stands aside there and the message waits (waitingAfterHuman); a follow-up is neither sent nor
+ *  ended. What was read last still counts for an answer: a stop always, "no stop" for a day and only while nobody of the shop has written
+ *  in the chat since (they may have taken it over). `now` = only what the CRM says now counts: a message that goes by itself can wait. */
+async function leadFlags(jid, { now = false } = {}) {
+  if (!ownerId() || !SUPA_URL || !SUPA_KEY) return noMarks();   // no CRM behind this number
+  if (handOvers.has(jid)) return { ...noMarks(), stop: true, aiOff: true };
   const hit = aiStopCache.get(jid);
   if (hit && Date.now() - hit.at < 60_000) return hit;
   const pn = await phoneOf(jid);
   const phone = pn ? "+" + pn : jid;
-  const headers = { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` };
-  const rows = await fetch(`${SUPA_URL}/rest/v1/leads?owner_id=eq.${cardContext.owner_id}&phone=eq.${encodeURIComponent(phone)}&select=tags,status,opted_out&limit=5`, { headers })
-    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  if (!Array.isArray(rows)) return hit ?? none;   // database not reachable: keep the last answer
-  const tags = rows.flatMap((x) => (Array.isArray(x.tags) ? x.tags : []));
-  const notPersonal = tags.includes("not-personal");
-  const flags = { at: Date.now(), stop: tags.includes(AI_STOP_TAG) || tags.includes(AI_OFF_TAG) || (tags.includes("personal") && !notPersonal), notPersonal, closed: leadClosed(rows), aiOff: tags.includes(AI_OFF_TAG) };   // closed (sold, lost…) ends the follow-ups only; the AI still answers
-  aiStopCache.set(jid, flags);
-  if (aiStopCache.size > 5000) aiStopCache.delete(aiStopCache.keys().next().value);
-  return flags;
+  const rows = await rowsOf(`leads?owner_id=eq.${ownerId()}&phone=eq.${encodeURIComponent(phone)}&select=tags,status,opted_out&limit=5`);
+  if (rows) {
+    const tags = rows.flatMap((x) => (Array.isArray(x.tags) ? x.tags : []));
+    const notPersonal = tags.includes("not-personal");
+    const flags = { at: Date.now(), stop: tags.includes(AI_STOP_TAG) || tags.includes(AI_OFF_TAG) || (tags.includes("personal") && !notPersonal), notPersonal, closed: leadClosed(rows), aiOff: tags.includes(AI_OFF_TAG) };   // closed (sold, lost…) ends the follow-ups only; the AI still answers
+    // A personal number or one of the team has no such mark: those two lists must have been read once as well.
+    if (!crmBlocked.read) await crmBlockedList();
+    if (!mgrTeam.read) await teamList();
+    if (flags.stop || (crmBlocked.read && mgrTeam.read)) return keepMarks(jid, flags);
+  }
+  if (now || !hit) return null;
+  return hit.stop || (Date.now() - hit.at < DAY && (humanActive.get(jid) ?? 0) <= hit.at) ? hit : null;
 }
-async function aiStopped(jid) { return (await leadFlags(jid)).stop; }
 
 /** A clear "stop" (followup-rules isStop): the lead is marked in the CRM (leads.opted_out), which festival wishes, offers, broadcasts
  *  and the CRM's own follow-up all obey. Until 26 Dec 2026 only this worker's follow-up ended and the rest kept going (launch list A4).
@@ -1940,6 +1995,10 @@ async function leadIdOf(jid) {
 }
 /** "AI first, then us": this chat is the people's now. The lead gets the tag "ai-off" (the chat screen's own switch shows it and gives
  *  it back), the follow-ups end, and the customer's message counts as waiting for a person. Nothing is sent to the customer. */
+const handOvers = new Map();   // jid -> { mark, at }: handed over, but the mark is not in the CRM yet
+async function keepHandOvers() {
+  for (const [jid, h] of handOvers) if (Date.now() - h.at > WAITING_MAX_MS || (await patchLead(jid, h.mark).catch(() => false))) handOvers.delete(jid);
+}
 async function handOverChat(jid, name, text, why) {
   const had = aiStopCache.get(jid);
   // At once, for the customer's next message: the lead row may be a moment away (patchLead waits for it).
@@ -1947,7 +2006,9 @@ async function handOverChat(jid, name, text, why) {
   stopFollowups(jid);
   waitingAfterHuman.delete(jid);
   console.log(`[wa] ${jid}: handed over to the people (${why}) — the AI is quiet in this chat until it is given back`);
-  await patchLead(jid, { tags: [AI_OFF_TAG], note: why === "human" ? "🙋 Asked for a person — the AI stepped aside in this chat. Give it back with the chat's AI switch." : "🙋 The AI did not know the answer and stepped aside in this chat. Give it back with the chat's AI switch." }).catch((e) => console.error("[wa] hand-over tag:", e?.message ?? e));
+  const mark = { tags: [AI_OFF_TAG], note: why === "human" ? "🙋 Asked for a person — the AI stepped aside in this chat. Give it back with the chat's AI switch." : "🙋 The AI did not know the answer and stepped aside in this chat. Give it back with the chat's AI switch." };
+  // Not kept (no answer from the database): the chat stays the people's all the same, and the mark is written again every minute.
+  if (!(await patchLead(jid, mark).catch((e) => { console.error("[wa] hand-over tag:", e?.message ?? e); return false; }))) handOvers.set(jid, { mark, at: Date.now() });
   if (waitMinutes(config.nobodyAnswered)) nobodyWaiting.set(jid, noteWaiting(nobodyWaiting.get(jid), { now: Date.now(), name, text }));
 }
 /** After the AI's answer. "The AI did not know" (every mode): the owner is told, the customer hears nothing more by itself. In
@@ -2005,8 +2066,9 @@ async function tickNobody() {
     const e = nobodyWaiting.get(jid);
     if (!e) continue;
     // Still the people's chat? (the AI was switched on meanwhile, or the chat was given back: the AI answers the next message)
-    const mine = !config.enabled || (await leadFlags(jid).catch(() => null))?.aiOff === true;
-    if (!mine) { nobodyWaiting.delete(jid); continue; }
+    const flags = config.enabled ? await leadFlags(jid).catch(() => null) : null;
+    if (config.enabled && !flags) continue;                                            // the CRM gave no answer: asked again in a minute
+    if (config.enabled && !flags.aiOff) { nobodyWaiting.delete(jid); continue; }
     e.alerted = true;                                                                  // before the call: one alert per spell, whatever happens
     if (!env.CRON_KEY || !TENANT_ID || TENANT_ID === "legacy") { console.log(`[wa] ${jid}: waiting ${mins}+ min, nobody answered (no app to tell)`); continue; }
     const phone = await phoneOf(jid).catch(() => null);
@@ -2022,18 +2084,16 @@ setInterval(() => { tickNobody().catch((e) => console.error("[wa] nobody-answere
 
 /* "Stop all automatic sending" (C4): the owner's one switch, owner_prefs.crm.stopAll, read every minute. While it is on this worker
  * sends no follow-up and takes no automatic Status post; answers to a customer who writes go on by the who-answers choice. The app's
- * own senders ask the same switch (src/lib/customer-send.ts). The last answer is kept when the database does not reply. */
-const stopAllState = { at: 0, on: false };
+ * own senders ask the same switch (src/lib/customer-send.ts). The last answer is kept when the database does not reply; null = it has not
+ * answered since this worker started. */
+const stopAllState = { at: 0, on: false, read: false };
 async function stopAllOn() {
-  const owner = cardContext?.owner_id || (TENANT_ID && TENANT_ID !== "legacy" ? TENANT_ID : "");
-  if (!owner || !SUPA_URL || !SUPA_KEY) return stopAllState.on;
-  if (Date.now() - stopAllState.at < 60_000) return stopAllState.on;
+  if (!ownerId() || !SUPA_URL || !SUPA_KEY) return stopAllState.on;
+  if (stopAllState.read && Date.now() - stopAllState.at < 60_000) return stopAllState.on;
   stopAllState.at = Date.now();
-  try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/owner_prefs?owner_id=eq.${owner}&select=crm`, { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` }, signal: AbortSignal.timeout(5000) });
-    if (r.ok) { const rows = await r.json(); stopAllState.on = stopAllIn(Array.isArray(rows) ? rows[0]?.crm : null); }
-  } catch { /* keep the last answer */ }
-  return stopAllState.on;
+  const rows = await rowsOf(`owner_prefs?owner_id=eq.${ownerId()}&select=crm`);
+  if (rows) { stopAllState.on = stopAllIn(rows[0]?.crm); stopAllState.read = true; }
+  return stopAllState.read ? stopAllState.on : null;
 }
 
 /** A personal contact: tagged "personal" in the CRM, so it is told apart from the leads. */
@@ -2121,7 +2181,7 @@ async function handleV2(mode, { jid, name, text, waId, known, forwarded, fromAd,
 
   // "generic": this card's own assistant, with memory and the personal filter.
   const q = quickRead(text);
-  const flags = await leadFlags(jid).catch(() => ({ notPersonal: false }));
+  const flags = (await leadFlags(jid).catch(() => null)) ?? noMarks();
   // A chat opened from a Facebook / Instagram ad (or the ad's ready text "Can I get more info on this?") is a customer, never a
   // personal or social chat — even from a number that chatted before (owner, 28 Oct 2026: "facebook lead aayi, koi reply nahi").
   const adLead = !!fromAd || AD_OPENER_RE.test(text);
@@ -2380,7 +2440,7 @@ async function startWhatsApp() {
   sock.ev.on("contacts.upsert", (cs) => { for (const c of cs ?? []) { noteContact(c.id, c.name || c.notify || ""); notePerson(c, false); } });
   sock.ev.on("contacts.update", (cs) => { for (const c of cs ?? []) if (c?.name) notePerson(c, false); });
 
-  const onUpsert = async ({ messages, type, replay = false }) => {
+  const onUpsert = async ({ messages, type, replay = null }) => {
     console.log(`[wa] upsert type=${type} count=${messages.length} enabled=${config.enabled}${replay ? " (a waiting message)" : ""}`);
     // What the owner changed since the last message: the card, the training, the menu. Groups, statuses and the holder's own messages need none of it.
     if (messages.some((m) => !m.key?.fromMe && !/@(g\.us|broadcast|newsletter)$/.test(m.key?.remoteJid ?? ""))) await Promise.all([freshFacts(), config.enabled ? savedFlow.fresh() : null]);
@@ -2392,6 +2452,7 @@ async function startWhatsApp() {
         const jid = m.key?.remoteJid ?? "";
         if (jid.endsWith("@g.us") || jid === "status@broadcast") continue;
         learnPn(jid, m.key);
+        noteSeen(jid);
         const mts = Number(m.messageTimestamp ?? 0);
         // "Stop" is kept even while the bot is off: wishes and offers go from other places.
         if (!m.key?.fromMe && (type === "notify" || (mts && now - mts <= 180)) && isStop(stripMarker(extractText(m.message) || ""))) markOptedOut(jid).catch(() => {});
@@ -2414,16 +2475,19 @@ async function startWhatsApp() {
         const jid = m.key?.remoteJid ?? "";
         if (jid.endsWith("@g.us") || jid === "status@broadcast") continue; // skip groups/status
         const knownBefore = Boolean(knownContacts[jid]); // (new AI) had a chat with the holder before this message
+        const metBefore = seenBefore(jid);
         noteContact(jid, m.pushName ?? ""); // remember every 1-to-1 chat (both directions)
+        noteSeen(jid);
         learnPn(jid, m.key);
         // WhatsApp settings → "Never auto-reply to these numbers": no reply, no follow-up, not a lead.
         const never = await isNeverReply(jid).catch(() => false);
         {
           // CRM log — live messages and anything from the last 3 min only (no history dumps on reconnect).
           const mts = Number(m.messageTimestamp ?? 0);
-          if (!replay && !never && (type === "notify" || (mts && nowSec - mts <= 180))) {
-            logWaMessage({ jid, waId: m.key?.id, fromMe: !!m.key?.fromMe, msg: m.message, name: m.key?.fromMe ? "" : (m.pushName ?? ""), ts: mts }).catch(() => {});
-          }
+          const log = (x) => logWaMessage({ jid, waId: x.key?.id, fromMe: !!x.key?.fromMe, msg: x.message, name: x.key?.fromMe ? "" : (x.pushName ?? ""), ts: Number(x.messageTimestamp ?? 0) }).catch(() => {});
+          if (!replay && !never && (type === "notify" || (mts && nowSec - mts <= 180))) log(m);
+          // These came while the database was silent, so the CRM may not have them (it takes the same message only once).
+          if (replay?.unsure && !never) for (const x of [...replay.earlier, m]) await log(x);
         }
         if (m.key?.fromMe) { noteHumanEcho(jid, m.message, type, Number(m.messageTimestamp ?? 0), m.key?.id ?? ""); continue; }
         // The same message can arrive twice (a "notify" and an "append" replay after a reconnect, or a retry):
@@ -2436,7 +2500,12 @@ async function startWhatsApp() {
         if (never) { console.log(`[wa] ${jid} is on the never-reply list — no reply`); continue; }
         if (await isTeamNumber(jid).catch(() => false)) { console.log(`[wa] ${jid} is on the AI Manager team — no bot reply`); teamVoiceToLog(m).catch(() => {}); markTeam(jid).catch(() => {}); continue; }
         // Marked "Not interested" in the CRM: the message is in the CRM already (logged above); no AI reply, no follow-up.
-        if (await aiStopped(jid).catch(() => false)) { stopFollowups(jid); if (!replay && (await leadFlags(jid).catch(() => null))?.aiOff) noteNobody(jid, m).catch(() => {}); console.log(`[wa] ${jid}: the AI is off for this chat in the CRM (not interested, personal, or "I answer myself") — no reply`); continue; }
+        let flags = await leadFlags(jid).catch(() => null);
+        const pjMet = phoneJidOf(jid);
+        if (!flags && !metBefore && !(pjMet && pjMet !== jid && seenBefore(pjMet))) flags = keepMarks(jid, noMarks());   // their very first message: nobody can have marked this chat
+        if (flags?.stop) { stopFollowups(jid); if ((!replay || replay.unsure) && flags.aiOff) noteNobody(jid, m).catch(() => {}); console.log(`[wa] ${jid}: the AI is off for this chat in the CRM (not interested, personal, or "I answer myself") — no reply`); continue; }
+        // No marks known (null): nobody can say whose chat this is. The AI stands aside as if the holder were in it, and the message waits.
+        const aside = () => !flags || humanMuted(jid);
         // New AI (switch in Super Admin): null = everything as before.
         const mode = agentMode();
         // A message from a Facebook / Instagram ad is a customer even if this number was once marked personal.
@@ -2451,7 +2520,7 @@ async function startWhatsApp() {
             m.message?.viewOnceMessage?.message ??
             m.message ?? {};
           // Only when the bot will answer: a free number (no AI) gets the voice note saved as a lead, not transcribed.
-          if (inner.audioMessage && replyOk && canAutoReply(jid) && !humanMuted(jid) && !personalContact) {
+          if (inner.audioMessage && replyOk && canAutoReply(jid) && !aside() && !personalContact) {
             const heard = await transcribeVoice(m);
             if (heard) {
               console.log(`[wa] 🎤 voice understood (${m.pushName ?? ""}): ${heard.slice(0, 80)}`);
@@ -2464,8 +2533,8 @@ async function startWhatsApp() {
             m.message?.ephemeralMessage?.message ??
             m.message?.viewOnceMessage?.message ??
             m.message ?? {};
-          if (!replay && humanMuted(jid) && !personalContact && (inner.audioMessage || inner.imageMessage || inner.videoMessage || inner.documentMessage)) waitingAfterHuman.set(jid, { m, at: Date.now() });
-          if (inner.audioMessage && canAutoReply(jid) && !humanMuted(jid) && !personalContact) {
+          if (!replay && aside() && !personalContact && (inner.audioMessage || inner.imageMessage || inner.videoMessage || inner.documentMessage)) letWait(jid, m, !flags);
+          if (inner.audioMessage && canAutoReply(jid) && !aside() && !personalContact) {
             const name = m.pushName ?? "";
             console.log(`[wa] voice note from ${name} (${jid})`);
             saveLead(jid, name, replyOk ? "🎤 Voice message — bot ne text me likhne ko kaha" : "🎤 Voice message");
@@ -2487,7 +2556,7 @@ async function startWhatsApp() {
                 });
               }
             } catch { /* best effort */ }
-          } else if ((inner.imageMessage || inner.videoMessage || inner.documentMessage) && canAutoReply(jid) && !humanMuted(jid)) {
+          } else if ((inner.imageMessage || inner.videoMessage || inner.documentMessage) && canAutoReply(jid) && !aside()) {
             // A customer sending a bare product photo/screenshot with no
             // caption used to be silently dropped — a real gap for a sales bot.
             const name = m.pushName ?? "";
@@ -2536,11 +2605,11 @@ async function startWhatsApp() {
 
         // The card holder is personally talking in this chat — record the
         // message as a lead, but say nothing for 15 minutes.
-        if (humanMuted(jid)) {
-          console.log(`[wa] skip (human active) ${jid}`);
+        if (aside()) {
+          console.log(flags ? `[wa] skip (human active) ${jid}` : `[wa] ${jid}: the CRM does not answer, so nobody can say whose chat this is — the message waits`);
           // Kept, so that somebody comes back to it if the holder does not (waitingAfterHuman). A waiting message that meets the
           // holder again is theirs: it is not kept a second time.
-          if (!personalContact && !replay) { saveLead(jid, name, text); waitingAfterHuman.set(jid, { m, at: Date.now() }); }
+          if (!personalContact && (!replay || !flags)) { saveLead(jid, name, text); letWait(jid, m, !flags, replay); }
           continue;
         }
 
@@ -2588,7 +2657,7 @@ async function startWhatsApp() {
         if (await ownWelcome(jid, name, text, firstContact).catch(() => false)) continue;
         const botOut = firstContact && AD_OPENER_RE.test(text)
           ? adOpenerReply(jid, name)
-          : await buildReply(jid, text, { personalCheck: !isFromAd(m.message) && !(await leadFlags(jid).catch(() => ({ notPersonal: false }))).notPersonal, known: knownBefore, saved: savedName(jid) });
+          : await buildReply(jid, text, { personalCheck: !isFromAd(m.message) && !(await leadFlags(jid).catch(() => null))?.notPersonal, known: knownBefore, saved: savedName(jid) });
         // The AI flags "needs the seller now" moments with a trailing
         // [[ALERT: …]] line; strip it and ping the card holder for real.
         let { reply, alert } = splitAlert(botOut, text);

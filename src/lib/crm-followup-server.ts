@@ -8,13 +8,18 @@ import "server-only";
 //   maybeStartFollowup()   a connected call was logged (/api/crm/calls).
 //   followupState() / restartFollowup() / stopFollowup()   the line on the lead page (/api/crm/followup).
 // Everything is scoped by owner_id and degrades silently before migration 0116 (crm_followups missing → nothing happens).
+// The rule of this file since 28 Dec 2026: what could not be read is NOT KNOWN. It is never "none", "off" or "yes": nothing is started,
+// sent or ended on it, the row stays as it is and the next run (15 minutes) looks again. Before, one read without an answer ended running
+// follow-ups for good: the customers ("lead_gone"), and just as much the plan, the official number or the WhatsApp service ("bridge_ai").
 import { restAsService } from "@/lib/poster-server";
-import { cardLink } from "@/lib/crm-server";
-import { cardOf, hindiCard, siteOf, stopAllOn, type OwnerCard } from "@/lib/customer-send";
-import { cloudAccount, sendCloud, logCloud, friendlyGraphError, type CloudAccount } from "@/lib/wa-cloud";
-import { lastLine, qrLine } from "@/lib/wa-way";
-import { serviceExpiry } from "@/lib/single-services-server";
-import { blockedOf } from "@/lib/crm-block";
+import { cardLink, planEndOf } from "@/lib/crm-server";
+import { cardOf, hindiCard, siteOf, type OwnerCard } from "@/lib/customer-send";
+import { sendCloud, logCloud, friendlyGraphError, type CloudAccount } from "@/lib/wa-cloud";
+import { lastLine } from "@/lib/wa-way";
+import { runningUntil } from "@/lib/single-services-server";
+import { serviceColumn } from "@/lib/single-services";
+import { readCrm } from "@/lib/shop-settings";
+import { stopAllIn } from "../../bridge/answer-mode.mjs";
 import { notify } from "@/lib/notify";
 import { checkLinkFor } from "@/lib/check-link";
 import { SG_PLANS } from "@/lib/sales-guide";
@@ -49,49 +54,115 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const json = (b: unknown) => ({ method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(b) });
 const iso = (t: number) => new Date(t).toISOString();
 
+/* ---------------- what decides, read so that "no answer" is known ---------------- */
+/** PostgREST's word for a table or column that is not there (an older database). That IS an answer: none. */
+const notThere = (r: { text: string }) => /PGRST20[45]|42P01|42703/.test(r.text);
+const ask = <T,>(q: string) => restAsService<T[]>(q, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+/** The rows of a read that decides. null = the database gave no answer (busy, a plan's limit, a gateway's page, no connection, ten
+ *  seconds of silence). */
+async function read<T>(q: string): Promise<T[] | null> {
+  const r = await ask<T>(q);
+  if (!r) return null;
+  if (r.ok) return Array.isArray(r.data) ? r.data : [];
+  return notThere(r) ? [] : null;
+}
+/** What the lead page is told when something could not be read or written. */
+export const FU_TRY_AGAIN = "This did not get an answer just now. Please try again in a minute.";
+
 /* ---------------- readiness, settings, the owner's context ---------------- */
 let readyAt = 0;
-/** crm_followups exists (migration 0116 run). A yes is remembered for 5 minutes; a no is asked again next time. */
-export async function followupReady(): Promise<boolean> {
+/** crm_followups is there (migration 0116 run): true; it is not there: false; null = the database gave no answer. A yes is remembered
+ *  for 5 minutes. */
+async function ready(): Promise<boolean | null> {
   if (Date.now() - readyAt < 300_000) return true;
-  const r = await restAsService("crm_followups?select=lead_id&limit=1").catch(() => null);
-  if (r?.ok) readyAt = Date.now();
-  return !!r?.ok;
+  const r = await ask<{ lead_id: string }>("crm_followups?select=lead_id&limit=1");
+  if (r?.ok) { readyAt = Date.now(); return true; }
+  return r && notThere(r) ? false : null;
+}
+/** crm_followups exists (migration 0116 run). Anything but a yes is asked again next time. */
+export async function followupReady(): Promise<boolean> {
+  return (await ready()) === true;
 }
 
-export async function followupPrefsOf(ownerId: string): Promise<FollowupPrefs> {
-  const r = await restAsService<{ crm: { followup?: unknown } | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`).catch(() => null);
-  return cleanFollowup(list(r)[0]?.crm?.followup ?? {});
+/** The shop's follow-up settings. null = they could not be read: that is not "switched off". */
+export async function followupPrefsOf(ownerId: string): Promise<FollowupPrefs | null> {
+  const crm = await readCrm(ownerId);
+  return crm && cleanFollowup(crm.followup ?? {});
 }
 
-/** A Shubhora sales CRM (a seller card, or the CRM a sales team works in) gets the sales defaults; everyone else the shop ones. */
+const sellerCard = (c: OwnerCard | null) => !!c && isShubhoraSellerCard({ company: c.company ?? undefined, name: c.name ?? undefined, ...((c.data ?? {}) as Record<string, string>) });
+/** A Shubhora sales CRM (a seller card, or the CRM a sales team works in) gets the sales defaults; everyone else the shop ones.
+ *  (For the settings screen. The sender asks strictly, in contextOf: default words of the wrong kind must not go out.) */
 export async function followupKindOf(ownerId: string, card?: OwnerCard | null): Promise<FollowupKind> {
   const c = card === undefined ? await cardOf(ownerId).catch(() => null) : card;
-  if (c && isShubhoraSellerCard({ company: c.company ?? undefined, name: c.name ?? undefined, ...((c.data ?? {}) as Record<string, string>) })) return "sales";
+  if (sellerCard(c)) return "sales";
   const t = await restAsService<{ id: string }[]>(`sales_teams?crm_owner_id=eq.${ownerId}&select=id&limit=1`).catch(() => null);
   return list(t).length ? "sales" : "shop";
+}
+
+type Paid = { /** sending through the linked number: a running plan, else the CRM bought alone */ crm: string | null; /** a linked number at all: that, else the WhatsApp AI bought alone */ line: string | null };
+/** Until when this shop may send through its linked number: serviceExpiry's rule (a running plan, else the service bought alone, with
+ *  its grace days), on ONE read. null = the database gave no answer. That is not "no plan": taken for it, every follow-up of people who
+ *  had written in ended for good. */
+async function paidOf(ownerId: string): Promise<Paid | null> {
+  type Row = { plan: string; plan_expires_at: string | null; saas_expires_at: string | null } & Record<string, string | null>;
+  const q = `profiles?id=eq.${ownerId}&select=plan,plan_expires_at,saas_expires_at`;
+  let r = await ask<Row>(`${q},${serviceColumn("crm")},${serviceColumn("wa_ai")}`);
+  if (r && !r.ok && notThere(r)) r = await ask<Row>(q);   // before migration 0101 nothing is sold alone
+  if (!r?.ok || !Array.isArray(r.data)) return null;
+  const p = r.data[0];
+  const crm = p ? planEndOf(p) ?? runningUntil(p[serviceColumn("crm")]) : null;
+  return { crm, line: crm ?? (p ? runningUntil(p[serviceColumn("wa_ai")]) : null) };
+}
+
+type Word = { stopAll: boolean; blocked: string[] };
+/** The owner's own word at this moment: the big switch "Stop all automatic sending", and the personal numbers (their last 10 digits).
+ *  null = it could not be read: a switch that could not be read is not "off", a list that could not be read is not "nobody". */
+async function wordOf(ownerId: string): Promise<Word | null> {
+  const crm = await readCrm(ownerId);
+  return crm && { stopAll: stopAllIn(crm), blocked: (Array.isArray(crm.blocked) ? (crm.blocked as unknown[]) : []).map((x) => tail10(String(x))).filter((x) => x.length === 10) };
+}
+
+/** With an official number: is a number linked by QR connected as well (then that one sends, as before)? null = the WhatsApp service
+ *  gave no answer (it starts again at every deploy, or it is busy): which way a message goes is not known then. */
+async function qrOn(ownerId: string, until: string | null): Promise<boolean | null> {
+  if (!until) return false;
+  const r = await bridgeCall(ownerId, until, "status");
+  return r.ok ? r.data.state === "connected" : null;
 }
 
 type Ctx = {
   ownerId: string; prefs: FollowupPrefs; kind: FollowupKind; cardHindi: boolean;
   /** For the count and the days (the default steps have the same days in every language). */
   steps: FollowupStep[];
-  cloud: CloudAccount | null; expiry: string | null; bridgeFollows: boolean; blocked: string[];
+  cloud: CloudAccount | null; expiry: string | null; blocked: string[];
+  /** The linked number's own AI follows up whoever writes in. null = the WhatsApp service gave no answer: see bridgeFollows(). */
+  bridgeFollows: boolean | null;
   /** The API number of an account that has a number linked by QR too: `cloud` is null then (everything goes by QR as before) and
    *  only a lead whose last message came over the API is answered there. */
   cloudToo: CloudAccount | null;
   /** business "" = a shop without a name: nothing is sent (only a Shubhora sales CRM may say "Shubhora"). */
   vars: { business: string; phone: string; site: string; card: string; price: string };
 };
-async function contextOf(ownerId: string, prefs: FollowupPrefs): Promise<Ctx> {
-  const card = await cardOf(ownerId).catch(() => null);
-  const [kind, cloudRaw, blocked, biz, cardUrl] = await Promise.all([
-    followupKindOf(ownerId, card), cloudAccount(ownerId).catch(() => null), blockedOf(ownerId).catch(() => [] as string[]),
+/** null = something that decides what goes out, and by which way, could not be read just now: the card (the language and the kind of
+ *  the words), the official number, the plan, the owner's personal numbers, or, with two lines, the WhatsApp service. Nothing of this
+ *  shop is started, sent or ended then. */
+async function contextOf(ownerId: string, prefs: FollowupPrefs): Promise<Ctx | null> {
+  const cards = await read<OwnerCard>(`cards?owner_id=eq.${ownerId}&order=created_at.asc&limit=1&select=id,username,company,name,data`);   // cardOf()'s card
+  if (!cards) return null;
+  const card = cards[0] ?? null;
+  const [teams, accounts, word, paid, biz, cardUrl] = await Promise.all([
+    sellerCard(card) ? [] : read<{ id: string }>(`sales_teams?crm_owner_id=eq.${ownerId}&select=id&limit=1`),
+    read<CloudAccount>(`wa_cloud_accounts?owner_id=eq.${ownerId}&select=*`), wordOf(ownerId), paidOf(ownerId),
     businessContext(ownerId).catch(() => null), cardLink(ownerId).catch(() => ""),
   ]);
-  const api = cloudRaw?.enabled ? cloudRaw : null;
-  const cloud = api && !(await qrLine(ownerId).catch(() => null))?.connected ? api : null;
-  const expiry = cloud ? null : await serviceExpiry(ownerId, "crm").catch(() => null);
+  if (!teams || !accounts || !word || !paid) return null;
+  const kind: FollowupKind = sellerCard(card) || teams.length ? "sales" : "shop", blocked = word.blocked;
+  const api = accounts[0]?.enabled ? accounts[0] : null;
+  const qr = api ? await qrOn(ownerId, paid.line) : false;
+  if (qr === null) return null;
+  const cloud = api && !qr ? api : null;
+  const expiry = cloud ? null : paid.crm;
   const botSite = String((card?.data as { botSite?: string } | null)?.botSite ?? "").trim();
   // businessContext says "our business" when it knows no name; businessOf() would say "Shubhora" — neither may reach a shop's customer.
   const named = [biz?.name && biz.name !== "our business" ? biz.name : "", card?.company ?? "", card?.name ?? ""].map((s) => String(s).trim()).find(Boolean) ?? "";
@@ -109,29 +180,34 @@ function textFor(ctx: Ctx, lead: Lead, step: number): string {
 }
 
 /**
- * Does the owner's WhatsApp bridge already follow up people who wrote in (bridge/index.mjs runFollowups, GET /followups → enabled)?
- * Unknown (bridge offline, no answer) counts as yes when the owner sends through the bridge — the safe side: no double messages.
+ * Does the owner's WhatsApp bridge already follow up people who wrote in (bridge/index.mjs runFollowups, GET /followups → sending)?
+ * null = the WhatsApp service gave no answer: it starts again at every deploy, it is busy, a worker has no room. Nobody knows then. For a
+ * START that counts as yes (no double messages; a later run looks again), and nothing is sent meanwhile. It never ENDS anything: until
+ * 28 Dec 2026 "no answer" was a yes there too, and one run during a restart ended every follow-up of people who had written in, for
+ * good, as "the WhatsApp AI follows them".
  */
-async function bridgeFollows(ownerId: string, cloudOn: boolean, expiry: string | null): Promise<boolean> {
+async function bridgeFollows(ownerId: string, cloudOn: boolean, expiry: string | null): Promise<boolean | null> {
   if (!expiry) return !cloudOn;
   const r = await bridgeCall(ownerId, expiry, "followups");
-  if (!r.ok) return !cloudOn;
   // "sending" = the worker really follows people up now (its own switch, the bot switched on, a plan with AI replies). An older worker
   // answers only "enabled" (the switch alone), which said yes while nothing went out, so the CRM's own follow-up never started (A5).
-  return typeof r.data.sending === "boolean" ? r.data.sending : r.data.enabled !== false;
+  if (r.ok) return typeof r.data.sending === "boolean" ? r.data.sending : r.data.enabled !== false;
+  // 409 = no number is linked. That is an answer, and it is read as before.
+  return r.status === 409 ? !cloudOn : null;
 }
-/** The bridge manager, like crm-server's bridge(), but a timeout is told apart from "not reached" (a timed-out send may have gone). */
-async function bridgeCall(ownerId: string, expiry: string, path: string, body?: unknown): Promise<{ ok: boolean; timeout: boolean; data: Record<string, unknown> }> {
+/** The bridge manager, like crm-server's bridge(), but a timeout is told apart from "not reached" (a timed-out send may have gone).
+ *  status 0 = not reached at all. */
+async function bridgeCall(ownerId: string, expiry: string, path: string, body?: unknown): Promise<{ ok: boolean; status: number; timeout: boolean; data: Record<string, unknown> }> {
   try {
     const r = await fetch(`${BRIDGE}/${path}`, {
       method: body === undefined ? "GET" : "POST", cache: "no-store", signal: AbortSignal.timeout(25_000),
       headers: { "X-Shubhora-User": ownerId, "X-Shubhora-Plan-Expires": expiry, "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    return { ok: r.ok, timeout: false, data: (await r.json().catch(() => ({}))) as Record<string, unknown> };
+    return { ok: r.ok, status: r.status, timeout: false, data: (await r.json().catch(() => ({}))) as Record<string, unknown> };
   } catch (e) {
     const n = (e as Error)?.name;
-    return { ok: false, timeout: n === "TimeoutError" || n === "AbortError", data: { error: "bridge_offline" } };
+    return { ok: false, status: 0, timeout: n === "TimeoutError" || n === "AbortError", data: { error: "bridge_offline" } };
   }
 }
 
@@ -147,10 +223,14 @@ async function inboundOf(ownerId: string, phones: string[], since: number | null
   }
   return out;
 }
-async function markOptedOut(ownerId: string, lead: Pick<Lead, "id" | "opted_out">) {
-  if (lead.opted_out) return;
-  await restAsService(`leads?id=eq.${lead.id}&owner_id=eq.${ownerId}`, json({ opted_out: true })).catch(() => null);
+/** Writes the customer's STOP on the lead (every automatic sender reads it there). false = it could not be written: then the notes do
+ *  not say "off" either, and whoever asked tries again. */
+async function markOptedOut(ownerId: string, lead: Pick<Lead, "id" | "opted_out">): Promise<boolean> {
+  if (lead.opted_out) return true;
+  const r = await restAsService(`leads?id=eq.${lead.id}&owner_id=eq.${ownerId}`, json({ opted_out: true })).catch(() => null);
+  if (!r?.ok) return false;
   await event(ownerId, lead.id, "note", "🛑 They asked to stop messages (STOP) — automatic messages are off");
+  return true;
 }
 
 /* ---------------- start ---------------- */
@@ -160,8 +240,9 @@ async function evidenceFor(ownerId: string, leads: Lead[]): Promise<Evidence | n
   const inb = await inboundOf(ownerId, leads.map((l) => l.phone), null); if (!inb) return null;
   for (const [p, a] of inb) if (a[0]) lastIn.set(p, a[0]);
   for (const part of chunk(leads, 60)) {
-    const c = await restAsService<{ lead_id: string; started_at: string }[]>(`crm_calls?owner_id=eq.${ownerId}&lead_id=in.(${part.map((l) => l.id).join(",")})&outcome=in.(${CONNECTED_OUTCOMES.join(",")})&select=lead_id,started_at&order=started_at.desc&limit=3000`).catch(() => null);
-    for (const x of list(c)) if (!lastCall.has(x.lead_id)) lastCall.set(x.lead_id, x.started_at);
+    const c = await read<{ lead_id: string; started_at: string }>(`crm_calls?owner_id=eq.${ownerId}&lead_id=in.(${part.map((l) => l.id).join(",")})&outcome=in.(${CONNECTED_OUTCOMES.join(",")})&select=lead_id,started_at&order=started_at.desc&limit=3000`);
+    if (!c) return null;   // the calls could not be read: that is not "no call connected"
+    for (const x of c) if (!lastCall.has(x.lead_id)) lastCall.set(x.lead_id, x.started_at);
   }
   return { lastIn, lastCall };
 }
@@ -178,7 +259,8 @@ function plan(ctx: Ctx, leads: Lead[], ev: Evidence, since: number): { starts: S
     const hasInbound = Number.isFinite(inAt) && inAt >= since, connectedCall = Number.isFinite(callAt) && callAt >= since;
     const lastInStop = !!last && isStopText(last.text);
     if (lastInStop) { stops.push(l); continue; }
-    const by = startReason({ lead: l, blocked: ctx.blocked.includes(tail10(l.phone)), hasInbound, connectedCall, bridgeFollows: ctx.bridgeFollows, anyInbound: !!last, lastInStop });
+    // Not known whether the linked number's AI follows them: for a start that is a yes (see bridgeFollows).
+    const by = startReason({ lead: l, blocked: ctx.blocked.includes(tail10(l.phone)), hasInbound, connectedCall, bridgeFollows: ctx.bridgeFollows !== false, anyInbound: !!last, lastInStop });
     if (!by) continue;
     const at = Math.max(hasInbound ? inAt : 0, connectedCall ? callAt : 0);
     starts.push({ lead: l, by: hasInbound && at === inAt ? "inbound" : "call", at, lastInAt: Number.isFinite(inAt) ? inAt : null });
@@ -214,11 +296,12 @@ async function pickUp(ctx: Ctx, now: number): Promise<number> {
 export async function maybeStartFollowup(ownerId: string, leadId: string): Promise<void> {
   try {
     const prefs = await followupPrefsOf(ownerId);
-    if (!prefs.on || !(await followupReady())) return;
+    if (!prefs?.on || !(await followupReady())) return;
     if (list(await restAsService<{ lead_id: string }[]>(`crm_followups?lead_id=eq.${leadId}&select=lead_id`)).length) return;
     const lead = list(await restAsService<Lead[]>(`leads?id=eq.${leadId}&owner_id=eq.${ownerId}&select=${LEAD_SEL}&limit=1`))[0];
     if (!lead) return;
     const ctx = await contextOf(ownerId, prefs);
+    if (!ctx) return;   // not known just now: the cron picks this lead up (it looks at the last 3 days)
     if (blockReason(lead, ctx.blocked.includes(tail10(lead.phone)))) return;
     const ev = await evidenceFor(ownerId, [lead]); if (ev) await insertStarts(ctx, plan(ctx, [lead], ev, Date.now() - FU_LIMITS.lookbackDays * DAY));
   } catch (e) { console.error("[crm-followup] start", (e as Error).message); }
@@ -234,15 +317,25 @@ export async function onFollowupInbound(ownerId: string, leadId: string | null, 
     if (row.stopped_at) return;
     const lead = list(await restAsService<Lead[]>(`leads?id=eq.${leadId}&owner_id=eq.${ownerId}&select=${LEAD_SEL}&limit=1`))[0];
     if (!lead) return;
-    const ctx = await contextOf(ownerId, await followupPrefsOf(ownerId));
+    const prefs = await followupPrefsOf(ownerId), ctx = prefs && (await contextOf(ownerId, prefs));
+    if (!ctx) return;   // not known just now: the cron reads this message itself and does the same (15 minutes)
     await applyVerdict(ctx, row, lead, [{ at: iso(Date.now()), text }]);
   } catch (e) { console.error("[crm-followup] inbound", (e as Error).message); }
 }
 
 /** What the lead's messages mean for a running row, done. true = the row was stopped or moved (nothing to send now). */
 async function applyVerdict(ctx: Ctx, row: FollowupRow, lead: Lead, inbound: Inbound[], out?: Record<string, number>): Promise<boolean> {
-  const v = inboundVerdict({ inbound, startedAt: row.started_at, lastSentAt: row.last_sent_at, bridgeFollows: ctx.bridgeFollows });
-  if (v === "opted_out") { await stopRow(lead.id, "opted_out"); await markOptedOut(ctx.ownerId, lead); if (out) out.stopped += 1; return true; }
+  const v = inboundVerdict({ inbound, startedAt: row.started_at, lastSentAt: row.last_sent_at, bridgeFollows: ctx.bridgeFollows === true });
+  if (v === "opted_out") {
+    // The STOP on the customer first, the end of the follow-up after it. A row that has ended is never looked at again, so a STOP that
+    // could not be written was lost for good, while the notes said "automatic messages are off" and the festival wish still went.
+    // Not written = this row waits (nothing goes to them) and the next run writes it.
+    if (!(await markOptedOut(ctx.ownerId, lead))) return true;
+    await stopRow(lead.id, "opted_out"); if (out) out.stopped += 1; return true;
+  }
+  // Not known whether the linked number's AI follows them (the WhatsApp service gave no answer): a message of theirs after the start
+  // means "the AI has them" or "they answered us", and nobody can say which. Nothing ends and nothing goes out; the next run looks again.
+  if (ctx.bridgeFollows === null) return true;
   if (v === "bridge_ai") { await stopRow(lead.id, "bridge_ai"); await event(ctx.ownerId, lead.id, "note", "⏹ Auto follow-up stopped — they wrote in and your WhatsApp AI follows them up"); if (out) out.stopped += 1; return true; }
   if (v === "stop") { await stopReplied(ctx.ownerId, row, lead); if (out) out.replied += 1; return true; }
   if (v === "rebase") {
@@ -323,7 +416,9 @@ type Prep = { ctx: Ctx; leads: Map<string, Lead>; live: FollowupRow[]; oldestDue
 /** Phase 1 for one owner (no waiting): pick-ups, then every running row checked — what must stop stops. */
 async function prepare(ownerId: string, prefs: FollowupPrefs, now: number, out: Record<string, number>): Promise<Prep | null> {
   const ctx = await contextOf(ownerId, prefs);
-  if (!ctx.steps.length) return null;
+  // Not known just now (the database or the WhatsApp service gave no answer): this shop waits for the next run, as it is.
+  if (!ctx || ctx.bridgeFollows === null) out.held += 1;
+  if (!ctx || !ctx.steps.length) return null;
   out.started += await pickUp(ctx, now);
   const rows = list(await restAsService<FollowupRow[]>(`crm_followups?owner_id=eq.${ownerId}&stopped_at=is.null&select=${ROW_SEL}&order=next_at.asc.nullslast&limit=1000`));
   if (!rows.length) return null;
@@ -356,7 +451,9 @@ async function prepare(ownerId: string, prefs: FollowupPrefs, now: number, out: 
 async function sendFor(p: Prep, deadline: number, out: Record<string, number>) {
   const { ctx } = p, ownerId = ctx.ownerId;
   // "Stop all automatic sending" (the owner's switch): no follow-up goes. The rows stay as they are; phase 1 still stops what must stop.
-  if (await stopAllOn(ownerId)) return;
+  // A switch that cannot be read just now is not "off": nothing goes then either.
+  let word = await wordOf(ownerId);
+  if (!word || word.stopAll) return;
   let budget = sendBudget(await sentToday(ownerId, Date.now()));
   let first = true;
   for (const row of p.live.slice(0, 20)) {
@@ -370,15 +467,17 @@ async function sendFor(p: Prep, deadline: number, out: Record<string, number>) {
     // Claim the row (a slow run and the next one never send the same step twice).
     const claim = await restAsService<FollowupRow[]>(`crm_followups?lead_id=eq.${row.lead_id}&step=eq.${row.step}&stopped_at=is.null&next_at=lte.${enc(iso(Date.now()))}&select=lead_id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ next_at: iso(Date.now() + 20 * 60_000), updated_at: iso(Date.now()) }) }).catch(() => null);
     if (!list(claim).length) continue;
-    if (!first) await sleep(20_000 + Math.floor(Math.random() * 20_000));   // a human's pace between two sends from one number
-    if (!first && (await stopAllOn(ownerId))) break;                          // switched on during the pause: this step waits (its claim holds it for 20 minutes)
+    if (!first) {
+      await sleep(20_000 + Math.floor(Math.random() * 20_000));   // a human's pace between two sends from one number
+      word = await wordOf(ownerId);
+      if (!word || word.stopAll) break;                             // switched on during the pause, or not readable: this step waits (its claim holds it for 20 minutes)
+    }
     // Re-read right before sending: anything may have changed since phase 1 (or during the pause).
     const again = await restAsService<Lead[]>(`leads?id=eq.${row.lead_id}&owner_id=eq.${ownerId}&select=${LEAD_SEL}&limit=1`).catch(() => null);
     if (!again?.ok) continue;   // not readable: this step waits (its claim holds it for 20 minutes)
     const lead = list(again)[0];
     if (!lead) { await stopRow(row.lead_id, "lead_gone"); continue; }
-    const blocked = (await blockedOf(ownerId).catch(() => ctx.blocked)).includes(tail10(lead.phone));
-    const why = blockReason(lead, blocked);
+    const why = blockReason(lead, word.blocked.includes(tail10(lead.phone)));
     if (why) { await stopRow(lead.id, why); out.stopped += 1; continue; }
     const wrote = await inboundOf(ownerId, [lead.phone], Date.parse(row.started_at) - 7 * DAY); if (!wrote) continue;
     const fresh = wrote.get(lead.phone) ?? [];
@@ -422,11 +521,12 @@ async function pool<T>(items: T[], n: number, deadline: number, fn: (x: T) => Pr
 
 /** The cron (every 15 min). Phase 1 (checks, pick-ups) for every owner; phase 2 (sends) oldest-waiting owner first. */
 export async function runFollowupCron(): Promise<Record<string, number | string | boolean>> {
-  if (!(await followupReady())) return { ok: true, skipped: "migration 0116 not run" };
+  const is = await ready();
+  if (!is) return { ok: true, skipped: is === null ? "the database gave no answer" : "migration 0116 not run" };
   const start = Date.now();
   const owners = list(await restAsService<{ owner_id: string; crm: { followup?: unknown } | null }[]>(`owner_prefs?select=owner_id,crm&crm->followup->>on=eq.true&limit=5000`))
     .map((o) => ({ id: o.owner_id, p: cleanFollowup(o.crm?.followup ?? {}) })).filter((o) => o.p.on);
-  const out: Record<string, number> = { owners: owners.length, started: 0, stopped: 0, replied: 0, sent: 0, timeouts: 0, tasks: 0, failed: 0, notChecked: 0, notServed: 0 };
+  const out: Record<string, number> = { owners: owners.length, started: 0, stopped: 0, replied: 0, sent: 0, timeouts: 0, tasks: 0, failed: 0, notChecked: 0, notServed: 0, held: 0 };   // held: shops that wait because something that decides gave no answer
   const preps: Prep[] = [];
   const missed1 = await pool(owners, 10, start + 150_000, async (o) => {
     try { const p = await prepare(o.id, o.p, Date.now(), out); if (p) preps.push(p); } catch (e) { console.error("[crm-followup] check", o.id.slice(0, 8), (e as Error).message); }
@@ -447,37 +547,53 @@ export async function runFollowupCron(): Promise<Record<string, number | string 
 
 /* ---------------- the lead page ---------------- */
 export type FollowupView = { ready: boolean; on: boolean; total: number; row: Pick<FollowupRow, "step" | "next_at" | "started_at" | "started_by" | "stopped_at" | "stop_reason" | "last_error" | "sends"> | null };
-export async function followupState(ownerId: string, leadId: string): Promise<FollowupView> {
-  if (!(await followupReady())) return { ready: false, on: false, total: 0, row: null };
-  const prefs = await followupPrefsOf(ownerId);
-  const row = list(await restAsService<FollowupRow[]>(`crm_followups?lead_id=eq.${leadId}&owner_id=eq.${ownerId}&select=${ROW_SEL}`))[0] ?? null;
+/** null = it could not be read just now. The page keeps what it shows then: a follow-up that could not be read is not "not started"
+ *  (the page offered "Start" over one that was running, and a tap sent its first messages again). */
+export async function followupState(ownerId: string, leadId: string): Promise<FollowupView | null> {
+  const is = await ready();
+  if (is === null) return null;
+  if (!is) return { ready: false, on: false, total: 0, row: null };
+  const [prefs, found] = await Promise.all([followupPrefsOf(ownerId), read<FollowupRow>(`crm_followups?lead_id=eq.${leadId}&owner_id=eq.${ownerId}&select=${ROW_SEL}`)]);
+  if (!prefs || !found) return null;
+  const row = found[0] ?? null;
   const total = stepsOf(prefs, "shop", true).length;   // the owner's steps, else the defaults (same count in every kind / language)
   return { ready: true, on: prefs.on, total, row: row && { step: row.step, next_at: row.next_at, started_at: row.started_at, started_by: row.started_by, stopped_at: row.stopped_at, stop_reason: row.stop_reason, last_error: row.last_error, sends: row.sends } };
 }
 
+/** false = it is not stopped (the database gave no answer, or 0116 is not run): the page must not look as if it were. */
 export async function stopFollowup(ownerId: string, leadId: string): Promise<boolean> {
   if (!(await followupReady())) return false;
-  const r = await restAsService<{ lead_id: string }[]>(`crm_followups?lead_id=eq.${leadId}&owner_id=eq.${ownerId}&stopped_at=is.null&select=lead_id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ stopped_at: iso(Date.now()), stop_reason: "manual", next_at: null, updated_at: iso(Date.now()) }) });
+  const r = await restAsService<{ lead_id: string }[]>(`crm_followups?lead_id=eq.${leadId}&owner_id=eq.${ownerId}&stopped_at=is.null&select=lead_id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ stopped_at: iso(Date.now()), stop_reason: "manual", next_at: null, updated_at: iso(Date.now()) }) }).catch(() => null);
+  if (!r?.ok) return false;
   if (list(r).length) await event(ownerId, leadId, "note", "⏹ Auto follow-up stopped by hand");
   return true;
 }
 
 /** From the first step again — only under the same start rules (they wrote first, or a call connected; any time, not just 3 days). */
 export async function restartFollowup(ownerId: string, leadId: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!(await followupReady())) return { ok: false, error: "Run migration 0116 first." };
+  // What could not be read is said so: not "switched off", not "lead not found", not "the AI follows them".
+  const is = await ready();
+  if (is === null) return { ok: false, error: FU_TRY_AGAIN };
+  if (!is) return { ok: false, error: "Run migration 0116 first." };
   const prefs = await followupPrefsOf(ownerId);
+  if (!prefs) return { ok: false, error: FU_TRY_AGAIN };
   if (!prefs.on) return { ok: false, error: "Auto follow-up is off — switch it on in CRM → Settings." };
-  const lead = list(await restAsService<Lead[]>(`leads?id=eq.${leadId}&owner_id=eq.${ownerId}&select=${LEAD_SEL}&limit=1`))[0];
+  const found = await read<Lead>(`leads?id=eq.${leadId}&owner_id=eq.${ownerId}&select=${LEAD_SEL}&limit=1`);
+  if (!found) return { ok: false, error: FU_TRY_AGAIN };
+  const lead = found[0];
   if (!lead) return { ok: false, error: "Lead not found." };
   const ctx = await contextOf(ownerId, prefs);
+  if (!ctx) return { ok: false, error: FU_TRY_AGAIN };
   const why = blockReason(lead, ctx.blocked.includes(tail10(lead.phone)));
   if (why) return { ok: false, error: `Not allowed for this customer (${why.replace("_", " ")}).` };
   const ev = await evidenceFor(ownerId, [lead]);
-  if (!ev) return { ok: false, error: "Their messages could not be read just now. Please try again." };
+  if (!ev) return { ok: false, error: "Their messages and calls could not be read just now. Please try again." };
   const pl = plan(ctx, [lead], ev, 0);
   if (pl.stops.length) { await markOptedOut(ownerId, lead); return { ok: false, error: "They asked to stop messages (STOP)." }; }
   const p = pl.starts[0];
-  if (!p) return { ok: false, error: ctx.bridgeFollows && ev.lastIn.has(lead.phone) ? "They wrote in, and your WhatsApp AI already follows such people up — so this is not started (no double messages)." : "Only after they wrote to you first or a call with them connected." };
+  if (!p) return { ok: false, error: !ev.lastIn.has(lead.phone) ? "Only after they wrote to you first or a call with them connected."
+    : ctx.bridgeFollows === null ? "WhatsApp gave no answer just now, so nobody can say whether its AI already follows them up. Please try again in a few minutes."
+    : ctx.bridgeFollows ? "They wrote in, and your WhatsApp AI already follows such people up — so this is not started (no double messages)." : "Only after they wrote to you first or a call with them connected." };
   const now = Date.now(), at = iso(now);
   const r = await restAsService("crm_followups?on_conflict=lead_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({
     lead_id: lead.id, owner_id: ownerId, step: 0, next_at: iso(firstDue({ startedAt: now, day: ctx.steps[0].day, cloud: !!ctx.cloud, lastInAt: p.lastInAt })), started_at: at, started_by: "manual",
