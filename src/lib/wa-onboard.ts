@@ -310,7 +310,8 @@ async function ensureAccount(row: Row): Promise<string | null> {
   if (token) {
     const profiles = await asUser(token, "/api/poster/profiles").catch(() => null);
     const list = Array.isArray(profiles?.data.profiles) ? (profiles!.data.profiles as unknown[]) : [];
-    if (!list.length) await asUser(token, "/api/poster/profiles", { json: { persona: cat?.persona ?? "business", name: business.name || person, phone: row.phone.replace(/\D/g, "").slice(-10), city: business.city, category: cat?.key ?? "", lang: row.data.lang === "en" ? "en" : "hi", is_default: true } }).catch(() => null);
+    // An account from before may well have one: only a list that came and is empty says it has none.
+    if (!list.length && (!existed || profiles?.ok)) await asUser(token, "/api/poster/profiles", { json: { persona: cat?.persona ?? "business", name: business.name || person, phone: row.phone.replace(/\D/g, "").slice(-10), city: business.city, category: cat?.key ?? "", lang: row.data.lang === "en" ? "en" : "hi", is_default: true } }).catch(() => null);
   }
   return userId;
 }

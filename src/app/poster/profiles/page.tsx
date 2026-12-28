@@ -32,6 +32,7 @@ export default function ProfilesPage() {
       // replace, not push: Back from the login screen must not land here and bounce straight back to it.
       if (!(await isLoggedIn())) { router.replace("/login?next=/poster/profiles"); return; }
       const r = await api<{ profiles: Profile[] }>("/api/poster/profiles");
+      if (!r.ok) throw new Error("not read");
       setList(r.data.profiles ?? []);
     } catch {
       // Offline: show the (empty) list with the reason on top instead of a spinner that never ends.

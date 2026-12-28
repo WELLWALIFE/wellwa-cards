@@ -41,6 +41,10 @@ const PRODUCT_COLS = "id,name,photo_url,photos,benefits,offer";
 const NEW_PRODUCT_COLS = ",price,mrp,brand,category";
 const S = (v: unknown, n: number) => (typeof v === "string" ? v : "").trim().slice(0, n);
 
+const WAIT = 10_000;
+/** What the owner reads when their own details could not be read. */
+export const DETAILS_NOT_READ = "Your details could not be read just now. Please try again in a moment.";
+
 const isOther = (s: string) => /^(other|others|अन्य)$/i.test(s.trim());
 
 /**
@@ -63,17 +67,18 @@ export function tradeLabelOf(setup: Pick<SetupInfo, "category" | "categoryLabel"
   return "Business";
 }
 
+const ask = <T>(path: string) => restAsService<T[]>(path, { signal: AbortSignal.timeout(WAIT) }).catch(() => null);
 /**
- * A select that also asks for columns added by migration 0050. Until the owner has run that migration PostgREST
- * refuses the whole select, so it is asked once more without them: the V-Card still works, it just cannot keep
- * prices, brands and facts yet.
+ * A select that also asks for columns added by migration 0050. Without that migration PostgREST refuses the whole
+ * select (400, 42703: "column … does not exist"), and only then is it asked once more without them: the V-Card still
+ * works, it just cannot keep prices, brands and facts yet. null = the database gave no answer. That is never "nothing
+ * is there": until 28 Dec 2026 any refusal was asked again without the details, they counted as empty, and saving one
+ * of them wrote the empty ones over all the others.
  */
-async function selectNew<T>(path: string, cols: string, extra: string): Promise<T[]> {
-  const r = await restAsService<T[]>(`${path}&select=${cols}${extra}`);
-  if (r.ok) return r.data ?? [];
-  if (r.status >= 500 && r.status !== 503) return [];
-  const old = await restAsService<T[]>(`${path}&select=${cols}`);
-  return old.ok ? old.data ?? [] : [];
+async function selectNew<T>(path: string, cols: string, extra: string): Promise<T[] | null> {
+  let r = await ask<T>(`${path}&select=${cols}${extra}`);
+  if (r?.status === 400 && /42703|does not exist/i.test(r.text)) r = await ask<T>(`${path}&select=${cols}`);
+  return r?.ok && Array.isArray(r.data) ? r.data : null;
 }
 
 const MEDIA_PREFIX = SUPA_URL ? `${SUPA_URL}/storage/v1/object/public/media/` : "";
@@ -155,26 +160,34 @@ export function toSavedProduct(row: ProductRow, brand = false): SavedProduct {
 export const brandFitsTrade = (category: string | null | undefined): boolean => { const c = String(category ?? "").trim().toLowerCase(); return !c || c === "mlm" || c === "wellness"; };
 
 /** The owner's own active products, or — only when they have none and their trade is the brand's (brandFitsTrade) — their brand's.
- *  `trade`: the member's category key; left out = not checked here (the caller checks). */
-export async function loadProducts(userId: string, trade?: string): Promise<{ products: SavedProduct[]; brandProducts: boolean; rows: ProductRow[] }> {
+ *  `trade`: the member's category key; left out = not checked here (the caller checks). null = they could not be read: a build that took
+ *  that for "no products" put every typed one in a second time. */
+export async function loadProducts(userId: string, trade?: string): Promise<{ products: SavedProduct[]; brandProducts: boolean; rows: ProductRow[] } | null> {
   const own = await selectNew<ProductRow>(`poster_products?user_id=eq.${userId}&brand_id=is.null&active=eq.true&order=sort,created_at&limit=24`, PRODUCT_COLS, NEW_PRODUCT_COLS);
+  if (!own) return null;
   if (own.length) return { products: own.map((r) => toSavedProduct(r)), brandProducts: false, rows: own };
   if (trade !== undefined && !brandFitsTrade(trade)) return { products: [], brandProducts: false, rows: [] };
-  const brandId = (await restAsService<{ brand_id: string | null }[]>(`profiles?id=eq.${userId}&select=brand_id`)).data?.[0]?.brand_id;
+  const member = await ask<{ brand_id: string | null }>(`profiles?id=eq.${userId}&select=brand_id`);
+  if (!member?.ok) return null;
+  const brandId = member.data?.[0]?.brand_id;
   if (!brandId || !/^[0-9a-f-]{36}$/i.test(brandId)) return { products: [], brandProducts: false, rows: [] };
   const brand = await selectNew<ProductRow>(`poster_products?brand_id=eq.${brandId}&active=eq.true&order=sort,created_at&limit=12`, PRODUCT_COLS, NEW_PRODUCT_COLS);
+  if (!brand) return null;
   return brand.length ? { products: brand.map((r) => toSavedProduct(r, true)), brandProducts: true, rows: [] } : { products: [], brandProducts: false, rows: [] };
 }
 
 /** Writes a few business fields on the account (auth user_metadata.business) from the server — the build does
  *  this when the owner's own website settles the trade or the about text, so the posters, the footer line and
- *  the next set-up visit agree with the card. Merged key by key; best effort (false when it could not). */
-export async function patchBusinessMeta(userId: string, patch: Record<string, unknown>): Promise<boolean> {
+ *  the next set-up visit agree with the card. Merged key by key; best effort (false when it could not).
+ *  `change` as a function: for who writes only where something is empty or old, it is given what stands there now ({} = nothing to write). */
+export async function patchBusinessMeta(userId: string, change: Record<string, unknown> | ((business: Record<string, unknown>) => Record<string, unknown>)): Promise<boolean> {
   try {
     const h = { ...serviceHeaders(), "Content-Type": "application/json" };
     const cur = await fetch(`${SUPA_URL}/auth/v1/admin/users/${userId}`, { headers: h, cache: "no-store" }).then((r) => (r.ok ? r.json() : null)) as { user_metadata?: Meta } | null;
     if (!cur) return false;
     const md = cur.user_metadata ?? {};
+    const patch = typeof change === "function" ? change((md.business ?? {}) as Record<string, unknown>) : change;
+    if (typeof change === "function" && !Object.keys(patch).length) return true;
     // The login's key carries this along on every request: a long website text is kept there in short, the website has it whole.
     const business = { ...(md.business ?? {}), ...patch, ...(typeof patch.about === "string" ? { about: cutSentence(patch.about.trim(), 1200) } : {}) };
     const r = await fetch(`${SUPA_URL}/auth/v1/admin/users/${userId}`, { method: "PUT", headers: h, body: JSON.stringify({ user_metadata: { ...md, business } }) });
@@ -182,33 +195,60 @@ export async function patchBusinessMeta(userId: string, patch: Record<string, un
   } catch { return false; }
 }
 
-/** Just the saved facts and the profile they live on (the light read behind every autosave). */
-export async function loadSavedFacts(userId: string): Promise<{ profileId: string | null; facts: CardFacts }> {
+/** Just the saved facts and the profile they live on (the light read behind every autosave). null = the database gave no answer;
+ *  profileId null = there is no profile yet. Who wants to CHANGE a detail uses changeFacts(). */
+export async function loadSavedFacts(userId: string): Promise<{ profileId: string | null; facts: CardFacts } | null> {
   const rows = await selectNew<{ id: string; card_facts?: unknown }>(`poster_profiles?user_id=eq.${userId}&order=is_default.desc,created_at&limit=1`, "id", ",card_facts");
-  return { profileId: rows[0]?.id ?? null, facts: normalizeFacts(rows[0]?.card_facts ?? {}) };
+  return rows && { profileId: rows[0]?.id ?? null, facts: normalizeFacts(rows[0]?.card_facts ?? {}) };
 }
 
-/** Saves the facts on the owner's profile. False when it could not be saved (e.g. migration 0050 not run yet). */
-export async function saveFacts(userId: string, profileId: string, facts: CardFacts): Promise<boolean> {
-  const r = await restAsService(`poster_profiles?id=eq.${profileId}&user_id=eq.${userId}`, {
-    method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ card_facts: facts }),
-  });
-  return r.ok;
+export type FactsKept = { ok: true; facts: CardFacts } | { ok: false; why: "no-answer" | "no-profile" | "not-saved" };
+const turns = new Map<string, Promise<unknown>>();
+/** The one way to change the saved facts. They stand in ONE field, so every save writes the whole of it: what `change` is given is read
+ *  right before the write, and for one account one save goes after the other (the app runs as one process). A banner or a build that takes
+ *  minutes used to write back what it had read at its start, over everything typed meanwhile. Nothing is written when they could not be
+ *  read, nor when `change` gives back the very thing it got. */
+export function changeFacts(userId: string, change: (now: CardFacts) => CardFacts): Promise<FactsKept> {
+  const save = async (): Promise<FactsKept> => {
+    const saved = await loadSavedFacts(userId);
+    if (!saved) return { ok: false, why: "no-answer" };
+    if (!saved.profileId) return { ok: false, why: "no-profile" };
+    const facts = change(saved.facts);
+    if (facts === saved.facts) return { ok: true, facts };
+    const w = await restAsService(`poster_profiles?id=eq.${saved.profileId}&user_id=eq.${userId}`, {
+      method: "PATCH", signal: AbortSignal.timeout(WAIT), headers: { Prefer: "return=minimal" }, body: JSON.stringify({ card_facts: facts }),
+    }).catch(() => null);
+    return w?.ok ? { ok: true, facts } : { ok: false, why: "not-saved" };
+  };
+  const mine = (turns.get(userId) ?? Promise.resolve()).then(save, save), over = () => { if (turns.get(userId) === mine) turns.delete(userId); };
+  turns.set(userId, mine); mine.then(over, over);
+  return mine;
+}
+/** What a long job made of the facts it read at its start, laid over them as they stand now: only what the job itself changed, and only
+ *  where nobody saved something else meanwhile. */
+export function layOver(now: CardFacts, start: CardFacts, made: CardFacts): CardFacts {
+  const N = now as Record<string, unknown>, S0 = start as Record<string, unknown>, M = made as Record<string, unknown>, out = { ...N };
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const mine = [...new Set([...Object.keys(S0), ...Object.keys(M)])].filter((k) => !same(M[k], S0[k]) && same(N[k], S0[k]));
+  for (const k of mine) out[k] = M[k];
+  return mine.length ? (out as CardFacts) : now;
 }
 
-/** token: the owner's own, when the request has one. Without it (the daily run) the same details are read with the service key. */
-export async function loadCardInputs(me: { id: string; token?: string }): Promise<CardInputs> {
+/** token: the owner's own, when the request has one. Without it (the daily run) the same details are read with the service key.
+ *  null = the account, the profile or the products could not be read: nothing may be built, filled or saved from that. */
+export async function loadCardInputs(me: { id: string; token?: string }): Promise<CardInputs | null> {
   const [who, profiles, prods, reviewRows, ratingRows] = await Promise.all([
-    (me.token ? fetch(`${SUPA_URL}/auth/v1/user`, { headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", Authorization: `Bearer ${me.token}` }, cache: "no-store" })
-      : fetch(`${SUPA_URL}/auth/v1/admin/users/${me.id}`, { headers: serviceHeaders(), cache: "no-store" }))
+    (me.token ? fetch(`${SUPA_URL}/auth/v1/user`, { headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", Authorization: `Bearer ${me.token}` }, cache: "no-store", signal: AbortSignal.timeout(WAIT) })
+      : fetch(`${SUPA_URL}/auth/v1/admin/users/${me.id}`, { headers: serviceHeaders(), cache: "no-store", signal: AbortSignal.timeout(WAIT) }))
       .then((r) => (r.ok ? r.json() : null)).catch(() => null) as Promise<{ email?: string; user_metadata?: Meta } | null>,
     selectNew<ProfileRow>(`poster_profiles?user_id=eq.${me.id}&order=is_default.desc,created_at&limit=1`, PROFILE_COLS, ",card_facts"),
     loadProducts(me.id),
-    restAsService<{ customer_name: string | null; text: string | null; rating: number | null; city: string | null }[]>(
+    ask<{ customer_name: string | null; text: string | null; rating: number | null; city: string | null }>(
       `poster_testimonials?user_id=eq.${me.id}&approved=eq.true&order=created_at.desc&limit=12&select=customer_name,text,rating,city`),
-    restAsService<{ rating: number | null }[]>(`poster_testimonials?user_id=eq.${me.id}&approved=eq.true&select=rating&limit=1000`),
+    ask<{ rating: number | null }>(`poster_testimonials?user_id=eq.${me.id}&approved=eq.true&select=rating&limit=1000`),
   ]);
-  const meta = who?.user_metadata ?? {};
+  if (!who || !profiles || !prods) return null;
+  const meta = who.user_metadata ?? {};
   const biz = meta.business ?? {};
   const profile = profiles[0] ?? null;
   // The brand team's catalogue is not a coaching centre's (brandFitsTrade): dropped before anything is built from it.
@@ -227,7 +267,7 @@ export async function loadCardInputs(me: { id: string; token?: string }): Promis
   const bizName = S(biz.name, 80) || (profile?.persona === "business" ? S(profile?.name, 80) : "");
   const aboutGuessed = !!about && ((!!made && typeof made.h === "string" && (made.h === sum(about) || made.h === sum(String(biz.about ?? "")))) || aboutNamesOther(about, bizName));
 
-  const email = who?.email && !/@phone\./.test(who.email) ? who.email : S(meta.contact_email, 120);
+  const email = who.email && !/@phone\./.test(who.email) ? who.email : S(meta.contact_email, 120);
   const setup: SetupInfo = {
     // `role` (23 Sep 2026): business → the company leads; professional / agent / personal → the person leads.
     kind: biz.role ? (biz.role === "business" ? "business" : "person") : (S(biz.name, 80) ? "business" : "person"),
@@ -256,10 +296,10 @@ export async function loadCardInputs(me: { id: string; token?: string }): Promis
     ...(aboutGuessed ? { aboutGuessed: true } : {}),
   };
 
-  const reviews: Review[] = (reviewRows.data ?? [])
+  const reviews: Review[] = (reviewRows?.ok && Array.isArray(reviewRows.data) ? reviewRows.data : [])
     .map((r) => ({ name: S(r.customer_name, 60), city: S(r.city, 40), text: S(r.text, 320), rating: Math.min(5, Math.max(1, Math.round(Number(r.rating) || 5))) }))
     .filter((r) => r.text);
-  const ratings = (ratingRows.data ?? []).map((r) => Math.min(5, Math.max(1, Number(r.rating) || 5)));
+  const ratings = (ratingRows?.ok && Array.isArray(ratingRows.data) ? ratingRows.data : []).map((r) => Math.min(5, Math.max(1, Number(r.rating) || 5)));
   const reviewStats = ratings.length
     ? { count: ratings.length, avg: ratings.reduce((a, b) => a + b, 0) / ratings.length }
     : { count: reviews.length, avg: reviews.length ? reviews.reduce((a, r) => a + r.rating, 0) / reviews.length : 0 };

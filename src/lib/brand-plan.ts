@@ -100,6 +100,8 @@ export type BrandSnapshot = {
   profileId: string; name: string; tagline: string; logo_url: string; lang: string; category: string; city: string;
   accent: string; palette: string[]; tone: string[]; audience: string; usps: string[];
   website: string; about: string; photos: string[];
+  /** The photos could not be read just now: the empty list above says nothing, and is never shown or saved as "no photos". */
+  photosUnread?: true;
 };
 /** Is the brand set up enough for the plan to sound like the owner? (tone or audience chosen, a colour on record) */
 export const brandReady = (b: Pick<BrandSnapshot, "tone" | "audience" | "accent">) => !!(b.accent && (b.tone.length || b.audience));

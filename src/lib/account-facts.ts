@@ -2,7 +2,7 @@ import "server-only";
 // The account's own facts, read and kept in one place (the choice is account-facts-calc.ts).
 import { restAsService } from "@/lib/poster-server";
 import { SUPA_URL, serviceHeaders } from "@/lib/service";
-import { loadSavedFacts, patchBusinessMeta, saveFacts } from "@/lib/card-inputs";
+import { changeFacts, patchBusinessMeta } from "@/lib/card-inputs";
 import { factsOf, followers, mainCard, plainGstin, plainUpi, type AccountFacts, type FactRows, type Look } from "@/lib/account-facts-calc";
 
 type Known = { all: AccountFacts; pub: AccountFacts; card: Record<string, unknown>; business: Record<string, unknown> };
@@ -34,17 +34,13 @@ export async function accountFacts(ownerId: string): Promise<Known> {
  *  the website, and never replaces what is there. Best effort. */
 export async function keepInAccount(ownerId: string, got: { upi?: string; address?: string; gstin?: string }): Promise<void> {
   try {
-    const { business } = await accountFacts(ownerId);
-    const has = (k: string) => typeof business[k] === "string" && !!(business[k] as string).trim();
-    const patch: Record<string, string> = {};
     const address = (got.address ?? "").trim().slice(0, 200), gstin = plainGstin(got.gstin), upi = plainUpi(got.upi);
-    if (address && !has("address")) patch.address = address;
-    if (gstin && !has("gstin")) patch.gstin = gstin;
-    if (Object.keys(patch).length) await patchBusinessMeta(ownerId, patch);
-    if (upi) {
-      const s = await loadSavedFacts(ownerId);
-      if (s.profileId && !s.facts.upi) await saveFacts(ownerId, s.profileId, { ...s.facts, upi });
-    }
+    // "Has none yet" is decided on what stands there right before the write, never on an account that could not be read (accountFacts).
+    if (address || gstin) await patchBusinessMeta(ownerId, (b) => {
+      const none = (k: string) => !(typeof b[k] === "string" && (b[k] as string).trim());
+      return { ...(address && none("address") ? { address } : {}), ...(gstin && none("gstin") ? { gstin } : {}) };
+    });
+    if (upi) await changeFacts(ownerId, (f) => (f.upi ? f : { ...f, upi }));
     forget(ownerId);
   } catch { /* the bill settings are saved; the other forms ask as they did */ }
 }
@@ -53,15 +49,15 @@ export async function keepInAccount(ownerId: string, got: { upi?: string; addres
 export async function followInBusiness(ownerId: string, was: Look, now: Look): Promise<void> {
   try {
     if (!was.is_default) return;
-    forget(ownerId);
-    const { business: b } = await accountFacts(ownerId);
-    const f = followers(was, now, { name: b.name, city: b.city, category: b.category, logo: "" });
-    const patch: Record<string, string> = {};
-    if (f.name) patch.name = f.name;
-    if (f.city) patch.city = f.city;
-    // The trade in the owner's own words says more than the list's: with one written, the list entry stays with it.
-    if (f.category && !String(b.trade ?? "").trim()) patch.category = f.category;
-    if (Object.keys(patch).length) await patchBusinessMeta(ownerId, patch);
+    await patchBusinessMeta(ownerId, (b) => {
+      const f = followers(was, now, { name: b.name, city: b.city, category: b.category, logo: "" });
+      const patch: Record<string, string> = {};
+      if (f.name) patch.name = f.name;
+      if (f.city) patch.city = f.city;
+      // The trade in the owner's own words says more than the list's: with one written, the list entry stays with it.
+      if (f.category && !String(b.trade ?? "").trim()) patch.category = f.category;
+      return patch;
+    });
     forget(ownerId);
   } catch { /* the profile is saved */ }
 }

@@ -2,12 +2,16 @@
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsUser, type PosterProfile } from "@/lib/poster-server";
 import { saveProfile } from "@/lib/poster-profile-save";
+import { DETAILS_NOT_READ } from "@/lib/card-inputs";
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
-  const r = await restAsUser<PosterProfile[]>(me.token, "poster_profiles?select=*&order=is_default.desc,created_at.asc");
-  return NextResponse.json({ profiles: r.data ?? [] });
+  const r = await restAsUser<PosterProfile[]>(me.token, "poster_profiles?select=*&order=is_default.desc,created_at.asc").catch(() => null);
+  // Never an empty list for "not read": the set-up makes a profile where there is none, the new one becomes the main one, and the details
+  // of the website, which stand on the first, are gone from every screen.
+  if (!r?.ok || !Array.isArray(r.data)) return NextResponse.json({ error: DETAILS_NOT_READ }, { status: 503 });
+  return NextResponse.json({ profiles: r.data });
 }
 
 export async function POST(request: Request) {

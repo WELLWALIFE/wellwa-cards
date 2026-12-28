@@ -77,6 +77,7 @@ export function GooglePanel({ onReviews }: { onReviews?: () => void }) {
   async function postNow() {
     setBusy("post"); setMsg("");
     const pr = await api<{ profiles: Profile[] }>("/api/poster/profiles");
+    if (!pr.ok) { setMsg(T("Failed", "नहीं हुआ"), "post"); setBusy(""); return; }
     const list = pr.data.profiles ?? []; const p = list.find((x) => x.id === currentProfileId()) ?? list.find((x) => x.is_default) ?? list[0];
     if (!p) { setMsg(T("Create a profile first.", "पहले profile बनाएँ।"), "post"); setBusy(""); return; }
     const td = await api<{ poster?: Poster; message?: string }>(`/api/poster/today?profile=${p.id}`);

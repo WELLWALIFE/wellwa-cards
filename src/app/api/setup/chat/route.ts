@@ -11,7 +11,7 @@ import { userFromRequest } from "@/lib/poster-server";
 import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 import { rateLimited } from "@/lib/api-security";
 import { geminiComplete, type GeminiMessage } from "@/lib/gemini";
-import { loadSavedFacts, saveFacts } from "@/lib/card-inputs";
+import { changeFacts, loadSavedFacts } from "@/lib/card-inputs";
 import { afterAnswer, asSaid, businessOf, cleanFacts, clearCategory, collectSystem, missingOf, profileOf, readCollected, tradeChoices, type SetupFacts } from "@/lib/setup-chat";
 import { ownName } from "@/lib/who-kind";
 import { saveProfile } from "@/lib/poster-profile-save";
@@ -30,10 +30,9 @@ const fullName = (md: Meta) => S(md.display_name || md.full_name, 60);
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return bad("Please log in.", 401);
-  const md = await metaOf(me.id);
-  if (!md) return bad("Could not read your account just now.", 502);
-  const saved = await loadSavedFacts(me.id).catch(() => null);
-  return NextResponse.json({ name: fullName(md), facts: known(md), hasProfile: !!saved?.profileId }, { headers: { "Cache-Control": "no-store" } });
+  const [md, saved] = await Promise.all([metaOf(me.id), loadSavedFacts(me.id)]);
+  if (!md || !saved) return bad("Could not read your account just now.", 502);
+  return NextResponse.json({ name: fullName(md), facts: known(md), hasProfile: !!saved.profileId }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {
@@ -63,8 +62,10 @@ export async function POST(request: Request) {
 
   if (b.action === "save") {
     if (missingOf(had).length) return bad(hi ? "कुछ बातें बाकी हैं। ऊपर वाले सवाल का जवाब दें।" : "Something is still missing. Answer the question above.");
-    const md = await metaOf(me.id);
-    if (!md) return bad("Could not read your account just now.", 502);
+    // Both read before anything is written: "no answer" is not "no profile yet". A second profile would become the main one, and the
+    // details of the website, which stand on the first, would be gone from every screen.
+    const [md, before] = await Promise.all([metaOf(me.id), loadSavedFacts(me.id)]);
+    if (!md || !before) return bad(hi ? "अभी आपका account नहीं पढ़ पाए। थोड़ी देर में फिर कोशिश करें।" : "Could not read your account just now. Please try again in a moment.", 502);
     if (ownName(had.category)) delete had.business;                                 // their own name is the name
     const business = businessOf(md.business ?? {}, had, had.category ?? "other");
     const phone = S(md.phone, 20), stamp = new Date().toISOString();
@@ -72,18 +73,19 @@ export async function POST(request: Request) {
       body: JSON.stringify({ user_metadata: { ...md, business, setup_pos: "make", ...(!md.you_done_at && fullName(md) && phone ? { you_done_at: stamp } : {}), setup_by: "chat" } }) }).catch(() => null);
     if (!put?.ok) return bad(hi ? "Save नहीं हुआ। फिर कोशिश करें।" : "Could not save. Please try again.", 502);
     // The poster profile (the app needs one; card_facts live on it): made here when there is none, by the same code as the form's save.
-    let saved = await loadSavedFacts(me.id).catch(() => null);
-    if (!saved?.profileId) {
+    if (!before.profileId) {
       const who = profileOf(had, fullName(md));
       const made = await saveProfile(me, { persona: who.persona, name: who.name, phone: phone.replace(/\D/g, "").slice(-10), city: had.city, category: had.category ?? "other", tagline: had.trade ?? "", lang: hi ? "hi" : "en", is_default: true, mode: "greeting", layout: who.showName ? { showName: true } : {} })
         .catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "failed" }));
       if (!made.ok) console.log("[setup-chat] profile not made", me.id, made.error);
-      saved = await loadSavedFacts(me.id).catch(() => null);
     }
-    if (!saved?.profileId) return bad(hi ? "आपकी जानकारी रख ली, पर profile नहीं बन पाई। ‘कुछ details भरें’ से आगे बढ़ें।" : "Your details are kept, but the profile could not be made. Go on with “Fill in a few details”.", 502);
     // Timings and the starting year go where the form keeps them; only what is still empty there.
-    const more = { ...(had.hours && !saved.facts.hours ? { hours: had.hours } : {}), ...(had.since && !saved.facts.since ? { since: had.since } : {}) };
-    if (Object.keys(more).length) await saveFacts(me.id, saved.profileId, { ...saved.facts, ...more }).catch(() => false);
+    const kept = await changeFacts(me.id, (f) => {
+      const more = { ...(had.hours && !f.hours ? { hours: had.hours } : {}), ...(had.since && !f.since ? { since: had.since } : {}) };
+      return Object.keys(more).length ? { ...f, ...more } : f;
+    });
+    if (!kept.ok && kept.why !== "no-profile") return bad(hi ? "Save नहीं हुआ। फिर कोशिश करें।" : "Could not save. Please try again.", 502);
+    if (!kept.ok) return bad(hi ? "आपकी जानकारी रख ली, पर profile नहीं बन पाई। ‘कुछ details भरें’ से आगे बढ़ें।" : "Your details are kept, but the profile could not be made. Go on with “Fill in a few details”.", 502);
     return NextResponse.json({ ok: true, next: "/poster/card/build?make=1" });
   }
   return bad("Unknown action.");

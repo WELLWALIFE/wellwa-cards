@@ -6,13 +6,15 @@
 import { NextResponse } from "next/server";
 import { rateLimited } from "@/lib/api-security";
 import { userFromRequest } from "@/lib/poster-server";
-import { loadCardInputs, loadSavedFacts, ownMediaFacts, saveFacts } from "@/lib/card-inputs";
+import { DETAILS_NOT_READ, changeFacts, loadCardInputs, ownMediaFacts } from "@/lib/card-inputs";
 import { mergeFacts, type FactsResponse } from "@/lib/card-facts";
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
   const inputs = await loadCardInputs(me);
+  // Never empty details for "not read": the form sends back everything it was given, and would wipe what is saved.
+  if (!inputs) return NextResponse.json({ error: DETAILS_NOT_READ }, { status: 503 });
   const body: FactsResponse = {
     facts: inputs.facts,
     setup: inputs.setup,
@@ -32,12 +34,13 @@ export async function PATCH(request: Request) {
   const patch = b && typeof b === "object" && b.facts && typeof b.facts === "object" && !Array.isArray(b.facts) ? b.facts : null;
   if (!patch) return NextResponse.json({ error: "Nothing to save." }, { status: 400 });
 
-  const saved = await loadSavedFacts(me.id);
-  if (!saved.profileId) return NextResponse.json({ error: "Please finish About you first." }, { status: 409 });
-  // Only the owner's own uploads may be the shop banner or work photos (never a picture from another site).
-  const merged = ownMediaFacts(mergeFacts(saved.facts, patch), me.id);
-  // Nothing actually changed (the form re-sends everything on every autosave): no write.
-  if (JSON.stringify(merged) === JSON.stringify(saved.facts)) return NextResponse.json({ facts: merged });
-  if (!(await saveFacts(me.id, saved.profileId, merged))) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 502 });
-  return NextResponse.json({ facts: merged });
+  const r = await changeFacts(me.id, (now) => {
+    // Only the owner's own uploads may be the shop banner or work photos (never a picture from another site).
+    const merged = ownMediaFacts(mergeFacts(now, patch), me.id);
+    // Nothing actually changed (the form re-sends everything on every autosave): no write.
+    return JSON.stringify(merged) === JSON.stringify(now) ? now : merged;
+  });
+  if (r.ok) return NextResponse.json({ facts: r.facts });
+  if (r.why === "no-profile") return NextResponse.json({ error: "Please finish About you first." }, { status: 409 });
+  return NextResponse.json({ error: "Could not save. Please try again." }, { status: r.why === "no-answer" ? 503 : 502 });
 }

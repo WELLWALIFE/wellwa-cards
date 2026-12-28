@@ -51,7 +51,9 @@ async function gather(userId: string, trade?: string) {
   const profiles = list<Profile>((await restAsService(`poster_profiles?user_id=eq.${userId}&order=is_default.desc,created_at&select=id,name,tagline,phone,city,photo_url,logo_url,lang,persona`)).data);
   const profile = profiles[0] ?? null;
   // The same product rows the V-Card uses: price, MRP, brand and the photos in studio-first order.
-  const { products } = await loadProducts(userId, trade);
+  const own = await loadProducts(userId, trade);
+  if (!own) throw new Error("the products could not be read");   // nothing written yet: the route gives the credits back
+  const { products } = own;
   const reviews = list<Review>((await restAsService(`poster_testimonials?user_id=eq.${userId}&approved=eq.true&order=created_at.desc&limit=8&select=customer_name,text,rating,city`)).data);
   // Daily posters are dated and watermarked, so they are never put in the website gallery.
   return { profile, products, reviews };

@@ -30,7 +30,7 @@ import { readOwnSite, readReference } from "@/lib/reference-site";
 import { dealerEnrich, importSite, siteImportText, storeSiteMedia, type SiteImport, type StoredSite } from "@/lib/site-import";
 import { cleanStyle, lookIsBlank } from "@/lib/site-style";
 import { lookupProducts } from "@/lib/product-lookup";
-import { isOwnMedia, loadCardInputs, loadProducts, ownMediaFacts, patchBusinessMeta, saveFacts, tradeLabelOf } from "@/lib/card-inputs";
+import { DETAILS_NOT_READ, brandFitsTrade, changeFacts, isOwnMedia, layOver, loadCardInputs, loadProducts, ownMediaFacts, patchBusinessMeta, tradeLabelOf } from "@/lib/card-inputs";
 import { matchCategory } from "@/lib/category-match";
 import { categoryOf } from "@/lib/poster-categories";
 import { recipeFor, tradeDataFor } from "@/lib/site-recipes";
@@ -191,6 +191,8 @@ async function runBuild(me: Me, b: Obj, step: (s: BuildStage) => void): Promise<
   const mark = (k: string) => { timing[k] = Math.round((Date.now() - T0) / 100) / 10; };
   /* ---- inputs ---- */
   const inputs0 = await loadCardInputs(me);
+  // Never a website from "nothing known": it would stand there without their details, and every typed product would go in a second time.
+  if (!inputs0) return answer({ error: DETAILS_NOT_READ }, 503);
   mark("inputs");
   // "Both" (owner's call, 2 Oct 2026): Shubhora is presented only by the small icon / strip and its own hidden page.
   // Shubhora's plans, saved as products by an earlier "Sell Shubhora" choice, never go on a business's own card
@@ -517,13 +519,15 @@ async function runBuild(me: Me, b: Obj, step: (s: BuildStage) => void): Promise<
 
   /* ---- save the facts ---- */
   if (facts.hidden.some((h) => typedNames.has(h))) facts = { ...facts, hidden: facts.hidden.filter((h) => !typedNames.has(h)) };
-  if (inputs.profileId) await saveFacts(me.id, inputs.profileId, facts); // best effort: the card is built either way
+  { const made = facts; await changeFacts(me.id, (now) => layOver(now, inputs.facts, made)); } // best effort: the card is built either way
   // "Write again" (owner's call, 4 Oct 2026): the owner saw the look and wants another. The look they picked by
   // hand earlier would pin it, so this build sets it aside (it stays on record for the next ordinary build).
   if (fresh) { facts = { ...facts, style: undefined }; console.log("[card] write again: a different look", JSON.stringify({ avoid: fresh.style, round: fresh.round })); }
 
   /* ---- the products on the card: the typed rows first, then the rest (minus the ones the owner took off) ---- */
-  const after0 = await loadProducts(me.id, setup.category);
+  // Not read just now: the ones read at the start (the typed rows are laid over them below), never a website without its products.
+  const fits = brandFitsTrade(setup.category);
+  const after0 = await loadProducts(me.id, setup.category) ?? { rows: inputs0.ownRows, products: inputs0.brandProducts && !fits ? [] : inputs0.products, brandProducts: inputs0.brandProducts && fits };
   // The brand fallback (no products of their own → their brand team's rows) is how the Shubhora plans reached a
   // school's website (2 Oct 2026): the demo profile sits on the Shubhora brand. Same rule as the owner's rows.
   const after = shubhoraBiz ? after0 : (() => { const products = after0.products.filter((p) => !isShubhoraProduct(p)); return { ...after0, products, brandProducts: after0.brandProducts && products.length > 0 }; })();

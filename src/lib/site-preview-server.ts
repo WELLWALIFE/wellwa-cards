@@ -71,10 +71,12 @@ export async function startPreview(me: { id: string; token: string; email?: stri
     const [acct, prof, inputs] = await Promise.all([
       accountOf(me.id, me.email),
       restAsService<{ franchise_id: string | null }[]>(`profiles?id=eq.${me.id}&select=franchise_id&limit=1`).catch(() => null),
-      loadCardInputs(me).catch(() => null),
+      loadCardInputs(me),
     ]);
+    // Not read is not "the form is not filled".
+    if (!inputs) return { ok: false, reason: "failed", error: T("Could not start now. Please try again.", "अभी शुरू नहीं हुआ। दोबारा try करें।") };
     const franchise = list(prof)[0]?.franchise_id ?? null;
-    const bizPhone = normMobile(inputs?.setup.phone);
+    const bizPhone = normMobile(inputs.setup.phone);
     const since = new Date(istDayStart()).toISOString();
     const extra = [...new Set([acct.metaPhone, bizPhone].filter((n) => n && n !== acct.mobile))];
     const [mobileUsed, bizUsed, deviceUsed, dayCount, franchiseDayCount, ipDayCount] = await Promise.all([
@@ -88,7 +90,7 @@ export async function startPreview(me: { id: string; token: string; email?: stri
     const accountAgeMs = Date.now() - acct.createdAt;
     const ok = previewEligible({
       paid: false, hasRow: false, mobile: acct.mobile, mobileUsed, bizUsed, deviceUsed, dayCount, franchiseDayCount, ipDayCount,
-      accountAgeMs, formFilled: !!inputs?.setup.person && !!(inputs.setup.business || inputs.setup.role === "personal" || inputs.setup.role === "professional"),
+      accountAgeMs, formFilled: !!inputs.setup.person && !!(inputs.setup.business || inputs.setup.role === "personal" || inputs.setup.role === "professional"),
     });
     if (!ok.ok) {
       console.log("[site-preview] refused", me.id, ok.reason);
