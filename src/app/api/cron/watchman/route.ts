@@ -6,7 +6,9 @@
 //   (c) the WhatsApp manager (bridge/manager.mjs, GET /manager-status) not answering, or saying that numbers wait for memory or
 //       that slow sends failed in the last hour;
 //   (d) the AI (Gemini) refusing us because the balance is empty or the key is not good any more (lib/ai-health.ts);
-//   (e) the mail server refusing our login: "Forgot password", plan reminders and receipts would reach nobody (lib/mailer.ts mailCheck).
+//   (e) the mail server refusing our login: "Forgot password", plan reminders and receipts would reach nobody (lib/mailer.ts mailCheck);
+//   (f) the database not answering, or refusing everybody because the month's limit of its plan is full. Asked only when the book of
+//       (a) could not be read; told by e-mail, the other ways need the database.
 // The platform owners are told through /api/notify/owner (email + WhatsApp + phone, type "system_alert"), each problem once in
 // 6 hours. Nothing is sent when all is well. Before migration 0133 has run, (a) is skipped and the rest still works.
 import fs from "node:fs";
@@ -38,7 +40,7 @@ const JOBS: Record<string, JobPlan> = {
   "autopost-early": { every: DAY, run: 360 }, "autopost-morning": { every: DAY, run: 240 }, "autopost-afternoon": { every: DAY, run: 240 }, "autopost-evening": { every: DAY, run: 240 },
   "autopost-prerender": { every: DAY, run: 360 }, "monthly-report": { every: MONTH, run: 120 },
 };
-const DISK_MAX = 85, FREE_MIN_MB = 300, TOLD_MS = 6 * 3600_000;
+const DISK_MAX = 85, FREE_MIN_MB = 300, TOLD_MS = 6 * 3600_000, DB_AGAIN_MS = Number(process.env.WATCH_DB_AGAIN_MS ?? 5000);
 const BRIDGE = process.env.WA_BRIDGE_URL ?? "http://127.0.0.1:8787";
 // When the book cannot be written, the 6 hours are kept here (for as long as the app runs).
 const toldHere = new Map<string, number>();
@@ -80,6 +82,23 @@ async function aiProblems(): Promise<JobProblem[]> {
   return p ? [p] : [];
 }
 
+/** Three questions in some 20 seconds, so that a hiccup rings nobody. */
+async function databaseProblems(): Promise<JobProblem[]> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) return [];
+  let said = "no answer", full = false;
+  for (let i = 0; i < 3; i += 1) {
+    if (i) await new Promise((r) => setTimeout(r, DB_AGAIN_MS));
+    try {
+      const r = await fetch(`${url}/rest/v1/platform_settings?select=id&limit=1`, { headers: { apikey: key, Authorization: `Bearer ${key}` }, cache: "no-store", signal: AbortSignal.timeout(8000) });
+      if (r.ok) return [];
+      const why = ((await r.json().catch(() => null)) as { message?: string } | null)?.message;
+      full = r.status === 402; said = `${r.status}${why ? `, "${String(why).slice(0, 160)}"` : ""}`;
+    } catch { full = false; said = "no answer"; }
+  }
+  return [{ key: "database", text: `${full ? "The database refuses every request: a limit of its plan is full. Raise the plan at supabase.com → Organization → Billing" : "The database does not answer. See status.supabase.com and the project's page at supabase.com"} (it said: ${said}). Until then nobody can log in and nothing is saved; customers' websites are shown as they were last read.` }];
+}
+
 const mailProblems = (m: MailState): JobProblem[] => (m.state === "bad" ? [{ key: "mail", text: `E-mails are not going out: the mail server answered "${m.why ?? ""}". "Forgot password", plan reminders and receipts reach nobody until this is repaired.` }] : []);
 
 export const GET = watched("watchman", async function GET(request: Request) {
@@ -87,7 +106,7 @@ export const GET = watched("watchman", async function GET(request: Request) {
   const now = Date.now();
   const rows = await jobRows();
   const mail = await mailCheck();
-  const problems = [...(rows ? jobProblems(rows, JOBS, now) : []), ...mailProblems(mail), ...(await Promise.all([serverProblems(), managerProblems(), aiProblems()])).flat()];
+  const problems = [...(rows ? jobProblems(rows, JOBS, now) : await databaseProblems()), ...mailProblems(mail), ...(await Promise.all([serverProblems(), managerProblems(), aiProblems()])).flat()];
   // Each problem once in 6 hours: the mark is a line "alert:<problem>" in the same book.
   const toldAt = (key: string) => Math.max(toldHere.get(key) ?? 0, Date.parse(rows?.find((r) => r.job === `alert:${key}`)?.last_ok ?? "") || 0);
   const fresh = problems.filter((p) => now - toldAt(p.key) > TOLD_MS);

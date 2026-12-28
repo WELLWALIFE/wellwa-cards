@@ -2,6 +2,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cache } from "react";
 import { withoutGoneFiles } from "@/lib/gone-files";
+import { lastGood, patience, type Good } from "@/lib/last-good";
 import type { Card } from "@/lib/types";
 
 export function getPublicSupabase(): SupabaseClient | null {
@@ -17,7 +18,7 @@ export function getPublicSupabase(): SupabaseClient | null {
 export const findCardByLooseLink = cache(async (username: string): Promise<string | null> => {
   const tokens = username.toLowerCase().split("-").filter(Boolean);
   if (tokens.length < 2 || username.length < 6 || !/^[a-z0-9-]+$/.test(username)) return null;
-  const sb = getPublicSupabase();
+  const sb = visitorClient();
   if (!sb) return null;
   try {
     const { data } = await sb.from("cards").select("username, active").ilike("username", `${tokens[0]}%`).limit(60);
@@ -31,30 +32,60 @@ export const findCardByLooseLink = cache(async (username: string): Promise<strin
   } catch { return null; }
 });
 
-/** Cloud-published card by username; null if none. Deduped per request. */
-export const fetchCloudCard = cache(async (username: string): Promise<Card | null> => {
-  const sb = getPublicSupabase();
-  if (!sb) return null;
-  try {
-    const { data } = await sb
+/** For a page somebody waits for: no answer within `limit` counts as none, and a quick failure is asked once more. (supabase-js by itself
+ *  goes on asking for seven seconds, and for ever when nothing comes back at all.) */
+const visitorFetch = (limit: () => number): typeof fetch => async (to, init) => {
+  const from = Date.now();
+  for (let turn = 1; ; turn += 1) {
+    const r = await fetch(to, { ...init, signal: AbortSignal.timeout(limit()) }).catch(() => null);
+    if (r && r.status < 500) return r;
+    void r?.body?.cancel().catch(() => undefined);
+    if (turn === 2 || Date.now() - from > 1500) return new Response(JSON.stringify({ message: "no answer" }), { status: 504, headers: { "content-type": "application/json" } });
+    await new Promise((done) => setTimeout(done, 300));
+  }
+};
+const FULL = 6000;
+/** The database for such a page. The small look-ups below fail open, and soon while the database is known to be silent. */
+function visitorClient(limit: () => number = () => patience(FULL)): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { persistSession: false }, global: { fetch: visitorFetch(limit) } });
+}
+
+type Row = { id: string; views: number; paused: boolean; card: Card };
+/** The published card as the database has it; while the database gives no answer, as it was last read (lib/last-good.ts). */
+const cardRow = cache(async (username: string): Promise<Good<Row>> => {
+  const sb = visitorClient(() => FULL);   // always its full time: when no copy is kept yet, only the answer will do
+  if (!sb) return { value: null, from: "live" };
+  return lastGood<Row>(`card:${username}`, async () => {
+    const { data, error } = await sb
       .from("cards")
       // "*": site_paused (migration 0085) is read when it exists, and a database without it still answers.
       .select("*")
       .eq("username", username)
       .maybeSingle();
-    if (!data || data.active === false) return null;
-    const card = data.data as Card | null;
-    if (!card || !card.username) return null;
-    // The row id is the card's real identity (the editor loads by it); the id
-    // inside the JSON can be a stale pre-publish draft id.
-    // Super Admin paused the website (lib/site-ready.ts sitePaused): publicCard shows the card instead.
-    const paused = (data as { site_paused?: boolean }).site_paused === true && !!card.site;
-    // A photo or file that is no longer in the storage is not shown and not offered by the chat (lib/gone-files.ts).
-    return withoutGoneFiles({ ...card, id: data.id, views: data.views ?? 0, ...(paused ? { site: { ...card.site!, paused: true } } : {}) });
-  } catch {
-    return null;
-  }
+    if (error) return { ok: false, value: null };
+    const card = data?.data as Card | null | undefined;
+    if (!data || data.active === false || !card || !card.username) return { ok: true, value: null };
+    return { ok: true, value: { id: data.id, views: data.views ?? 0, paused: (data as { site_paused?: boolean }).site_paused === true, card } };
+  }, { same: (r) => [r.id, r.paused, r.card] });
 });
+
+/** Cloud-published card by username; null if none. Deduped per request. */
+export const fetchCloudCard = cache(async (username: string): Promise<Card | null> => {
+  const row = (await cardRow(username)).value;
+  if (!row) return null;
+  // The row id is the card's real identity (the editor loads by it); the id
+  // inside the JSON can be a stale pre-publish draft id.
+  // Super Admin paused the website (lib/site-ready.ts sitePaused): publicCard shows the card instead.
+  const paused = row.paused && !!row.card.site;
+  // A photo or file that is no longer in the storage is not shown and not offered by the chat (lib/gone-files.ts).
+  return withoutGoneFiles({ ...row.card, id: row.id, views: row.views, ...(paused ? { site: { ...row.card.site!, paused: true } } : {}) });
+});
+
+/** Nobody knows whether this card exists: the database gave no answer and no earlier one is kept. Never to be told as "there is no such card". */
+export const cardUnknown = cache(async (username: string): Promise<boolean> => (await cardRow(username)).from === "unknown");
 
 /** Fire the public view counter; never throws. */
 export async function countCardView(username: string) {
@@ -70,7 +101,7 @@ export async function countCardView(username: string) {
  * a definer function that returns nothing but this flag.
  */
 export const fetchCardExpired = cache(async (username: string): Promise<boolean> => {
-  const sb = getPublicSupabase();
+  const sb = visitorClient();
   if (!sb) return false;
   try {
     const { data } = await sb.rpc("card_owner_state", { p_username: username });
@@ -88,7 +119,7 @@ export const fetchCardExpired = cache(async (username: string): Promise<boolean>
  * Fails open like the lookup above: an error (or a database before migration 0057) shows the card.
  */
 export const fetchCardPaused = cache(async (username: string): Promise<boolean> => {
-  const sb = getPublicSupabase();
+  const sb = visitorClient();
   if (!sb) return false;
   try {
     const { data, error } = await sb.rpc("card_paused", { p_username: username });
@@ -100,7 +131,7 @@ export const fetchCardPaused = cache(async (username: string): Promise<boolean> 
 
 /** Ad tracking ids for a card (own + white-label partner's). Empty when unset. */
 export const fetchCardTracking = cache(async (username: string) => {
-  const sb = getPublicSupabase();
+  const sb = visitorClient();
   if (!sb) return null;
   try {
     const { data } = await sb.rpc("card_tracking", { p_username: username });
@@ -119,19 +150,20 @@ export const fetchCardTracking = cache(async (username: string) => {
 
 /** The owner's own domain for a card (verified), bare domain preferred over www; null when none. */
 export const fetchCardDomain = cache(async (username: string): Promise<string | null> => {
-  const sb = getPublicSupabase();
+  const sb = visitorClient(() => FULL);
   if (!sb) return null;
-  try {
-    const { data } = await sb.from("card_domains").select("domain").eq("username", username).eq("verified", true);
+  return (await lastGood<string>(`domain:${username}`, async () => {
+    const { data, error } = await sb.from("card_domains").select("domain").eq("username", username).eq("verified", true);
+    if (error) return { ok: false, value: null };
     const list = ((data ?? []) as { domain: string }[]).map((r) => r.domain).sort((a, b) => Number(a.startsWith("www.")) - Number(b.startsWith("www.")) || a.length - b.length);
-    return list[0] ?? null;
-  } catch { return null; }
+    return { ok: true, value: list[0] ?? null };
+  })).value;
 });
 
 /** The card owner's account username — the "Get your own Shubhora" button carries it as the introducer. Null when
  *  the owner has not chosen one yet (accounts from before usernames) or the lookup fails; never throws. */
 export const fetchCardOwnerUsername = cache(async (username: string): Promise<string | null> => {
-  const sb = getPublicSupabase();
+  const sb = visitorClient();
   if (!sb) return null;
   try {
     const { data } = await sb.rpc("card_owner_username", { p_card: username });

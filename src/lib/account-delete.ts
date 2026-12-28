@@ -16,6 +16,7 @@
 //   5. one line in audit_log (no name, no number): the id, when, and the payment references, because invoices must outlive the account.
 // Not done here, because nothing in the app can do it yet (reported to the owner): the files in storage (media/poster|crm|ai-media|quotes/<id>/,
 // biz-docs/<id>/, the poster pictures on the server's disk) and the bridge's folder for this account (it only knows "log out").
+import { forgetGood } from "@/lib/last-good";
 import { SUPA_URL, serviceHeaders, svc } from "@/lib/service";
 
 export type AuthUser = {
@@ -166,6 +167,7 @@ export async function deleteAccount(u: AuthUser, hands: Hands, when: Date = new 
   if (staff) done.staff_logins = staff;
   if (slugs.length) {
     const list = slugs.map((s) => `"${s}"`).join(",");
+    await forgetGood(slugs.flatMap((s) => [`card:${s}`, `domain:${s}`]));
     for (const t of ["card_events", "card_translations"]) { const n = await removeRows(`${t}?username=in.(${list})`); if (n) done[t] = n; }
   }
   for (const [table, col] of LEFT_BEHIND) { const n = await removeRows(`${table}?${col}=eq.${id}`); if (n) done[table] = n; }

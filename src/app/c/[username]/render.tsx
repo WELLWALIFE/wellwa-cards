@@ -6,7 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { headers, cookies } from "next/headers";
 import { getCardByUsername } from "@/lib/sample-data";
-import { fetchCloudCard, countCardView, getPublicSupabase, fetchCardExpired, fetchCardPaused, fetchCardTracking, fetchCardDomain, fetchCardOwnerUsername, findCardByLooseLink } from "@/lib/supabase/public";
+import { fetchCloudCard, cardUnknown, countCardView, getPublicSupabase, fetchCardExpired, fetchCardPaused, fetchCardTracking, fetchCardDomain, fetchCardOwnerUsername, findCardByLooseLink } from "@/lib/supabase/public";
 import { CardPaused } from "@/components/card-paused";
 import { CardPixels, PixelNotice } from "@/components/card-pixels";
 import { CardAppBar } from "@/components/card-app-bar";
@@ -16,6 +16,7 @@ import { SiteView } from "@/components/site-view";
 import { siteDesign } from "@/lib/site-style";
 import { lookOf } from "@/lib/looks";
 import { brandForHost } from "@/lib/brand";
+import { soon } from "@/lib/last-good";
 import { PLATFORM_HOSTS, SITE_URL } from "@/lib/site-url";
 import { cut, productDescription, seoDescription, seoJsonLd, seoKeywords, seoTitle } from "@/lib/seo";
 import { reviewMarkup, reviewStarsOn, type GoogleRating } from "@/lib/review-stars";
@@ -49,6 +50,9 @@ const withLists = (b: CardBlock): CardBlock => {
 // card that was deleted must 404, not silently fall back to built-in demo data.
 export async function loadCard(username: string) {
   const cloud = await fetchCloudCard(username);
+  // No answer from the database and no earlier copy of this card: "try again" (500), never "there is no such card" (404), which would also
+  // take the website out of Google.
+  if (!cloud && await cardUnknown(username)) throw new Error("The database gives no answer; this card could not be read.");
   const raw = cloud ?? (getPublicSupabase() ? null : getCardByUsername(username));
   // The stored JSON is read as it is: a row saved half-way (no pages, a page with no blocks, no links) must still open,
   // not answer 500 on `card.pages.find` / `card.links.find` further down.
@@ -76,14 +80,11 @@ const pageOf = (card: Card, slug?: string | null): CardPage | null =>
 
 /** Where this card lives: the canonical origin+path of its home, and the base for page links on this host. */
 /** The owner's id (service read; a failed lookup is null). Asked once per request: the title and the page both need it. */
-export const ownerIdOf = cache(async (username: string): Promise<string | null> => {
-  try { return (await restAsService<{ owner_id: string }[]>(`cards?username=eq.${encodeURIComponent(username)}&select=owner_id&limit=1`)).data?.[0]?.owner_id ?? null; } catch { return null; }
-});
-const ownerPackageOf = cache(async (username: string) => packageOf(await ownerIdOf(username)).catch(() => null));
-const ordersOnFor = cache(async (username: string): Promise<boolean> => {
-  try { const id = await ownerIdOf(username); return id ? await addonOn(id, "orders") : false; } catch { return false; }
-});
-const updatesOf = cache(async (username: string) => recentUpdates(username, 4, await ownerIdOf(username)));
+export const ownerIdOf = cache((username: string): Promise<string | null> => soon(
+  restAsService<{ owner_id: string }[]>(`cards?username=eq.${encodeURIComponent(username)}&select=owner_id&limit=1`).then((r) => r.data?.[0]?.owner_id ?? null), null));
+const ownerPackageOf = cache((username: string) => soon(ownerIdOf(username).then(packageOf), null));
+const ordersOnFor = cache((username: string): Promise<boolean> => soon(ownerIdOf(username).then((id) => (id ? addonOn(id, "orders") : false)), false));
+const updatesOf = cache((username: string) => soon(ownerIdOf(username).then((id) => recentUpdates(username, 4, id)), []));
 
 /**
  * Starts every database read a card page needs at the same time as the card itself (22 Dec 2026). The database is about 0.2 s away and
@@ -110,7 +111,7 @@ export async function premiumOf(username: string, site: unknown): Promise<boolea
 export async function addresses(card: Card) {
   const host = ((await headers()).get("host") ?? "").toLowerCase().split(":")[0];
   const onPlatform = !host || PLATFORM_HOSTS.has(host) || host.startsWith("localhost") || host === "127.0.0.1";
-  const [brand, own] = await Promise.all([brandForHost(host), fetchCardDomain(card.username)]);
+  const [brand, own] = await Promise.all([soon(brandForHost(host), null), fetchCardDomain(card.username)]);
   const home = own ? `https://${own}` : brand ? `https://${card.username}.${brand.baseDomain}` : `${SITE_URL}/c/${card.username}`;
   // Links between pages stay on the host the visitor is on.
   const linkBase = onPlatform ? `/c/${card.username}` : "";

@@ -13,6 +13,7 @@ is suddenly missing, the watchman tells the owners (job `db-backup`).
 - NOT in it: **passwords** (the service hands them out to nobody; Supabase's own backup on the Pro plan has them), `franchise-kyc`
   (identity papers: the fewer copies the better), videos the app made, the server itself (code is in git; `.env.local` and the WhatsApp
   links stand only on the server).
+- `/root/.shubhora-last-good/` is something else: the public pages as they were last read, shown while the database gives no answer (`src/lib/last-good.ts`). Also 30 days, also only on the server.
 - Only root may open the folder: the copies hold customers' names and numbers and our keys.
 
 ## Look
@@ -47,3 +48,7 @@ into it and compares every row. The nine marks it prints must be those of `scrip
 seven of nine were equal, and the other two (functions, who may run them) differ only by two unused functions that live does not have
 (`owner_numbers`, `set_plan`) and by comments inside four others. What was found by hand on live and stood in no file is now in
 `0145_as_on_live.sql`. A new real Supabase project was never filled this way.
+The first real copy (28 Dec 2026: 158 tables, 51,877 rows, 8.3 MB, three minutes) was played back the same day on the server itself: 214 of
+214 logins, 51,659 rows compared, all the same (the four old `*_backup_2026…` tables are in the copy but no file makes them). 13 seconds,
+less than 900 MB of memory. The library for it is not kept there: copy `node_modules/@electric-sql/pglite` to a folder on the server
+first and remove it afterwards. Photos: 167 of 642 after the first night, the rest at 20 MB a night.

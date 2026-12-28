@@ -13,6 +13,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "test";
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon";
 process.env.WA_BRIDGE_URL = "http://manager.test";
 process.env.CRON_KEY = "k";
+process.env.WATCH_DB_AGAIN_MS = "1";
 const OWNER = "11111111-1111-4111-8111-111111111111", FAR = "2099-01-01T00:00:00.000Z", H = 3600_000;
 const CUST = "919000000009", OWNER_PHONE = "919111111111";
 
@@ -25,6 +26,11 @@ function reset() {
 const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json" } });
 globalThis.fetch = async (input, init = {}) => {
   const url = String(input), method = init.method ?? "GET", body = init.body ? JSON.parse(init.body) : null;
+  if (S.db && url.startsWith("http://db.test/")) {   // the database refuses (a status) or is not there
+    const a = S.db(url);
+    if (a === "gone") throw new TypeError("fetch failed");
+    if (a) return json({ message: "Service for this project is restricted: exceed_egress_quota" }, a);
+  }
   if (url === "http://manager.test/send") {
     S.sends.push(body.to);
     const a = body.to === CUST ? S.custAnswer : S.ownerAnswer;
@@ -219,6 +225,22 @@ test("watchman: before migration 0133 (no book) it still watches the server and 
   reset(); S.book = false;
   const r = await run(watchman, "watchman");
   assert.equal(r.status, 200); assert.match(r.data.book, /0133/); assert.deepEqual(mine(r.data.problems), []);
+});
+
+test("watchman: a database that refuses everybody or does not answer is told, with the reason; a hiccup rings nobody", async () => {
+  const about = (list) => list.filter((p) => (p.key ?? p) === "database");
+  reset(); S.db = () => 402;
+  const r = await run(watchman, "watchman");
+  assert.equal(about(r.data.problems).length, 1); assert.deepEqual(about(r.data.told), ["database"]);
+  assert.match(S.told.at(-1).text, /limit of its plan is full/); assert.match(S.told.at(-1).text, /402, "Service for this project is restricted: exceed_egress_quota"/);
+  const said = S.told.length; S.db = () => "gone";
+  const again = await run(watchman, "watchman");
+  assert.equal(about(again.data.problems).length, 1); assert.match(about(again.data.problems)[0].text, /does not answer.*no answer/);
+  assert.deepEqual(about(again.data.told), [], "within 6 hours it is not said again, although the book cannot be written"); assert.ok(S.told.length <= said + 1);
+  reset(); let n = 0; S.db = (u) => (/job_runs\?/.test(u) ? 500 : /platform_settings/.test(u) && (n += 1) < 3 ? "gone" : 0);
+  assert.deepEqual(about((await run(watchman, "watchman")).data.problems), []); assert.equal(n, 3);
+  reset(); S.db = (u) => { if (/platform_settings/.test(u)) n += 1; return 0; }; n = 0;
+  await run(watchman, "watchman"); assert.equal(n, 0, "while the book can be read the database is not asked for this");
 });
 
 test("watchman: without the cron key — refused", async () => {

@@ -1,51 +1,59 @@
 // Custom-domain routing for verified customer domains and white-label brands.
 import { PLATFORM_HOSTS, SITE_HOST, SITE_URL } from "@/lib/site-url";
 import { ownBlogPath } from "@/lib/biz";
+import { lastGood, type Answer } from "@/lib/last-good";
 import { pageOk } from "@/lib/staff";
 import { NextResponse, type NextRequest } from "next/server";
 
 const SUPA = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const OWN = new Set([...PLATFORM_HOSTS, "localhost", "127.0.0.1"]);
-const cache = new Map<string, { username: string | null; own: boolean; at: number }>();
+type Host = { username: string | null; own: boolean };
+const cache = new Map<string, Host & { at: number }>();
 const TTL = 60_000;
 const MAX_CACHE = 1000;
 
-/** The card served on this host, and whether the host is the member's OWN domain (not a white-label brand's subdomain). */
-async function resolveDomain(host: string): Promise<{ username: string | null; own: boolean } | null> {
+/** Asks the database whose host this is. A refusal is no answer: it must never be remembered as "nobody's". */
+async function askHost(host: string): Promise<Answer<Host>> {
+  const auth = { apikey: ANON, Authorization: `Bearer ${ANON}` };
+  const signal = AbortSignal.timeout(6000);
+  const exact = await fetch(
+    `${SUPA}/rest/v1/card_domains?domain=eq.${encodeURIComponent(host)}&verified=is.true&select=username`,
+    { headers: auth, cache: "no-store", signal },
+  );
+  if (!exact.ok) return { ok: false, value: null };
+  const mine = ((await exact.json()) as { username: string }[])[0]?.username;
+  if (mine) return { ok: true, value: { username: mine, own: true } };
+  const brand = await fetch(`${SUPA}/rest/v1/rpc/resolve_brand_host`, {
+    method: "POST",
+    headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_host: host }),
+    cache: "no-store", signal,
+  });
+  if (!brand.ok) return { ok: false, value: null };
+  const theirs = ((await brand.json()) as { username: string }[])[0]?.username;
+  return { ok: true, value: theirs ? { username: theirs, own: false } : null };
+}
+
+/** The card served on this host, and whether the host is the member's OWN domain (not a white-label brand's subdomain).
+ *  null = the database gives no answer and nobody knows. An answer from before is used as long as there is no new one: this process'
+ *  own, else the one kept on the disk (lib/last-good.ts). */
+async function resolveDomain(host: string): Promise<Host | null> {
   const hit = cache.get(host);
   if (hit && Date.now() - hit.at < TTL) return hit;
-  if (!SUPA || !ANON) return null;
+  if (!SUPA || !ANON) return { username: null, own: false };
 
-  const auth = { apikey: ANON, Authorization: `Bearer ${ANON}` };
-  let username: string | null = null;
-  let own = false;
-  try {
-    const exact = await fetch(
-      `${SUPA}/rest/v1/card_domains?domain=eq.${encodeURIComponent(host)}&verified=is.true&select=username`,
-      { headers: auth, cache: "no-store" },
-    );
-    if (exact.ok) username = ((await exact.json()) as { username: string }[])[0]?.username ?? null;
-    own = !!username;
-
-    if (!username) {
-      const brand = await fetch(`${SUPA}/rest/v1/rpc/resolve_brand_host`, {
-        method: "POST",
-        headers: { ...auth, "Content-Type": "application/json" },
-        body: JSON.stringify({ p_host: host }),
-        cache: "no-store",
-      });
-      if (brand.ok) username = ((await brand.json()) as { username: string }[])[0]?.username ?? null;
-    }
-  } catch {
-    return null;
-  }
-
+  const { value, from } = await lastGood<Host>(`host:${host}`, () => askHost(host));
+  if (from === "unknown") return hit ?? null;
   if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value as string);
-  const got = { username, own, at: Date.now() };
+  // One from before stands for twenty seconds, then the database is asked again.
+  const got = { username: value?.username ?? null, own: value?.own ?? false, at: from === "live" ? Date.now() : Date.now() - TTL + 20_000 };
   cache.set(host, got);
   return got;
 }
+
+/** A customer's own address while nobody can say whose it is: "try again", never Shubhora's own home page. */
+const tryAgain = () => new NextResponse(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Please try again</title><body style="margin:0;min-height:90vh;display:flex;align-items:center;justify-content:center;font:16px/1.5 system-ui,sans-serif;color:#222;text-align:center;padding:24px"><div><h1 style="font-size:20px;margin:0 0 8px">This website is not opening right now</h1><p style="margin:0 0 4px">Please try again in a minute.</p><p style="margin:0 0 20px">यह website अभी नहीं खुल रही। एक minute बाद दोबारा खोलें।</p><a href="" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#222;color:#fff;text-decoration:none">Try again</a></div></body></html>`, { status: 503, headers: { "content-type": "text/html; charset=utf-8", "retry-after": "60", "cache-control": "no-store" } });
 
 /** A staff login's phone carries its ticks in a cookie (lib/staff-client.ts): the owner's screens send it to its own Home before anything
  *  is drawn. Only the way of the screens — every server route checks the login itself (lib/staff-server.ts). */
@@ -65,7 +73,8 @@ export async function proxy(req: NextRequest) {
   if (!host || OWN.has(host) || host.length > 253 || !/^[a-z0-9.-]+$/.test(host)) return NextResponse.next();
 
   const got = await resolveDomain(host);
-  const username = got?.username ?? null;
+  if (!got) return tryAgain();
+  const username = got.username;
   if (!username) return NextResponse.next();
   const url = req.nextUrl.clone();
   const p = url.pathname;

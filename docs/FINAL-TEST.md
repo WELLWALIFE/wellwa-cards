@@ -129,7 +129,8 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 | 9 | Same bill sent twice at one moment | repaired | was an error for the second tap, now the saved bill | next deploy |
 | 11 | 68 screens on a computer, 83 at phone width | PASS | no error, blank or sideways scroll. Small: some links under 32 px high, Help button over a dropdown in /poster/orders/setup | |
 | 11 | Jobs, disk, memory | PASS | watchman: no problems; disk 43% | |
-| 11 | Play Store app, iPhone, weak network, backup restored | NOT TESTED | needs a phone / a throw-away database | |
+| 11 | Play Store app, iPhone, weak network | NOT TESTED | needs a phone | |
+| 11 | The nightly copy made on the server and played back into a throw-away database (28 Dec) | PASS | 51,659 rows compared, all the same; 214 of 214 logins. Into a real new Supabase project: NOT TRIED | |
 | 1 | Signed-out visitor on all 370 API addresses again (27 Dec, after round 2) | PASS | nothing private: 217 × 401, 116 × 405, 13 harmless answers | |
 | 1 | Many wrong logins | PASS | 10 answered 401, then 429; now also 100 for one address | 27 Dec night |
 | 1 | Google / Facebook login link sent to somebody else | repaired | it landed in the sender's account | 27 Dec night |
@@ -192,3 +193,6 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 | 3 | Changing and adding rows in another account, past the app (live: @Next_Level's login against the owner's test account) | PASS | 123 tables: changing did nothing on 82 and was refused on 41, adding refused on all. Deleting NOT TRIED | |
 | 3 | The live database's rules, guards and functions against our files | PASS | 157 tables, all with rules on; 111 rules, each tied to the account; 85 functions | |
 | 3 | Routes that read a row by its id with the server's key (read in the code, 234 places) | repaired | one did not ask whose it is: the month plan's posters | 28 Dec, evening |
+| 1, 3 | Signed in as one account, asking the app's own routes for another account's things by id (live, 28 Dec, reading only) | PASS | 90 routes: 403 / 404, or only the caller's own things; three that can start a picture or a video were left out | |
+| 11 | The database refuses everybody, is silent, comes back; the server starts again in between (stand-in database, real build, 28 Dec) | repaired | a customer's website said "not available" (404) and their own domain opened Shubhora's home page; now the page as last read. Login, new enquiries and the AI chat need the database | 28 Dec, evening |
+| 11 | The owners are told when the database stops | repaired | the watchman skipped it; now by e-mail, with the reason (tests; no real outage) | 28 Dec, evening |
