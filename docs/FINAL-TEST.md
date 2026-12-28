@@ -117,7 +117,8 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 | 1 | Sign-up from zero, passwords, two devices, staff login, many wrong logins | NOT TESTED | needs the owner's hands / a test account | |
 | 2 | Prices agree everywhere | FAIL | /pricing: Website Standard 2,999 a year, Premium 5,999 a year, Growth 2,999 a month. My plan, /poster/start-plan, Terms and Refund still say "Standard" 2,999 a month with website and "Premium" 5,999 first month then monthly. Owner to decide. Home page FAQ (1st month free) corrected 26 Dec | next deploy (FAQ only) |
 | 2 | Server sets the amount, one payment given once, false signature | PASS by reading + false signature refused live | no real payment made | |
-| 2 | Real payment, renewal, webhook ticks at Razorpay | NOT TESTED | owner | |
+| 2 | Webhook ticks at Razorpay | PASS | 28 Dec 2026, 17:43 IST: all 21 events saved and read again; automatic capture is on | |
+| 2 | Real payment, renewal | NOT TESTED | owner; a payment link of Rs 100 is enough for the first look | |
 | 3 | A normal login reading 140 tables with the public key | PASS | only public cards, prices, own rows. cards.data.botKnowledge is readable by everybody (known) | |
 | 3 | Webhooks and cron without the key | PASS | 400 / 401 | |
 | 4 | All 341 addresses of the sitemap | PASS | all 200 | |
