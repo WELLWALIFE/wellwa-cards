@@ -7,7 +7,8 @@ import { BILL_COLS, billTotals, buyerState, returnLines, returnedQty, type BillR
 import { askForReview, prefsOf } from "@/lib/customer-send";
 import { advanceOnBill, billCancelled, openAdvances, receiptOf } from "@/lib/papers-server";
 import { advanceLeft } from "@/lib/papers";
-import { stopLocked } from "@/lib/books-lock-server";
+import { notSavedNow, stopLocked } from "@/lib/books-lock-server";
+import { putOldPhoneBack, takeOldPhone } from "@/lib/mobile-exchange";
 import { closedMonths } from "@/lib/gst-filing-server";
 import { billNumbers } from "@/lib/gst-server";
 import { istDate } from "@/lib/jewellery-reports";
@@ -88,7 +89,12 @@ export async function PATCH(request: Request, { params }: Ctx) {
         const at = [{ day }, ...early.filter((p) => !job?.payments?.some((q) => q.at === p.at && q.mode === p.mode)).map((p) => ({ day: istDate(p.at) }))], stop = await stopLocked(scope.ownerId, at);
         if (stop) return stop.status === 409 && !(await jobOf()) ? (await stopLocked(scope.ownerId, at, { en: "Use “Return items” instead: it counts in this month.", hi: "इसकी जगह “सामान वापसी” करें: वह इस महीने में गिनी जाएगी।" })) ?? stop : stop;
       }
+      // An old phone taken in exchange on it goes back to the customer: out of stock, its purchase cancelled (lib/mobile-exchange.ts).
+      const old = await takeOldPhone(scope.ownerId, bill, access.name);
+      if (old.k === "busy") return notSavedNow();
+      if (old.k === "stop") return NextResponse.json({ error: old.say.en, hi: old.say.hi }, { status: 409 });
       const next = await save({ status: "cancelled", cancel_reason: `${reason} — ${access.name}` });
+      if (!next && old.k === "taken") await putOldPhoneBack(scope.ownerId, old);
       // Made from challans: they open again and their goods stay out, so the stock is not touched here.
       if (next && bill.kind === "sale" && !(await billCancelled(scope.ownerId, bill))) {
         // A repair bill: its parts stay on the job (they left the stock there), and the job opens again as "ready".
@@ -96,7 +102,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
         if (job) await restAsService(`ms_jobs?id=eq.${job.id}&owner_id=eq.${scope.ownerId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "ready", bill_id: null, delivered_at: null, updated_at: new Date().toISOString(), events: [...(job.events ?? []), { at: new Date().toISOString(), by: access.name, text: `Bill ${bill.code} cancelled — job open again` }] }) });
         else await moveStock(scope.ownerId, bill, 1).catch(() => undefined);
       }
-      return out(next);
+      return next && old.k === "taken" ? NextResponse.json({ bill: hideBillCost(next, access), note: old.say }) : out(next);
     }
     case "return": {
       // Goods come back: a credit note for those pieces at what was really paid. It first clears this bill's udhaar; the rest
