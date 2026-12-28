@@ -59,7 +59,7 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-border">
         <div className="max-w-6xl mx-auto px-5 py-5 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <p className="mono text-xs text-faint">© 2026 {BRAND} · a brand of {LEGAL_NAME}</p>
+          <p className="mono text-xs text-faint">© {new Date().getFullYear()} {BRAND} · a brand of {LEGAL_NAME}</p>
           <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
             <p className="mono text-xs text-faint">You think it. We build it.</p>
             {/* Two staff doors: Staff Admin (the partner / MLM panel) and Super Admin (the company's /admin — its own

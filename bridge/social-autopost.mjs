@@ -520,6 +520,8 @@ async function googleMain() {
       if (!r.ok) throw new Error(j.error?.message || `google ${r.status}`);
       await rest(`google_accounts?user_id=eq.${g.user_id}`, { method: "PATCH", body: JSON.stringify({ last_auto_post: date, last_error: "" }) });
       await rest("social_posts", { method: "POST", body: JSON.stringify({ user_id: g.user_id, provider: "google", poster_id: poster.id, caption, remote_id: j.name ?? "", status: "ok" }) }).catch(() => {});
+      // the month plan knows this day went out ("Plan again" leaves it as it is), as it does for Facebook, Instagram and WhatsApp
+      await rest(`poster_calendar?profile_id=eq.${prof.id}&for_date=eq.${date}&kind=neq.skip`, { method: "PATCH", body: JSON.stringify({ status: "done" }) }).catch(() => null);
       console.log(`  ok google ${g.location_title}`);
     } catch (e) {
       console.log(`  FAIL google ${g.location_title}: ${e.message}`);

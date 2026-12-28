@@ -22,7 +22,7 @@ const uid = (n) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
 let W, server, base;
 function reset(accounts = []) {
   W = { accounts, statusPlan: {}, statusCalls: [], sendCalls: [], sendPlan: {}, notes: [], posts: [], marks: [], log: new Set(), logFails: false, hold: [],
-    reportUsers: [] };
+    reportUsers: [], google: [], gmb: [], gmbFails: false, cal: [] };
 }
 before(async () => {
   server = createServer(async (req, res) => {
@@ -51,6 +51,16 @@ before(async () => {
       Object.assign(row, body);
       return say(200, [row]);
     }
+    if (p.startsWith("/gmb/v4/")) { W.gmb.push(body); return W.gmbFails ? say(500, { error: { message: "Google is busy" } }) : say(200, { name: "accounts/1/locations/1/localPosts/9" }); }
+    if (t === "google_accounts") {
+      if (req.method === "GET") return say(200, W.google);
+      const row = W.google.find((a) => `eq.${a.user_id}` === q.get("user_id")), or = q.get("or");
+      if (!row || (or && row.last_auto_post === or.match(/neq\.([\d-]+)/)[1])) return say(200, []);
+      Object.assign(row, body);
+      return say(200, [row]);
+    }
+    if (t === "posters" && W.google.length) return say(200, [{ id: "po1", url: "/p.jpg", title: "Theme", caption: "Today's post" }]);
+    if (t === "poster_calendar" && req.method === "PATCH") { W.cal.push([q.get("for_date"), q.get("kind"), body.status].join(" ")); return say(200, []); }
     if (t === "social_posts") { W.posts.push(body); return say(201, []); }
     if (t === "poster_profiles") {
       if (q.get("is_default")) return say(200, W.reportUsers.map((u) => ({ user_id: u, phone: "9000000001", name: "Shop", lang: "en" })));
@@ -86,6 +96,7 @@ for (const f of ["monthly-report.mjs", "job-runs.mjs", "post-slot.mjs", "meta-ve
   swap("async function prepareDay(", "async function prepareDayReal(");
   swap("async function statusVideoFor(", "async function statusVideoForReal(");
   swap("const waLinked = (userId) => {", "const waLinked = () => true; const waLinkedReal = (userId) => {");
+  swap("https://mybusiness.googleapis.com/v4/", "${process.env.GMB_BASE}/v4/");
   src += `\nasync function prepareDay(userId) { return (process.env.SKIP_USERS || "").split(",").includes(userId) ? null : { url: "/p.jpg", poster: { id: null }, caption: "Today's post", cal: null, link: { url: "" }, join: "" }; }\nasync function statusVideoFor() { throw new Error("no video in the test"); }\n`;
   fs.writeFileSync(path.join(bdir, "social-autopost.mjs"), src);
 }
@@ -93,7 +104,7 @@ fs.writeFileSync(path.join(tmp, "clock.mjs"), `const R = Date, off = R.parse(pro
 
 function start(script, args = [], extra = {}) {
   const proc = spawn(process.execPath, [...(extra.FAKE_NOW ? ["--import", path.join(tmp, "clock.mjs")] : []), path.join(bdir, script), ...args], { cwd: tmp, stdio: ["ignore", "pipe", "pipe"],
-    env: { PATH: process.env.PATH, NEXT_PUBLIC_SUPABASE_URL: `${base}/db`, SUPABASE_SERVICE_ROLE_KEY: "test", NEXT_PUBLIC_SITE_URL: `${base}/site`, WA_BRIDGE_URL: `${base}/mgr`, AUTOPOST_RETRY_MS: "40", FAKE_DATE: DATE, ...extra } });
+    env: { PATH: process.env.PATH, NEXT_PUBLIC_SUPABASE_URL: `${base}/db`, SUPABASE_SERVICE_ROLE_KEY: "test", NEXT_PUBLIC_SITE_URL: `${base}/site`, WA_BRIDGE_URL: `${base}/mgr`, GMB_BASE: `${base}/gmb`, AUTOPOST_RETRY_MS: "40", FAKE_DATE: DATE, ...extra } });
   let out = ""; proc.stdout.on("data", (c) => { out += c; }); proc.stderr.on("data", (c) => { out += c; });
   return { proc, out: () => out, done: new Promise((r) => proc.on("exit", (code) => r(code))) };
 }
@@ -164,6 +175,21 @@ test("a skipped account gives its turn back (nothing posted, nothing tried), and
   assert.equal(await r.done, 0, r.out());
   assert.equal(W.statusCalls.length, 0); assert.equal(W.posts.length, 0);
   assert.deepEqual([row(1).last_auto_post, row(2).last_auto_post, row(3).last_auto_post], [YESTERDAY, null, YESTERDAY]);
+});
+
+test("Google: posted once a day, and the month plan then knows this day went out; a refused post leaves the plan as it was", async () => {
+  const g = (n) => ({ user_id: uid(n), auto_post: true, status: "ok", refresh_token: "r", access_token: "t", token_expires_at: "2099-01-01T00:00:00Z", location_name: "accounts/1/locations/1", location_title: `Shop ${n}`, last_auto_post: YESTERDAY, post_slot: null });
+  reset(); W.google = [g(1)];
+  const r = start("social-autopost.mjs", ["--now"]);
+  assert.equal(await r.done, 0, r.out());
+  assert.equal(W.gmb.length, 1); assert.equal(W.gmb[0].summary, "Today's post");
+  assert.deepEqual(W.cal, [`eq.${DATE} neq.skip done`]);
+  assert.equal(await start("social-autopost.mjs", ["--now", "--slot=morning"]).done, 0);
+  assert.equal(W.gmb.length, 1); assert.equal(W.cal.length, 1);
+
+  reset(); W.google = [g(2)]; W.gmbFails = true;
+  assert.equal(await start("social-autopost.mjs", ["--now"]).done, 0);
+  assert.equal(W.gmb.length, 1); assert.deepEqual(W.cal, []); assert.equal(W.notes.length, 1);
 });
 
 /* ---------------- the monthly report ---------------- */

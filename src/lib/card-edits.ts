@@ -8,6 +8,7 @@
 import type { Card, CardBlock, CardPage, SiteLayouts, SiteStyle } from "@/lib/types";
 import { cleanStyle } from "@/lib/site-style";
 import { cleanNotice, activeNotice } from "@/lib/notice";
+import { nearYear } from "@/lib/near-year";
 
 export type EditOp =
   | { op: "remove_block"; id: string }
@@ -88,7 +89,7 @@ export function cleanOps(raw: unknown): EditOp[] {
         if (columns.length >= 2 && rows.length) out.push({ op: "set_table", ...(id ? { id } : {}), ...(S(o.page, 40) ? { page: S(o.page, 40) } : {}), title: S(o.title, 80) || "Price list", columns, rows, ...(S(o.note, 160) ? { note: S(o.note, 160) } : {}) });
         break;
       }
-      case "set_notice": if (S(o.text, 140)) out.push({ op: "set_notice", text: S(o.text, 140), ...(S(o.sub, 200) ? { sub: S(o.sub, 200) } : {}), ...(S(o.label, 40) ? { label: S(o.label, 40) } : {}), ...(S(o.url, 300) ? { url: S(o.url, 300) } : {}), ...(o.mode === "popup" || o.mode === "both" ? { mode: o.mode } : o.mode === "bar" ? { mode: "bar" } : {}), ...(/^\d{4}-\d{2}-\d{2}$/.test(S(o.until, 10)) ? { until: S(o.until, 10) } : {}) }); break;
+      case "set_notice": if (S(o.text, 140)) out.push({ op: "set_notice", text: S(o.text, 140), ...(S(o.sub, 200) ? { sub: S(o.sub, 200) } : {}), ...(S(o.label, 40) ? { label: S(o.label, 40) } : {}), ...(S(o.url, 300) ? { url: S(o.url, 300) } : {}), ...(o.mode === "popup" || o.mode === "both" ? { mode: o.mode } : o.mode === "bar" ? { mode: "bar" } : {}), ...(/^\d{4}-\d{2}-\d{2}$/.test(S(o.until, 10)) ? { until: nearYear(S(o.until, 10)) } : {}) }); break;
       case "clear_notice": out.push({ op: "clear_notice" }); break;
     }
   }

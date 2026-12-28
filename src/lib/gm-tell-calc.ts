@@ -7,6 +7,7 @@ import { cleanEvent, cleanWrite, type Draft, type EventWant, type WriteWant } fr
 import { OUTSIDE, OUTSIDE_KEYS } from "@/lib/outside-help";
 import type { EditOp } from "@/lib/card-edits";
 import { cleanDays, cleanKind, cleanTimes } from "@/lib/partner-calc";
+import { nearYear } from "@/lib/near-year";
 
 export const STAGES = ["new", "contacted", "interested", "follow_up", "visit_fixed", "visit_done", "converted", "lost"] as const;
 export type Stage = (typeof STAGES)[number];
@@ -126,10 +127,10 @@ const whole = (v: unknown, max = 1e6): number | null => { const n = amount(v); r
 const above0 = (v: unknown): number | null => { const n = amount(v); return n !== null && n > 0 ? n : null; };
 const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 /** "2026-12-25T11:00", India time, as the AI is asked to write it. "" when it is anything else. */
-const at = (v: unknown) => { const s = S(v, 20); return AT.test(s) && !Number.isNaN(Date.parse(`${s}:00+05:30`)) ? s : ""; };
+const at = (v: unknown) => { const s = S(v, 20); return AT.test(s) && !Number.isNaN(Date.parse(`${s}:00+05:30`)) ? nearYear(s) : ""; };
 /** That time as the database keeps it. */
 export const atIso = (v: string) => new Date(`${v}:00+05:30`).toISOString();
-const dayOnly = (v: unknown) => { const d = S(v, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00+05:30`)) ? d : ""; };
+const dayOnly = (v: unknown) => { const d = S(v, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00+05:30`)) ? nearYear(d) : ""; };
 const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? (v as T) : d);
 const mode = (v: unknown): "" | PayMode => (PAY_MODES.includes(v as PayMode) ? (v as PayMode) : "");
 
@@ -199,7 +200,7 @@ export function cleanRouted(raw: unknown): Routed {
     case "hello": return { kind: "hello" };
     case "web": { const question = S(o.question, 600); return question.length >= 3 ? { kind: "web", question, links: (Array.isArray(o.links) ? o.links : []).filter((x): x is string => typeof x === "string").slice(0, 3).map((x) => x.trim().slice(0, 500)).filter(Boolean) } : { kind: "none" }; }
     case "write": { const want = cleanWrite(o); return want ? { kind: "write", want } : { kind: "none" }; }
-    case "event": { const event = cleanEvent(o); return event ? { kind: "event", event } : { kind: "none" }; }
+    case "event": { const event = cleanEvent(o); return event ? { kind: "event", event: { ...event, at: nearYear(event.at) } } : { kind: "none" }; }
     case "profile": return { kind: "profile" };
     case "gform": return { kind: "gform", about: S(o.about, 600) };
     case "outside": { const key = S(o.key, 30); return { kind: "outside", key: OUTSIDE_KEYS.includes(key) ? key : "" }; }

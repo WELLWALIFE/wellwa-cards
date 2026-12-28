@@ -1,6 +1,7 @@
 // Bookings (migration 0064): the row type, the time helpers and the texts the reminders send. Isomorphic — the
 // Bookings tab and the phone tab import it in the browser, so nothing server-only lives here (the write is in
 // bookings-server.ts; a node:fs import through poster-server broke the Leads page build, 9 Oct 2026).
+import { nearYear } from "@/lib/near-year";
 
 export type BookingStatus = "booked" | "done" | "cancelled" | "no_show";
 export type Booking = {
@@ -15,7 +16,7 @@ export const IST = "Asia/Kolkata";
 
 /** "2026-10-09T16:00" (as the AI or the form writes it, India time) → an instant; null when it is not a usable time. */
 export function istInstant(local: string): Date | null {
-  const m = String(local ?? "").trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  const m = nearYear(String(local ?? "").trim()).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
   if (!m) return null;
   const d = new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00+05:30`);
   if (Number.isNaN(d.getTime())) return null;

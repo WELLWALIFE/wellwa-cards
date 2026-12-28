@@ -173,6 +173,14 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 | 2 | Two logins on one phone: half-made ad, reel, video, held bills, stock count, bills made without internet | repaired | each login or shop finds its own work, never another's (tests; Ads, New bill and Log out looked at in a browser with made-up accounts) | 28 Dec, last round |
 | 2 | Notifications of an account that is logged out on this phone | repaired | the phone is taken off before the login ends; not tried with a real notification | 28 Dec, last round |
 | 1 | An account with a long "about" text: "Please log in" from every route, the CRM said "Could not save" | repaired | the login's key was longer than the server took (4,115 of 4,096); limit 16,384 | 28 Dec, last round |
+| 2 | Prices agree everywhere, looked at again on live (28 Dec) | PASS | /pricing, Terms and Refund: Website Standard 2,999 and Premium 5,999 a year, Growth 2,999 a month | one set of plans, 26 Dec |
+| 10 | Public links of the small tools (complaint, event, feedback, course, offer, job, leave, QR for tables, blog) | repaired | dead for nearly every account; now also links already sent work. A TEST job and a TEST application went the whole way and were removed | 28 Dec, noon |
+| 11 | What WhatsApp shows of a link a shop sends | repaired | was Shubhora's own title; now the paper's name and the shop's | 28 Dec, noon |
+| 1 | A login ended on another phone | repaired | "You have been logged out" with "Log in"; tests only, a real second phone NOT TESTED | 28 Dec, noon |
+| 7 | The words on an AI poster | repaired | 2 of 88 had a wrong Hindi word; all 88 and 22 trial pictures read with the new check | 28 Dec, afternoon |
+| 7 | Festival days of 2027 on posters and wishes | repaired | Basant Panchami was 19 days early; 25 moving days worked out from moon and sun, the big ones also in published calendars | 28 Dec, afternoon |
+| 7 | Month plan: a day that had gone out stood there as the next one | repaired | when only Google took it at 4 AM | 28 Dec, afternoon |
+| 6 | "5 January" said in December | repaired | the old year is put right (tests; NOT TESTED with the real AI) | 28 Dec, afternoon |
 | 1 | A login ended on another phone (Log out, new password) | repaired | a bar "You have been logged out" with "Log in"; before, every screen failed with another line for up to an hour | 28 Dec, last round |
 | 9 | Public links of the small tools: complaint, event, feedback, course, offer, job, leave, table QR, blog | repaired | "not found" for nearly every account since 23 Dec; links already sent open too | 28 Dec, last round |
 | 9 | WhatsApp's preview of a bill, quotation, repair, review or form link | repaired | the shop's name and picture, no amount, no customer's name | 28 Dec, last round |

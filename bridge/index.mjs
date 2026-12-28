@@ -280,7 +280,10 @@ const FU_OCCASIONS = [
   { m: 1,  d: 1,  slug: "newyear",      greet: "Happy New Year! ✨" },
   { m: 8,  d: 28, y: 2026, slug: "rakhi",  greet: "Happy Raksha Bandhan! 🪢" },
   { m: 11, d: 8,  y: 2026, slug: "diwali", greet: "Happy Diwali! 🪔" },
-  // holi artwork ships too — add its date here each year (e.g. {m:3,d:XX,y:2027,slug:"holi",greet:"Happy Holi! 🎨"})
+  { m: 3,  d: 22, y: 2027, slug: "holi",   greet: "Happy Holi! 🎨" },
+  { m: 8,  d: 17, y: 2027, slug: "rakhi",  greet: "Happy Raksha Bandhan! 🪢" },
+  { m: 10, d: 29, y: 2027, slug: "diwali", greet: "Happy Diwali! 🪔" },
+  // the moving ones need their date each year; bridge/occasions.test.mjs compares them with occasions.json
 ];
 
 /* Daily AI banner (bridge/banner-daily.mjs writes public/wellwa/followups/daily/

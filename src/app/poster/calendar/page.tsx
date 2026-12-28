@@ -108,9 +108,9 @@ export default function CalendarPage() {
   const posterOf = useMemo(() => Object.fromEntries((data?.posters ?? []).map((p) => [p.for_date, p.url])) as Record<string, string>, [data]);
   const planned = (data?.entries ?? []).filter((e) => e.kind !== "skip");
   const hasAiPlan = planned.some((e) => e.brief?.caption || e.overrides?.title);
-  const nextPost = planned.find((e) => e.for_date >= today && e.status !== "done");
+
   const showPlanCard = planOpen || !hasAiPlan;
-  const next3 = planned.filter((e) => e.for_date >= today && e.status !== "done").slice(0, 3);
+
   /** One word per day: posted (also a day that went out before the plan was made), coming up, or needs a look (a post that failed). */
   const stateOf = (date: string): "done" | "next" | "fix" | "past" | null => {
     const e = byDate[date];
@@ -121,6 +121,9 @@ export default function CalendarPage() {
     if (date < today) return "past"; // gone by with no social post recorded (WhatsApp-only accounts): no alarm
     return "next";
   };
+  // What went out already (also a day only Google took at 4 AM, whose plan row said "planned") is not "next" any more.
+  const next3 = planned.filter((e) => e.for_date >= today && stateOf(e.for_date) !== "done").slice(0, 3);
+  const nextPost = next3[0];
   const counts = (data?.days ?? []).reduce((c, d) => { const s = stateOf(d.date); if (s) { c[s]++; c.all++; } return c; }, { all: 0, done: 0, next: 0, fix: 0, past: 0 });
   const photoCount = (data?.products ?? []).filter((p) => p.photo_url).length;
   const shown = (date: string) => show === "all" || stateOf(date) === show;

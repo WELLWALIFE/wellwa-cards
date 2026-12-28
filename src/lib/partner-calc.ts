@@ -5,6 +5,7 @@
 // Every clock time here is India time; the server's own clock is UTC.
 import { addDays, weekdayOf, type SelfItem } from "@/lib/ai-manager-calc";
 import type { Speak } from "@/lib/gm-calc";
+import { nearYear } from "@/lib/near-year";
 
 const IST = 5.5 * 3600_000;
 export const SNOOZE_MIN = 10, NUDGE_MIN = 15, MISSED_MIN = 90, LATE_MIN = 30, MAX_TIMES = 8;
@@ -230,7 +231,7 @@ export function selfFields(c: SelfInput, nowMs: number, partner: boolean): { row
   const until = repeat && isDay(c.until) && c.until >= today ? c.until : null;
   let due: string | null = null, on_day: number | null = null;
   if (!repeat) {
-    const raw = typeof c.due === "string" ? c.due.trim() : "", at = raw ? Date.parse(/(z|[+-]\d{2}:?\d{2})$/i.test(raw) ? raw : `${raw.length === 16 ? `${raw}:00` : raw}+05:30`) : NaN;
+    const raw = typeof c.due === "string" ? nearYear(c.due.trim()) : "", at = raw ? Date.parse(/(z|[+-]\d{2}:?\d{2})$/i.test(raw) ? raw : `${raw.length === 16 ? `${raw}:00` : raw}+05:30`) : NaN;
     if (Number.isFinite(at)) due = new Date(at).toISOString();
     else if (times.length) { const t = istMs(today, times[0]); due = new Date(t > nowMs ? t : istMs(addDays(today, 1), times[0])).toISOString(); }
     times = []; days = [];

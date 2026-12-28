@@ -27,6 +27,7 @@ import { ruleWhen } from "@/lib/gm-rules-calc";
 import { rateLimited } from "@/lib/api-security";
 import { partnerReady, partnerSpeak, ringReplies, scheduleSelf } from "@/lib/partner-server";
 import { autoStopFor } from "@/lib/customer-send";
+import { nearYear } from "@/lib/near-year";
 
 export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string; morning_hour: number; cmd_read_until: string | null; attendance: boolean; paid_leaves: number; salary_month: string | null; att_proof?: string; self_day?: string | null; line_phone?: string; watch?: Watch };
 export type MgrUnit = { id: string; owner_id: string; name: string; about: string; lat?: number | null; lng?: number | null };
@@ -356,7 +357,7 @@ async function saidJobs(all: All, jobs: SaidJob[], techs: { name?: string; phone
     if (!city) { out.push(`❓ ${JOB_HI[kind]} (${customer || customer_phone}): किस शहर में? नाम, number और शहर एक ही message में लिखें।`); continue; }
     const title = (j.title ?? "").slice(0, 200) || JOB_HI[kind];
     if (sameJob(all.tasks, { kind, city, customer, customer_phone, title }, Date.now())) continue;
-    const at = j.due && !Number.isNaN(Date.parse(`${j.due}:00+05:30`)) ? new Date(`${j.due}:00+05:30`) : null;
+    const jobAt = nearYear(j.due ?? ""), at = jobAt && !Number.isNaN(Date.parse(`${jobAt}:00+05:30`)) ? new Date(`${jobAt}:00+05:30`) : null;
     const got = await giveJob(all, { kind, city, customer, customer_phone, title, address: (j.address ?? "").slice(0, 300), due_at: at && at.getTime() > Date.now() ? at.toISOString() : null });
     if (got) out.push(got.tech ? `✅ ${jobLine(got.task)} → ${got.tech.name} को दे दिया` : `⏳ ${jobLine(got.task)}: इस शहर में technician नहीं है, काम रुका है`);
   }
@@ -615,9 +616,9 @@ async function readTeam(all: All, stats: Stats) {
     if (all.round6) {
       const mine = new Set(stockFor(all, p.id).map((x) => x.id));
       for (const m of Array.isArray(got.stock) ? got.stock : []) if (mine.has(m?.id) && typeof m.delta === "number") await moveStock(all, m.id, m.delta, p.id, (got.line ?? "").slice(0, 120));
-      const lr = got.leave_request;
-      if (lr?.from && leaveOk(lr.from, lr.to || lr.from, day) && await askLeave(all, p, lr.from, lr.to || lr.from, lr.reason ?? ""))
-        await sendTo(own, p.phone, `🌴 ${firstName(p.name)} जी, आपकी छुट्टी की अर्ज़ी (${spanHi({ from_day: lr.from, to_day: lr.to || lr.from })}) भेज दी है। जवाब आते ही बताऊँगा।`);
+      const lr = got.leave_request, from = nearYear(lr?.from ?? ""), to = nearYear(lr?.to || lr?.from || "");
+      if (lr && from && leaveOk(from, to, day) && await askLeave(all, p, from, to, lr.reason ?? ""))
+        await sendTo(own, p.phone, `🌴 ${firstName(p.name)} जी, आपकी छुट्टी की अर्ज़ी (${spanHi({ from_day: from, to_day: to })}) भेज दी है। जवाब आते ही बताऊँगा।`);
     }
     // Attendance: what they said; else reporting the day's work counts as present (only when the day is not marked yet).
     if (got.attendance === "present" && proof && !attOf(all, p.id, day)) await sendTo(own, p.phone, proofAsk(p, proof));
@@ -716,7 +717,7 @@ and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name }
       const one = all.people.find((x) => x.id === c.person_id && x.active), dept = all.depts.find((x) => x.id === c.dept_id);
       const to = one ? [{ person: one }] : dept ? deptPeople(all, dept.id).map((person) => ({ person, dept })) : [];
       if (!to.length || !c.title) continue;
-      const due = c.due && !Number.isNaN(Date.parse(`${c.due}:00+05:30`)) ? new Date(`${c.due}:00+05:30`).toISOString() : null;
+      const at = nearYear(c.due ?? ""), due = at && !Number.isNaN(Date.parse(`${at}:00+05:30`)) ? new Date(`${at}:00+05:30`).toISOString() : null;
       const made = await giveWork(all, to, c.title.slice(0, 200), "", due);
       if (made.length) done.push(`✅ ${one ? callName(all, one.id) : `${dept?.name} (${to.map((x) => callName(all, x.person.id)).join(", ")})`} को काम: ${made[0].title}${due ? ` (${dueText(due)} तक)` : ""}`);
     } else if (c.type === "money" && c.amount > 0 && (c.kind === "in" || c.kind === "out")) {
@@ -724,8 +725,10 @@ and companies: ${JSON.stringify(all.units.map((u) => ({ id: u.id, name: u.name }
       const r = await restAsService("mgr_money", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, unit_id: unit?.id ?? null, day, kind: c.kind, amount: c.amount, ...(all.round5 ? { category: ((c.kind === "in" ? IN_CATS : OUT_CATS) as readonly string[]).includes(c.category ?? "") ? c.category : "" } : {}), note: (c.note ?? "").slice(0, 200), source: "owner" }) });
       if (r.ok) done.push(`✅ ${c.kind === "in" ? "आया" : "खर्च"} ${rupees(c.amount)}${unit ? ` — ${unit.name}` : ""}${c.note ? ` (${c.note})` : ""}`);
     } else if (c.type === "due" && c.amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(c.due_on) && c.party) {
-      const r = await restAsService("mgr_dues", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, kind: c.kind === "receive" ? "receive" : "pay", party: c.party.slice(0, 80), amount: c.amount, due_on: c.due_on, note: (c.note ?? "").slice(0, 200) }) });
-      if (r.ok) done.push(`✅ ${c.kind === "receive" ? "लेना है" : "देना है"}: ${c.party} — ${rupees(c.amount)}, ${c.due_on}`);
+      // An old debt may really be a year old: when the owner said the year, it stays as said.
+      const dueOn = /20\d\d/.test(said) ? c.due_on : nearYear(c.due_on);
+      const r = await restAsService("mgr_dues", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: own, kind: c.kind === "receive" ? "receive" : "pay", party: c.party.slice(0, 80), amount: c.amount, due_on: dueOn, note: (c.note ?? "").slice(0, 200) }) });
+      if (r.ok) done.push(`✅ ${c.kind === "receive" ? "लेना है" : "देना है"}: ${c.party} — ${rupees(c.amount)}, ${dueOn}`);
     } else if (c.type === "complaint" && all.round6 && c.text) {
       const one = all.people.find((x) => x.id === c.person_id && x.active), dept = all.depts.find((x) => x.id === c.dept_id);
       const to = one ? [{ person: one }] : dept ? deptPeople(all, dept.id).map((person) => ({ person, dept })) : [];
