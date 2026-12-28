@@ -62,7 +62,7 @@ function Show({ id, done }: { id: string; done: boolean }) {
               <select value={e.move} disabled={!!busy} onChange={(ev) => void put("money", ev.target.value)} className={`${small} min-h-11 w-full`}>{places.map((a) => <option key={a.key} value={a.key}>{hi ? a.hi : a.en}</option>)}</select></label>)}
           {d.write && e.head && (
             <div className={card}><span className={lab}>{T("What kind of expense is it?", "यह किस तरह का ख़र्च है?")}</span>
-              <AccPick label={T("What kind of expense is it?", "यह किस तरह का ख़र्च है?")} accs={pickable(d.accounts).filter((a) => !isMoneyAcc(a.key) && !sideOf(a.key) && a.g !== "gst")} all first={[]} value={e.head} set={(k) => void put("head", k)} ui={ui} />
+              <AccPick label={T("What kind of expense is it?", "यह किस तरह का ख़र्च है?")} accs={pickable(d.accounts, d.entity).filter((a) => !isMoneyAcc(a.key) && !sideOf(a.key) && a.g !== "gst")} all first={[]} value={e.head} set={(k) => void put("head", k)} ui={ui} />
               <p className="text-[12px] text-muted">{T("“Taken out by the owner” for what was spent at home.", "घर के लिए ख़र्च हुआ हो तो “मालिक ने निकाला” चुनें।")}</p></div>)}
           {d.write && h && !h.cancelled && (why === null ? <button type="button" onClick={() => setWhy("")} className={`${plainBtn} text-danger`}>{T("Cancel this entry", "यह entry रद्द करें")}</button> : (
             <div className={card}>
@@ -85,7 +85,7 @@ function NewEntry({ kind }: { kind: VoucherKind }) {
   const [amount, setAmount] = useState(() => rupees(Number(sp.get("paise")) || 0)), [day, setDay] = useState(sp.get("day") ?? ""), [what, setWhat] = useState(sp.get("what") ?? ""), [who, setWho] = useState({ party: sp.get("party") ?? "", name: sp.get("name") ?? "" });
   const [place, setPlace] = useState(sp.get("from") ?? "cash"), [to, setTo] = useState(""), [mode, setMode] = useState("bank"), [ref, setRef] = useState(""), [about, setAbout] = useState(""), [lines, setLines] = useState<JLine[]>(() => { const a = sp.get("what"), p = Number(sp.get("paise")) || 0; return a ? [{ ...line0(), acc: a, dr: p < 0 ? rupees(-p) : "", cr: p > 0 ? rupees(p) : "" }, { ...line0(), dr: p > 0 ? rupees(p) : "", cr: p < 0 ? rupees(-p) : "" }] : [line0(), line0()]; });
   const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [client] = useState(() => crypto.randomUUID());
-  const accs = pickable(d?.accounts ?? []), money0 = accs.filter((a) => isMoneyAcc(a.key)), by = new Map(accs.map((a) => [a.key, a])), when = day || d?.today || "";
+  const accs = pickable(d?.accounts ?? [], d?.entity), money0 = accs.filter((a) => isMoneyAcc(a.key)), by = new Map(accs.map((a) => [a.key, a])), when = day || d?.today || "";
   const side = sideOf(what), people = (s: "c" | "s" | "e" | null) => (s && d ? d.people[s] : []), paise = paiseIn(amount), sum = lines.reduce((a, l) => a + paiseIn(l.dr) - paiseIn(l.cr), 0), full = lines.reduce((a, l) => a + paiseIn(l.dr), 0);
   // Everything that is not cash, bank or the engine's own; what a shop needs most stands on top.
   const usual = out ? [...MONEY_OUT] : MONEY_IN, others = accs.filter((a) => !isMoneyAcc(a.key) && !["sales", "services", "sales_ret", "purchases", "purchases_ret", "stock", "salary"].includes(a.key) && a.g !== "gst" && !a.key.startsWith("asset:") && (out || GROUPS[a.g].side !== "expense"));

@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 import { MOVABLE, isMoneyAcc, sideOf, type Warn } from "@/lib/books";
 import { fyOf, fyStart, isDay } from "@/lib/books-assets";
+import { openCount } from "@/lib/books-bank-server";
 import { accsOf, booksCtx, cancelVoucher, headOf0, loadBooks, saveSpend, saveVoucher, setMoves, voucherById, writeBooks } from "@/lib/books-server";
 import { cleanVoucher, isSay, isSpend } from "@/lib/books-setup";
 import { dayView, entryView, homeView, ledgerView, trialView } from "@/lib/books-view";
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
       const id = sp.get("id") ?? "", entry = entryView(b, id), hand = /^voucher:/.test(id) ? await voucherById(o, id.slice(8)) : null; if (!entry && !hand) return gone();
       return NextResponse.json({ ...base, entry, hand: hand && { id: hand.id, code: hand.code, by: hand.created_by_name, at: hand.created_at, ca: hand.ca, cancelled: hand.cancelled }, accounts: [...b.accs.values()] });
     }
-    default: return NextResponse.json({ ...base, home: homeView(b, setup.gstOn, st) });
+    default: { const home = homeView(b, setup.gstOn, st), n = await openCount(o, begin); if (n) home.fix.unshift({ key: "bank", n }); return NextResponse.json({ ...base, home }); }
   }
 }
 

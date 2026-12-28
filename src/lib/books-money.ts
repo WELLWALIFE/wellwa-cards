@@ -15,17 +15,17 @@ import { payOut, takeMoney } from "@/lib/papers-server";
 
 export type Who = { party: string; name: string; phone: string };
 export type Money = { scope: Scope; setup: MsSetup; access: MsAccess; /** the day it moved */ day: string; /** cash, or a bank account of the books */ acc: string; mode: Payment["mode"]; paise: number; ref: string; /** the same tap twice does it once */ client: string };
-export type Done = { /** names of the payments in the books (Entry.id) */ ids: string[] };
+export type Done = { /** names of the payments in the books (Entry.id), and how much each is */ ids: string[]; parts: { id: string; paise: number }[] };
 const busy: Say = { en: "Something changed a moment ago. Try again.", hi: "अभी-अभी कुछ बदला है। दोबारा कोशिश करें।" };
 /** A moment on that day; today it is now. Never the same twice, because a payment is known by it. */
 const momentOf = (day: string) => (day >= istDay() ? nowIso() : new Date(Date.parse(`${day}T12:00:00+05:30`) + (Date.now() % 3_600_000)).toISOString());
 /** The bank account is kept beside the payment: its mode alone does not say which one. */
-const settle = async (m: Money, ids: string[]): Promise<Done> => { const own = ids.filter((id) => !id.startsWith("voucher:")); if (m.acc !== "cash" && own.length) await setMoves(m.scope.ownerId, own.map((money) => ({ money, acc: m.acc })), m.access.name); return { ids }; };
+const settle = async (m: Money, parts: Done["parts"]): Promise<Done> => { const own = parts.filter((x) => !x.id.startsWith("voucher:")); if (m.acc !== "cash" && own.length) await setMoves(m.scope.ownerId, own.map((x) => ({ money: x.id, acc: m.acc })), m.access.name); return { ids: parts.map((x) => x.id), parts }; };
 const dated = (o: string, id: string, m: Money) => (m.day < istDay() ? restAsService(`ms_papers?id=eq.${id}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ created_at: momentOf(m.day) }) }) : null);
 
 /** From a customer. `bills`: the open ones it is for. */
 export async function moneyIn(m: Money, who: Who, bills: string[]): Promise<Done | Say> {
-  const o = m.scope.ownerId, ids: string[] = []; let left = m.paise; if (left <= 0 || !isMoneyAcc(m.acc)) return { en: "Type the amount.", hi: "रकम लिखें।" };
+  const o = m.scope.ownerId, ids: Done["parts"] = []; let left = m.paise; if (left <= 0 || !isMoneyAcc(m.acc)) return { en: "Type the amount.", hi: "रकम लिखें।" };
   for (const id of bills) {
     if (left <= 0) break;
     for (let i = 0; i < 3; i++) {
@@ -33,32 +33,32 @@ export async function moneyIn(m: Money, who: Who, bills: string[]): Promise<Done
       const paise = Math.min(left, b.balance_paise), payments: Payment[] = [...(b.payments ?? []), { mode: m.mode, paise, ref: m.ref.slice(0, 40), at: momentOf(m.day) }], next = { ...b, payments };
       const r = await restAsService<{ id: string }[]>(`ms_bills?id=eq.${b.id}&owner_id=eq.${o}&updated_at=eq.${enc(b.updated_at)}&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ payments, ...withTotals(next, b.gst_on, m.setup.stateCode), updated_at: nowIso() }) });
       if (!r.ok) return ids.length ? settle(m, ids) : busy; if (!list(r).length) continue;   // changed meanwhile: read it again
-      ids.push(`bill:${b.id}:${payments.length - 1}`); left -= paise; break;
+      ids.push({ id: `bill:${b.id}:${payments.length - 1}`, paise }); left -= paise; break;
     }
   }
   if (left > 0 && who.phone) {
     const r = await takeMoney(m.scope, m.setup, m.access, { party_name: who.name, party_phone: who.phone, client_id: `${m.client}-rest`, store: "", notes: "", paise: left, meta: { mode: m.mode, ref: m.ref.slice(0, 40) }, bill_id: "", from: "" });
-    if ("paper" in r) { await dated(o, r.paper.id, m); ids.push(`paper:${r.paper.id}`); left = 0; }
+    if ("paper" in r) { await dated(o, r.paper.id, m); ids.push({ id: `paper:${r.paper.id}`, paise: left }); left = 0; }
   }
   if (left > 0) {
     const v = await saveVoucher(o, { kind: "receipt", day: m.day, lines: [{ acc: m.acc, p: left }, { acc: "customers", party: who.party, ...(who.name ? { name: who.name } : {}), p: -left }], who: who.name, about: "", ref: m.ref, client_id: `${m.client}-rest` }, { id: m.scope.userId, name: m.access.name, ca: false });
-    if (!v) return ids.length ? settle(m, ids) : busy; ids.push(`voucher:${v.id}`);
+    if (!v) return ids.length ? settle(m, ids) : busy; ids.push({ id: `voucher:${v.id}`, paise: left });
   }
   return settle(m, ids);
 }
 
 /** To a supplier. `purchases`: the open ones it is for. */
 export async function moneyOut(m: Money, who: Who, purchases: { id: string; left: number }[]): Promise<Done | Say> {
-  const o = m.scope.ownerId, ids: string[] = []; let left = m.paise; if (left <= 0 || !isMoneyAcc(m.acc)) return { en: "Type the amount.", hi: "रकम लिखें।" };
+  const o = m.scope.ownerId, ids: Done["parts"] = []; let left = m.paise; if (left <= 0 || !isMoneyAcc(m.acc)) return { en: "Type the amount.", hi: "रकम लिखें।" };
   for (const p of purchases) {
     const paise = Math.min(left, p.left); if (paise <= 0) continue;
     const r = await payOut(m.scope, m.setup, m.access, { party_name: who.name, party_phone: who.phone, client_id: `${m.client}-${p.id}`, store: "", notes: "", paise, meta: { mode: m.mode, ref: m.ref.slice(0, 40) }, purchase_id: p.id, category: "other" });
     if ("error" in r) { if (ids.length) return settle(m, ids); return r.status === 403 ? { en: r.error, hi: "आपके login को सप्लायर को पैसा देने की इजाज़त नहीं है।" } : busy; }
-    await dated(o, r.paper.id, m); ids.push(`paper:${r.paper.id}`); left -= paise;
+    await dated(o, r.paper.id, m); ids.push({ id: `paper:${r.paper.id}`, paise }); left -= paise;
   }
   if (left > 0) {
     const v = await saveVoucher(o, { kind: "payment", day: m.day, lines: [{ acc: "suppliers", party: who.party, ...(who.name ? { name: who.name } : {}), p: left }, { acc: m.acc, p: -left }], who: who.name, about: "", ref: m.ref, client_id: `${m.client}-rest` }, { id: m.scope.userId, name: m.access.name, ca: false });
-    if (!v) return ids.length ? settle(m, ids) : busy; ids.push(`voucher:${v.id}`);
+    if (!v) return ids.length ? settle(m, ids) : busy; ids.push({ id: `voucher:${v.id}`, paise: left });
   }
   return settle(m, ids);
 }

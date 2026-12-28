@@ -134,6 +134,66 @@ create table if not exists public.ms_book_years (
   primary key (owner_id, year)
 );
 
+-- A bank statement that was read in: for which days, and the balances the bank printed. The file itself is not kept.
+create table if not exists public.ms_bank_files (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  account uuid not null references public.ms_book_accounts(id) on delete cascade,
+  name text not null default '',
+  from_day date not null,
+  to_day date not null,
+  open_paise bigint,
+  close_paise bigint,
+  -- lines in the file, and how many of them were new
+  lines integer not null default 0,
+  added integer not null default 0,
+  created_by_name text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists ms_bank_files_owner_idx on public.ms_bank_files (owner_id, account, to_day);
+
+-- One line of a statement. n counts equal amounts of one day, so the same statement read in twice adds nothing.
+create table if not exists public.ms_bank_lines (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  account uuid not null references public.ms_book_accounts(id) on delete cascade,
+  file_id uuid references public.ms_bank_files(id) on delete set null,
+  day date not null,
+  -- plus = came in
+  paise bigint not null check (paise <> 0),
+  n integer not null default 1,
+  -- its place in the file, for the order inside a day
+  seq integer not null default 0,
+  text text not null default '',
+  ref text not null default '',
+  bal_paise bigint,
+  state text not null default 'open' check (state in ('open', 'busy', 'done', 'skip')),
+  -- the entries of the books it is: [{ id, p }]; the engine's own names, as in ms_book_moves
+  money jsonb not null default '[]'::jsonb,
+  -- lib/books-bank.ts, LineData: what was written from it, for taking it back
+  data jsonb not null default '{}'::jsonb,
+  done_by_name text not null default '',
+  done_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (owner_id, account, day, paise, n)
+);
+create index if not exists ms_bank_lines_state_idx on public.ms_bank_lines (owner_id, state);
+
+-- What a line of this kind was the last time: the next one is proposed the same way.
+create table if not exists public.ms_book_rules (
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  side text not null check (side in ('in', 'out')),
+  -- "@name@bank" of a UPI address, or the words that say something
+  words text not null check (length(words) between 1 and 160),
+  acc text not null check (length(acc) <= 60),
+  party text not null default '',
+  name text not null default '',
+  phone text not null default '',
+  by_name text not null default '',
+  updated_at timestamptz not null default now(),
+  primary key (owner_id, side, words)
+);
+
 alter table public.ms_books enable row level security;
 alter table public.ms_book_accounts enable row level security;
 alter table public.ms_book_vouchers enable row level security;
@@ -141,4 +201,8 @@ alter table public.ms_book_moves enable row level security;
 alter table public.ms_book_parties enable row level security;
 alter table public.ms_book_cheques enable row level security;
 alter table public.ms_book_years enable row level security;
-revoke all on public.ms_books, public.ms_book_accounts, public.ms_book_vouchers, public.ms_book_moves, public.ms_book_parties, public.ms_book_cheques, public.ms_book_years from anon, authenticated;
+alter table public.ms_bank_files enable row level security;
+alter table public.ms_bank_lines enable row level security;
+alter table public.ms_book_rules enable row level security;
+revoke all on public.ms_books, public.ms_book_accounts, public.ms_book_vouchers, public.ms_book_moves, public.ms_book_parties, public.ms_book_cheques, public.ms_book_years,
+  public.ms_bank_files, public.ms_bank_lines, public.ms_book_rules from anon, authenticated;

@@ -48,9 +48,9 @@ export function useBooks<D extends { ready: boolean }>(path: string, query = "")
 }
 export type BooksApi = ReturnType<typeof useBooks>;
 
-export type At = "home" | "dues" | "setup";
+export type At = "home" | "bank" | "dues" | "setup";
 const MENU: { at: At; href: string; en: string; hi: string }[] = [
-  { at: "home", href: "", en: "Overview", hi: "एक नज़र में" }, { at: "dues", href: "/dues", en: "To pay, to get", hi: "लेना-देना" }, { at: "setup", href: "/setup", en: "Settings", hi: "Settings" },
+  { at: "home", href: "", en: "Overview", hi: "एक नज़र में" }, { at: "bank", href: "/bank", en: "Bank", hi: "Bank" }, { at: "dues", href: "/dues", en: "Dues", hi: "लेना-देना" }, { at: "setup", href: "/setup", en: "Settings", hi: "Settings" },
 ];
 export const BOOKS = "/poster/mobile/books";
 
@@ -64,8 +64,8 @@ export function BooksShell({ at, title, help, x, children }: { at: At; title?: S
         <WorkspaceSwitch as={ws.as} setAs={ws.setAs} teams={ws.teams} hi={hi} />
       </div>
       <h1 className="text-lg font-bold print:hidden">{title ? S(title, hi) : T("Books for your CA", "बही-खाता (CA के लिए)")} <span className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-bold text-amber-800">{T("NEW — check with your CA", "नया — CA से जँचवाएँ")}</span></h1>
-      <nav aria-label={T("Parts of the books", "बही-खाता के हिस्से")} className="flex flex-wrap gap-1 rounded-2xl border border-border bg-surface p-1 print:hidden">
-        {MENU.map((m) => <Link key={m.at} href={`${BOOKS}${m.href}${q}`} aria-current={m.at === at ? "page" : undefined} className={`inline-flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-xl px-3 text-sm font-semibold sm:flex-none sm:px-4 ${m.at === at ? "bg-brand-soft text-brand-ink" : "text-muted"}`}>{hi ? m.hi : m.en}</Link>)}
+      <nav aria-label={T("Parts of the books", "बही-खाता के हिस्से")} className="grid grid-cols-4 gap-1 rounded-2xl border border-border bg-surface p-1 print:hidden sm:flex sm:flex-wrap">
+        {MENU.map((m) => <Link key={m.at} href={`${BOOKS}${m.href}${q}`} aria-current={m.at === at ? "page" : undefined} className={`inline-flex min-h-11 items-center justify-center rounded-xl px-1 text-center text-[13px] font-semibold leading-tight sm:whitespace-nowrap sm:px-4 sm:text-sm ${m.at === at ? "bg-brand-soft text-brand-ink" : "text-muted"}`}>{hi ? m.hi : m.en}</Link>)}
       </nav>
       <MsHelp k={help} />
       {err ? <ErrNote err={err} again={() => void load()} tight /> : !d ? <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>

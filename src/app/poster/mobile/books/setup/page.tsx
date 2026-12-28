@@ -47,7 +47,7 @@ function Start({ d, ui, save, go, note, setNote }: P & { go: (t: Tab) => void; n
   const { T, hi, lang } = ui, accs = new Map(d.all.map((a) => [a.key, a])), y = fyOf(d.today), hasBank = d.accounts.some((a) => a.kind === "bank"), own = ["cash", "bank:main"];
   const [entity, setEntity] = useState<Entity>(d.entity), [begin, setBegin] = useState(d.begin), [pr, setPr] = useState(d.prefs), [cash, setCash] = useState(rupees(d.opening.find((l) => l.acc === "cash")?.p ?? 0)), [bank, setBank] = useState(rupees(d.opening.find((l) => l.acc === "bank:main")?.p ?? 0));
   const [rows, setRows] = useState<Row[]>(() => d.opening.filter((l) => !own.includes(l.acc)).map((l) => ({ acc: l.acc, who: { party: l.party ?? "", name: l.name ?? d.people[sideOf(l.acc) ?? "c"].find((p) => p.key === l.party)?.name ?? "" }, amount: rupees(l.p * usual(l.acc, accs)) }))), [busy, setBusy] = useState(false);
-  const choices = pickable(d.all).filter((a) => !isPl(a.g) && !isMoneyAcc(a.key) && !/^(loan|asset|partner|ledger):/.test(a.key) && !["drawings", "suspense", ...(isOwn(entity) ? ["share_capital", "premium", "reserves", "capital"] : [])].includes(a.key));
+  const choices = pickable(d.all, entity).filter((a) => !isPl(a.g) && !isMoneyAcc(a.key) && !/^(loan|asset|partner|ledger):/.test(a.key) && !["drawings", "suspense", ...(isOwn(entity) ? ["capital"] : [])].includes(a.key));
   const first = isOwn(entity) ? ["staff_adv", "deposits", "lent", "loan_other", "exp_pay", "stock"] : entity === "company" ? ["share_capital", "reserves", "deposits", "loan_other", "exp_pay", "stock"] : ["deposits", "lent", "loan_other", "exp_pay", "stock"];
   const go1 = async () => {
     if (busy) return; setBusy(true); setNote("");

@@ -257,7 +257,7 @@ export function buildBooks(f: Facts): Books {
   for (const v of f.vouchers) {
     if (v.cancelled) continue;
     const lines = v.lines.map((l) => { const side = sideOf(l.acc); return { acc: accs.has(l.acc) ? l.acc : "suspense", ...(side && l.party ? { party: book[side].now(l.party) } : side ? { party: COUNTER } : {}), p: l.p }; });
-    add({ id: `voucher:${v.id}`, day: v.day, at: v.created_at, kind: V_KIND[v.kind], src: "hand", no: v.code, who: v.who, note: [v.about, v.ref].filter(Boolean).join(" · "), href: `/poster/mobile/books/entry?id=${v.id}`, lines, ...(v.ca ? { ca: true } : {}) });
+    add({ id: `voucher:${v.id}`, day: v.day, at: v.created_at, kind: V_KIND[v.kind], src: "hand", no: v.code, who: v.who, note: v.about ? [v.about, v.ref].filter(Boolean).join(" · ") : v.ref && `Ref. ${v.ref}`, href: `/poster/mobile/books/entry?id=${v.id}`, lines, ...(v.ca ? { ca: true } : {}) });
   }
   /* machines and loans */
   const fixed = (key: string | undefined, other: string) => (key && accs.has(key) ? key : other);

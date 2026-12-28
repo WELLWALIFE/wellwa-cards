@@ -1,6 +1,6 @@
 // The books (lib/books.ts): what a person types — how the books begin, the balances of that day, accounts, entries by hand — cleaned and
 // checked before it is kept. Pure; every refusal in both languages. Tested in books-setup.test.mjs.
-import { ENTITIES, FIXED, GROUPS, isMoneyAcc, nameKey, OWN_ACCS, sideOf, type Acc, type BookAccount, type Entity, type GroupKey, type Say, type VoucherKind, type VoucherLine } from "@/lib/books-accounts";
+import { ENTITIES, FIXED, GROUPS, isMoneyAcc, isOwn, nameKey, OWN_ACCS, sideOf, type Acc, type BookAccount, type Entity, type GroupKey, type Say, type VoucherKind, type VoucherLine } from "@/lib/books-accounts";
 import type { BookSetup, OpenLine } from "@/lib/books";
 import { cleanAsset, cleanLoan, fyEnd, fyName, fyOf, fyStart, isDay } from "@/lib/books-assets";
 import { inr } from "@/lib/jewellery";
@@ -29,7 +29,9 @@ export function cleanBegin(v: unknown, today: string): string | null {
 /* ---------------- accounts a person may pick ---------------- */
 
 /** Every account but the engine's own, in the order of the groups. */
-export const pickable = (accs: Iterable<Acc>): Acc[] => { const g = Object.keys(GROUPS); return [...accs].filter((a) => !OWN_ACCS.includes(a.key) && !a.off).sort((a, b) => g.indexOf(a.g) - g.indexOf(b.g)); };
+export const pickable = (accs: Iterable<Acc>, entity?: Entity): Acc[] => { const g = Object.keys(GROUPS), all = [...accs], not = entity ? strange(entity, all) : []; return all.filter((a) => !OWN_ACCS.includes(a.key) && !a.off && !not.includes(a.key)).sort((a, b) => g.indexOf(a.g) - g.indexOf(b.g)); };
+/** Accounts a business of this kind does not have: a proprietor no share capital, a company no drawings, a firm whose partners are written down no "owner". */
+const strange = (e: Entity, all: Acc[]): string[] => (e === "company" ? ["capital", "drawings", "partner_salary", "partner_interest"] : isOwn(e) ? ["share_capital", "premium", "reserves", "partner_salary", "partner_interest"] : ["share_capital", "premium", ...(all.some((a) => a.key.startsWith("partner:")) ? ["capital", "drawings"] : [])]);
 /** What money came in for / went out for, in the order people need it. The first few are what a shop meets every month. */
 export const MONEY_IN = ["capital", "share_capital", "loan_other", "customers", "other_income", "interest_in", "discount_in", "deposits", "staff_adv", "lent", "tds_rec", "suppliers", "online", "emi"];
 export const MONEY_OUT = ["drawings", "suppliers", "staff_adv", "salary_pay", "deposits", "lent", "invest", "loan_other", "gst_paid", "tds_pay", "pf_pay", "advance_tax", "tax_prov", "audit_pay", "exp_pay", "customers", "prepaid"];

@@ -79,6 +79,14 @@ const HELP: Record<string, Help> = {
     ["Paid from another bank account? Open the entry and choose the right one.", "किसी और bank खाते से गया? Entry खोलकर सही खाता चुनें।"],
     ["An entry made by hand can be cancelled with a reason. It is never wiped out.", "हाथ से लिखी entry वजह लिखकर रद्द होती है। मिटाई कभी नहीं जाती।"],
   ] },
+  booksBank: { en: "Your bank and your books", hi: "Bank और आपका हिसाब", steps: [
+    ["On your bank's website or app choose the account statement and download it as Excel or CSV. Add that file here.", "अपने bank की website या app में account statement चुनें और Excel या CSV में download करें। वही file यहाँ जोड़ें।"],
+    ["The app says for each line what it is: a bill's payment, a purchase, an expense. Tap “Yes, that is it”.", "App हर line के लिए बताता है कि वह क्या है: बिल का पैसा, ख़रीद, ख़र्चा। “हाँ, यही है” दबाएँ।"],
+    ["The clear ones can be confirmed all at once.", "जो साफ़ हैं, वे सब एक साथ पक्की हो जाती हैं।"],
+    ["Is a line not in your books? Say once what it is. The next line like it is proposed the same way.", "कोई line हिसाब में नहीं है? एक बार बताएँ कि वह क्या है। अगली बार वैसी line पर यही सुझाव मिलेगा।"],
+    ["The same statement twice does no harm: lines that are here already are not added again.", "वही statement दो बार जोड़ने से कुछ नहीं बिगड़ता: जो lines पहले से हैं, वे दोबारा नहीं जुड़तीं।"],
+    ["“Compare” shows every reason why the bank and your books differ.", "“मिलान” में दिखता है कि bank और हिसाब में फ़र्क़ किस-किस वजह से है।"],
+  ] },
   booksDues: { en: "Still to pay", hi: "देना बाक़ी", steps: [
     ["Tap a supplier to see the open bills. Write the payment there and the oldest bill is paid first.", "सप्लायर दबाएँ तो बाक़ी बिल दिखेंगे। Payment वहीं लिखें, पुराना बिल पहले चुकेगा।"],
     ["Write the days of credit once: the page then says by when to pay.", "उधार के दिन एक बार लिखें: फिर page बताएगा कि कब तक देना है।"],

@@ -4,6 +4,8 @@ import { KIND_HI, type Entry, type EntryKind, type Say, type Src, type Warn } fr
 
 const say = (en: string, hi: string): Say => ({ en, hi });
 /** What happened. `name` gives an account's name; the person stands beside it (Entry.who). */
+/** How an entry made by hand keeps its reference when nothing else was written about it. */
+const REF = /^Ref\. /;
 export function entryTitle(e: Pick<Entry, "src" | "no" | "note" | "kind" | "lines">, name: (acc: string) => Say): Say {
   const no = e.no ? ` ${e.no}` : "";
   switch (e.src) {
@@ -28,7 +30,11 @@ export function entryTitle(e: Pick<Entry, "src" | "no" | "note" | "kind" | "line
     case "wear": return say("Depreciation of the year", "साल की घिसावट (depreciation)");
     case "stock": return say("Goods in the shop at the year's end", "साल के आख़िर में दुकान का माल");
     case "profit": return say("Profit moved to the capital", "मुनाफ़ा पूँजी में गया");
-    default: { const other = e.lines.find((l) => l.acc !== "cash" && !l.acc.startsWith("bank:")); return e.note ? say(e.note, e.note) : other ? name(other.acc) : kindSay(e.kind); }
+    default: {
+      // A reference number alone is no title: then the account it stands on, for cash to bank both sides.
+      if (e.note && !REF.test(e.note)) return say(e.note, e.note); const other = e.lines.find((l) => l.acc !== "cash" && !l.acc.startsWith("bank:")), from = e.lines.find((l) => l.p < 0), to = e.lines.find((l) => l.p > 0);
+      return other ? name(other.acc) : from && to ? say(`${name(from.acc).en} → ${name(to.acc).en}`, `${name(from.acc).hi} → ${name(to.acc).hi}`) : kindSay(e.kind);
+    }
   }
 }
 export const kindSay = (k: EntryKind): Say => say({ Receipt: "Money in", Payment: "Money out", Contra: "Cash and bank" }[k as string] ?? k, KIND_HI[k]);
