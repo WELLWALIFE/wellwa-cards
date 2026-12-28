@@ -20,6 +20,8 @@ import { daySay, ledgerReport } from "@/lib/books-report";
 import { allRows, type Loaded } from "@/lib/books-server";
 import { yearSpan } from "@/lib/books-setup";
 import { tallyLedgers, tallyMasters, tallyVouchers } from "@/lib/books-tally";
+import { challansFor } from "@/lib/books-tds-server";
+import { bookOf, tdsOfYear } from "@/lib/books-tds-view";
 import { aboutOf } from "@/lib/books-view";
 import { rows3b } from "@/lib/gst";
 import { closedMonths } from "@/lib/gst-filing-server";
@@ -79,6 +81,7 @@ export async function* packFiles(p: Pack, extra: Extra): AsyncGenerator<ZipFile>
   if (!tokens || !off) missing.push("Links to the bills or the list of cancelled bills: could not be read."); const token = new Map((tokens ?? []).map((t) => [t.id, t.token]));
   yield xl("6 Registers/Sales", [salesSheet(facts, span, (id) => { const t = token.get(id); return t ? billLink({ id, token: t }) : ""; }), ...(off?.length ? [cancelledSheet(off)] : [])]); await rest();
   yield xl("6 Registers/Purchases", [purchaseSheet(facts, span, papers)]); yield xl("6 Registers/Expenses", [expenseSheet(b, facts, span, papers)]); const pay = salarySheet(b, facts, span); if (pay.rows.length > 1) yield xl("6 Registers/Salaries", [pay]); await rest();
+  const cs = await challansFor(o), tds = cs ? tdsOfYear(bookOf(x, cs), y) : []; if (!cs) missing.push("TDS register and challans: could not be read."); if (tds.length) { yield xl("6 Registers/TDS and TCS", sheetsOf(paper(tds.map((r) => r.part))).map((s, i) => ({ ...s, name: tds[i].name }))); await rest(); }
 
   /* 7 Tally */
   const ls = tallyLedgers(b, head.accounts, span.from, span.to), v = tallyVouchers(b, ls, span.from, span.to); yield { name: "7 Tally/1 accounts.xml", data: tallyMasters(ls) }; if (v.n) yield { name: "7 Tally/2 entries.xml", data: v.xml }; await rest();

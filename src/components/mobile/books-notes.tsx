@@ -11,7 +11,7 @@ import { turnOf, type Note, type NoteView } from "@/lib/books-ca";
 const IST = 330 * 60_000;
 /** "28 Dec 2026, 11:30", as the clock in India said. */
 export const stampOf = (iso: string, hi: boolean) => { const t = new Date(Date.parse(iso) + IST).toISOString(); return `${dayOf(t.slice(0, 10), hi)}, ${t.slice(11, 16)}`; };
-const waits = (n: Note, ca: boolean, ui: Ui) => (n.turn === "done" ? ui.T("Settled", "हल हो गया") : n.turn === turnOf(ca) ? (n.replies.length < 2 ? (ca ? ui.T("The owner asks", "मालिक ने पूछा है") : ui.T("Your CA asks", "CA ने पूछा है")) : ca ? ui.T("The owner answered: look at it", "मालिक का जवाब आया: देख लें") : ui.T("Your CA wrote: your answer is wanted", "CA ने लिखा है: आपका जवाब चाहिए")) : ca ? ui.T("Waits for the owner", "मालिक के जवाब का इंतज़ार") : ui.T("Waits for your CA", "CA के जवाब का इंतज़ार"));
+const waits = (n: Note, ca: boolean, ui: Ui) => (n.turn === "done" ? ui.T("Settled", "हल हो गया") : n.turn === turnOf(ca) ? (!n.replies.length ? (ca ? ui.T("The owner asks", "मालिक ने पूछा है") : ui.T("Your CA asks", "CA ने पूछा है")) : ca ? ui.T("The owner answered: look at it", "मालिक का जवाब आया: देख लें") : ui.T("Your CA wrote: your answer is wanted", "CA ने लिखा है: आपका जवाब चाहिए")) : ca ? ui.T("Waits for the owner", "मालिक के जवाब का इंतज़ार") : ui.T("Waits for your CA", "CA के जवाब का इंतज़ार"));
 
 /** One question. `inEntry`: it stands under its entry, so the entry is not named again. `alone`: there is no CA login, so the owner may close every question. */
 export function NoteCard({ n, ui, ca, may, save, inEntry, alone }: { n: Note | NoteView; ui: Ui; ca: boolean; /** may write at all */ may: boolean; save: BooksApi["save"]; inEntry?: boolean; alone?: boolean }) {

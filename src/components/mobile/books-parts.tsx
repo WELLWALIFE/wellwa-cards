@@ -48,9 +48,9 @@ export function useBooks<D extends { ready: boolean }>(path: string, query = "")
 }
 export type BooksApi = ReturnType<typeof useBooks>;
 
-export type At = "home" | "bank" | "dues" | "reports" | "ca" | "setup";
+export type At = "home" | "bank" | "dues" | "reports" | "tds" | "ca" | "setup";
 const MENU: { at: At; href: string; en: string; hi: string }[] = [
-  { at: "home", href: "", en: "Overview", hi: "एक नज़र में" }, { at: "bank", href: "/bank", en: "Bank", hi: "Bank" }, { at: "dues", href: "/dues", en: "Dues", hi: "लेना-देना" }, { at: "reports", href: "/reports", en: "Reports", hi: "Reports" }, { at: "ca", href: "/ca", en: "CA", hi: "CA" }, { at: "setup", href: "/setup", en: "Settings", hi: "Settings" },
+  { at: "home", href: "", en: "Overview", hi: "एक नज़र में" }, { at: "bank", href: "/bank", en: "Bank", hi: "Bank" }, { at: "dues", href: "/dues", en: "Dues", hi: "लेना-देना" }, { at: "reports", href: "/reports", en: "Reports", hi: "Reports" }, { at: "tds", href: "/tds", en: "TDS", hi: "TDS" }, { at: "ca", href: "/ca", en: "CA", hi: "CA" }, { at: "setup", href: "/setup", en: "Settings", hi: "Settings" },
 ];
 export const BOOKS = "/poster/mobile/books";
 const COLS: Record<number, string> = { 5: "grid-cols-5", 6: "grid-cols-3", 9: "grid-cols-5" };

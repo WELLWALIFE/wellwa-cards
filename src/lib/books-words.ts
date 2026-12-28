@@ -28,6 +28,8 @@ export function entryTitle(e: Pick<Entry, "src" | "no" | "note" | "kind" | "line
     case "asset": return say("Bought for the business", "कारोबार के लिए ख़रीदी");
     case "sold": return say("Sold", "बेची");
     case "wear": return say("Depreciation of the year", "साल की घिसावट (depreciation)");
+    case "tds": return e.lines.some((l) => l.acc === "tcs_pay") ? say("TCS taken from the buyer", "ग्राहक से लिया TCS") : say("TDS kept back", "काटा हुआ TDS");
+    case "tdsgot": return say(`TDS kept back by the customer, bill${no}`, `ग्राहक ने TDS काटा, बिल${no}`);
     case "stock": return say("Goods in the shop at the year's end", "साल के आख़िर में दुकान का माल");
     case "profit": return say("Profit moved to the capital", "मुनाफ़ा पूँजी में गया");
     default: {
@@ -49,4 +51,4 @@ export const WARN_SAY: Record<Warn, Say & { /** as a heading over a list of them
 export const paperOf = (id: string): { what: "bill" | "purchase" | "paper" | "expense" | "job" | "slip" | "voucher" | "loan" | "asset"; id: string } | null => {
   const m = /^(bill|purchase|paper|expense|job|slip|voucher|loan|asset):([0-9a-f-]{36})(?::|$)/i.exec(id); return m ? { what: m[1] as "bill", id: m[2] } : null;
 };
-export const SRC_LIST: Src[] = ["bill", "return", "paid", "refund", "advance", "job", "exchange", "points", "purchase", "supplier", "debit", "expense", "salary", "salarypaid", "hand", "loan", "emi", "asset", "sold", "wear"];
+export const SRC_LIST: Src[] = ["bill", "return", "paid", "refund", "advance", "job", "exchange", "points", "purchase", "supplier", "debit", "expense", "salary", "salarypaid", "hand", "loan", "emi", "asset", "sold", "wear", "tds", "tdsgot"];

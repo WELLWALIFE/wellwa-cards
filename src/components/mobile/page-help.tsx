@@ -105,6 +105,13 @@ const HELP: Record<string, Help> = {
     ["Write the days of credit once: the page then says by when to pay.", "उधार के दिन एक बार लिखें: फिर page बताएगा कि कब तक देना है।"],
     ["A cheque with a later date: write it down. When the bank passes it, tap “Passed”.", "आगे की तारीख़ का cheque: लिख लें। Bank पास करे तब “पास हुआ” दबाएँ।"],
   ] },
+  booksTds: { en: "TDS: keep back, deposit, file", hi: "TDS: काटना, जमा करना, file करना", steps: [
+    ["Large rents, contracts, fees and commissions are paid less a little tax, and that tax is deposited in the other person's name. This is TDS.", "बड़े किराये, ठेके, fees और commission का पैसा थोड़ा tax काटकर दिया जाता है, और वह tax सामने वाले के नाम जमा होता है। यही TDS है।"],
+    ["“To do” says whose TDS is to be kept back and how much. Add their PAN: without it the tax is much higher.", "“करना है” बताता है कि किसका कितना TDS काटना है। उनका PAN लिखें: PAN न हो तो tax बहुत ज़्यादा लगता है।"],
+    ["Deposit it on the Income-tax site by the 7th of the next month, then write the numbers of the receipt here.", "अगले महीने की 7 तारीख़ तक Income-tax की site पर जमा करें, फिर रसीद के नंबर यहाँ लिखें।"],
+    ["After every quarter your CA files a statement. “Quarters” has its figures as Excel, PDF and a text file.", "हर quarter के बाद CA एक statement file करते हैं। “Quarter” में उसके आँकड़े Excel, PDF और text file में हैं।"],
+    ["The app neither deposits nor files anything. Let your CA check the rates.", "App ख़ुद न जमा करता है, न file। Rate अपने CA से जँचवाएँ।"],
+  ] },
   booksSetup: { en: "Settings of the books", hi: "बही-खाता की settings", steps: [
     ["Choose the first day, mostly 1 April, and write the cash and bank balance of that day.", "पहला दिन चुनें, ज़्यादातर 1 अप्रैल, और उस दिन का नक़द और bank balance लिखें।"],
     ["What customers owed and what you owed suppliers comes from your bills by itself.", "ग्राहकों से लेना और सप्लायर को देना आपके बिलों से अपने आप आता है।"],

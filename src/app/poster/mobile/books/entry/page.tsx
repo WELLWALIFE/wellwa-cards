@@ -15,6 +15,7 @@ import { FieldTip } from "@/components/field-tip";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { GROUPS, isMoneyAcc, KIND_HI, sideOf, type Acc, type VoucherKind } from "@/lib/books-accounts";
 import type { Note } from "@/lib/books-ca";
+import { TDS_FROM } from "@/lib/books-law";
 import { isSpend, MONEY_IN, MONEY_OUT, pickable } from "@/lib/books-setup";
 import type { EntryView } from "@/lib/books-view";
 import { entryTitle, WARN_SAY } from "@/lib/books-words";
@@ -35,7 +36,7 @@ function EntryPage() {
 function Show({ id, done }: { id: string; done: boolean }) {
   const x = useBooks<ShowD>("", `view=entry&id=${encodeURIComponent(id)}`), { d, ui, save } = x, { T, hi, q, amp } = ui, e = d?.entry, h = d?.hand, shut = !!d?.locked && !!e && e.day <= d.locked, papers = usePapers(e ? `entry=${encodeURIComponent(id)}` : "", x.ws);
   // The CA is sent only to pages that show a paper, not to those where the shop writes; salaries are the owner's.
-  const paper = !!e?.href && !e.href.startsWith(`${BOOKS}/entry`) && (d?.ca ? /\/(bill|papers|repair)\//.test(e.href) : d?.owner || !e.href.startsWith("/poster/biz"));
+  const paper = !!e?.href && !e.href.startsWith(`${BOOKS}/entry`) && (d?.ca ? /\/(bill|papers|repair|books)\//.test(e.href) : d?.owner || !e.href.startsWith("/poster/biz"));
   const [busy, setBusy] = useState(""), [note, setNote] = useState(""), [why, setWhy] = useState<string | null>(null);
   const name = e ? nameIn(e.accs) : null, title = e && name ? entryTitle(e, name) : h ? { en: h.code, hi: h.code } : { en: "Entry", hi: "Entry" };
   const put = async (what: "money" | "head", to: string) => { if (!to || busy) return; setBusy(what); setNote(""); const err = await save("", { action: "move", what, id, to }); setBusy(""); setNote(err ?? T("Saved.", "Save हो गया।")); };
@@ -73,6 +74,7 @@ function Show({ id, done }: { id: string; done: boolean }) {
             <div className={card}><span className={lab}>{T("What kind of expense is it?", "यह किस तरह का ख़र्च है?")}</span>
               <AccPick label={T("What kind of expense is it?", "यह किस तरह का ख़र्च है?")} accs={pickable(d.accounts, d.entity).filter((a) => !isMoneyAcc(a.key) && !sideOf(a.key) && a.g !== "gst")} all first={[]} value={e.head} set={(k) => void put("head", k)} ui={ui} />
               <p className="text-[12px] text-muted">{T("“Taken out by the owner” for what was spent at home.", "घर के लिए ख़र्च हुआ हो तो “मालिक ने निकाला” चुनें।")}</p></div>)}
+          {d.write && e.day >= TDS_FROM && ["expense", "purchase", "hand"].includes(e.src) && !h?.cancelled && <Link href={`${BOOKS}/tds?entry=${encodeURIComponent(id)}${amp}`} className={plainBtn}>{T("TDS on this payment", "इस भुगतान पर TDS")}</Link>}
           {(d.write || (d.ca && h?.ca)) && !shut && h && !h.cancelled && (why === null ? <button type="button" onClick={() => setWhy("")} className={`${plainBtn} text-danger`}>{T("Cancel this entry", "यह entry रद्द करें")}</button> : (
             <div className={card}>
               <label className="block"><span className={lab}>{T("Why is it cancelled?", "रद्द क्यों कर रहे हैं?")}</span><input value={why} maxLength={200} onChange={(ev) => setWhy(ev.target.value)} className={`${small} min-h-11 w-full`} /></label>
@@ -94,7 +96,7 @@ const line0 = (): JLine => ({ acc: "", who: { party: "", name: "" }, dr: "", cr:
 function NewEntry({ kind }: { kind: VoucherKind }) {
   const router = useRouter(), sp = useSearchParams(), x = useBooks<NewD>("", "view=new"), { d, ui, send } = x, { T, hi, amp } = ui, out = kind === "payment";
   const [amount, setAmount] = useState(() => rupees(Number(sp.get("paise")) || 0)), [day, setDay] = useState(sp.get("day") ?? ""), [what, setWhat] = useState(sp.get("what") ?? ""), [who, setWho] = useState({ party: sp.get("party") ?? "", name: sp.get("name") ?? "" });
-  const [place, setPlace] = useState(sp.get("from") ?? "cash"), [to, setTo] = useState(""), [mode, setMode] = useState("bank"), [ref, setRef] = useState(""), [about, setAbout] = useState(""), [lines, setLines] = useState<JLine[]>(() => { const a = sp.get("what"), p = Number(sp.get("paise")) || 0; return a ? [{ ...line0(), acc: a, dr: p < 0 ? rupees(-p) : "", cr: p > 0 ? rupees(p) : "" }, { ...line0(), dr: p > 0 ? rupees(p) : "", cr: p < 0 ? rupees(-p) : "" }] : [line0(), line0()]; });
+  const [place, setPlace] = useState(sp.get("from") ?? "cash"), [to, setTo] = useState(""), [mode, setMode] = useState("bank"), [ref, setRef] = useState(""), [about, setAbout] = useState(""), [cut, setCut] = useState(""), [lines, setLines] = useState<JLine[]>(() => { const a = sp.get("what"), p = Number(sp.get("paise")) || 0; return a ? [{ ...line0(), acc: a, dr: p < 0 ? rupees(-p) : "", cr: p > 0 ? rupees(p) : "" }, { ...line0(), dr: p > 0 ? rupees(p) : "", cr: p < 0 ? rupees(-p) : "" }] : [line0(), line0()]; });
   const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [client] = useState(() => crypto.randomUUID());
   const accs = pickable(d?.accounts ?? [], d?.entity), money0 = accs.filter((a) => isMoneyAcc(a.key)), by = new Map(accs.map((a) => [a.key, a])), when = day || d?.today || "", may = !!d && (d.write || (d.ca && kind === "journal"));
   const side = sideOf(what), people = (s: "c" | "s" | "e" | null) => (s && d ? d.people[s] : []), paise = paiseIn(amount), sum = lines.reduce((a, l) => a + paiseIn(l.dr) - paiseIn(l.cr), 0), full = lines.reduce((a, l) => a + paiseIn(l.dr), 0);
@@ -107,12 +109,12 @@ function NewEntry({ kind }: { kind: VoucherKind }) {
   const save = () => {
     if (busy || !d) return; const common = { day: when, about, ref, client_id: client };
     if (kind === "journal") return void go("", { action: "entry", entry: { ...common, kind, lines: lines.map((l) => ({ acc: l.acc, ...(sideOf(l.acc) ? whoOf(l.who) : {}), p: paiseIn(l.dr) - paiseIn(l.cr) })) } });
-    if (paise <= 0) return setErr(T("Type the amount.", "रकम लिखें।"));
+    const tds = what === "customers" && !out ? paiseIn(cut) : 0; if (paise <= 0 && !tds) return setErr(T("Type the amount.", "रकम लिखें।"));
     if (kind === "contra") return void go("", { action: "entry", entry: { ...common, kind, lines: [{ acc: to, p: paise }, { acc: place, p: -paise }] } });
     if (!what) return setErr(T("Choose what it was for.", "चुनें कि पैसा किस बात का था।"));
     if (side && !who.party && !who.name.trim()) return setErr(T("Write the name or mobile number.", "नाम या mobile number लिखें।"));
     // Where the app already keeps such money, it is written there.
-    if (what === "customers" && !out) return void go("/dues", { action: "take", ...whoOf(who), paise, day: when, acc: place, mode, ref, client_id: client });
+    if (what === "customers" && !out) return void go("/dues", { action: "take", ...whoOf(who), paise, tds, day: when, acc: place, mode, ref, client_id: client });
     if (what === "suppliers" && out) return void go("/dues", { action: "give", ...whoOf(who), paise, day: when, acc: place, mode, ref, client_id: client });
     if (out && isSpend(by, what)) return void go("", { action: "spend", acc: what, from: place, paise, day: when, note: about });
     void go("", { action: "entry", entry: { ...common, kind, who: side ? who.name : "", lines: [{ acc: place, p: out ? -paise : paise }, { acc: what, ...(side ? whoOf(who) : {}), p: out ? paise : -paise }] } });
@@ -131,6 +133,7 @@ function NewEntry({ kind }: { kind: VoucherKind }) {
               <div><span className={lab}>{out ? T("What was it for?", "किस बात के लिए दिया?") : T("What is it?", "यह किस बात का पैसा है?")}</span><AccPick label={T("What for", "किस लिए")} accs={others} first={usual} all value={what} set={(k) => { setWhat(k); setErr(""); }} ui={ui} /></div>
               {side && <div><span className={lab}>{side === "c" ? T("Which customer?", "कौन सा ग्राहक?") : side === "s" ? T("Which supplier?", "कौन सा सप्लायर?") : T("Who?", "कौन?")}</span><WhoPick label={T("Who", "कौन")} people={people(side)} value={who} set={setWho} ui={ui} /></div>}
               {what === "customers" && !out && <p className="text-[12px] text-muted">{T("It goes on their open bills, the oldest first, so the udhaar goes down too. What is over stays as an advance.", "यह उनके बाक़ी बिलों पर चढ़ेगा, पुराना पहले, तो उधार भी घटेगा। बचा हुआ advance रहेगा।")}</p>}
+              {what === "customers" && !out && <label className="block"><span className={lab}>{T("TDS the customer kept back ₹ (if any)", "ग्राहक ने TDS काटा ₹ (काटा हो तो)")}<FieldTip lang={ui.lang} en="A company or firm may pay your bill less TDS and deposit that tax in your name. Type above what came, and here what they kept back: the bill is then settled in full, and the tax stands as yours to claim." hi="Company या firm आपके बिल का पैसा TDS काटकर दे सकती है और वह tax आपके नाम जमा करती है। ऊपर वह लिखें जो आया, यहाँ वह जो उन्होंने काटा: बिल पूरा चुकता होगा, और काटा हुआ tax आपके नाम जमा दिखेगा।" /></span><input inputMode="decimal" value={cut} onChange={(e) => setCut(e.target.value)} placeholder="0" className={`${small} min-h-11 w-full`} /></label>}
               {what === "suppliers" && out && <p className="text-[12px] text-muted">{T("It goes on their unpaid bills, the oldest first. What is over stays as an advance with them.", "यह उनके बाक़ी बिलों पर चढ़ेगा, पुराना पहले। बचा हुआ उनके पास advance रहेगा।")}</p>}
               {out && what && isSpend(by, what) && <p className="text-[12px] text-muted">{T("It is written in Expenses, and stands here by itself.", "यह ख़र्चे में लिखा जाएगा और यहाँ अपने आप दिखेगा।")}</p>}
               {places(out ? T("From where?", "कहाँ से गया?") : T("Where did it come?", "कहाँ आया?"), place, setPlace)}

@@ -5,7 +5,7 @@ import { restAsService } from "@/lib/poster-server";
 import type { Scope } from "@/lib/crm-server";
 import type { Books, Facts } from "@/lib/books";
 import type { Say } from "@/lib/books-accounts";
-import { moneyIn, moneyOut, type Done, type Money, type Who } from "@/lib/books-money";
+import { keptBack, moneyIn, moneyOut, type Done, type Money, type Who } from "@/lib/books-money";
 import { list, loadBooks, nowIso, saveSpend, type Head, type Loaded } from "@/lib/books-server";
 import { isSay } from "@/lib/books-setup";
 import { supplierDues } from "@/lib/books-view";
@@ -14,7 +14,7 @@ import type { MsSetup } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
 
 export type Desk = { scope: Scope; setup: MsSetup; access: MsAccess; o: string; today: string; head: Head };
-export type Pay = Pick<Money, "day" | "acc" | "mode" | "paise" | "ref" | "client"> & { /** the bill or purchase it is for */ first?: string | null };
+export type Pay = Pick<Money, "day" | "acc" | "mode" | "paise" | "ref" | "client"> & { /** the bill or purchase it is for */ first?: string | null; /** what the customer kept back as TDS, on top of the money */ tds?: number };
 
 /** A customer's bills with something still to come, the oldest first. */
 export const openBills = (x: Loaded, party: string) => x.facts.bills.filter((r) => r.kind === "sale" && r.status === "open" && r.balance_paise > 0 && x.b.keyOf.c({ name: r.customer_name, phone: r.customer_phone, gstin: r.customer_gstin }) === party).map((r) => ({ id: r.id, no: r.code, day: r.created_at, left: r.balance_paise }));
@@ -29,8 +29,8 @@ export async function giveTo(d: Desk, who: Who, x: Pay): Promise<Done | Say | nu
 }
 export async function takeFrom(d: Desk, who: Who, x: Pay): Promise<Done | Say | null> {
   const all = await loadBooks(d.o, d.setup, d.today, d.head); if (!all || all === "off") return null;
-  const p = all.b.parties.c.get(who.party), ids = openBills(all, who.party).map((r) => r.id);
-  return moneyIn({ scope: d.scope, setup: d.setup, access: d.access, day: x.day, acc: x.acc, mode: x.mode, paise: x.paise, ref: x.ref, client: x.client }, { ...who, name: who.name || p?.name || "", phone: who.phone || p?.phone || "" }, x.first ? [x.first, ...ids.filter((i) => i !== x.first)] : ids);
+  const p = all.b.parties.c.get(who.party), open = openBills(all, who.party).map((r) => r.id), ids = x.first ? [x.first, ...open.filter((i) => i !== x.first)] : open, m: Money = { scope: d.scope, setup: d.setup, access: d.access, day: x.day, acc: x.acc, mode: x.mode, paise: x.paise, ref: x.ref, client: x.client }, one = { ...who, name: who.name || p?.name || "", phone: who.phone || p?.phone || "" };
+  const got = x.paise > 0 || !x.tds ? await moneyIn(m, one, ids) : { ids: [], parts: [] }; if (isSay(got) || !x.tds) return got; return (await keptBack(m, one, ids, x.tds)) ?? got;
 }
 
 /* ---------------- cheques with a date ---------------- */

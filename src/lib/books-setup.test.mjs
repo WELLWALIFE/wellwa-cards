@@ -45,6 +45,13 @@ test("accounts of the owner, the settings, the first day", () => {
   assert.deepEqual(S.yearsOf("2025-10-01", "2027-05-01"), [2027, 2026, 2025]); assert.deepEqual(S.yearSpan(2025, "2025-10-01", "2027-05-01"), { from: "2025-10-01", to: "2026-03-31" }); assert.deepEqual(S.yearSpan(2027, "2025-10-01", "2027-05-01"), { from: "2027-04-01", to: "2027-05-01" });
 });
 
+test("what the TDS statements need: cleaned, kept only when given", () => {
+  assert.equal("tds" in S.cleanPrefs({ main: "b1" }), false); const t = S.cleanPrefs({ tds: { person: " TEST  Owner ", role: "PARTNER", ppan: "tstpa0001a", flat: "12/A", road: "TEST Road", area: "", district: "New Delhi", state: "07", pin: "11 00 01", email: "test@example.test", phone: "+91 98765-00000", prof: true, no: ["ads", "sales", "<x>", "ads"] } }).tds;
+  assert.equal(t.person, "TEST Owner"); assert.equal(t.ppan, "TSTPA0001A"); assert.equal(t.pin, "110001"); assert.equal(t.state, "07"); assert.equal(t.prof, true); assert.ok(t.no.includes("ads")); assert.equal(new Set(t.no).size, t.no.length); assert.ok(!t.no.includes("<x>"));
+  const none = S.cleanTds(null); assert.equal(none.prof, false); assert.deepEqual(none.no, []); assert.equal(S.cleanTds({ ppan: "WRONG" }).ppan, ""); assert.equal(S.cleanTds({ pin: "12" }).pin.length === 6, false);
+  assert.ok(S.okTan("DELT12345A")); assert.ok(!S.okTan("TSTPA0001A"));
+});
+
 test("the lists of choices name accounts that exist, and money spent on an expense goes to Expenses", () => {
   for (const k of [...S.MONEY_IN, ...S.MONEY_OUT]) assert.ok(accs.has(k), k);
   assert.ok(S.isSpend(accs, "rent") && S.isSpend(accs, "charges") && S.isSpend(accs, "freight") && S.isSpend(accs, "ledger:x")); for (const k of ["drawings", "suppliers", "sales_ret", "purchases", "wear", "stock_change", "nothing"]) assert.ok(!S.isSpend(accs, k), k);

@@ -1,6 +1,7 @@
 // The owner and the CA over the same books (docs/ca-books.md): questions on an entry with their answers, and in words what was done to the
 // books as a whole. Pure; reading and writing is lib/books-ca-server.ts. Tested in books-ca.test.mjs.
 import type { Say } from "@/lib/books-accounts";
+import { fyName } from "@/lib/books-assets";
 import { endOf, isMonthKey, monthSay } from "@/lib/books-locks";
 import type { About } from "@/lib/books-view";
 import { inr } from "@/lib/jewellery";
@@ -48,6 +49,8 @@ export function traceSay(t: Pick<TraceRow, "what" | "month" | "note" | "data">):
     case "stock": return { title: say(`Goods on ${endOf(t.month || "2000-03").slice(0, 4)}-03-31`, `31 मार्च ${endOf(t.month || "2000-03").slice(0, 4)} का माल`), more: d.now === null ? say("Taken from the item list again", "फिर से सामान की list से") : change };
     case "last": return { title: say("Last year's profit and loss typed in", "पिछले साल का profit and loss लिखा"), more: null };
     case "place": return { title: say(`${t.note} put on another line of the statements`, `${t.note} को statement की दूसरी line पर रखा`), more: null };
+    case "tdsFiled": return { title: say(`${t.note}, quarter ${d.q} of ${fyName(Number(d.y))}: marked as filed`, `${t.note}, ${fyName(Number(d.y))} का quarter ${d.q}: file हो चुका लिखा`), more: both([d.day, d.token].filter((x): x is string => typeof x === "string" && !!x).join(" · ")) };
+    case "tdsOpen": return { title: say(`${t.note}, quarter ${d.q} of ${fyName(Number(d.y))}: mark “filed” taken away`, `${t.note}, ${fyName(Number(d.y))} का quarter ${d.q}: “file हुआ” का निशान हटाया`), more: null };
     default: return { title: both(t.what) as Say, more: both(t.note) };
   }
 }

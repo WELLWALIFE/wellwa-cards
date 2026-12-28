@@ -1,5 +1,5 @@
 // What is to be paid (docs/ca-books.md): GET the suppliers with their open bills, salaries, loans with the next EMI, and cheques with a
-// later date. POST { action: "give" } pays a supplier and "take" is money from a customer, the oldest bill first; "days" the days of credit
+// later date. POST { action: "give" } pays a supplier and "take" is money from a customer, the oldest bill first (with `tds`: what the customer kept back); "days" the days of credit
 // agreed with a supplier; "cheque" writes one down, "chequeDone" when it cleared (then it goes on its bill, purchase or expense), bounced or
 // was given back.
 import { NextResponse } from "next/server";
@@ -35,8 +35,8 @@ export async function POST(request: Request) {
   switch (b?.action) {
     case "take": case "give": {
       const who = cleanWho(b), paise = Math.round(Number(b.paise) || 0), acc = String(b.acc ?? "cash"), client = txt(b.client_id, 40), out = b.action === "give"; if (!who || who.party === COUNTER) return out ? fail("Choose the supplier.", "सप्लायर चुनें।") : fail("Choose the customer.", "ग्राहक चुनें।");
-      if (paise <= 0 || paise > 1e13) return fail("Type the amount.", "रकम लिखें।"); if (!isMoneyAcc(acc) || !accs.has(acc)) return fail("Choose cash or a bank account.", "नक़द या bank खाता चुनें।"); if (!okDay(b.day)) return badDay(); const stop = stopDay(head, b.day); if (stop) return stop;
-      const mode = acc === "cash" ? "cash" : (["upi", "bank", "cheque"] as const).find((k) => k === b.mode) ?? "bank", r = await (out ? giveTo : takeFrom)(desk, { ...who, phone: txt(b.phone, 15) }, { day: b.day, acc, mode, paise, ref: txt(b.ref, 40), client: client || `${b.action}-${Date.now()}` });
+      const tds = out ? 0 : Math.max(0, Math.round(Number(b.tds) || 0)); if ((paise <= 0 && !tds) || paise < 0 || paise > 1e13 || tds > 1e13) return fail("Type the amount.", "रकम लिखें।"); if (!isMoneyAcc(acc) || !accs.has(acc)) return fail("Choose cash or a bank account.", "नक़द या bank खाता चुनें।"); if (!okDay(b.day)) return badDay(); const stop = stopDay(head, b.day); if (stop) return stop;
+      const mode = acc === "cash" ? "cash" : (["upi", "bank", "cheque"] as const).find((k) => k === b.mode) ?? "bank", r = await (out ? giveTo : takeFrom)(desk, { ...who, phone: txt(b.phone, 15) }, { day: b.day, acc, mode, paise, ref: txt(b.ref, 40), client: client || `${b.action}-${Date.now()}`, ...(tds ? { tds } : {}) });
       return !r ? noSave() : isSay(r) ? fail(r.en, r.hi, 409) : NextResponse.json({ ok: true, ids: r.ids });
     }
     case "days": {

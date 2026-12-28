@@ -12,6 +12,8 @@ import { asksFor, notesOf } from "@/lib/books-ca-server";
 import { accsOf, baseOf, booksCtx, byOf, cancelVoucher, failSay, headOf0, leaveTrace, loadBooks, saveSpend, saveVoucher, setMoves, stopDay, voucherById, writeBooks } from "@/lib/books-server";
 import { lockedPaper } from "@/lib/books-locks";
 import { cleanVoucher, isSay, isSpend } from "@/lib/books-setup";
+import { challansFor } from "@/lib/books-tds-server";
+import { bookOf, todoCount, todoOf } from "@/lib/books-tds-view";
 import { dayView, entryView, homeView, ledgerView, trialView } from "@/lib/books-view";
 
 const fail = (error: string, hi: string, status = 400) => NextResponse.json({ error, hi }, { status });
@@ -34,7 +36,7 @@ export async function GET(request: Request) {
       const id = (sp.get("id") ?? "").slice(0, 160), entry = entryView(b, id), [hand, notes] = await Promise.all([/^voucher:/.test(id) ? voucherById(o, id.slice(8)) : null, notesOf(o, id)]); if (!entry && !hand) return gone();
       return NextResponse.json({ ...base, entry, hand: hand && { id: hand.id, code: hand.code, by: hand.created_by_name, at: hand.created_at, ca: hand.ca, cancelled: hand.cancelled }, accounts: [...b.accs.values()], notes: notes ?? [] });
     }
-    default: { const home = homeView(b, setup.gstOn, st), [n, asks] = await Promise.all([openCount(o, begin), asksFor(o, base.ca)]); if (n) home.fix.unshift({ key: "bank", n }); return NextResponse.json({ ...base, home, asks }); }
+    default: { const home = homeView(b, setup.gstOn, st), [n, asks, cs] = await Promise.all([openCount(o, begin), asksFor(o, base.ca), challansFor(o)]), tds = cs ? todoCount(todoOf(bookOf(x, cs), setup, base.free)) : 0; if (tds) home.fix.unshift({ key: "tds", n: tds }); if (n) home.fix.unshift({ key: "bank", n }); return NextResponse.json({ ...base, home, asks }); }
   }
 }
 

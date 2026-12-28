@@ -412,8 +412,8 @@ export function billMessage(b: Pick<BillRow, "kind" | "code" | "customer_name" |
 
 /* ---------------- returns (credit notes) ---------------- */
 
-/** A line in a bill's payments that is not money: goods that came back (cleared udhaar), or an old phone taken in exchange. */
-export const isReturnAdjust = (p: Pick<Payment, "ref">) => /^(Return|Exchange|Points) /.test(p.ref || "");
+/** A line in a bill's payments that is not money: goods that came back (cleared udhaar), an old phone taken in exchange, points, or the tax (TDS) the customer kept back. */
+export const isReturnAdjust = (p: Pick<Payment, "ref">) => /^(Return|Exchange|Points|TDS) /.test(p.ref || "");
 /** How many of each line of a bill have already come back. */
 export function returnedQty(bill: Pick<BillRow, "lines">, returns: Pick<BillRow, "lines" | "status">[]): number[] {
   const out = (bill.lines ?? []).map(() => 0);

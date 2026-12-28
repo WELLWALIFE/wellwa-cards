@@ -304,7 +304,7 @@ export default function BizKind() {
           <p className="mt-3"><b>{slip.person}</b>{slip.phone ? ` · ${slip.phone.replace(/^\+91/, "")}` : ""}</p>
           <p>Month: <b>{slip.title}</b></p>
           <table className="mt-3 w-full border-collapse"><tbody>
-            {([["Salary", "basic", 1], ["Allowance / bonus", "allow", 1], ["Overtime", "overtime", 1], ["Cut (leave, fine)", "cut", -1], ["Advance taken", "advance", -1], ["PF / ESI", "pf", -1]] as [string, string, number][]).filter(([, k]) => Number(slip.data?.[k]) > 0).map(([l, k, s]) => (
+            {([["Salary", "basic", 1], ["Allowance / bonus", "allow", 1], ["Overtime", "overtime", 1], ["Cut (leave, fine)", "cut", -1], ["Advance taken", "advance", -1], ["PF / ESI", "pf", -1], ["TDS (income tax)", "tds", -1]] as [string, string, number][]).filter(([, k]) => Number(slip.data?.[k]) > 0).map(([l, k, s]) => (
               <tr key={k} className="border-b border-neutral-300"><td className="py-1.5">{l}</td><td className="py-1.5 text-right">{s < 0 ? "− " : ""}{inr(Number(slip.data[k]))}</td></tr>))}
             <tr className="border-y-2 border-black font-bold"><td className="py-2">Amount to pay</td><td className="py-2 text-right">{inr(salaryNet(slip.data))}</td></tr>
           </tbody></table>

@@ -24,7 +24,7 @@ export const aboutOf = (b: Books, e: Entry): About => ({ title: entryTitle(e, (k
 
 /* ---------------- how it stands today ---------------- */
 
-export type Fix = { key: Warn | "suspense" | "open_diff" | "minus" | "cashminus" | /** lines of a bank statement still to settle (put in by the route) */ "bank"; n: number; paise?: number; /** the first day it is seen */ day?: string };
+export type Fix = { key: Warn | "suspense" | "open_diff" | "minus" | "cashminus" | /** lines of a bank statement still to settle, and what is to be done with TDS (put in by the route) */ "bank" | "tds"; n: number; paise?: number; /** the first day it is seen */ day?: string };
 export type HomeView = {
   year: number; from: string; to: string; money: { acc: string; name: Say; paise: number }[];
   customers: { owe: number; adv: number }; suppliers: { owe: number; adv: number }; staff: { owe: number; adv: number }; stock: number; gst: number;

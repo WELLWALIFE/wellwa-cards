@@ -12,7 +12,7 @@ import { ENTITIES, GROUPS, isFirm, isMoneyAcc, isOwn, isPl, sideOf, type Acc, ty
 import { fyOf, fyStart, wdvBp, type AssetData, type LoanData } from "@/lib/books-assets";
 import type { OpenLine } from "@/lib/books";
 import { ASSET_CLASSES } from "@/lib/books-law";
-import { cleanPan, ledgerGroups, okPan, okTan, pickable, type BookPrefs } from "@/lib/books-setup";
+import { cleanPan, ledgerGroups, okPan, pickable, type BookPrefs } from "@/lib/books-setup";
 
 type D = BooksBase & { prefs: BookPrefs; opening: OpenLine[]; accounts: BookAccount[]; all: Acc[]; people: { c: Person[]; s: Person[]; e: Person[] }; known: { customers: number; suppliers: number; salary_pay: number }; stock: number; capital: number };
 type Kind = BookAccount["kind"];
@@ -82,11 +82,10 @@ function Start({ d, ui, save, go, note, setNote }: P & { go: (t: Tab) => void; n
       <section className={`${card} space-y-3`}>
         <h2 className="text-sm font-bold">{T("On the CA's papers", "CA के काग़ज़ों पर")}</h2>
         <Field label={T("Legal name (if not the shop's name)", "क़ानूनी नाम (दुकान के नाम से अलग हो तो)")}><input value={pr.legal} maxLength={120} onChange={(e) => setPr({ ...pr, legal: e.target.value })} className={box} /></Field>
-        <div className="grid grid-cols-2 gap-3"><Field label="PAN"><input value={pr.pan} onChange={(e) => setPr({ ...pr, pan: cleanPan(e.target.value) })} placeholder="ABCDE1234F" className={`${box} uppercase`} />{pr.pan && !okPan(pr.pan) && <span className="text-[12px] text-danger">{T("10 letters and digits", "10 अक्षर और अंक")}</span>}</Field>
-          <Field label={T("TAN (if you cut TDS)", "TAN (TDS काटते हों तो)")}><input value={pr.tan} onChange={(e) => setPr({ ...pr, tan: cleanPan(e.target.value) })} placeholder="ABCD12345E" className={`${box} uppercase`} />{pr.tan && !okTan(pr.tan) && <span className="text-[12px] text-danger">{T("10 letters and digits", "10 अक्षर और अंक")}</span>}</Field></div>
+        <Field label="PAN"><input value={pr.pan} onChange={(e) => setPr({ ...pr, pan: cleanPan(e.target.value) })} placeholder="ABCDE1234F" className={`${box} uppercase`} />{pr.pan && !okPan(pr.pan) && <span className="text-[12px] text-danger">{T("10 letters and digits", "10 अक्षर और अंक")}</span>}</Field>
       </section>
       {note && <p role="status" className="text-sm font-semibold">{note}</p>}
-      <button type="submit" disabled={busy || (!!pr.pan && !okPan(pr.pan)) || (!!pr.tan && !okTan(pr.tan))} className={`${mainBtn} w-full`}>{busy && <LoaderCircle className="h-4 w-4 animate-spin" />}{T("Save", "Save करें")}</button>
+      <button type="submit" disabled={busy || (!!pr.pan && !okPan(pr.pan))} className={`${mainBtn} w-full`}>{busy && <LoaderCircle className="h-4 w-4 animate-spin" />}{T("Save", "Save करें")}</button>
     </form>
   );
 }

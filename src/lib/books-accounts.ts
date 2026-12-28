@@ -122,7 +122,7 @@ export const COUNTER = "counter";
 export type Line = { acc: string; party?: string; p: number };
 export type EntryKind = "Sales" | "Credit Note" | "Purchase" | "Debit Note" | "Receipt" | "Payment" | "Contra" | "Journal";
 export const KIND_HI: Record<EntryKind, string> = { Sales: "बिक्री", "Credit Note": "Credit note", Purchase: "ख़रीद", "Debit Note": "Debit note", Receipt: "पैसा आया", Payment: "पैसा गया", Contra: "नक़द ↔ bank", Journal: "Journal" };
-export type Src = "bill" | "return" | "paid" | "refund" | "advance" | "job" | "exchange" | "points" | "purchase" | "supplier" | "debit" | "expense" | "salary" | "salarypaid" | "hand" | "loan" | "emi" | "asset" | "sold" | "wear" | "stock" | "profit";
+export type Src = "bill" | "return" | "paid" | "refund" | "advance" | "job" | "exchange" | "points" | "purchase" | "supplier" | "debit" | "expense" | "salary" | "salarypaid" | "hand" | "loan" | "emi" | "asset" | "sold" | "wear" | "tds" | "tdsgot" | "stock" | "profit";
 /** mode: the app does not know how it was paid · nogst: a purchase without its GST details · nogstin: GST, but no supplier's GSTIN, so no
  *  credit · total: the bill's total and its GST lines do not agree */
 export type Warn = "mode" | "nogst" | "nogstin" | "total";

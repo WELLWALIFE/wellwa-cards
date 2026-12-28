@@ -27,8 +27,9 @@ export async function GET(request: Request) {
 
 /** Changes that would move a locked month are refused; what only counts from now on goes through (where bank money goes, a new loan). */
 const shut = (h: Head) => { const m = monthSay(h.locks.to.slice(0, 7)); return fail(`This would change months that are locked in the books (up to ${m.en}). If it has to be, open them again under CA first.`, `इससे वे महीने बदल जाएँगे जिनका हिसाब बंद (lock) है (${m.hi} तक)। ज़रूरी हो तो पहले CA में जाकर उन्हें दोबारा खोलें।`, 409); };
-/** How bank money is spread, with what held up to the lock kept beside it. Never taken from the page: only the server knows it. */
-const withPast = (h: Head, p: BookPrefs): BookPrefs => { const past = keepPast(h.prefs, p, h.locks.to), rest = { ...p }; delete rest.past; return past.length ? { ...rest, past } : rest; };
+/** How bank money is spread, with what held up to the lock kept beside it. Never taken from the page: only the server knows it. The TAN
+ *  and what the TDS statements need are changed on the TDS page alone. */
+const withPast = (h: Head, p: BookPrefs): BookPrefs => { const past = keepPast(h.prefs, p, h.locks.to), rest: BookPrefs = { ...p, tan: h.prefs.tan }; delete rest.past; delete rest.tds; if (h.prefs.tds) rest.tds = h.prefs.tds; return past.length ? { ...rest, past } : rest; };
 const setupOf = (h: Head, begin: string, entity: Head["setup"]["entity"], p: BookPrefs): Head["setup"] => { const s = { ...h.setup, begin, entity, modes: p.modes, main: p.main, unknown: p.unknown }; delete s.past; return p.past ? { ...s, past: p.past } : s; };
 const sum = (ls: OpenLine[]) => Object.fromEntries([...new Set(ls.map((l) => l.acc))].map((k) => [k, ls.filter((l) => l.acc === k).reduce((a, l) => a + l.p, 0)]));
 

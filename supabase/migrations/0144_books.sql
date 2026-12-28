@@ -74,7 +74,8 @@ create unique index if not exists ms_book_vouchers_client_idx on public.ms_book_
 create table if not exists public.ms_book_moves (
   owner_id uuid not null references public.profiles(id) on delete cascade,
   money text not null check (length(money) <= 160),
-  acc text not null check (length(acc) <= 60),
+  -- an account, or (money = 'to:<expense>') the person an expense went to
+  acc text not null check (length(acc) <= 120),
   by_name text not null default '',
   updated_at timestamptz not null default now(),
   primary key (owner_id, money)
@@ -265,6 +266,76 @@ create table if not exists public.ms_book_files (
 );
 create index if not exists ms_book_files_entry_idx on public.ms_book_files (owner_id, entry);
 
+-- Tax kept back (TDS) from a supplier, a landlord, a partner …, and tax collected from a buyer (TCS): lib/books-tds.ts. The rate, the
+-- code and the PAN stay as they were on that day, because they go into the statement of the quarter. TDS on a salary stands on its slip.
+create table if not exists public.ms_book_tds (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  -- the bill or payment, and the day the tax was kept back
+  day date not null,
+  cut_day date not null,
+  -- its entry in the engine (lib/books.ts); '' = typed by hand
+  entry text not null default '' check (length(entry) <= 160),
+  party text not null check (length(party) between 1 and 160),
+  name text not null default '',
+  pan text not null default '' check (pan = '' or pan ~ '^[A-Z]{5}[0-9]{4}[A-Z]$'),
+  type text not null default 'own' check (type in ('own', 'co', 'other')),
+  kind text not null check (length(kind) between 1 and 20),
+  code text not null default '',
+  base_paise bigint not null check (base_paise >= 0),
+  rate_bp integer not null default 0 check (rate_bp between 0 and 10000),
+  tax_paise bigint not null default 0 check (tax_paise >= 0),
+  flag text not null default '' check (flag in ('', 'A', 'B', 'C', 'T')),
+  cert text not null default '',
+  how text not null check (how in ('in', 'on', 'due', 'book', 'none', 'skip', 'got')),
+  note text not null default '' check (length(note) <= 300),
+  data jsonb not null default '{}'::jsonb,
+  ca boolean not null default false,
+  client_id text,
+  created_by uuid,
+  created_by_name text not null default '',
+  cancelled_at timestamptz,
+  cancelled_by_name text not null default '',
+  cancel_reason text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists ms_book_tds_day_idx on public.ms_book_tds (owner_id, day);
+-- two taps at once must not keep back the same tax twice
+create unique index if not exists ms_book_tds_entry_idx on public.ms_book_tds (owner_id, entry) where entry <> '' and cancelled_at is null;
+create unique index if not exists ms_book_tds_client_idx on public.ms_book_tds (owner_id, client_id) where client_id is not null;
+
+-- A challan with which such tax was deposited: the numbers on its receipt, and whose tax is in it ("tds:<id>", "slip:<id>").
+create table if not exists public.ms_book_challans (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  day date not null,
+  -- the bank's branch and the challan's number
+  bsr text not null default '' check (bsr = '' or bsr ~ '^[0-9]{7}$'),
+  serial text not null default '' check (serial = '' or serial ~ '^[0-9]{5}$'),
+  tax_paise bigint not null check (tax_paise >= 0),
+  interest_paise bigint not null default 0 check (interest_paise >= 0),
+  fee_paise bigint not null default 0 check (fee_paise >= 0),
+  other_paise bigint not null default 0 check (other_paise >= 0),
+  minor text not null default '200' check (minor in ('200', '400')),
+  form text not null check (form in ('138', '140', '141', '143')),
+  covers jsonb not null default '[]'::jsonb,
+  -- the money: an entry that was there already, or the voucher written with the challan
+  entry text not null default '' check (length(entry) <= 160),
+  voucher_id uuid references public.ms_book_vouchers(id) on delete set null,
+  note text not null default '' check (length(note) <= 300),
+  client_id text,
+  created_by uuid,
+  created_by_name text not null default '',
+  cancelled_at timestamptz,
+  cancelled_by_name text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists ms_book_challans_day_idx on public.ms_book_challans (owner_id, day);
+create unique index if not exists ms_book_challans_no_idx on public.ms_book_challans (owner_id, bsr, serial, day) where bsr <> '' and cancelled_at is null;
+create unique index if not exists ms_book_challans_client_idx on public.ms_book_challans (owner_id, client_id) where client_id is not null;
+
 alter table public.ms_books enable row level security;
 alter table public.ms_book_accounts enable row level security;
 alter table public.ms_book_vouchers enable row level security;
@@ -279,5 +350,8 @@ alter table public.ms_book_months enable row level security;
 alter table public.ms_book_trace enable row level security;
 alter table public.ms_book_notes enable row level security;
 alter table public.ms_book_files enable row level security;
+alter table public.ms_book_tds enable row level security;
+alter table public.ms_book_challans enable row level security;
 revoke all on public.ms_books, public.ms_book_accounts, public.ms_book_vouchers, public.ms_book_moves, public.ms_book_parties, public.ms_book_cheques, public.ms_book_years,
-  public.ms_bank_files, public.ms_bank_lines, public.ms_book_rules, public.ms_book_months, public.ms_book_trace, public.ms_book_notes, public.ms_book_files from anon, authenticated;
+  public.ms_bank_files, public.ms_bank_lines, public.ms_book_rules, public.ms_book_months, public.ms_book_trace, public.ms_book_notes, public.ms_book_files, public.ms_book_tds, public.ms_book_challans
+  from anon, authenticated;

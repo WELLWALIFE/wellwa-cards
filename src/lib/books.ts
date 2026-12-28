@@ -14,6 +14,8 @@ import { billInputOf, billTotals, type BillLine, type BillRow, type ExpenseRow, 
 import type { JobRow } from "@/lib/mobile-repair";
 import { advanceLeft, type PaperRow } from "@/lib/papers";
 import { countDay, type Locks } from "@/lib/books-locks";
+import type { TdsRow } from "@/lib/books-tds";
+import { putTds } from "@/lib/books-tds-book";
 import { acc, COUNTER, FIXED, GROUPS, headOf, isFirm, isMoneyAcc, isOwn, isPl, nameKey, PARTY_ACCS, sideOf, type Acc, type BookAccount, type Entity, type Entry, type EntryKind, type GroupKey, type Line, type PartnerData, type PartySide, type VoucherKind, type VoucherLine, type Warn } from "@/lib/books-accounts";
 export * from "@/lib/books-accounts";
 
@@ -88,10 +90,11 @@ export type Facts = {
   /** people already known by a key (dues from before the app, tax details) */ known?: { side: PartySide; key: string; name: string; phone?: string; gstin?: string }[];
   /** value of the goods at the end of a day (lib/books-stock.ts, or the figure the owner confirmed) */ stockAt?: (day: string) => number;
   /** the locked months: a paper written after its month was locked counts on the day it was written (lib/books-locks.ts) */ locks?: Locks;
+  /** tax kept back from others (lib/books-tds.ts), without what was cancelled */ tds?: TdsRow[];
 };
 export type Books = {
   setup: BookSetup; today: string; entries: Entry[]; /** on the morning of `begin`; adds up to zero */ opening: Line[]; /** papers of before the first day: what people owed from them is in `opening` */ before: Entry[];
-  accs: Map<string, Acc>; parties: Record<PartySide, Map<string, Party>>; /** the person a paper belongs to, as the books found it from all papers together */ keyOf: Record<PartySide, PartyBook["keyOf"]>; partners: { key: string; share: number }[]; stockAt: (day: string) => number;
+  accs: Map<string, Acc>; parties: Record<PartySide, Map<string, Party>>; /** the person a paper belongs to, as the books found it from all papers together */ keyOf: Record<PartySide, PartyBook["keyOf"]>; /** a key kept some time ago, as it is today */ now: Record<PartySide, PartyBook["now"]>; /** TDS rows whose payment is not there any more: they count nowhere */ lost: string[]; partners: { key: string; share: number }[]; stockAt: (day: string) => number;
 };
 
 const FIXED_BY = new Map(FIXED.map((a) => [a.key, a]));
@@ -199,6 +202,7 @@ export function buildBooks(f: Facts): Books {
       if (/^Return /.test(ref)) { if (d < s.begin) add({ ...base, id: `bill:${b.id}:${i}`, kind: "Journal", src: "return", note: ref, lines: [L("sales_ret", p.paise), L("customers", -p.paise, party)] }); return; }
       if (/^Exchange /.test(ref)) { add({ ...base, id: `bill:${b.id}:${i}`, kind: "Journal", src: "exchange", note: ref, lines: [L("exchange", p.paise), L("customers", -p.paise, party)] }); return; }
       if (/^Points /.test(ref)) { add({ ...base, id: `bill:${b.id}:${i}`, kind: "Journal", src: "points", note: ref, lines: [L("discount", p.paise), L("customers", -p.paise, party)] }); return; }
+      if (/^TDS /.test(ref)) { add({ ...base, id: `bill:${b.id}:${i}`, kind: "Journal", src: "tdsgot", note: ref, lines: [L("tds_rec", p.paise), L("customers", -p.paise, party)] }); return; }
       const rc = /^Advance (.+)$/.exec(ref)?.[1], paper = rc ? receipts.get(rc) : undefined;
       if (paper?.meta.uses?.some((u) => u.bill === b.id)) return;   // the receipt itself carries this money, whole and on its own day
       // Money taken on a repair job keeps the job's number after the bill is made, so a bank match stays where it was.
@@ -225,6 +229,8 @@ export function buildBooks(f: Facts): Books {
   const vouchers = f.papers.filter((p) => p.kind === "voucher" && p.status !== "cancelled"), voucherOf = new Map(vouchers.filter((p) => p.expense_id).map((p) => [p.expense_id as string, p]));
   const sums = new Map<string, { v: number; a: number }>();
   for (const p of f.papers) if (p.purchase_id && p.status !== "cancelled" && (p.kind === "voucher" || p.kind === "debit")) { const x = sums.get(p.purchase_id) ?? { v: 0, a: 0 }; if (p.kind === "voucher") x.v += p.total_paise; else x.a += Math.max(0, p.meta.adjusted ?? 0); sums.set(p.purchase_id, x); }
+  // The tax taken off a supplier's bill is a part of what is written there as paid, but no money went to the supplier for it.
+  for (const r of f.tds ?? []) if (r.how === "due" && r.data.adj && r.entry.startsWith("purchase:")) { const id = r.entry.slice(9), x = sums.get(id) ?? { v: 0, a: 0 }; x.a += r.data.adj; sums.set(id, x); }
   const sellerOf = new Map<string, string>();
   for (const x of f.purchases) {
     const r = rows.get(x.id) as BookRow, party = sellers.keyOf({ name: x.supplier_name, phone: x.supplier_phone, gstin: x.supplier_gstin }), href = `/poster/mobile/purchase?open=${x.id}`, old = EXCHANGE.test(x.notes), { lines, warn } = buyLines(r, party), its = on(r.day, x.created_at);
@@ -251,13 +257,13 @@ export function buildBooks(f: Facts): Books {
   const spent = new Map(f.expenses.map((e) => [e.id, e])), given = new Map<string, number>();
   for (const l of [...f.opening, ...f.vouchers.flatMap((v) => (v.cancelled ? [] : v.lines))]) if (l.acc === "staff_adv" && l.party) { const k = workers.now(l.party); given.set(k, (given.get(k) ?? 0) + l.p); }
   for (const x of time(f.slips)) {
-    const d = x.data as Record<string, string | number>, n = (k: string) => Math.max(0, Number(d[k]) || 0), net = salaryNet(d), pf = Math.min(n("pf"), n("basic") + n("allow") + n("overtime")), party = workers.keyOf({ name: x.person, phone: x.phone });
-    if (net + pf <= 0) continue;
+    const d = x.data as Record<string, string | number>, n = (k: string) => Math.max(0, Number(d[k]) || 0), net = salaryNet(d), all = n("basic") + n("allow") + n("overtime"), pf = Math.min(n("pf"), all), tds = Math.min(n("tds"), Math.max(0, all - n("cut") - pf)), party = workers.keyOf({ name: x.person, phone: x.phone });
+    if (net + pf + tds <= 0) continue;
     const expense = typeof d.expenseId === "string" ? spent.get(d.expenseId) : undefined, end = monthEnd(slipMonth(x.title, istDate(x.created_at))), paid = x.status === "paid", payDay = isDay(x.day) && x.day <= today ? x.day : expense?.day ?? end, day = paid && payDay < end ? payDay : end;
     // An advance counts only if the books know it was given; else the slip's smaller amount is the salary, as in the profit report.
     const adv = Math.max(0, Math.min(n("advance"), given.get(party) ?? 0)); given.set(party, (given.get(party) ?? 0) - adv);
     const base = { who: x.person, no: x.title, href: "/poster/biz/salary" }, its = on(day, x.created_at);
-    add({ ...base, id: `slip:${x.id}`, ...its, at: `${its.day}T00:00:00.000Z`, kind: "Journal", src: "salary", note: "", lines: [L("salary", net + pf + adv), L("salary_pay", -net, party), L("pf_pay", -pf), L("staff_adv", -adv, party)] });
+    add({ ...base, id: `slip:${x.id}`, ...its, at: `${its.day}T00:00:00.000Z`, kind: "Journal", src: "salary", note: "", lines: [L("salary", net + pf + adv + tds), L("salary_pay", -net, party), L("pf_pay", -pf), L("staff_adv", -adv, party), L("tds_pay", -tds)] });
     if (paid && net > 0) { const id = expense ? `expense:${expense.id}` : `slip:${x.id}:paid`, amount = expense?.amount_paise ?? net, mode = String(d.mode || expense?.mode || "cash"), given0 = on(payDay, expense?.created_at ?? x.created_at); add({ ...base, id, ...given0, at: `${given0.day}T06:30:00.000Z`, kind: "Payment", src: "salarypaid", note: "", mode, lines: [L("salary_pay", amount, party), L(money(id, given0.day, mode), -amount)] }); }
   }
   /* expenses: on the head it was written on, or the finer one chosen in the books (Insurance, Bank charges, the owner's own …) */
@@ -296,6 +302,9 @@ export function buildBooks(f: Facts): Books {
     }
   }
 
+  /* tax kept back: on the payment it belongs to, or an entry of its own */
+  const kept = putTds(out, f.tds ?? [], { s: sellers.now, c: buyers.now }); for (const e of kept.add) add(e);
+
   /* the first morning: what was typed, and the customers', suppliers' and staff dues the app knows from papers before that day */
   const open = new Map<string, number>(), key2 = (a: string, p = "") => `${a}\n${p}`, put = (a: string, p: number, party = "") => { if (p) open.set(key2(a, party), (open.get(key2(a, party)) ?? 0) + p); };
   const CARRY = new Set<string>(PARTY_ACCS);
@@ -313,7 +322,7 @@ export function buildBooks(f: Facts): Books {
   put(isOwn(s.entity) ? "capital" : "open_diff", -left);
   const opening = [...open].filter(([, p]) => p !== 0).map(([k, p]) => { const [a, party] = k.split("\n"); return L(a, p, party || undefined); });
   const partners = f.accounts.filter((a) => a.kind === "partner").map((a) => ({ key: `partner:${a.id}`, share: Math.max(0, Number((a.data as unknown as PartnerData).share) || 0) }));
-  return { setup: s, today, entries: out.filter((e) => e.day >= s.begin).sort(byDay), opening, before: out.filter((e) => e.day < s.begin).sort(byDay), accs, parties: { c: buyers.all, s: sellers.all, e: workers.all }, keyOf: { c: buyers.keyOf, s: sellers.keyOf, e: workers.keyOf }, partners, stockAt };
+  return { setup: s, today, entries: out.filter((e) => e.day >= s.begin).sort(byDay), opening, before: out.filter((e) => e.day < s.begin).sort(byDay), accs, parties: { c: buyers.all, s: sellers.all, e: workers.all }, keyOf: { c: buyers.keyOf, s: sellers.keyOf, e: workers.keyOf }, now: { c: buyers.now, s: sellers.now, e: workers.now }, lost: kept.lost, partners, stockAt };
 }
 
 /** The financial year of a day, as far as the books go back. */

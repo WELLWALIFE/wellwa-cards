@@ -21,6 +21,9 @@ the first day, bank accounts, loans, machines and furniture, partners, entries b
 | Expense | its account Dr, cash or bank Cr; the head can be changed on the entry |
 | Salary slip | salary Dr, staff and PF Cr; the payment when the slip is paid |
 | Loan with EMI, machine with depreciation | by themselves, from what stands in Settings of the books |
+| TDS kept back from a payment | "TDS to deposit" Cr; against it the payment itself went out smaller, or the expense was larger, or the person owes it until the next payment |
+| Challan of TDS | "TDS to deposit" Dr, interest and late fee Dr, bank Cr |
+| TDS a customer kept back | "TDS others kept back" Dr, customer Cr: the bill is settled with it |
 | Closing stock | from the item list, counted back to the day, at cost |
 
 The first day of the books: dues of customers and suppliers of older papers come in by themselves, stock from the item list, GST from the GST
@@ -36,8 +39,9 @@ a difference to be put right.
 - `/poster/mobile/books/bank` **Bank** (step 2, below).
 - `/poster/mobile/books/reports` **Reports** (step 3, below).
 - `/poster/mobile/books/dues` suppliers with open bills and days of credit, cheques with a date, salaries and loans.
+- `/poster/mobile/books/tds` **TDS** (step 5, below).
 - `/poster/mobile/books/ca` **CA** (step 4, below).
-- `/poster/mobile/books/setup` the first day, bank accounts, loans, machines, partners, own accounts, PAN and TAN.
+- `/poster/mobile/books/setup` the first day, bank accounts, loans, machines, partners, own accounts, PAN.
 
 ### Bank
 
@@ -83,7 +87,7 @@ One list; `?r=` opens one report, for a year (1 April to 31 March) and up to a d
 | Goods at the end | the item list counted back to the day: counted goods first in, first out, goods with an IMEI each at its own cost, without the GST taken as credit; or the value counted on 31 March |
 | Depreciation | per machine: income-tax rate on the value left, or the years of the Companies Act (`books-law.ts`); it is written on 31 March or on the day of sale, so a running year has none yet |
 | Loans within a year / later | from the plan of the EMIs; a loan without EMI as chosen in Settings ("within a year, or whenever they ask" / "later") |
-| Micro and small suppliers | from the mark on the supplier (comes with the TDS step) |
+| Micro and small suppliers | from the mark on the supplier (comes with the year-end step) |
 | Earnings per share | empty until the shares are entered (company step) |
 | Money the owner of a company took out | a short-term loan given by the company, never less capital: the CA has to look at it |
 
@@ -118,6 +122,36 @@ of the shop: no billing, no price list, no messages. It writes only three things
 Photos: on a past purchase, on an expense and on every entry a photo or PDF can be kept (8 MB each, 12 on one entry); they are in the private store and open
 for five minutes at a time.
 
+### TDS
+
+For payments from 1 April 2026 (Income-tax Act, 2025, tax year 2026-27). The app looks at every purchase, expense, entry by hand, partner's salary and
+salary slip, and says when tax has to be kept back. It deposits nothing and files nothing. One list at a time:
+
+- **To do**: what is late or waiting, in the order in which it has to be done: TAN or PAN missing, last year's sales (asked only when they decide something),
+  what to deposit with its last day and the interest until today, statements to file, whose tax is to be kept back and how much, money paid for rent, work or fees
+  without saying to whom, salaries with TDS, what changed after it was written. Every line can be finished where it stands. The Overview has one line with the number.
+- **How the tax was kept back** is asked, because only the owner knows it: "I paid less" (the payment in the bank was smaller), "what is written is what I paid after TDS" (the real
+  bill was larger), "it comes off the next payment", "no tax, but it is reported" (Form 121, nil certificate, transporter with ten or fewer lorries), "there is no TDS on this" with
+  a reason. For a purchase the tax goes on the supplier's open bill. "Take it back" undoes exactly that.
+- **Register**: every row with rate, PAN, code of the form, challan. TDS by hand and TCS taken from a buyer can be added; what customers kept back stands on top.
+- **Challans**: one deposit for one or more months of the same form, companies apart; tax, interest, late fee, BSR code and challan number; the bank is written with it. A deposit
+  that is in the books already (from the bank statement) is only told whose tax it was.
+- **Quarters**: each statement (Form 138 salaries, 140 residents, 143 TCS) with its figures, last day, late fee and what is still missing; PDF, Excel, and a **text file** by the
+  official layout. "Mark as filed" with the token number can be tapped by the owner or the CA; after that its rows are closed, and a later change of the books is shown.
+- **People**: PAN, one person / company / firm, what they are usually paid for, lower rate by certificate, lives abroad, up to ten lorries; "always goes to this person" for an expense.
+- **Your details**: TAN, PAN, who signs, address. Below it the points the CA has to check (`TDS_CHECK`).
+
+"Money in" from a customer has the field "TDS the customer kept back": the bill is settled with both. The page of a payment has the link "TDS on this payment".
+
+| Figure | Where it comes from |
+|---|---|
+| Limits, rates, codes, last days, interest, late fee | `books-law.ts` only, with the source and the day it was read |
+| Whether a single owner or HUF has to keep back tax | sales of the year before: from the books, or typed; below the limit only Form 141 (high rent, very large contracts, property) |
+| Amount the tax is counted on | the payment without the GST that stands separately on the bill; each payment once, also the earlier ones of the year when the yearly limit is passed |
+| Tax of one row | rounded up to the whole rupee |
+| Interest | 1 % a month for keeping back late, 1.5 % a month for depositing late, every calendar month touched, on the tax cut down to whole hundreds |
+| Salary | the year's salary as it stands and will go on, new tax regime with the standard deduction, less what was kept back, by the months that are left |
+
 Who may open them: the owner; a CA login; a person of the shop with the rights "reports" and "cost price" may look; with "expenses" also write.
 
 ## Code
@@ -127,7 +161,8 @@ Who may open them: the owner; a CA login; a person of the shop with the rights "
 `books-report.ts` (every list as one table: the screen, the PDF and Excel are drawn from it), `books-print.ts` (PDF and Excel), `books-tally.ts`,
 `books-file-server.ts`, `books-locks.ts`, `books-months.ts`, `books-ca.ts` (locks, what a month looks like, questions and history), `books-lock-server.ts` (the guard
 that the other pages of the shop ask), `books-ca-server.ts`, `books-paper-server.ts` (photos), `books-pack.ts`, `books-pack-server.ts`, `zip-stream.ts` (the file of the year), `books-setup.ts` (what may be saved), `sheet-read.ts` (CSV, XLS, XLSX and what banks call Excel), `books-bank-read.ts` (a
-statement's columns and lines), `books-bank.ts` (proposals, reconciliation), `books-bank-view.ts`, `books-bank-server.ts`, `books-view.ts` and `books-words.ts` (as the screens show it), `books-law.ts` (**every
+statement's columns and lines), `books-bank.ts` (proposals, reconciliation), `books-bank-view.ts`, `books-bank-server.ts`, `books-view.ts` and `books-words.ts` (as the screens show it), `books-tds.ts` (whom TDS applies to, how much, rows, deposits, statements), `books-tds-dates.ts`, `books-tds-book.ts` (TDS in the
+double entry), `books-tds-file.ts` (Excel, PDF and the text file), `books-tds-view.ts`, `books-tds-server.ts`, `books-tax.ts` (income tax of a year), `books-law.ts` (**every
 rate, limit, form number and date of law, with its source**), `books-server.ts` and `books-money.ts` (database), `src/app/api/mobile/books/`.
 Tests: `src/lib/books*.test.mjs` on a made-up shop (`books-sample.mjs`) and a database in memory made from the migrations (`books-db.mjs`).
 
@@ -149,8 +184,15 @@ the PDFs of a proprietor and a company were printed with Chrome and read page by
 CA: with both kinds of login; a locked month was tried from every page that can change it; three answers to one question at the same moment all stay; the same in a
 real Postgres. The ZIP was opened with two programs (Windows' own among them), its sums compared with the books and with the GST page.
 
+TDS: on whole made-up shops with a deduction on every payment watched the register is the account, every entry adds up to zero and taking everything back leaves
+the books as they were; three taps at the same moment write one row, two on a deposit one challan; the same in a real Postgres. The text file was held against the published
+layout field by field.
+
 **Not** tested: with a real shop's data or on the live site; the migration on the real database; **a real bank's own statement file** (none was
 at hand: the layouts are made after what banks are known to give).
+
+**The text file for the TDS statement in the department's own checking program (FVU 1.2)**: it is made after the official layout of 22 July 2026, but the program was not run;
+the CA checks it there before filing. The Excel file has the same figures for typing them into the department's return program.
 
 **The PDF through the app's own route** (the document was printed with the PC's Chrome; on the server the same function as for the print kit does it).
 **The files for Tally in a real Tally**: they follow Tally's own samples, but how Tally reads the sign of an opening balance is not said there; try them
@@ -158,6 +200,12 @@ in a new, empty company first.
 
 The owner's CA has to look at: the line each account stands on, depreciation (the rate or the years chosen for each machine), the goods' value on 31 March,
 money taken out of a company, provisions that the app cannot know (gratuity, deferred tax, doubtful debts), and note 1.
+
+For TDS the CA has to look at the ten points under "Your details" → "What your CA should check"; the rates rest on the Act and the Rules, some readings on two private sources only.
+
+Known limits of TDS: salaries are worked out with the new tax regime only; Form 138 of the last quarter has no text file (its layout is not published), only Excel; payments to people
+abroad are left to the CA (Form 144); goods sent back are not taken off the amount; the older cash summary of the shop still shows the whole expense when tax was kept back from it.
+Certificates (Form 130, 131, 133) are downloaded from the department's site.
 
 Known limits: the closing stock counts in the profit at the end of a year, not month by month. The value of the goods that a lock of March keeps stays as typed after the month
 is opened again (it can be set back to the item list under Reports). A photo can be added in a locked month, not removed. The bills themselves are not in the ZIP as PDF, only
