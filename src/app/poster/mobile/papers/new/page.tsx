@@ -9,7 +9,7 @@ import { FieldTip } from "@/components/field-tip";
 import { STATES } from "@/components/mobile/receipt";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { inr, paiseOf } from "@/lib/jewellery";
-import { EXPENSE_CATS, billTotals, cleanCode, itemMatches, itemTitle, storeName, type BillRow, type ItemRow, type MsSetup } from "@/lib/mobile";
+import { EXPENSE_CATS, billTotals, buyerState, cleanCode, itemMatches, itemTitle, stateAfterGstin, storeName, type BillRow, type ItemRow, type MsSetup } from "@/lib/mobile";
 import { newClientId } from "@/lib/mobile-offline";
 import type { MsAccess } from "@/lib/mobile-types";
 import { PAY_MODES, PURPOSES, isPaperKind, paperDef, type Draft, type PaperKind, type PaperMeta, type PaperRow } from "@/lib/papers";
@@ -80,7 +80,7 @@ function NewPaper() {
 
   const found = useMemo(() => (d && q.trim() ? d.items.filter((i) => i.active && itemMatches(i, q)).slice(0, 30) : []), [d, q]);
   const lines = rows.map((r) => ({ itemId: r.itemId, name: r.name.trim(), hsn: r.hsn, qty: r.serial && kind !== "order" && kind !== "proforma" ? 1 : Math.max(1, Math.round(Number(r.qty)) || 1), price: paiseOf(r.price), discount: paiseOf(r.disc), gstBp: r.gstBp, imei: cleanCode(r.imei, 20), unitId: "", warrantyMonths: 0, cost: 0, ...(r.ref === undefined ? {} : { ref: r.ref }) }));
-  const totals = billTotals({ lines, payments: [], discountPaise: paiseOf(disc), customerState: p.state }, { gstOn: !!d?.setup.gstOn, stateCode: d?.setup.stateCode ?? "" });
+  const totals = billTotals({ lines, payments: [], discountPaise: paiseOf(disc), customerState: buyerState(p.gstin, p.state) }, { gstOn: !!d?.setup.gstOn, stateCode: d?.setup.stateCode ?? "" });
   const goes = kind === "challan" || debit;
   const add = (i: Item) => {
     setRows((c) => { const at = i.serial ? -1 : c.findIndex((x) => x.itemId === i.id); return at >= 0 ? c.map((x, n) => (n === at ? { ...x, qty: String((Number(x.qty) || 0) + 1) } : x))
@@ -129,8 +129,8 @@ function NewPaper() {
         <label className={lab}>{supplier ? T("Name (paid / sent to)", "नाम (किसको)") : T("Customer name", "ग्राहक का नाम")}<input className={inp} value={p.name} maxLength={80} onChange={(e) => setP({ ...p, name: e.target.value })} /></label>
         <label className={lab}>{T("Mobile", "मोबाइल")} {opt}<input className={inp} inputMode="numeric" value={p.phone} onChange={(e) => setP({ ...p, phone: e.target.value })} /></label>
         {!def.money && <>
-          <label className={lab}>GSTIN {opt}<input className={`${inp} font-mono uppercase`} maxLength={15} value={p.gstin} onChange={(e) => { const v = e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ""); setP({ ...p, gstin: v, state: v.length === 15 ? v.slice(0, 2) : p.state }); }} /></label>
-          {d.setup.gstOn && <label className={lab}>{T("State", "राज्य")} {opt}<FieldTip lang={lang} en="Another state than yours means IGST in place of CGST and SGST. With a GSTIN it is set by itself." hi="आपसे अलग राज्य हो तो CGST-SGST की जगह IGST लगता है। GSTIN लिखने पर अपने-आप भर जाता है।" /><select className={inp} value={p.state} onChange={(e) => setP({ ...p, state: e.target.value })}><option value="">—</option>{Object.entries(STATES).map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></label>}
+          <label className={lab}>GSTIN {opt}<input className={`${inp} font-mono uppercase`} maxLength={15} value={p.gstin} onChange={(e) => { const v = e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ""); setP({ ...p, gstin: v, state: stateAfterGstin(p, v) }); }} /></label>
+          {d.setup.gstOn && <label className={lab}>{T("State", "राज्य")} {opt}<FieldTip lang={lang} en="Another state than yours means IGST in place of CGST and SGST. A GSTIN fills it by itself. For a room, a meal, a salon, a gym or a treatment choose your own state." hi="आपसे अलग राज्य हो तो CGST-SGST की जगह IGST लगता है। GSTIN लिखने पर अपने-आप भर जाता है। कमरा, खाना, salon, gym या इलाज के बिल में अपना राज्य चुनें।" /><select className={inp} value={buyerState(p.gstin, p.state)} onChange={(e) => setP({ ...p, state: e.target.value })}><option value="">—</option>{Object.entries(STATES).map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></label>}
           <label className={`${lab} sm:col-span-2`}>{T("Address", "पता")} {opt}<textarea className={inp} rows={2} maxLength={300} value={p.address} onChange={(e) => setP({ ...p, address: e.target.value })} /></label>
         </>}
       </section>

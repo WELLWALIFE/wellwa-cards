@@ -2,6 +2,7 @@
 // Part 5 — the free website preview (18 Dec 2026): who may make one, how long it shows, the reminders and the IST window.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url, { alias: { "@": new URL("..", import.meta.url).pathname } });
 const f = await jiti.import("./site-preview.ts");
@@ -9,6 +10,22 @@ const f = await jiti.import("./site-preview.ts");
 const H = 3600_000, D = 24 * H;
 const ist = (s) => Date.parse(`${s}+05:30`);
 const counts = (o = {}) => ({ paid: false, hasRow: false, mobile: "9876543210", mobileUsed: false, bizUsed: false, deviceUsed: false, accountAgeMs: 10 * 60_000, formFilled: true, dayCount: 0, franchiseDayCount: 0, ipDayCount: 0, ...o });
+
+test("the preview's strip hides nothing a website keeps at the foot: every such part is lifted over it", () => {
+  const dir = new URL("../components/", import.meta.url), found = new Map();
+  for (const name of readdirSync(dir, { recursive: true })) {
+    if (!/\.tsx?$/.test(name)) continue;
+    const src = readFileSync(new URL(String(name).replaceAll("\\", "/"), dir), "utf8");
+    // A rule of its own that is fixed and has a place at the foot, but does not fill the whole height (a drawer, a full sheet).
+    for (const m of src.matchAll(/\.([a-zA-Z][\w-]*)\{([^{}]*position:fixed[^{}]*)\}/g)) if (/(^|;)bottom:/.test(m[2]) && !/(^|;)(top|inset):/.test(m[2])) found.set(m[1], name);
+  }
+  assert.ok(found.size >= 12, `only ${found.size} found: the search itself is broken`);
+  // The arrow of the "add to home screen" help stands inside its own full sheet, above the strip.
+  assert.deepEqual([...found].filter(([c]) => !f.PREVIEW_LIFT.includes(c) && c !== "adv-app-arrow"), []);
+  const css = f.previewCss();
+  for (const c of f.PREVIEW_LIFT) assert.ok(css.includes(`.${c}`), c);
+  assert.ok(css.includes(`margin-bottom:${f.PREVIEW_FOOT}px!important`));
+});
 
 test("eligibility: once per account, once per mobile, never when paid, and the daily caps", () => {
   assert.deepEqual(f.previewEligible(counts()), { ok: true });

@@ -4,7 +4,7 @@
 import { NextResponse } from "next/server";
 import { clientKey, rateLimited, sameOrigin } from "@/lib/api-security";
 import { restAsService } from "@/lib/poster-server";
-import { BILL_COLS, type BillRow } from "@/lib/mobile";
+import { BILL_COLS, buyerState, type BillRow } from "@/lib/mobile";
 import { billLink, createBill, msSetup, shopOpen, trueLines } from "@/lib/mobile-server";
 import { notify } from "@/lib/notify";
 
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   // A phone with an IMEI has to be picked by the shop itself.
   if ("error" in tl) return NextResponse.json({ error: "The shop has to check its stock for this. Please message the shop to confirm." }, { status: 409 });
   const scope = { ownerId: o, role: "owner" as const, userId: o, token: "" };
-  const sale = await createBill(scope, setup, "sale", { customer_name: est.customer_name, customer_phone: est.customer_phone, customer_gstin: est.customer_gstin, customer_state: est.customer_state,
+  const sale = await createBill(scope, setup, "sale", { customer_name: est.customer_name, customer_phone: est.customer_phone, customer_gstin: est.customer_gstin, customer_state: buyerState(est.customer_gstin, est.customer_state),
     lines: tl.lines, payments: [], discount_paise: est.discount_paise, notes: est.notes, due_date: null, client_id: mark, store: est.store || "", created_by: null, created_by_name: "Customer (accepted online)" });
   if (!sale) return NextResponse.json({ error: "Could not confirm just now. Please try again." }, { status: 500 });
   await restAsService(`ms_bills?id=eq.${est.id}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "converted", updated_at: new Date().toISOString() }) });

@@ -3,7 +3,7 @@
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { cleanPayment } from "@/lib/jewellery";
-import { BILL_COLS, billTotals, returnLines, returnedQty, type BillRow } from "@/lib/mobile";
+import { BILL_COLS, billTotals, buyerState, returnLines, returnedQty, type BillRow } from "@/lib/mobile";
 import { askForReview, prefsOf } from "@/lib/customer-send";
 import { advanceOnBill, billCancelled, openAdvances, receiptOf } from "@/lib/papers-server";
 import { advanceLeft } from "@/lib/papers";
@@ -141,7 +141,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
       if (!msHas(access, "bill")) return msDenied("make bills");
       const tl = await trueLines(scope.ownerId, bill.lines ?? [], "sale", setup.stores.length ? bill.store || "" : null);
       if ("error" in tl) return NextResponse.json({ error: tl.error }, { status: 400 });
-      const sale = await createBill(scope, setup, "sale", { customer_name: bill.customer_name, customer_phone: bill.customer_phone, customer_gstin: bill.customer_gstin, customer_state: bill.customer_state, lines: tl.lines, payments: [], discount_paise: bill.discount_paise, notes: bill.notes, due_date: null, client_id: null, store: bill.store || "", created_by: scope.userId, created_by_name: access.name });
+      const sale = await createBill(scope, setup, "sale", { customer_name: bill.customer_name, customer_phone: bill.customer_phone, customer_gstin: bill.customer_gstin, customer_state: buyerState(bill.customer_gstin, bill.customer_state), lines: tl.lines, payments: [], discount_paise: bill.discount_paise, notes: bill.notes, due_date: null, client_id: null, store: bill.store || "", created_by: scope.userId, created_by_name: access.name });
       if (!sale) return NextResponse.json({ error: "Could not make the bill." }, { status: 500 });
       await save({ status: "converted" });
       return NextResponse.json({ bill: hideBillCost(sale, access) });

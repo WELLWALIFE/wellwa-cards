@@ -19,6 +19,23 @@ test("price is tax-inclusive: ₹299 at 18% = ₹253.39 + ₹45.61; without GST 
   assert.equal(M.billTotals(bill(), plain).gst, 0);
 });
 
+test("the buyer's state: the one chosen on the bill, else the one the GSTIN names; another state's buyer pays IGST", () => {
+  assert.equal(M.buyerState("27AAAAA0000A1Z5", ""), "27"); assert.equal(M.buyerState("27aaaaa0000a1z5", undefined), "27");
+  assert.equal(M.buyerState("27AAAAA0000A1Z5", "06"), "06", "a hotel in Haryana bills a guest's firm of Maharashtra: Haryana's GST");
+  assert.equal(M.buyerState("27AAAAA", "06"), "06"); assert.equal(M.buyerState("", "7"), ""); assert.equal(M.buyerState(undefined, undefined), "");
+  const far = M.billTotals(bill({ customerState: M.buyerState("27AAAAA0000A1Z5", "") }), gst), near = M.billTotals(bill({ customerState: M.buyerState("22AAAAA0000A1Z5", "") }), gst);
+  assert.deepEqual([far.igst, far.cgst, far.sgst, far.total], [4561, 0, 0, 29900]); assert.deepEqual([near.igst, near.cgst, near.sgst, near.total], [0, 2280, 2281, 29900]);
+});
+
+test("the state box follows the GSTIN box, and keeps what the owner chose", () => {
+  const G = "27AAAAA0000A1Z5", s = (gstin, state, now) => M.stateAfterGstin({ gstin, state }, now);
+  assert.equal(s("27AAAAA0000A1Z", "", G), "27", "whole: filled");
+  assert.equal(s("27AAAAA0000A1Z", "06", G), "27", "a new GSTIN is a new buyer: filled anew");
+  assert.equal(s(G, "27", "27AAAAA0000A1Z"), "", "taken away: empty again");
+  assert.equal(s(G, "06", "27AAAAA0000A1Z"), "06", "chosen by hand: stays");
+  assert.equal(s("", "07", "2"), "07"); assert.equal(s("", "", "ABAAAAA0000A1Z5"), "");
+});
+
 test("discounts: line discount, then the bill discount spread by share; totals stay whole rupees; profit = taxable − cost", () => {
   const b = bill({ lines: [line({ qty: 2, discount: 1800 }), line({ name: "Glass", price: 10000, cost: 3000 })], discountPaise: 5000 });
   const t = M.billTotals(b, plain);

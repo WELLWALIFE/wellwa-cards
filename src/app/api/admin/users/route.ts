@@ -59,7 +59,7 @@ export async function GET(request: Request) {
     const [authUsers, cRes, sRes, crRes, ppRes, prRes, pm] = await Promise.all([
       allAuthUsers(h),
       fetch(`${SUPA_URL}/rest/v1/cards?select=id,username,owner_id,active,data`, { headers: h, cache: "no-store" }),
-      fetch(`${SUPA_URL}/rest/v1/subscriptions?select=*`, { headers: h, cache: "no-store" }).catch(() => null),
+      fetch(`${SUPA_URL}/rest/v1/subscriptions?select=*&order=created_at.desc`, { headers: h, cache: "no-store" }).catch(() => null),   // newest first: find() below takes it
       fetch(`${SUPA_URL}/rest/v1/user_credits?select=user_id,balance`, { headers: h, cache: "no-store" }).catch(() => null),
       fetch(`${SUPA_URL}/rest/v1/poster_profiles?select=user_id,name,phone,is_default`, { headers: h, cache: "no-store" }).catch(() => null),
       fetch(`${SUPA_URL}/rest/v1/profiles?select=id,username,full_name,plan,plan_expires_at,poster_plan,poster_plan_expires_at,franchise_id,package,package_until,package_note`, { headers: h, cache: "no-store" }).catch(() => null),
@@ -78,7 +78,7 @@ export async function GET(request: Request) {
 
     const cards: { id: string; username: string; owner_id: string; active: boolean; data?: { plan?: string } }[] =
       cRes.ok ? await cRes.json() : [];
-    const subs: { owner_id?: string; user_id?: string; plan?: string; status?: string; current_period_end?: string; amount?: number }[] =
+    const subs: { owner_id?: string; user_id?: string; plan?: string; status?: string; current_end?: string | null; amount?: number | null }[] =
       sRes && sRes.ok ? await sRes.json() : [];
     const credits: { user_id: string; balance: number }[] = crRes && crRes.ok ? await crRes.json() : [];
 
@@ -126,7 +126,8 @@ export async function GET(request: Request) {
         usernames: mine.map((c) => c.username),
         plan: pr?.plan ?? plan,
         subscription: sub
-          ? { plan: sub.plan ?? plan, status: sub.status ?? "active", renews: (sub.current_period_end ?? "").slice(0, 10), amount: sub.amount ?? null }
+          // The table keeps paise (migration 0003); this page shows rupees.
+          ? { plan: sub.plan ?? plan, status: sub.status ?? "active", renews: (sub.current_end ?? "").slice(0, 10), amount: sub.amount == null ? null : Math.round(Number(sub.amount) / 100) }
           : null,
         status: mine.length > 0 && mine.every((c) => c.active === false) ? "suspended" : "active",
         credits: credits.find((c) => c.user_id === u.id)?.balance ?? 0,

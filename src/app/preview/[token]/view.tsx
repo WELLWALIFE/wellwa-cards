@@ -1,7 +1,7 @@
 // /preview/<token> and /preview/<token>/<page> — the free website PREVIEW (Part 5, 18 Dec 2026; lib/site-preview.ts). The website the
 // build made is drawn with the same renderer as /c/<user> (SiteView), from site_previews (migration 0117) — never from cards, so it is
-// never public, never in the sitemap, never indexed (noindex here and an X-Robots-Tag header, next.config.ts). Every page wears a fixed
-// "Preview — goes live after payment · Pay and go live" bar on top and at the foot, and a faint diagonal PREVIEW. Links stay inside
+// never public, never in the sitemap, never indexed (noindex here and an X-Robots-Tag header, next.config.ts). Every page wears a strip on
+// top ("Preview — goes live after payment"), one fixed at the foot ("I like it, confirm") and a faint diagonal PREVIEW. Links stay inside
 // /preview/<token>/…. Ended: "Preview ended — pay to make it live" (the made website is kept 30 days more). Paid: the live website.
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -11,7 +11,7 @@ import { restAsService } from "@/lib/poster-server";
 import { myCard } from "@/lib/site-server";
 import { composeSite, type Built } from "@/lib/site-order-server";
 import { previewBuiltOf, previewRowByToken } from "@/lib/site-preview-db";
-import { daysLeft, isHindiLang, previewStatus } from "@/lib/site-preview";
+import { PREVIEW_FOOT, daysLeft, isHindiLang, previewCss, previewStatus } from "@/lib/site-preview";
 import { publicCard } from "@/lib/site-ready";
 import { shownCard } from "@/lib/site-catalog";
 import { withQuality } from "@/lib/site-quality";
@@ -105,21 +105,17 @@ export async function PreviewSite({ token, slug }: { token: string; slug?: strin
   const pub: Card = product ? { ...card, pages: [...card.pages, page!] } : card;
   const base = `/preview/${token}`;
   const qr = await qrDataUrl(`${SITE_URL}${base}`, card.themeColor);
-  const bar = "fixed inset-x-0 z-[70] flex items-center justify-center gap-3 bg-[#12144a] px-3 text-center text-white shadow-lg";
-  const pay = <a href={`${base}/pay`} className="shrink-0 rounded-full bg-[#ffd54a] px-3 py-1 text-[12px] font-extrabold text-[#12144a]">{T(hi, "I like it, confirm", "पसंद है, confirm करें")}</a>;
-  const line = T(hi, "Preview — this website goes live after payment", "Preview — ये website payment के बाद live होगी");
   const left = days > 0 ? T(hi, ` · ${days} day${days === 1 ? "" : "s"} left`, ` · ${days} दिन बाकी`) : "";
   return (
     <div className="pv-wrap">
-      <style>{".pv-wrap .sticky{top:40px!important}"}</style>
-      <div className={`${bar} top-0 h-10`} role="note"><span className="min-w-0 truncate text-[12px] font-semibold">{line}<span className="font-normal text-white/70">{left}</span></span>{pay}</div>
-      <div aria-hidden className="h-10" />
+      <style>{previewCss()}</style>
+      <p role="note" className="flex min-h-10 items-center justify-center bg-[#12144a] px-3 py-2 text-center text-[12px] font-semibold leading-snug text-white"><span>{T(hi, "Preview — this website goes live after payment", "Preview — ये website payment के बाद live होगी")}<span className="font-normal text-white/70">{left}</span></span></p>
       <div aria-hidden className="pointer-events-none fixed inset-0 z-[65] grid place-items-center overflow-hidden">
         <span className="select-none whitespace-nowrap font-black tracking-[0.2em]" style={{ transform: "rotate(-30deg)", fontSize: "min(22vw, 220px)", color: "rgba(128,128,128,0.13)" }}>PREVIEW</span>
       </div>
       <SiteView card={pub} qr={qr} brand={null} shareUrl={`${SITE_URL}${base}`} free={false} initialPage={page?.slug} linkBase={base} joinHandle={null} nudge={false} shubhora={null} updates={[]} unlisted={product ? [page!.slug] : []} />
       <div aria-hidden className="h-14" />
-      <div className={`${bar} bottom-0 h-12`} role="note"><span className="min-w-0 truncate text-[12px] font-semibold">{line}</span>{pay}</div>
+      <div className="pv-foot fixed inset-x-0 bottom-0 z-[70] flex items-center justify-center bg-[#12144a] px-3 shadow-lg" style={{ height: PREVIEW_FOOT }}><a href={`${base}/pay`} className="inline-flex h-9 items-center rounded-full bg-[#ffd54a] px-6 text-[14px] font-extrabold text-[#12144a]">{T(hi, "I like it, confirm", "पसंद है, confirm करें")}</a></div>
     </div>
   );
 }

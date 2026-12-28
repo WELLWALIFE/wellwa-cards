@@ -333,6 +333,16 @@ export type BillTotals = {
   lines: LineAmounts[]; gross: number; lineDiscount: number; billDiscount: number; taxable: number; cgst: number; sgst: number; igst: number; gst: number;
   roundOff: number; total: number; paid: number; balance: number; cost: number; profit: number; qty: number;
 };
+/** The state a bill's GST goes by (place of supply): the one chosen on the bill, else the one a whole GSTIN names ("" = the shop's own).
+ *  The new-bill screen had no state at all, so a buyer of another state was billed CGST + SGST in place of IGST (28 Dec 2026).
+ *  The GSTIN only proposes it: a room, a meal, a salon, a gym or a treatment is taxed in the shop's own state whoever pays. */
+export const buyerState = (gstin: unknown, state: unknown): string => {
+  const g = String(gstin ?? "").trim().toUpperCase(), s = String(state ?? "");
+  return /^\d{2}$/.test(s) ? s : /^\d{2}[0-9A-Z]{13}$/.test(g) ? g.slice(0, 2) : "";
+};
+/** The state box after the GSTIN box was typed in: a whole GSTIN fills it, and a GSTIN taken away takes along what it had filled. */
+export const stateAfterGstin = (was: { gstin: string; state: string }, gstin: string): string =>
+  buyerState(gstin, "") || (was.state && was.state === buyerState(was.gstin, "") ? "" : was.state);
 /** The whole bill. A bill-level discount is spread over the lines by their share, so each keeps its own tax rate. */
 export function billTotals(b: BillInput, setup: Pick<MsSetup, "gstOn" | "stateCode">): BillTotals {
   const first = b.lines.map((l) => lineAmounts(l, false));

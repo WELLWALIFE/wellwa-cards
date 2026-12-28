@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { cleanPhone } from "@/lib/jobs";
 import { isUuid } from "@/lib/jewellery-server";
-import { EXPENSE_CATS } from "@/lib/mobile";
+import { EXPENSE_CATS, buyerState } from "@/lib/mobile";
 import { hideBillCost, msCtx, msDenied, msHas } from "@/lib/mobile-server";
 import { PAPERS, PAPER_COLS, cleanMeta, cleanPaperLine, isPaperKind, paperDef, paperTotals, type PaperRow } from "@/lib/papers";
 import { billFromPapers, draftOf, hidePaper, makePaper, mayMake, maySee, payOut, purchasePaper, takeMoney, type Fail } from "@/lib/papers-server";
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
   if (rawPhone && !party_phone) return NextResponse.json({ error: "The mobile number needs 10 digits." }, { status: 400 });
   if (gstin && !/^\d{2}[0-9A-Z]{13}$/.test(gstin)) return NextResponse.json({ error: "The GSTIN needs 15 letters and digits. Correct it or leave it empty." }, { status: 400 });
   const party = {
-    party_name: txt(b.party_name, 80), party_phone, party_gstin: gstin, party_state: gstin ? gstin.slice(0, 2) : /^\d{2}$/.test(String(b.party_state ?? "")) ? String(b.party_state) : "",
+    party_name: txt(b.party_name, 80), party_phone, party_gstin: gstin, party_state: buyerState(gstin, b.party_state),
     party_address: long(b.party_address, 300), ship_to: long(b.ship_to, 300), notes: txt(b.notes, 400), store, meta: cleanMeta(b.meta),
     client_id: typeof b.client_id === "string" && /^[A-Za-z0-9-]{8,60}$/.test(b.client_id) ? b.client_id : null,
     from: typeof b.from === "string" && /^(paper|bill|quote):[0-9a-f-]{36}$/i.test(b.from) ? b.from : "",

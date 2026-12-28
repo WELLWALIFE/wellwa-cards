@@ -24,6 +24,14 @@ export const REMINDER_WINDOW = { startHour: 10, endHour: 19 } as const;
 /** Two reminders to one owner never come closer than this. */
 export const REMINDER_GAP_H = 20;
 
+/** The preview's own strip at the foot of the screen, in px. What a website keeps there itself (its phone bar, WhatsApp button, cart…)
+ *  is lifted over it. The strip on top is not fixed: every design's header and side columns count from the top of the screen, and a
+ *  fixed one hid half of the header (28 Dec 2026). A design's new floating part has to be named here: site-preview.test.mjs looks. */
+export const PREVIEW_FOOT = 48;
+export const PREVIEW_LIFT = ["adv-app-bar", "cp-float-at", "cr-dock", "ct-bar", "dk-float", "ets-float", "kt-float", "nv-bar", "pf-float", "s1-wa-float", "site-bar", "site-menu", "sr-wa-float"];
+export const previewCss = () => `.pv-wrap :is(${PREVIEW_LIFT.map((c) => `.${c}`).join()},.fixed[class*="bottom-"]:not(.pv-foot)){margin-bottom:${PREVIEW_FOOT}px!important}`
+  + `.pv-wrap .cx-rib{bottom:${PREVIEW_FOOT}px!important}.pv-wrap .nv-menu{padding-bottom:${PREVIEW_FOOT + 24}px!important}`;
+
 const HOUR = 3600_000, DAY = 24 * HOUR, IST = 5.5 * HOUR;
 
 /** The preview's secret link part: 24+ characters of [A-Za-z0-9_-]. */

@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { cleanPhone } from "@/lib/jobs";
 import { cleanPayment, type Payment } from "@/lib/jewellery";
-import { BILL_COLS, ITEM_COLS, UNIT_COLS, billTotals, cleanCode, cleanLine, comboOff, itemTitle, pointsBalance, validImei, type BillKind, type BillRow, type ItemRow, type UnitRow } from "@/lib/mobile";
+import { BILL_COLS, ITEM_COLS, UNIT_COLS, billTotals, buyerState, cleanCode, cleanLine, comboOff, itemTitle, pointsBalance, validImei, type BillKind, type BillRow, type ItemRow, type UnitRow } from "@/lib/mobile";
 import { JOB_COLS, type JobRow } from "@/lib/mobile-repair";
 import { createBill, customerBills, hideBillCost, msCtx, msDenied, msHas, sendBill, trueLines } from "@/lib/mobile-server";
 
@@ -106,7 +106,7 @@ export async function POST(request: Request) {
   }
   const fields = {
     customer_name: txt(b.customer_name, 80), customer_phone: cleanPhone(b.customer_phone), customer_gstin: txt(b.customer_gstin, 15).toUpperCase(),
-    customer_state: /^\d{2}$/.test(String(b.customer_state ?? "")) ? String(b.customer_state) : "",
+    customer_state: buyerState(b.customer_gstin, b.customer_state),
     lines: tl.lines, payments, discount_paise: typedDiscount + combo.off, notes: [txt(b.notes, 300), combo.names.length ? `Combo offer: ${combo.names.join(", ")}` : ""].filter(Boolean).join(" · ").slice(0, 400),
     due_date: typeof b.due_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.due_date) ? b.due_date : null,
     client_id: cid, store,
