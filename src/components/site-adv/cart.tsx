@@ -5,15 +5,17 @@
 //     dishes, an item's own page), a − n + stepper once it is in the cart;
 //   • <CartBar>: a small sticky bar (count, total of the prices that are one plain number) that opens the order: quantities, a note,
 //     name and address (optional), "Send order on WhatsApp" — WhatsApp opens with the order typed out (lib/cart.ts orderText).
-// No payment. The same order is also saved in the shop's Customers list (/api/shop/order), so it is not lost when the WhatsApp
-// message is never sent or the number is not linked. The cart is kept per website in sessionStorage (gone when the tab closes).
-import { useState, useSyncExternalStore } from "react";
+// The same order is also saved in the shop's Customers list (/api/shop/order), so it is not lost when the WhatsApp message is never sent or
+// the number is not linked. The cart is kept per website in sessionStorage (gone when the tab closes).
+// Payment: only when the owner switched it on for this website (card.site.cartPay). Then, and only then, cart-pay.tsx is asked for and puts
+// "Pay online" under the WhatsApp button; if it does not come (no internet), the order goes over WhatsApp as everywhere else.
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Minus, Plus, ShoppingBag, X } from "lucide-react";
 import type { Card, CardLink } from "@/lib/types";
 import { addToCart, cartCount, cartTotal, cleanCart, inr, lineAmount, orderText, setQty, type CartLine } from "@/lib/cart";
 import { modulesOf } from "@/lib/site-modules";
 
-type CartCtx = { card: Card; hi: boolean; t: (s: string) => string; ui: (en: string, hi: string) => string; wa?: CardLink; waHref: (text?: string) => string; track: (k: string) => void };
+export type CartCtx = { card: Card; hi: boolean; t: (s: string) => string; ui: (en: string, hi: string) => string; wa?: CardLink; waHref: (text?: string) => string; track: (k: string) => void };
 
 /* ---- the cart of one website, shared by every button on the page (one store, no provider needed) ---- */
 
@@ -21,7 +23,7 @@ const EMPTY: CartLine[] = [];
 const carts = new Map<string, CartLine[]>();
 const subs = new Set<() => void>();
 const keyOf = (u: string) => `site-cart:${u}`;
-function snapshot(u: string): CartLine[] {
+export function cartNow(u: string): CartLine[] {
   if (typeof window === "undefined") return EMPTY;
   let c = carts.get(u);
   if (!c) {
@@ -31,15 +33,28 @@ function snapshot(u: string): CartLine[] {
   }
   return c;
 }
-function save(u: string, next: CartLine[]) {
+export function keepCart(u: string, next: CartLine[]) {
   carts.set(u, next.length ? next : EMPTY);
   try { if (next.length) sessionStorage.setItem(keyOf(u), JSON.stringify(next)); else sessionStorage.removeItem(keyOf(u)); } catch { /* private mode: the cart lives for this page only */ }
   subs.forEach((f) => f());
 }
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 export function useCart(username: string): [CartLine[], (next: CartLine[]) => void] {
-  const lines = useSyncExternalStore(subscribe, () => snapshot(username), () => EMPTY);
-  return [lines, (next) => save(username, next)];
+  const lines = useSyncExternalStore(subscribe, () => cartNow(username), () => EMPTY);
+  return [lines, (next) => keepCart(username, next)];
+}
+
+type Pay = typeof import("@/components/site-adv/cart-pay");
+/** "Pay online" for this website: null = it is not on, or its file has not come. */
+function usePay(on: boolean): Pay | null {
+  const [pay, setPay] = useState<Pay | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let gone = false;
+    import("@/components/site-adv/cart-pay").then((m) => { if (!gone) setPay(m); }).catch(() => undefined);
+    return () => { gone = true; };
+  }, [on]);
+  return on ? pay : null;
 }
 
 /** Is the order cart on for this website? (the owner's switch, and a WhatsApp number to send the order to) */
@@ -76,7 +91,12 @@ export function CartBar({ x, biz, accent }: { x: CartCtx; biz: string; accent: s
   const [name, setName] = useState("");
   const [addr, setAddr] = useState("");
   const [phone, setPhone] = useState("");
-  if (!cartOn(x) || !lines.length) return null;
+  const pay = usePay(cartOn(x) && x.card.site?.cartPay === true);
+  const phoneBox = useRef<HTMLInputElement>(null);
+  const shut = useCallback(() => setOpen(false), []);
+  const typedBefore = useCallback((w: { name: string; phone: string; address: string; note: string }) => { setPhone((v) => v || w.phone); setName((v) => v || w.name); setAddr((v) => v || w.address); setNote((v) => v || w.note); }, []);
+  if (!cartOn(x) || (!lines.length && !pay)) return null;
+  if (!lines.length) return pay ? <div className="ct-root" style={{ ["--ct-acc" as string]: accent }}><pay.CartOrder x={x} alone onAlone={shut} /></div> : null;
   const n = cartCount(lines);
   const { total, cur, unpriced } = cartTotal(lines);
   const sum = total > 0 ? `${cur}${inr(total)}` : "";
@@ -85,6 +105,7 @@ export function CartBar({ x, biz, accent }: { x: CartCtx; biz: string; accent: s
   const tell = () => { try { void fetch("/api/shop/order", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ username: x.card.username, text, name, phone, address: addr, total }) }).catch(() => undefined); } catch { /* the WhatsApp order still goes */ } };
   return (
     <div className="ct-root" style={{ ["--ct-acc" as string]: accent }}>
+      {pay && <pay.CartOrder x={x} alone={false} onAlone={shut} />}
       {!open && (
         <button type="button" className="ct-bar" onClick={() => { setOpen(true); x.track("cart-open"); }}>
           <span className="ct-bag"><ShoppingBag size={18} /><b>{n}</b></span>
@@ -119,9 +140,11 @@ export function CartBar({ x, biz, accent }: { x: CartCtx; biz: string; accent: s
               <label className="ct-f"><span>{x.ui("Name (optional)", "नाम (वैकल्पिक)")}</span><input value={name} maxLength={80} autoComplete="name" onChange={(e) => setName(e.target.value)} /></label>
               <label className="ct-f"><span>{x.ui("Address (optional)", "पता (वैकल्पिक)")}</span><input value={addr} maxLength={300} autoComplete="street-address" onChange={(e) => setAddr(e.target.value)} /></label>
             </div>
-            <label className="ct-f"><span>{x.ui("Your mobile number (optional)", "आपका मोबाइल नंबर (वैकल्पिक)")}</span><input value={phone} maxLength={15} inputMode="tel" autoComplete="tel" onChange={(e) => setPhone(e.target.value)} /></label>
+            <label className="ct-f"><span>{pay ? x.ui("Your mobile number (needed to pay online)", "आपका मोबाइल नंबर (online payment के लिए ज़रूरी)") : x.ui("Your mobile number (optional)", "आपका मोबाइल नंबर (वैकल्पिक)")}</span><input ref={phoneBox} value={phone} maxLength={15} inputMode="tel" autoComplete="tel" onChange={(e) => setPhone(e.target.value)} /></label>
             <a className="ct-send" href={x.waHref(text)} target="_blank" rel="noreferrer" onClick={() => { x.track("cart-send"); tell(); }}>{x.ui("Send order on WhatsApp", "WhatsApp पर ऑर्डर भेजें")}</a>
-            <p className="ct-small">{x.ui("No payment here — the shop confirms your order and the total on WhatsApp.", "यहाँ कोई पेमेंट नहीं — दुकान WhatsApp पर ऑर्डर और कुल दाम पक्का करेगी।")}</p>
+            {pay
+              ? <pay.CartPay x={x} lines={lines} set={set} who={{ name, phone, address: addr, note }} onPhone={() => phoneBox.current?.focus()} onBack={typedBefore} />
+              : <p className="ct-small">{x.ui("No payment here — the shop confirms your order and the total on WhatsApp.", "यहाँ कोई पेमेंट नहीं — दुकान WhatsApp पर ऑर्डर और कुल दाम पक्का करेगी।")}</p>}
             <button type="button" className="ct-clear" onClick={() => { set([]); setOpen(false); }}>{x.ui("Empty the cart", "कार्ट खाली करें")}</button>
           </div>
         </div>

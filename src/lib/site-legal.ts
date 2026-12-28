@@ -38,6 +38,8 @@ export type LegalFacts = {
   bookings: boolean;
   /** The card shows a UPI id (payment goes straight to the business). */
   upi: boolean;
+  /** "Pay online" is on in the website's order cart (the business's own Razorpay account; lib/shop-pay-server.ts). */
+  payOnline: boolean;
   /** The card has a form / the website's enquiry form (name, phone, message). Every website has the contact form. */
   forms: boolean;
   /** The owner added an ad / analytics tag (Facebook Pixel, Google Analytics, Google Ads). */
@@ -74,6 +76,7 @@ export function legalFacts(card: Card, opts: { host?: string; tracking?: boolean
     items: [...new Set(names)].slice(0, 6),
     bookings: blocks.some((b) => b.kind === "appointment") || (!!booking && booking.on !== false),
     upi: !!link("upi"),
+    payOnline: card.site?.cartPay === true,
     forms: true,
     tracking: !!opts.tracking || !!(card.fbPixelId || card.ga4Id || card.googleAdsId),
     host: str(opts.host) || "Shubhora",
@@ -117,6 +120,7 @@ function privacy(f: LegalFacts, hi: boolean): LegalSection[] {
     { h: "यह नीति किसकी है", p: [`यह ${b} की अपनी प्राइवेसी नीति है। यह बताती है कि इस वेबसाइट से आप जो जानकारी देते हैं, उसका क्या होता है।`] },
     { h: "हम कौन-सी जानकारी लेते हैं", p: [
       "जब आप फ़ॉर्म भरते हैं" + (f.bookings ? " या समय बुक करते हैं" : "") + ", तो आपका नाम, फ़ोन नंबर और जो संदेश आप लिखते हैं, वह " + b + " तक पहुँचता है" + (f.bookings ? "; बुकिंग में आपका चुना हुआ दिन और समय भी।" : "।"),
+      ...(f.payOnline ? [`जब आप इस वेबसाइट पर अपने ऑर्डर का पैसा online देते हैं, तो आपका नाम, फ़ोन नंबर, पता, नोट और ऑर्डर ${b} तक पहुँचता है। पैसा Razorpay के पेज पर दिया जाता है; आपका card नंबर या UPI PIN ${b} को नहीं दिखता।`] : []),
       "वेबसाइट यह भी गिनती है कि कौन-सा पेज खुला और कौन-सा बटन दबाया गया — इसमें आपका नाम या नंबर नहीं होता।",
       ...(f.tracking ? ["इस वेबसाइट पर विज्ञापन / analytics टैग (जैसे Facebook Pixel या Google Analytics) लगे हैं; वे आपके ब्राउज़र में cookies रख सकते हैं। आप ब्राउज़र की settings से cookies बंद कर सकते हैं।"] : []),
     ] },
@@ -128,6 +132,7 @@ function privacy(f: LegalFacts, hi: boolean): LegalSection[] {
     { h: "Whose policy this is", p: [`This is ${b}'s own privacy policy. It says what happens to the details you give on this website.`] },
     { h: "What we collect", p: [
       `When you fill in a form${f.bookings ? " or book a time" : ""}, your name, phone number and the message you write reach ${b}${f.bookings ? "; for a booking, also the day and time you chose." : "."}`,
+      ...(f.payOnline ? [`When you pay for an order on this website, your name, phone number, address, note and the order reach ${b}. You pay on Razorpay's page; ${b} does not see your card number or UPI PIN.`] : []),
       "The website also counts which pages are opened and which buttons are tapped. These counts do not include your name or number.",
       ...(f.tracking ? ["This website carries advertising / analytics tags (such as Facebook Pixel or Google Analytics) that may set cookies in your browser. You can turn cookies off in your browser settings."] : []),
     ] },
@@ -143,7 +148,10 @@ function terms(f: LegalFacts, hi: boolean): LegalSection[] {
     { h: "इस वेबसाइट के बारे में", p: [sellsLine(f, true), `इस वेबसाइट को इस्तेमाल करके आप इन नियमों को मानते हैं।`] },
     { h: "दाम और जानकारी", p: ["वेबसाइट पर दिखाए गए दाम, फ़ोटो और जानकारी " + b + " ने दी है। दाम और उपलब्धता बदल सकती है; ऑर्डर या भुगतान से पहले " + b + " से पक्का कर लें।"] },
     ...(f.bookings ? [{ h: "बुकिंग", p: [`वेबसाइट से बुक किया गया समय ${b} के पास पहुँचता है। किसी कारण से समय बदलना पड़े तो ${b} आपसे संपर्क करेगा; आप भी ${reach(f, true)} बता सकते हैं।`] }] : []),
-    ...(f.upi ? [{ h: "भुगतान", p: [`UPI से किया गया भुगतान सीधे ${b} के खाते में जाता है। भुगतान से पहले नाम और रक़म ध्यान से देख लें।`] }] : []),
+    ...(f.upi || f.payOnline ? [{ h: "भुगतान", p: [
+      ...(f.upi ? [`UPI से किया गया भुगतान सीधे ${b} के खाते में जाता है। भुगतान से पहले नाम और रक़म ध्यान से देख लें।`] : []),
+      ...(f.payOnline ? [`इस वेबसाइट पर online दिया गया पैसा Razorpay से सीधे ${b} के अपने खाते में जाता है। कुल रक़म पैसा देने से पहले दिखती है। Delivery की बात ${b} से तय होती है।`] : []),
+    ] }] : []),
     { h: "ज़िम्मेदारी", p: [`सामान या सेवा ${b} देता है, और उससे जुड़ी हर बात ${b} और आपके बीच है। यह वेबसाइट ${f.host} पर चलती है; ${f.host} इस व्यवसाय का विक्रेता नहीं है।`] },
     { h: "संपर्क", p: [`कोई सवाल हो तो ${b} से ${reach(f, true)} बात करें।`] },
   ];
@@ -151,7 +159,10 @@ function terms(f: LegalFacts, hi: boolean): LegalSection[] {
     { h: "About this website", p: [sellsLine(f, false), "By using this website you accept these terms."] },
     { h: "Prices and details", p: [`The prices, photos and details on this website are given by ${b}. Prices and stock can change; please confirm with ${b} before you order or pay.`] },
     ...(f.bookings ? [{ h: "Bookings", p: [`A time you book on this website reaches ${b}. If the time has to change, ${b} will contact you; you can also tell ${b} ${reach(f, false)}.`] }] : []),
-    ...(f.upi ? [{ h: "Payments", p: [`A UPI payment goes straight to ${b}'s own account. Please check the name and the amount before you pay.`] }] : []),
+    ...(f.upi || f.payOnline ? [{ h: "Payments", p: [
+      ...(f.upi ? [`A UPI payment goes straight to ${b}'s own account. Please check the name and the amount before you pay.`] : []),
+      ...(f.payOnline ? [`Money you pay online on this website goes through Razorpay straight to ${b}'s own account. The total is shown before you pay. Delivery is agreed with ${b}.`] : []),
+    ] }] : []),
     { h: "Responsibility", p: [`The goods or services are provided by ${b}, and everything about them is between you and ${b}. This website runs on ${f.host}; ${f.host} is not the seller.`] },
     { h: "Contact", p: [`For any question, reach ${b} ${reach(f, false)}.`] },
   ];
@@ -162,7 +173,9 @@ function refund(f: LegalFacts, hi: boolean): LegalSection[] {
   if (hi) return [
     { h: "रिफ़ंड और बदलाव", p: [`रिफ़ंड, बदलाव या कैंसिल करने का फ़ैसला ${b} हर मामले को देखकर करता है। ${b} ने इस वेबसाइट पर कोई तय समय-सीमा नहीं दी है, इसलिए जितनी जल्दी हो सके ${reach(f, true)} बताएँ।`] },
     ...(f.bookings ? [{ h: "बुकिंग कैंसिल करना", p: [`बुक किया गया समय कैंसिल या बदलना हो तो पहले से ${b} को ${reach(f, true)} बता दें।`] }] : []),
-    { h: "भुगतान वापस", p: [f.upi
+    { h: "भुगतान वापस", p: [f.payOnline
+      ? `अगर रिफ़ंड तय होता है, तो पैसा उसी तरीक़े से लौटाया जाता है जिससे भुगतान हुआ था (उसी UPI, card या खाते में)। भुगतान सीधे ${b} को होता है, इसलिए रिफ़ंड भी ${b} ही करता है।`
+      : f.upi
       ? `अगर रिफ़ंड तय होता है, तो पैसा उसी तरीक़े से लौटाया जाता है जिससे भुगतान हुआ था (UPI का भुगतान उसी UPI / खाते में)। भुगतान सीधे ${b} को होता है, इसलिए रिफ़ंड भी ${b} ही करता है।`
       : `अगर रिफ़ंड तय होता है, तो पैसा उसी तरीक़े से लौटाया जाता है जिससे भुगतान हुआ था। रिफ़ंड ${b} करता है।`] },
     { h: "क्या भेजें", p: ["अपना नाम, फ़ोन नंबर, क्या ख़रीदा / बुक किया था और भुगतान का प्रमाण (रसीद या UPI का screenshot) साथ में दें।"] },
@@ -170,7 +183,9 @@ function refund(f: LegalFacts, hi: boolean): LegalSection[] {
   return [
     { h: "Refunds and changes", p: [`${b} decides on a refund, an exchange or a cancellation case by case. ${b} has not set a fixed time limit on this website, so please tell ${b} ${reach(f, false)} as soon as you can.`] },
     ...(f.bookings ? [{ h: "Cancelling a booking", p: [`To cancel or move a booked time, please tell ${b} ${reach(f, false)} beforehand.`] }] : []),
-    { h: "Getting money back", p: [f.upi
+    { h: "Getting money back", p: [f.payOnline
+      ? `If a refund is agreed, the money goes back the way it was paid (to the same UPI id, card or bank account). Payments go straight to ${b}, so the refund is made by ${b}.`
+      : f.upi
       ? `If a refund is agreed, the money goes back the way it was paid (a UPI payment to the same UPI id / account). Payments go straight to ${b}, so the refund is made by ${b}.`
       : `If a refund is agreed, the money goes back the way it was paid. The refund is made by ${b}.`] },
     { h: "What to send", p: ["Your name, phone number, what you bought or booked, and proof of payment (a receipt or a UPI screenshot)."] },
