@@ -346,3 +346,13 @@ test("the mark is made by the build, stays out of a visitor's page, and is not n
   assert.deepEqual(items(withoutMarks(c))[0], item("Kent Grand", { price: "₹14,500", badge: "Best", features: ["My words"] }));
   const clean = card([list([item("x")])]); assert.equal(withoutMarks(clean), clean);
 });
+
+test("a price list whose third column stopped in the middle of a word is put right, the owner's own words there stay", () => {
+  const desc = "Compact countertop smart ionizer engineered for everyday water control in standard residential kitchens.";
+  const prices = { id: "t", kind: "table", title: "Price list", columns: ["Item", "Price", "Includes"], highlight: 1, note: "Prices may change; message us to confirm.",
+    rows: [["Aura 5", "₹80000", desc.slice(0, 60)], ["Aura 7", "₹125000", "With installation in Gurgaon"]] };
+  const c = card([list([item("Aura 5", { price: "₹80000", desc }), item("Aura 7", { price: "₹125000", desc: "Seven plates." })]), prices]);
+  const next = applyProducts(c, [row(A, "Aura 5", { price: "80000" }), row(B, "Aura 7", { price: "125000" })]);
+  const rows = next.pages.flatMap((p) => p.blocks).find((b) => b.kind === "table").rows;
+  assert.deepEqual(rows.map((r) => r[2]), ["Compact countertop smart ionizer engineered for everyday…", "With installation in Gurgaon"]);
+});

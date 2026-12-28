@@ -33,6 +33,7 @@ import { catalogCopyFor, categoryExampleFor, tradeNeeds } from "@/lib/catalog-co
 import { Help } from "@/components/poster/field-help";
 import { SETUP_SCREENS, screenNo } from "@/lib/setup-steps";
 import { goBack } from "@/lib/nav-back";
+import { rupeeCommas } from "@/lib/cart";
 
 
 type Product = { id: string; name: string; brand_id?: string | null; photo_url: string | null; benefits: string[]; offer: string; active: boolean; category?: string; price?: string; mrp?: string | null; brand?: string; photos?: ProductPhoto[]; facts_confirmed_at?: string | null; cta_label?: string | null; variants?: string[] | null };
@@ -57,8 +58,8 @@ const EMPTY: Draft = { name: "", photo_url: null, benefits: "", offer: "", categ
 
 /** The first number in a price ("1,200/kg" → 1200), or NaN — the same reading as card-compose. */
 const amount = (v: string | null | undefined) => { const m = /\d[\d,]*(?:\.\d+)?/.exec(v ?? ""); return m ? Number(m[0].replace(/,/g, "")) : NaN; };
-/** ₹ only before a number ("₹On request" / "₹FREE" read wrong). */
-const rs = (v: string) => (/^\s*[\d,.]/.test(v) ? `₹${v.trim()}` : v.trim());
+/** ₹ only before a number ("₹On request" / "₹FREE" read wrong), with commas as the website writes it. */
+const rs = (v: string) => rupeeCommas(/^\s*[\d,.]/.test(v) ? `₹${v.trim()}` : v.trim());
 /** The MRP is shown (struck out) only when it is more than the offer price — exactly when the card shows it. */
 const mrpShown = (price: string | null | undefined, mrp: string | null | undefined) => !!(price?.trim() && mrp?.trim()) && amount(mrp) > amount(price);
 

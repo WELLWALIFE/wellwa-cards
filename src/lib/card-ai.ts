@@ -10,6 +10,7 @@ import type { Reference } from "@/lib/reference-site";
 import type { CardBlock, CardLink, CardPage, FaqItem, HoursRow, ServiceItem } from "@/lib/types";
 import type { TemplateCard } from "@/lib/templates";
 import { TITLE_KEYS, fallbackTitles, titlesFor, type TitleKey } from "@/lib/card-compose";
+import { cutSentence } from "@/lib/cut";
 
 export type { TitleKey } from "@/lib/card-compose";
 import type { ThinSpot } from "@/lib/card-text";
@@ -99,6 +100,8 @@ const words = (v: unknown, n: number) => {
   const sp = cut.lastIndexOf(" ");
   return S(sp > n * 0.6 ? cut.slice(0, sp) : cut.slice(0, n), n).replace(/[,;:\-–—]+$/, "").trim();
 };
+/** The same for a line that must read as finished: "Wholesale and retail available across" stood on Google for one website (28 Dec 2026). */
+const line = (v: unknown, n: number) => cutSentence(S(v, 2000).replace(/\s+/g, " "), n);
 const strs = (a: unknown, n: number, len: number) => (Array.isArray(a) ? a.map((x) => S(x, len)).filter(Boolean).slice(0, n) : []);
 
 /* The list's last entry, "Other", is not a trade and is never written (owner's test, 5 Oct 2026: the prompt read
@@ -287,11 +290,11 @@ function toCopy(raw: Obj, brief: CardBrief, wide = false): CardCopy {
     more: keep(S(raw.more, 1400)),
     titles,
     cta: cta.length <= 32 ? cta : "",
-    hero: { sub: keep(words(obj(raw.hero).sub, 200)), claim: ((c) => (c && c.split(/\s+/).length <= 6 && !/[\/\d]/.test(c) ? c : ""))(keep(words(obj(raw.hero).claim, 60))) },
+    hero: { sub: keep(line(obj(raw.hero).sub, 200)), claim: ((c) => (c && c.split(/\s+/).length <= 6 && !/[\/\d]/.test(c) ? c : ""))(keep(words(obj(raw.hero).claim, 60))) },
     productLines,
     productGroups,
     seoTitle: [words(raw.seoTitle, 60)].filter(backed)[0] ?? "",
-    seoDescription: keep(words(raw.seoDescription, 155)),
+    seoDescription: keep(line(raw.seoDescription, 155)),
   };
 }
 

@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { LoaderCircle, Plus, Trash2, Send, Check } from "lucide-react";
 import { api, isLoggedIn, currentProfileId, type Profile, type Poster } from "@/lib/poster-client";
-import { ProviderIcon, startConnect, invalidateSocialAccounts, type SocialAccount } from "@/components/poster/social-connect";
+import { AccountPic, ProviderIcon, startConnect, invalidateSocialAccounts, type SocialAccount } from "@/components/poster/social-connect";
 import { GooglePanel } from "@/components/poster/google-panel";
 import { ReviewsPanel } from "@/components/poster/reviews-panel";
 import { VideoPost, type VideoAccount } from "@/components/poster/video-post";
@@ -19,8 +19,7 @@ import { Sec, History } from "@/components/poster/channel-parts";
 import { PostTime } from "@/components/poster/post-time";
 
 
-// eslint-disable-next-line @next/next/no-img-element
-const Img = (p: { src: string; alt: string; className?: string }) => <img src={p.src} alt={p.alt} className={p.className} />;
+
 
 type Acct = SocialAccount & { is_active: boolean; auto_post: boolean; auto_post_profile: string | null; plan_on?: boolean };
 type Prov = "facebook" | "instagram" | "whatsapp";
@@ -160,7 +159,7 @@ function SocialTabInner() {
               <p className="text-sm font-semibold">{t.pickOne}</p>
               {candidates.map((a) => (
                 <div key={a.id} className="flex items-center gap-2 rounded-lg bg-surface px-2.5 py-2">
-                  {a.picture ? <Img src={a.picture} alt="" className="h-8 w-8 rounded-full object-cover" /> : <ProviderIcon provider={a.provider} className="h-8 w-8" />}
+                  <AccountPic provider={a.provider} picture={a.picture} className="h-8 w-8" />
                   <p className="text-sm font-medium flex-1 truncate">{a.name}{a.username ? ` (@${a.username})` : ""}</p>
                   <button type="button" onClick={() => activate(a.id)} disabled={busy === a.id} className="rounded-lg grad-brand px-3 py-1.5 text-xs font-semibold text-white">{busy === a.id ? "…" : t.choose}</button>
                 </div>
@@ -172,7 +171,7 @@ function SocialTabInner() {
           {active ? (
             <Sec title={en ? "Connection" : "Connection"}>
               <div className="flex items-center gap-2.5">
-                {active.picture ? <Img src={active.picture} alt="" className="h-10 w-10 rounded-full object-cover" /> : <ProviderIcon provider={active.provider} className="h-10 w-10" />}
+                <AccountPic provider={active.provider} picture={active.picture} className="h-10 w-10" />
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold truncate flex items-center gap-1.5">{active.name} {!needsReconnect(active.status) && <Check className="h-4 w-4 text-good" />}</p>
                   <p className="text-[11px] text-muted">{active.provider === "instagram" ? `@${active.username}` : t.fbPage}</p>

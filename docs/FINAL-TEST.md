@@ -161,3 +161,9 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 | 11 | 257 public customer pages before and after the deploy of 28 Dec, morning | PASS | 250 the same, 7 changed as wanted | |
 | 4 | An empty box where a photo's file is gone; the assistant offering such a file | repaired | left out of what is shown and offered | 28 Dec, afternoon |
 | 4 | "₹80,000" on one page and "₹80000" on the next | repaired | Indian commas on every page | 28 Dec, afternoon |
+| 11 | 257 public customer pages before and after the second deploy of 28 Dec | PASS | 216 the same, 31 only commas in the prices, 10 changed as wanted | |
+| 1 | About 75 pages of the app, signed in, computer width (28 Dec) | PASS | nothing over the edge, no "undefined", no error words; three small flaws found, below | |
+| 11 | Shubhora's own website: every link on it, 83 pages (28 Dec) | PASS | all open, each with a title and a description | |
+| 4 | Google's line of a product page and the price list stopped in the middle of a word | repaired | whole words and "…" | 28 Dec, last round |
+| 6 | AI Training: the chat button lay under the app's Help button | repaired | a button in the page | 28 Dec, last round |
+| 7 | Social and Ads: torn picture of the Facebook page | repaired | the channel's mark when Facebook's link has ended | 28 Dec, last round |

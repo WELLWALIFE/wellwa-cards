@@ -15,6 +15,7 @@ import { HelpTip } from "@/components/poster/field-help";
 import { HELP_ADS } from "@/lib/help-texts";
 import { goBack } from "@/lib/nav-back";
 import { usePlan } from "@/lib/plan";
+import { AccountPic } from "@/components/poster/social-connect";
 import { AD_BUDGET, GOALS, ALL_GOALS, LEADS_GOAL, roughResults, adStateOf, AD_STATE_TEXT, friendlyAdError, costPer, NEW_AD_ACCOUNT_URL, managerUrl } from "@/lib/ads-shared";
 import type { AdGoal, AdTargeting, AdAccountInfo, CampaignRow, CampaignLive } from "@/lib/ads-server";
 
@@ -504,7 +505,7 @@ export default function AdsPage() {
       {!paid && <p className="rounded-lg bg-[#12144a] px-3 py-2 text-xs text-white">{hi ? "Ads बनाना Growth Plan में आता है — पहली ad free में आज़माएँ। Facebook का ad खर्च आपके अपने ad account से ही कटता है।" : "Making ads comes with the Growth Plan. Try your first ad free. The ad money is always taken from your own ad account."}</p>}
       {fbReady ? (
       <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs">
-        {acc.picture ? /* eslint-disable-line @next/next/no-img-element */ <img src={acc.picture} alt="" className="h-7 w-7 rounded-full" /> : <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-soft text-brand"><Megaphone className="h-4 w-4" /></span>}
+        <AccountPic provider="facebook" picture={acc.picture} className="h-7 w-7" otherwise={<span className="grid h-7 w-7 place-items-center rounded-full bg-brand-soft text-brand"><Megaphone className="h-4 w-4" /></span>} />
         <span className="min-w-0 flex-1 truncate"><b>{acc.page}</b> · {selectedAcct ? `${selectedAcct.name}${selectedAcct.ok ? "" : (hi ? " (बंद है / payment बाकी)" : " (switched off / payment due)")}` : ""}</span>
         <HelpTip e={HELP_ADS.account} hi={hi} className="ml-0" />
         {acc.accounts.length > 1 && <select value={acc.selected} onChange={async (e) => { const v = e.target.value; setAcctErr(""); try { const r = await api("/api/ads/accounts", { method: "POST", json: { ad_account: v } }); if (!r.ok) { setAcctErr(hi ? "यह ad account नहीं बदल पाए। फिर से कोशिश करें।" : "Could not switch the ad account. Please try again."); return; } setAcc({ ...acc, selected: v }); } catch { setAcctErr(hi ? "Internet नहीं चल रहा। फिर से कोशिश करें।" : "No internet. Please try again."); } }} className="max-w-[40%] rounded-lg border border-border bg-surface px-2 py-1 text-xs">{acc.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}
@@ -667,7 +668,7 @@ export default function AdsPage() {
               {copyErr && <p className={errBox}>{copyErr}</p>}
               {/* the ad as Facebook shows it */}
               <div className="mx-auto max-w-sm overflow-hidden rounded-2xl border border-border bg-white text-[#050505] shadow-card">
-                <div className="flex items-center gap-2 px-3 pt-3">{acc.picture ? /* eslint-disable-line @next/next/no-img-element */ <img src={acc.picture} alt="" className="h-9 w-9 rounded-full" /> : profile?.logo_url ? <img src={profile.logo_url} alt="" className="h-9 w-9 rounded-full border border-gray-200 object-contain" /> : <span className="h-9 w-9 rounded-full bg-gray-200" />}<div className="leading-tight"><p className="text-sm font-semibold">{acc.page || profile?.name}</p><p className="text-[11px] text-gray-500">Sponsored · 🌐</p></div></div>
+                <div className="flex items-center gap-2 px-3 pt-3"><AccountPic provider="facebook" picture={acc.picture} className="h-9 w-9" otherwise={profile?.logo_url ? /* eslint-disable-line @next/next/no-img-element */ <img src={profile.logo_url} alt="" className="h-9 w-9 rounded-full border border-gray-200 object-contain" /> : <span className="h-9 w-9 rounded-full bg-gray-200" />} /><div className="leading-tight"><p className="text-sm font-semibold">{acc.page || profile?.name}</p><p className="text-[11px] text-gray-500">Sponsored · 🌐</p></div></div>
                 <p className="whitespace-pre-line px-3 py-2 text-sm">{copy.primaryText}</p>
                 {creative?.kind === "video" ? <div className={`grid ${placements === "stories" ? "aspect-[9/16]" : "aspect-square"} place-items-center bg-black text-white`}><Play className="h-12 w-12" /></div> : creative && (
                   <div className={`relative w-full overflow-hidden ${placements === "stories" ? "aspect-[9/16]" : "aspect-square"}`} style={{ backgroundImage: `url(${creative.url})`, backgroundSize: "cover", backgroundPosition: "center" }}>

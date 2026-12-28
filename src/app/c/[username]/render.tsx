@@ -17,7 +17,7 @@ import { siteDesign } from "@/lib/site-style";
 import { lookOf } from "@/lib/looks";
 import { brandForHost } from "@/lib/brand";
 import { PLATFORM_HOSTS, SITE_URL } from "@/lib/site-url";
-import { seoDescription, seoJsonLd, seoKeywords, seoTitle } from "@/lib/seo";
+import { cut, productDescription, seoDescription, seoJsonLd, seoKeywords, seoTitle } from "@/lib/seo";
 import { reviewMarkup, reviewStarsOn, type GoogleRating } from "@/lib/review-stars";
 import type { Card, CardBlock, CardPage } from "@/lib/types";
 import { isShubhoraCard } from "../../../../bridge/shubhora-kb.mjs";
@@ -148,11 +148,11 @@ export async function cardMetadata(username: string, slug?: string | null): Prom
   const productTitle = () => {
     const name = product!.item.name.trim(), p = product!.item.price?.trim();
     for (const t of [`${name}${p ? ` — ${p}` : ""} | ${seller}`, `${name}${p ? ` — ${p}` : ""} | ${business}`, `${name} | ${business}`]) if (t.length <= 70) return t;
-    return `${name} | ${business}`.slice(0, 70);
+    return cut(`${name} | ${business}`, 70);
   };
   const title = product ? productTitle() : updates ? `Updates — ${business}` : seoTitle(card, page);
   const description = product
-    ? [product.item.desc, product.item.price && `Price ${product.item.price}.`, `Order from ${business}${card.seo?.city ? `, ${card.seo.city}` : ""} on WhatsApp.`].filter(Boolean).join(" ").slice(0, 155)
+    ? productDescription(product.item, seller)
     : seoDescription(card, page);
   const url = product ? `${home}/${product.slug}` : urlFor(home, card, page);
   const productPic = product?.item.images?.[0] || product?.item.imageUrl;

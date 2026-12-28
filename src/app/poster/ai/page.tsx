@@ -180,13 +180,19 @@ export default function AiTrainingPage() {
       {/* Not steps: looking at what the AI did, and trying it. */}
       <section id="ai-try" className="scroll-mt-20 space-y-2 pt-2">
         <h2 className="text-base font-bold">{T("Try your AI", "अपने AI को आज़माएँ")}<Help k="aiChat" /></h2>
-        <p className="text-xs text-muted">{T("Ask it something as a customer would — the chat button at the bottom right, or your website.", "Customer की तरह कुछ पूछिए — नीचे दाएँ कोने का chat button, या अपनी website पर।")}</p>
+        <p className="text-xs text-muted">{T("Ask it something as a customer would: here, or on your website.", "Customer की तरह कुछ पूछिए: यहीं, या अपनी website पर।")}</p>
+        <CardChat username={card.username} name={card.name} theme={card.themeColor || "#2f5bf5"} launcher={(open) => (
+          <button type="button" onClick={open} className={row}>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><MessageCircle className="h-5 w-5" /></span>
+            <span className="min-w-0 flex-1"><b className="block text-sm">{T("Talk to your AI here", "यहीं अपने AI से बात करें")}</b><span className="block text-xs text-muted">{T("It answers you as it would answer a customer.", "वह वैसे ही जवाब देगा जैसे customer को देता है।")}</span></span>
+            <ChevronRight className="h-5 w-5 text-muted" />
+          </button>
+        )} />
         {status.url && <a href={`${status.url}?view=site`} target="_blank" rel="noreferrer" className={row}>
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><Bot className="h-5 w-5" /></span>
           <span className="min-w-0 flex-1"><b className="block text-sm">{T("Open my website and chat with the AI", "मेरी website खोलकर AI से बात करें")}</b><span className="block text-xs text-muted">{T("The same AI answers on WhatsApp.", "WhatsApp पर भी यही AI जवाब देता है।")}</span></span>
           <ChevronRight className="h-5 w-5 text-muted" />
         </a>}
-        <CardChat username={card.username} name={card.name} theme={card.themeColor || "#2f5bf5"} />
       </section>
 
       <section className="space-y-2">

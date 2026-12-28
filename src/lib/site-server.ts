@@ -22,6 +22,7 @@ import type { Card, CardBlock, CardPage, ProductItem } from "@/lib/types";
 import { specFromRef } from "@/lib/site-reference";
 import { cleanSeed, homeSlugOf } from "@/lib/site-advanced";
 import { putOn } from "@/lib/card-designs";
+import { cutSentence } from "@/lib/cut";
 import { bannerFocus } from "@/lib/media/photo-focus";
 import { draftsForSave } from "@/lib/site-drafts";
 import { cleanTaste } from "@/lib/site-taste";
@@ -95,6 +96,7 @@ Rules: exactly one products entry per listed product (same name). services ONLY 
   const j = await r.json().catch(() => ({}));
   const raw = JSON.parse(j.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}");
   const S = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
+  const P = (v: unknown, n: number) => cutSentence(String(v ?? "").trim(), n);
   const strs = (a: unknown, n: number, len: number) => (Array.isArray(a) ? a.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim().slice(0, len)).slice(0, n) : []);
   // The same number check the free V-Card uses: a year, a count, a price or a "since" the owner never gave is
   // an invented fact, and this is a real business's public website. Sentences carrying one are dropped.
@@ -105,24 +107,24 @@ Rules: exactly one products entry per listed product (same name). services ONLY 
   ].filter(Boolean).join(" "));
   const headline = S(raw.hero?.headline, 80);
   const cta = S(raw.hero?.cta, 30);
-  const aboutBody = S(raw.about?.body, 900);
+  const aboutBody = P(raw.about?.body, 900);
   // An empty reply is still a failed call (the owner paid for this one). A reply whose headline or about text
   // was emptied by the number check is NOT: those two fall back to the owner's own words below.
   if (!headline || !aboutBody) throw new Error("AI copy incomplete");
   const copy: Copy = {
     hero: {
       headline: backed(headline) ? headline : S(card.tagline || card.company || card.name || biz, 80),
-      sub: keep(S(raw.hero?.sub, 220)),
+      sub: keep(P(raw.hero?.sub, 220)),
       cta: backed(cta) ? cta : "",
     },
     about: { title: S(raw.about?.title, 40) || "About", body: keep(aboutBody) || S(card.about, 900) },
     products: (Array.isArray(raw.products) ? raw.products : []).map((x: Record<string, unknown>) => {
       const badge = S(x.badge, 20);
-      return { name: S(x.name, 60), desc: keep(S(x.desc, 200)), features: strs(x.features, 4, 40).filter(backed), badge: backed(badge) ? badge : "" };
+      return { name: S(x.name, 60), desc: keep(P(x.desc, 200)), features: strs(x.features, 4, 40).filter(backed), badge: backed(badge) ? badge : "" };
     }).filter((x: { name: string }) => x.name),
-    services: (Array.isArray(raw.services) ? raw.services : []).map((x: Record<string, unknown>) => ({ name: S(x.name, 60), desc: keep(S(x.desc, 160)) })).filter((x: { name: string }) => x.name && backed(x.name)).slice(0, 6),
-    faq: (Array.isArray(raw.faq) ? raw.faq : []).map((x: Record<string, unknown>) => ({ q: S(x.q, 120), a: S(x.a, 300) })).filter((x: { q: string; a: string }) => x.q && x.a && backed(`${x.q} ${x.a}`)).slice(0, 5),
-    seoTitle: backed(S(raw.seoTitle, 70)) ? S(raw.seoTitle, 70) : "", seoDescription: keep(S(raw.seoDescription, 160)), contactNote: keep(S(raw.contactNote, 160)),
+    services: (Array.isArray(raw.services) ? raw.services : []).map((x: Record<string, unknown>) => ({ name: S(x.name, 60), desc: keep(P(x.desc, 160)) })).filter((x: { name: string }) => x.name && backed(x.name)).slice(0, 6),
+    faq: (Array.isArray(raw.faq) ? raw.faq : []).map((x: Record<string, unknown>) => ({ q: S(x.q, 120), a: P(x.a, 300) })).filter((x: { q: string; a: string }) => x.q && x.a && backed(`${x.q} ${x.a}`)).slice(0, 5),
+    seoTitle: backed(S(raw.seoTitle, 70)) ? S(raw.seoTitle, 70) : "", seoDescription: keep(P(raw.seoDescription, 160)), contactNote: keep(P(raw.contactNote, 160)),
   };
   // Last resort, so a number check never costs the owner a paid job: words built by code from the facts.
   if (!copy.hero.headline) copy.hero.headline = S(biz, 80);

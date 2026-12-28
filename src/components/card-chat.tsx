@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { onTheme } from "@/lib/color";
 import { Bot, X, Send, LoaderCircle, Sparkles, FileText, RotateCcw } from "lucide-react";
 
@@ -111,7 +111,7 @@ function chatId(username: string, fresh = false): string {
 }
 
 export function CardChat({
-  username, name, theme, page,
+  username, name, theme, page, launcher,
 }: {
   username: string;
   name: string;
@@ -120,6 +120,8 @@ export function CardChat({
    *  (it answers as a Shubhora seller) and every other page has the owner's own — so the two are never
    *  mixed in one answer. The server decides; this just says where the visitor is. */
   page?: string;
+  /** In the app (AI Training) the button stands in the page: the corner belongs to the app's own buttons, which covered it on a phone. */
+  launcher?: (open: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -177,7 +179,8 @@ export function CardChat({
   return (
     <>
       {/* launcher */}
-      {!open && (
+      {launcher?.(() => setOpen(true))}
+      {!open && !launcher && (
         <button
           onClick={() => setOpen(true)} aria-label={`Ask ${first}`}
           // Phone: a round icon only (final test, 21 Dec 2026: the "Ask …" pill sat on the banner's Call button); the words from 640px.
@@ -191,7 +194,7 @@ export function CardChat({
 
       {/* panel */}
       {open && (
-        <div data-overlay-open className="fixed bottom-5 right-5 z-40 w-[min(92vw,380px)] rounded-2xl border border-border bg-surface shadow-float overflow-hidden flex flex-col max-h-[70vh]">
+        <div data-overlay-open className={`fixed ${launcher ? "bottom-3 right-3 z-[56] lg:bottom-5 lg:right-14" : "bottom-5 right-5 z-40"} w-[min(92vw,380px)] rounded-2xl border border-border bg-surface shadow-float overflow-hidden flex flex-col max-h-[70vh]`}>
           <div className="flex items-center gap-2.5 px-4 py-3" style={{ background: `linear-gradient(135deg, ${theme}, color-mix(in srgb, ${theme} 80%, #0b1214))`, color: onTheme(theme) }}>
             <span className="h-8 w-8 rounded-full bg-white/20 grid place-items-center"><Bot className="h-4.5 w-4.5" /></span>
             <div className="flex-1 min-w-0">

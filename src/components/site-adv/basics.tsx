@@ -11,6 +11,7 @@ import { Pic } from "@/components/pic";
 import { Btn, FootLine, H2, Head, HeadsCtx, HeadsHomeCtx, Own, Photo, Sec, Stars, useSectionSet, type AdvCtx, type Offering, type SiteContent, type VariantProps, isShowcase } from "@/components/site-adv/shared";
 import { INDIC } from "@/components/site-adv/theme";
 import { homeItems, itemButtonLabel } from "@/lib/site-catalog";
+import { cut } from "@/lib/cut";
 import { LiveOpen } from "@/components/site-adv/motion";
 import { Seen } from "@/components/site-adv/abouts";
 import { FrameBtn, Mono, countLabel, framesOf, lenOf, reviewsOf } from "@/components/site-adv/proof";
@@ -312,7 +313,7 @@ export function FooterColumns({ c, x }: VariantProps) {
   const digits = (v: string) => (v ?? "").replace(/\D/g, "").slice(-10);
   const same = !!x.wa && !!x.phone && digits(x.wa.value) === digits(x.phone.value);
   const links = card.links.filter((l) => l.value.trim() && !(same && l.type === "phone"));
-  const blurb = (card.tagline ?? "").trim() || (card.about ?? "").trim().replace(/\s+/g, " ").slice(0, 180);
+  const blurb = (card.tagline ?? "").trim() || cut(x.t((card.about ?? "").trim()).replace(/\s+/g, " "), 180);
   const v = c.visit;
   // The website's pages (owner, 20 Oct 2026: "footer me ek bhi link nahi"): the shell gives them; the editor's single-page preview has none.
   const pages = (x as { pages?: { list: { slug: string; href: string; label: string; role?: string; owner?: boolean }[] } }).pages?.list ?? [];

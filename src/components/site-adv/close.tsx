@@ -15,6 +15,7 @@ import { LinkIcon, linkHref } from "@/components/link-icon";
 import { Pic } from "@/components/pic";
 import type { HoursRow, LinkType } from "@/lib/types";
 import type { SectionKey } from "@/lib/site-advanced";
+import { cut } from "@/lib/cut";
 import type { AdvCtxPlus } from "@/components/site-adv/nav";
 import { sectionHasContent } from "@/components/site-adv/content";
 import { Btn, FootLine, Head, HeadsCtx, HeadsHomeCtx, Own, Photo, Sec, sparePhoto, useSectionSet, type AdvCtx, type SiteContent, type VariantProps } from "@/components/site-adv/shared";
@@ -816,7 +817,7 @@ function footerModel(c: SiteContent, x: AdvCtx, spec: VariantProps["spec"]): Foo
     if (href) social.push({ id: l.id, type: l.type, label: SOCIAL_NAME[l.type]!, href });
   }
   const v = c.visit;
-  const blurb = (x.card.tagline ?? "").trim() || (x.card.about ?? "").trim().replace(/\s+/g, " ").slice(0, 160);
+  const blurb = (x.card.tagline ?? "").trim() || cut(x.t((x.card.about ?? "").trim()).replace(/\s+/g, " "), 160);
   return { quick, contact, social, address: v?.address ?? "", dir: v ? dirOf(v) : "", hours: v?.hours ?? [], blurb };
 }
 

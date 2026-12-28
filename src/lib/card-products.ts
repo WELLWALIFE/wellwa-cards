@@ -15,6 +15,7 @@
 // The mark never reaches a visitor's page (lib/site-ready.ts publicCard). Pure: no network, no React; used by the app and the server.
 import type { Card, CardBlock, ProductItem, SpecRow } from "@/lib/types";
 import { currentNotes } from "../../bridge/card-digest.mjs";
+import { cut } from "@/lib/cut";
 
 /** A product row as the Products page keeps it (the fields the website shows). */
 export type ProductSync = {
@@ -159,8 +160,10 @@ type Told = { was: ProductItem; now: ProductItem | null; offer?: string; shelf?:
 /** The price list the build writes under the products (lib/trade-pages.ts priceTable), known by its note. */
 const isPriceList = (b: TableBlock) => /^(?:Prices may change; message us|दाम बदल सकते)/.test(text(b.note));
 const priceCol = (b: TableBlock) => b.columns.findIndex((c, i) => i > 0 && /^(?:price|दाम)$/i.test(text(c)));
-/** Its third column, as the build fills it. */
-const points = (it: ProductItem) => (it.features ?? []).slice(0, 2).join(", ") || (it.desc ?? "").slice(0, 60);
+/** Its third column, "Includes": the first two points, else how the description begins. */
+export const includesOf = (it: ProductItem) => (it.features ?? []).slice(0, 2).join(", ") || cut(text(it.desc), 60);
+/** The same as it was written up to 28 Dec 2026, when the description stopped in the middle of a word ("for everyday wat"). */
+const includesOld = (it: ProductItem) => (it.desc ?? "").slice(0, 60);
 const photoOf = (it: ProductItem) => text(it.imageUrl) || text(it.images?.[0]);
 const plainNumber = (v: unknown) => /^\d+(?:\.\d+)?$/.test(money(v));
 /** One amount for another in a sentence, written the way it was written there: "priced at ₹11,800" → "priced at ₹12,500". */
@@ -203,10 +206,10 @@ function tell(next: Card, told: Told[], o: { fresh?: ProductItem[]; heal?: boole
         if (key(r[0]) === key(t.was.name)) out[0] = t.now.name;
         if (changed(t) && !text(t.now.price)) { if (ours) return []; if (money(r[at]) === money(t.was.price)) out[at] = ""; }
         else if (text(t.now.price) && money(r[at]) !== money(t.now.price) && (changed(t) ? ours || money(r[at]) === money(t.was.price) : ours && o.heal)) out[at] = text(t.now.price);
-        if (ours && r.length > 2 && r[2] === points(t.was)) out[2] = points(t.now);
+        if (ours && r.length > 2 && (r[2] === includesOf(t.was) || r[2] === includesOld(t.was))) out[2] = includesOf(t.now);
         return [out];
       });
-      if (ours) for (const f of first(priceOf)) if (b.rows.length < 20 && !b.rows.some((r) => key(r[0]) === key(f.name))) b.rows.push([f.name, priceOf(f), points(f)].slice(0, b.columns.length));
+      if (ours) for (const f of first(priceOf)) if (b.rows.length < 20 && !b.rows.some((r) => key(r[0]) === key(f.name))) b.rows.push([f.name, priceOf(f), includesOf(f)].slice(0, b.columns.length));
     }
     if (b.kind === "carousel" || b.kind === "image") {
       const nameIn = (c: string) => names.find((n) => key(c) === n || key(c).startsWith(`${n} — `));

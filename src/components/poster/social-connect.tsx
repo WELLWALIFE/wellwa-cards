@@ -2,7 +2,7 @@
 // "Connect Facebook / Instagram" block (settings) + the connected-accounts list.
 import { ConnectConsent } from "@/components/poster/connect-consent";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { LoaderCircle, Plus, Trash2, RefreshCw } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
@@ -18,9 +18,13 @@ export function ProviderIcon({ provider, className = "h-5 w-5" }: { provider: "f
   );
 }
 
-function Avatar({ src }: { src: string }) {
+/** The connected account's own picture. Facebook and Instagram give a link that ends after some weeks (seen on 28 Dec 2026: a torn picture on
+ *  Social and on Ads): from then on `otherwise` stands there, the channel's own mark when nothing else is given. */
+export function AccountPic({ provider, picture, className, otherwise }: { provider: SocialAccount["provider"]; picture?: string | null; className: string; otherwise?: ReactNode }) {
+  const [gone, setGone] = useState("");
+  if (!picture || gone === picture) return otherwise ?? <ProviderIcon provider={provider} className={className} />;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt="" className="h-7 w-7 rounded-full object-cover" />;
+  return <img src={picture} alt="" className={`${className} rounded-full object-cover`} onError={() => setGone(picture)} />;
 }
 
 let cache: { at: number; configured: boolean; accounts: SocialAccount[]; ok?: boolean } | null = null;
@@ -86,7 +90,7 @@ export function SocialConnect({ returnTo = "/poster/settings" }: { returnTo?: st
         <ul className="space-y-1.5">
           {list.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-surface2 px-2.5 py-2">
-              {a.picture ? <Avatar src={a.picture} /> : <ProviderIcon provider={a.provider} className="h-7 w-7" />}
+              <AccountPic provider={a.provider} picture={a.picture} className="h-7 w-7" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate flex items-center gap-1.5"><ProviderIcon provider={a.provider} className="h-3.5 w-3.5" /> {a.name}</p>
                 <p className="text-[11px] text-muted truncate">{a.provider === "instagram" ? `@${a.username}` : t.fbPage}{a.status === "reconnect" ? ` · ${t.reconnect}` : ""}</p>

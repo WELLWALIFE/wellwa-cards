@@ -5,6 +5,7 @@
 import type { Card, CardBlock, CardPage } from "@/lib/types";
 import { schemaTypeFor } from "@/lib/site-recipes";
 import type { ProductItem } from "@/lib/types";
+import { cut } from "@/lib/cut";
 
 export type SeoFacts = {
   business: string; person: string; category: string; city: string; areas: string[];
@@ -14,7 +15,7 @@ export type SeoFacts = {
 const clean = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
 const list = (v: unknown): string[] => (Array.isArray(v) ? v : String(v ?? "").split(","))
   .map(clean).filter(Boolean).filter((x, i, a) => a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i);
-export const cut = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/[\s,.;:–—-]+\S*$/, "")}…`);
+export { cut };
 
 /** "Shop 4, MI Road, Jaipur, Rajasthan 302001" → "Jaipur" (the part before the state / PIN). */
 export function cityFromAddress(address: string): string {
@@ -117,6 +118,18 @@ function pageText(page: CardPage): string {
     if (parts.join(" ").length > 200) break;
   }
   return clean(parts.join(". "));
+}
+
+/** The page of one product: what it is, its price, who sells it and where. The price and the seller stay whole, the product's own words get
+ *  the room they leave (28 Dec 2026: Google was told "… Dharuhera on Whats"). Nobody orders a school's sports day: without a price the line
+ *  says "Message …". */
+export function productDescription(item: Pick<ProductItem, "desc" | "price">, seller: string): string {
+  const price = clean(item.price), desc = clean(item.desc);
+  const tail = /\d/.test(price) ? `Price ${price}. Order from ${clean(seller)} on WhatsApp.` : `Message ${clean(seller)} on WhatsApp.`;
+  const room = 155 - tail.length - 2;
+  if (!desc || room < 40) return cut(desc ? `${desc} ${tail}` : tail, 155);
+  const shown = cut(desc, room);
+  return `${/[.!?…।]$/.test(shown) ? shown : `${shown}.`} ${tail}`;
 }
 
 /** 150–160 characters: who, what, where, the areas, and how to reach them. */

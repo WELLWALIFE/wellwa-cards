@@ -9,6 +9,7 @@ import type { CardBlock, CardPage, ProductItem } from "@/lib/types";
 import type { CardFacts, SavedProduct } from "@/lib/card-facts";
 import type { TradeData } from "@/lib/trade-data/types";
 import { tradeOwnQuestions } from "@/lib/trade-questions";
+import { includesOf } from "@/lib/card-products";
 
 export type Lang = "en" | "hi" | "hinglish";
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -152,7 +153,7 @@ export function priceTable(items: ProductItem[], category: string, catalog: stri
     : T(lang, "Price list", "दाम की सूची");
   const what = catalog === "courses" ? T(lang, "Class / course", "कक्षा / कोर्स") : category === "hotel" ? T(lang, "Room", "कमरा") : catalog === "menu" ? T(lang, "Dish", "डिश") : catalog === "plans" ? T(lang, "Plan", "प्लान") : catalog === "treatments" || catalog === "services" ? T(lang, "Service", "सेवा") : T(lang, "Item", "आइटम");
   const columns = [what, T(lang, "Price", "दाम"), T(lang, "Includes", "शामिल")];
-  const rows = priced.slice(0, 20).map((i) => [i.name, i.price ?? "", (i.features ?? []).slice(0, 2).join(", ") || (i.desc ?? "").slice(0, 60)]);
+  const rows = priced.slice(0, 20).map((i) => [i.name, i.price ?? "", includesOf(i)]);
   const anyInc = rows.some((r) => r[2]);
   return { id: uid(), kind: "table", title, columns: anyInc ? columns : columns.slice(0, 2), rows: anyInc ? rows : rows.map((r) => r.slice(0, 2)), highlight: 1, note: T(lang, "Prices may change; message us to confirm.", "दाम बदल सकते हैं; पक्का करने के लिए मैसेज करें।") };
 }
