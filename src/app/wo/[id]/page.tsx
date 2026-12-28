@@ -14,20 +14,22 @@ export const dynamic = "force-dynamic";
 type P = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string | string[] }> };
 
 const find = cache(async (id: string, t?: string | string[]) => {
-  const order = typeof t === "string" ? await orderNow(id, t) : null;
-  return order ? { order, shop: await shopOfOrder(order) } : null;
+  const order = typeof t === "string" ? await orderNow(id, t).catch(() => "silent" as const) : null;
+  return !order || order === "silent" ? order : { order, shop: await shopOfOrder(order).catch(() => ({ username: "", home: "", wa: "" })) };
 });
 
 export async function generateMetadata({ params, searchParams }: P): Promise<Metadata> {
   const got = await find((await params).id, (await searchParams).t);
   if (!got) return NO_PAPER;
+  if (got === "silent") return { ...NO_PAPER, title: "Order" };
   const { order, shop } = got, hi = order.lang === "hi", what = order.status === "paid" ? (hi ? "रसीद" : "Receipt") : hi ? "ऑर्डर" : "Order";
   return sharePreview([`${what} ${order.code}`, order.shop].filter(Boolean).join(" — "), hi ? "खोलकर देखें या PDF save करें।" : "Open it to see it or save it as a PDF.", order.shop, shop.username);
 }
 
 export default async function WebsiteOrder({ params, searchParams }: P) {
-  const got = await find((await params).id, (await searchParams).t);
+  const { id } = await params, { t } = await searchParams, got = await find(id, t);
   if (!got) notFound();
+  if (got === "silent") return <NoAnswer id={id} t={String(t)} />;
   const { order: o, shop } = got, hi = o.lang === "hi", T = (en: string, h: string) => (hi ? h : en);
   // The time of this visit: is the payment page still open?
   const now = new Date().getTime(), paid = o.status === "paid", open = !paid && o.status === "open" && !!o.link_url && Date.parse(o.link_until ?? "") > now;
@@ -78,6 +80,21 @@ export default async function WebsiteOrder({ params, searchParams }: P) {
           {paid && <div className="flex justify-center pt-1"><PrintButton label={T("Print / Save PDF", "Print / PDF save करें")} /></div>}
         </div>
       </div>
+    </main>
+  );
+}
+
+/** The database has no answer at this moment. The customer may have paid a minute ago: never "there is no such order". The language they shopped
+ *  in stands in the order, so both are here. It goes on asking, and the receipt takes this page's place. */
+function NoAnswer({ id, t }: { id: string; t: string }) {
+  return (
+    <main className="min-h-screen bg-neutral-100 px-3 py-6 text-neutral-900">
+      <section className="mx-auto max-w-[520px] space-y-4 rounded-2xl bg-white px-5 py-8 text-center shadow">
+        <h1 lang="hi" className="text-2xl font-extrabold text-amber-900">ऑर्डर अभी खुल नहीं रहा</h1>
+        <p lang="hi" className="text-[15px] leading-snug text-neutral-700">अगर पैसा कट गया है तो दोबारा न दें। यह पेज थोड़ी देर में अपने आप खुल जाएगा।</p>
+        <p lang="en" className="text-[15px] leading-snug text-neutral-700">The order does not open just now. If money left your account, do not pay again. This page opens by itself in a little while.</p>
+        <OrderWait id={id} t={t} state="silent" hi />
+      </section>
     </main>
   );
 }

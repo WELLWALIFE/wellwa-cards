@@ -45,7 +45,8 @@ function paidFor(u: string, o: Began) {
   keepCart(u, cart);
 }
 const asking = new Set<string>();
-/** How does the order of this tab stand? true = ask again soon (its payment page is still open). */
+/** How does the order of this tab stand? true = ask again soon: its payment page is still open, or nobody could say just now. Only "there is no
+ *  such order" forgets it: with its key gone, the same cart could be paid for a second time. */
 async function look(u: string): Promise<boolean> {
   const o = orderNow(u);
   if (!o?.id || o.paid || asking.has(u)) return false;
@@ -55,8 +56,8 @@ async function look(u: string): Promise<boolean> {
     if (r.status === 404) keepOrder(u, null);
     else if (j?.state === "paid") paidFor(u, o);
     else if (j?.state && !o.back) keepOrder(u, { ...o, back: true });
-    return j?.state === "open";
-  } catch { return false; } finally { asking.delete(u); }
+    return j?.state === "open" || r.status >= 500;
+  } catch { return true; } finally { asking.delete(u); }
 }
 
 /** Always there while online payment is on: asks when the page opens and when the visitor comes back to it. With an empty cart (`alone`) it
@@ -107,7 +108,7 @@ export function CartPay({ x, lines, set, who, onPhone, onBack }: { x: CartCtx; l
     // The key is kept before anything is sent: a second press after a lost answer finds the same order.
     const was = o && !o.paid ? o : null, key = was?.key ?? newKey(), sent = lines.map((l): [string, number] => [l.name, l.qty]);
     if (!was) keepOrder(u, { key, id: "", t: "", code: "", total: "", sent: [] });
-    const r = await fetch("/api/shop/pay", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: u, key, lines, ...who, hi: x.hi, again }) }).catch(() => null);
+    const r = await fetch("/api/shop/pay", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: u, key, lines, ...who, hi: x.hi, again, before: !!was?.id }) }).catch(() => null);
     const j = (await r?.json().catch(() => null)) as { url?: string; paid?: boolean; id?: string; t?: string; code?: string; error?: string; item?: string; prices?: { name: string; price: string }[] } | null;
     if (r?.ok && j?.url && j.id && j.t) {
       const now: Began = { key, id: j.id, t: j.t, code: j.code ?? "", total: sum, sent, who };

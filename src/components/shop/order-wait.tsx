@@ -1,10 +1,10 @@
 "use client";
-// On the receipt of an order that is not paid yet (app/wo/[id]): asks how it stands, often at first and then less, and draws the page again
-// when that changes. Asks at once when the customer comes back to the page from their UPI app.
+// On the receipt of an order that is not paid yet, or that nobody could look up just now (app/wo/[id]): asks how it stands, often at first and
+// then less, and draws the page again when that changes. Asks at once when the customer comes back to the page from their UPI app.
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 
-export function OrderWait({ id, t, state, hi }: { id: string; t: string; state: "open" | "off"; hi: boolean }) {
+export function OrderWait({ id, t, state, hi }: { id: string; t: string; state: "open" | "off" | "silent"; hi: boolean }) {
   const [on, setOn] = useState(true);
   useEffect(() => {
     let timer = 0, turn = 0, gone = false, busy = false;

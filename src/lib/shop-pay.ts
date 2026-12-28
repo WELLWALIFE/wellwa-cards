@@ -114,14 +114,16 @@ export const atTime = (iso: string, hi: boolean) => new Date(iso).toLocaleString
 /** The mark of an order that is paid for, on the customer in the shop's list. Its own word: "paid" may be a mark of the shopkeeper's. */
 export const PAID_TAG = "paid-online";
 export type OrderWords = { code: string; shop: string; lines: PayLine[]; total_paise: number; payment_id: string; test: boolean; lang: string; name: string; address: string; note: string };
-/** What stands in the shop's customer list: first that it is paid and by which payment, then the order as it comes over WhatsApp. `twice`:
- *  other payments for the same cart (order code or payment id) — the shop has to look, nothing is paid back by itself. */
+/** What stands in the shop's customer list: first that it is paid and by which payment, then who gets it and where (a long order is cut at its
+ *  end there), then the order as it comes over WhatsApp. `twice`: other payments for the same cart (order code or payment id) — the shop has to
+ *  look, nothing is paid back by itself. */
 export function paidText(o: OrderWords, twice: string[] = []): string {
-  const hi = o.lang === "hi", sum = rs(o.total_paise);
+  const hi = o.lang === "hi", sum = rs(o.total_paise), who = [[hi ? "नाम" : "Name", o.name], [hi ? "पता" : "Address", o.address], [hi ? "नोट" : "Note", o.note]];
   return [
     o.test ? `TEST: ${hi ? "असली पैसा नहीं आया" : "no real money"} · ${sum} · ${o.code} · ${o.payment_id}` : `${hi ? "PAID ONLINE: पैसा आ गया" : "PAID ONLINE"} ${sum} · ${o.code} · Razorpay ${o.payment_id}`,
     ...(twice.length ? [hi ? `⚠️ इसी ऑर्डर का पैसा दो बार आया है (${twice.join(", ")})। ग्राहक से पूछकर एक Razorpay से लौटा दें।` : `⚠️ This order was paid twice (${twice.join(", ")}). Ask the customer and return one in Razorpay.`] : []),
-    orderText(o.lines.map(({ name, qty, price }) => ({ name, qty, price })), o.shop, hi, { note: o.note, name: o.name, address: o.address }),
+    ...who.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`),
+    orderText(o.lines.map(({ name, qty, price }) => ({ name, qty, price })), o.shop, hi),
   ].join("\n");
 }
 

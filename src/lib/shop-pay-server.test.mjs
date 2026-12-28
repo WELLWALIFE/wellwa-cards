@@ -16,6 +16,8 @@ const SQL = fs.readFileSync(new URL("../../supabase/migrations/0146_shop_orders.
 const COLS = [...SQL.split("create table if not exists public.shop_orders (")[1].split("\n);")[0].matchAll(/^ {2}([a-z0-9_]+) +(uuid|text|jsonb|bigint|boolean|timestamptz)/gm)].map((m) => m[1]);
 const BLANK = { status: "open", name: "", phone: "", address: "", note: "", lang: "hi", test: false, link_id: "", link_url: "", link_until: null, payment_id: "", paid_paise: 0, method: "", paid_at: null, told_at: null, recorded_at: null, lead_id: null, check_at: null, card_id: null };
 let db, seq, down, before146, asked;
+/** Tables that take the question and never answer. */
+const hangs = new Set();
 /** Times come back the way the database writes them ("+00:00"), so that a "+" lost in an address would be seen. */
 const kept = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "string" && /^\d{4}-\d\d-\d\dT.*Z$/.test(v) ? v.replace("Z", "+00:00") : v]));
 const isTime = (v) => /^\d{4}-\d\d-\d\dT/.test(v), cmp = (a, b) => (isTime(a) && isTime(b) ? Date.parse(a) - Date.parse(b) : typeof a === "number" || /^-?\d+$/.test(a) ? Number(a) - Number(b) : String(a).localeCompare(String(b)));
@@ -35,6 +37,7 @@ function holds(v, e) {
 function rest(u, method, init) {
   const t = u.pathname.split("/").pop(), prefer = init.headers?.Prefer ?? "", body = init.body ? JSON.parse(init.body) : null, q = u.searchParams, out = (s, b) => new Response(b === null ? null : JSON.stringify(b), { status: s });
   asked.push(`${method} ${t}`);
+  if (hangs.has(t)) return new Promise(() => undefined);
   if (down.has(t)) return out(503, { message: "busy" });
   if (before146 && (t === "shop_orders" || /cart_pay/.test(u.search + (init.body ?? "")))) return t === "shop_orders" ? out(404, { message: "no such table" }) : out(400, { message: "column cards.cart_pay does not exist" });
   const rows = (db[t] ??= []);
@@ -78,10 +81,14 @@ async function razorpay(u, method, init) {
   if (path === "/payment_links") {
     // The rules of the documentation.
     assert.ok(Number.isInteger(body.amount) && body.amount >= 100); assert.equal(body.currency, "INR"); assert.equal(body.accept_partial, false); assert.equal(body.callback_method, "get");
-    assert.ok(body.reference_id.length <= 40 && body.description.length <= 2048); assert.ok(body.expire_by * 1000 >= Date.now() + 15 * MIN); assert.match(body.customer.contact, /^\+\d{8,14}$/); assert.deepEqual(body.notify, { sms: false, email: false });
+    assert.ok(body.reference_id.length <= 40 && body.description.length <= 2048); if (body.notes.order_id) assert.ok(body.expire_by * 1000 >= Date.now() + 15 * MIN); assert.deepEqual(body.notify, { sms: false, email: false });
+    // The names its list of customers takes, the length of a number; and `strict`: no sign but the plain ones anywhere.
+    if (body.customer?.name !== undefined && (/\p{M}/u.test(body.customer.name) || body.customer.name.length < 3)) return no("The name format is invalid.");
+    if (body.customer?.contact !== undefined && !/^\+\d{7,13}$/.test(body.customer.contact)) return no("contact: the length must be between 8 and 14.");
+    assert.ok(!/[\u{10000}-\u{10FFFF}\p{Cs}]/u.test(body.description)); if (rzp.strict && /[^\x20-\x7e]/.test(body.description)) return no("The description contains invalid characters.");
     assert.ok(Object.values(body.notes).every((v) => typeof v === "string" && v.length <= 255));
     if (links().some((l) => l.reference_id === body.reference_id)) return no("payment link creation with reference ID already attempted");
-    const n = rzp.pages.size + 1, l = { id: `plink_MadeUp${String(n).padStart(8, "0")}`, short_url: `https://rzp.test/l/${n}`, status: "created", amount: body.amount, amount_paid: 0, reference_id: body.reference_id, expire_by: body.expire_by, notes: body.notes, payments: [], account, callback_url: body.callback_url, description: body.description };
+    const n = rzp.pages.size + 1, l = { id: `plink_MadeUp${String(n).padStart(8, "0")}`, short_url: `https://rzp.test/l/${n}`, status: "created", amount: body.amount, amount_paid: 0, reference_id: body.reference_id, expire_by: body.expire_by, notes: body.notes, payments: [], account, callback_url: body.callback_url, description: body.description, customer: body.customer };
     rzp.pages.set(l.id, l);
     if (rzp.slow) await new Promise((r) => setTimeout(r, rzp.slow));
     if (rzp.lose) { rzp.lose = false; throw new Error("socket hang up"); }
@@ -125,8 +132,8 @@ const cardData = (username, more = {}) => {
 };
 async function fresh({ on = true, keys = KEY } = {}) {
   mock.timers.setTime(Math.max(START, Date.now()) + 48 * HOUR);      // a new day: what an earlier test counted (tries, the job's clock) is over
-  seq = 0; down = new Set(); before146 = false; asked = []; rzp = { pages: new Map(), calls: [], silent: false, lose: false, slow: 0, off: new Set() };
-  db = { profiles: [{ id: ME, plan: "pro", plan_expires_at: null, full_name: "Asha" }, { id: STRANGER, plan: "pro", plan_expires_at: null, full_name: "Someone" }], shop_orders: [], leads: [], notification_log: [], owner_prefs: [],
+  seq = 0; hangs.clear(); down = new Set(); before146 = false; asked = []; rzp = { pages: new Map(), calls: [], silent: false, lose: false, slow: 0, strict: false, off: new Set() };
+  db = { profiles: [{ id: ME, plan: "pro", plan_expires_at: null, full_name: "Asha" }, { id: STRANGER, plan: "pro", plan_expires_at: null, full_name: "Someone" }], shop_orders: [], leads: [], lead_events: [], notification_log: [], owner_prefs: [],
     cards: [{ id: CARD, owner_id: ME, username: "asha-sweets", active: true, site_paused: false, cart_pay: on, created_at: "2026-01-01T00:00:00+00:00", data: cardData("asha-sweets") }, { id: THEIRS, owner_id: STRANGER, username: "someone", active: true, cart_pay: false, created_at: "2026-01-01T00:00:00+00:00", data: cardData("someone") }] };
   if (keys) assert.deepEqual(await M.saveMerchantKeys(ME, keys, SECRET), { ok: true });
   asked = []; rzp.calls = []; delete globalThis.__shopOrders?.x; Object.assign(globalThis.__shopOrders, { due: Infinity, read: Date.now(), busy: false });
@@ -182,6 +189,8 @@ test("paid: one row in the shop's customers with the payment's id, the owner tol
   assert.match(lead.message, new RegExp(`^PAID ONLINE: पैसा आ गया ₹2,198 · ${o.code} · Razorpay ${pay}\\n`)); assert.match(lead.message, /1\. Kaju Katli × 2 — ₹1,099 \/ kg = ₹2,198/); assert.match(lead.message, /नोट: शाम को/);
   assert.deepEqual([row.status, row.payment_id, row.paid_paise, row.method, row.lead_id, row.check_at], ["paid", pay, 219800, "upi", lead.id, null]); assert.ok(row.recorded_at);
   assert.equal(told(), 1);
+  // The whole order once more as a line of its own in the customer's Activity: who, where and what, and that it is paid.
+  const [line] = db.lead_events; assert.equal(db.lead_events.length, 1); assert.deepEqual([line.owner_id, line.lead_id, line.kind], [ME, lead.id, "order"]); assert.equal(line.text, lead.message); assert.match(line.text, /\nनाम: Ravi\nपता: Dharuhera\nनोट: शाम को\n/);
   for (let i = 0; i < 3; i += 1) assert.deepEqual(await state(o), { state: "paid", code: o.code, total: "₹2,198", receipt: receipt(o) });
   mock.timers.tick(300 * 24 * HOUR);
   assert.equal((await state(o)).state, "paid", "and next year too");
@@ -198,8 +207,20 @@ test("a payment that is reported many times at once is written down once and tol
   Object.assign(globalThis.__shopOrders, { due: 0 }); mock.timers.tick(3 * MIN);
   await Promise.all([comesBack(back), comesBack(back), state(o), comesBack(back), S.ordersDue(), state(o)]);
   await comesBack(back); await minute(5); await minute(60);
-  assert.deepEqual([db.leads.length, told(), db.shop_orders.length], [1, 1, 1]);
+  assert.deepEqual([db.leads.length, told(), db.shop_orders.length, db.lead_events.length], [1, 1, 1, 1]);
   assert.equal(db.leads[0].message.split("PAID ONLINE").length, 2);
+});
+
+test("two orders of one number found paid in the same minute, by phones that were closed: one customer, both orders whole", async () => {
+  for (const known of [false, true]) {
+    await fresh();
+    if (known) db.leads.push({ id: id("9"), owner_id: ME, card_id: CARD, phone: "+919811122333", name: "Ravi ji", message: "Asked about a wedding", tags: [], value_paise: 0, unread: 0, created_at: "2026-05-01T00:00:00+00:00" });
+    const a = await press(), b = await press({ key: key(2), lines: [{ name: "Laddu", qty: 3, price: "₹549.50" }] });
+    for (const l of links()) pays(l);
+    await minute(3); await minute(3);
+    assert.equal(db.leads.length, 1); assert.deepEqual([told(), db.lead_events.length], [2, 2]);
+    for (const o of [a, b]) { assert.ok(db.leads[0].message.includes(o.code), "in the customer's row"); assert.equal(db.lead_events.filter((e) => e.text.includes(o.code) && e.lead_id === db.leads[0].id).length, 1, "and a line of its own"); }
+  }
 });
 
 test("a customer the shop already has gets the paid order in the same row; a later order over WhatsApp is not marked paid", async () => {
@@ -212,6 +233,20 @@ test("a customer the shop already has gets the paid order in the same row; a lat
   assert.match(db.leads[0].message, new RegExp(`: PAID ONLINE ₹2,198 · ${o.code}[^]*— Asked about a wedding$`));
   const sent = await ORDER.POST(new Request("https://site.test/api/shop/order", { method: "POST", headers: { origin: "https://site.test" }, body: JSON.stringify({ username: "asha-sweets", text: "Hi, I'd like to order: Laddu × 1", phone: "9811122333", total: 549.5 }) }));
   assert.equal(sent.status, 200); assert.deepEqual(db.leads[0].tags, ["vip", "order"]); assert.equal(db.leads.length, 1);
+  // The row has room for 2,000 letters: whoever knows the number can fill it with a new order. The paid one stays whole in the Activity.
+  await ORDER.POST(new Request("https://site.test/api/shop/order", { method: "POST", headers: { origin: "https://site.test" }, body: JSON.stringify({ username: "asha-sweets", text: "x".repeat(2000), phone: "9811122333", total: 1 }) }));
+  assert.ok(!db.leads[0].message.includes(o.code)); assert.equal(db.lead_events.length, 1);
+  assert.match(db.lead_events[0].text, new RegExp(`^PAID ONLINE ₹2,198 · ${o.code} · Razorpay ${l.payments[0].payment_id}\nName: Ravi\nAddress: Dharuhera\n[^]*Total: ₹2,198$`));
+});
+
+test("a long order: the customer's row is cut at its end, never the name and the address; the Activity has all of it", async () => {
+  await fresh();
+  const many = Array.from({ length: 30 }, (_, i) => product(`Assorted dry fruit gift box with a silk ribbon no. ${i + 1}`, "₹1,250 / box"));
+  db.cards[0].data.pages[0].blocks[0].items = many;
+  const o = await press({ lines: many.map((p) => ({ name: p.name, qty: 12, price: p.price })), address: "House 12, Sector 4, near the old bus stand, Dharuhera, Rewari 123106", note: "Before Friday, please" });
+  await comesBack(pays(links()[0])); const [lead] = db.leads, [line] = db.lead_events;
+  assert.equal(lead.message.length, 2000); for (const x of [o.code, "Name: Ravi", "Rewari 123106", "Before Friday"]) assert.ok(lead.message.includes(x), x);
+  assert.ok(line.text.length > 2000); assert.ok(many.every((p) => line.text.includes(p.name))); assert.match(line.text, /\nTotal: ₹4,50,000$/);
 });
 
 /* ---------------- the phone is closed right after paying ---------------- */
@@ -237,6 +272,12 @@ test("paid at the last moment, or let through late by the bank: still found, als
   pays(l);
   for (let i = 0; i < 25; i += 1) await minute(1);
   assert.deepEqual([db.shop_orders[0].status, db.leads.length, told()], ["paid", 1, 1]);
+  // The page keeps the name it was closed under, and the money is there all the same: the money counts.
+  for (const word of ["expired", "cancelled"]) {
+    await fresh(); const o = await press(); for (let i = 0; i < 40; i += 1) await minute(1);
+    pays(links()[0]); links()[0].status = word; for (let i = 0; i < 25; i += 1) await minute(1);
+    assert.deepEqual([db.shop_orders[0].status, db.leads.length, told()], ["paid", 1, 1], word); assert.equal((await state(o)).state, "paid");
+  }
   // Nobody pays: a handful of questions, and then never again.
   await fresh(); await press(); rzp.calls = [];
   for (let i = 0; i < 24 * 60; i += 1) await minute(1);
@@ -260,10 +301,41 @@ test("the database gives no answer while the order is being written down: finish
   await minute(3); down.clear(); await comesBack(back);
   await minute(4); await minute(4); await minute(4);
   assert.deepEqual([db.leads.length, told(), !!db.shop_orders[0].recorded_at], [1, 1, true]);
+  assert.equal(db.lead_events.length, 1);
+  // The customer's row is written, the line of the Activity is not: the order is not finished before it is, and nothing stands there twice.
+  await fresh(); down.add("lead_events"); await press(); await comesBack(pays(links()[0])); await minute(3);
+  assert.deepEqual([db.leads.length, db.shop_orders[0].recorded_at, told()], [1, null, 0]);
+  down.clear(); for (let i = 0; i < 4; i += 1) await minute(3);
+  assert.deepEqual([db.leads.length, db.leads[0].message.split("PAID ONLINE").length, db.lead_events.length, told(), !!db.shop_orders[0].recorded_at], [1, 2, 1, 1, true]);
   // Written, and cut off before that could be said: not written a second time.
   Object.assign(db.shop_orders[0], { recorded_at: null, told_at: new Date(Date.now() - HOUR).toISOString(), check_at: new Date().toISOString() });
   Object.assign(globalThis.__shopOrders, { due: 0 }); await S.ordersDue();
-  assert.deepEqual([db.leads.length, db.leads[0].message.split("PAID ONLINE").length, !!db.shop_orders[0].recorded_at], [1, 2, true]);
+  assert.deepEqual([db.leads.length, db.leads[0].message.split("PAID ONLINE").length, !!db.shop_orders[0].recorded_at, db.lead_events.length], [1, 2, true, 1]);
+});
+
+test("the database gives no answer in the moment after paying: nobody is told that there is no such order", async () => {
+  await fresh();
+  const o = await press(), back = pays(links()[0]), ask = (t) => PAY.GET(new Request(`https://site.test/api/shop/pay?id=${o.id}&t=${t}`, { headers: { "x-forwarded-for": `10.2.0.${++ip & 255}` } }));
+  down.add("shop_orders");
+  assert.equal(await comesBack(back), receipt(o), "to their own receipt, which goes on asking");
+  assert.equal(await S.orderNow(o.id, o.t), "silent");
+  const r = await ask(o.t); assert.equal(r.status, 503, "the cart forgets an order only at 404: with its key gone, it could be paid for again"); const said = await r.json(); assert.equal(said.state, undefined); assert.match(said.error, /do not pay again/);
+  // Pressed again meanwhile: no second page. Who has been on the first one never reads that nothing was paid; who has not is not told of an earlier payment.
+  for (const t of ["shop_orders", "cards"]) {
+    down.clear(); down.add(t); const once = await press({ before: true }), first = await press();
+    assert.deepEqual([once.status, once.code, first.status, first.code, links().length], [503, "wait", 503, "busy", 1], t); assert.match(once.error, /If money left your account, do not pay again/); assert.doesNotMatch(once.error, /nothing was paid/);
+  }
+  down.clear();
+  assert.equal((await state(o)).state, "paid"); assert.deepEqual([db.leads.length, told()], [1, 1]);
+  assert.equal((await ask("0".repeat(24))).status, 404, "a wrong token is an answer");
+});
+
+test("the reminders of the last minute hang: the orders are looked at all the same", async () => {
+  await fresh(); process.env.CRON_KEY = "made-up";
+  const CRON = await jiti.import("../app/api/cron/reminders/route.ts"), run = () => CRON.POST(new Request("http://127.0.0.1/api/cron/reminders", { method: "POST", headers: { "x-cron-key": "made-up" } }));
+  await press(); pays(links()[0]); hangs.add("mgr_self"); void run();
+  for (let i = 0; i < 3; i += 1) { mock.timers.tick(2 * MIN); assert.equal((await (await run()).json()).busy, true); await new Promise((r) => setTimeout(r, 20)); }
+  assert.deepEqual([db.shop_orders[0].status, db.leads.length, told()], ["paid", 1, 1]);
 });
 
 /* ---------------- a wrong signature ---------------- */
@@ -281,7 +353,7 @@ test("an address with a wrong signature settles nothing and is not even asked ab
   // Signed rightly, but Razorpay itself says that nobody has paid.
   await comesBack(good); assert.deepEqual(rzp.calls, ["GET /payment_links/:id"]); assert.deepEqual([db.shop_orders[0].status, db.leads.length], ["open", 0]);
   // A wrong token opens nothing, whatever stands beside it.
-  assert.equal(await comesBack(good.replace(o.t, "0".repeat(24))), "https://site.test/");
+  assert.equal(await comesBack(good.replace(o.t, "0".repeat(24))), receipt({ id: o.id, t: "0".repeat(24) })); assert.equal(await S.orderNow(o.id, "0".repeat(24)), null, "a page that says: not found");
   assert.equal(await comesBack("https://site.test/api/shop/paid?id=x&t=y"), "https://site.test/");
 });
 
@@ -358,6 +430,23 @@ test("no payment page: said plainly, nothing left behind, and the next press wor
   await comesBack(pays(links()[0])); assert.equal(db.leads.length, 1);
   await fresh(); rzp.off.add(KEY); const t = await press(); assert.deepEqual([t.status, t.code], [403, "off"]);
   assert.equal(db.notification_log.filter((n) => String(n.ref).startsWith("cart-pay-keys:")).length, 1, "the owner hears that the keys do not work any more");
+});
+
+test("a name in Hindi, one of two letters, a picture in a product's name, a long number from abroad: the page opens all the same, once", async () => {
+  await fresh();
+  assert.equal((await press({ name: "रवि कुमार", hi: true })).status, 200); assert.deepEqual([rzp.calls.length, links()[0].customer], [1, { contact: "+919811122333" }]); assert.equal(db.shop_orders[0].name, "रवि कुमार");
+  assert.equal((await press({ key: key(2), name: "Om", phone: "9811100002" })).status, 200); assert.equal((await press({ key: key(3), name: "Ravi Kumar", phone: "9811100003" })).status, 200);
+  assert.deepEqual(links().slice(1).map((l) => l.customer), [{ contact: "+919811100002" }, { name: "Ravi Kumar", contact: "+919811100003" }]);
+  db.cards[0].data.pages[0].blocks[0].items[0].name = "🎂 Birthday cake 🎉"; rzp.calls = [];
+  assert.equal((await press({ key: key(4), phone: "9811100004", lines: [{ name: "🎂 Birthday cake 🎉", qty: 1, price: "₹1,099 / kg" }] })).status, 200); assert.equal(rzp.calls.length, 1); assert.match(links()[3].description, /: 1 × Birthday cake$/);
+  // Refused as it was written: once more without a word that a person typed, for the same money.
+  db.cards[0].data.pages[0].blocks[0].items[0].name = "Kaju Katli"; rzp.calls = []; const far = await press({ key: key(5), phone: "+971 50 1234 567 890" }); assert.deepEqual([far.status, rzp.calls.length, links().length, links()[4].customer, links()[4].description, links()[4].amount], [200, 2, 5, undefined, `Order ${far.code}`, 219800]);
+  await fresh(); rzp.strict = true; const s = await press({ name: "रवि" }); assert.deepEqual([s.status, links().length, links()[0].description], [200, 1, `Order ${s.code}`]);
+  await comesBack(pays(links()[0])); assert.deepEqual([db.shop_orders[0].status, db.leads[0].name], ["paid", "रवि"]);
+  // A bill's page (the same keys) does not depend on the customer's name either.
+  await fresh(); const bill = { id: id("b"), owner_id: ME, code: "MB/2026/7", kind: "sale", status: "open", balance_paise: 50000, customer_name: "रवि कुमार", customer_phone: "9811122333" };
+  assert.deepEqual(await M.createBillLink(bill, "Asha Sweets", "https://site.test/api/mb/paid"), { ok: true, url: "https://rzp.test/l/1" }); assert.equal(rzp.calls.length, 2);
+  rzp.calls = []; assert.equal((await M.createBillLink({ ...bill, customer_name: "Ravi" }, "Asha Sweets", "https://site.test/api/mb/paid")).ok, true); assert.deepEqual([rzp.calls.length, links()[1].customer.name], [1, "Ravi"]);
 });
 
 test("the page's own id could not be kept: its address is not given out and the page is closed", async () => {

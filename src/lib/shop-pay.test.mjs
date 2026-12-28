@@ -128,7 +128,8 @@ test("the shop reads first that it is paid, and by which payment; the visitor re
   const o = { code: "W-7K2M9Q", shop: "Asha Sweets", lines, total_paise: 219800, payment_id: "pay_ABC123", test: false, lang: "hi", name: "Ravi", address: "", note: "शाम को" };
   const text = P.paidText(o);
   assert.match(text.split("\n")[0], /^PAID ONLINE: पैसा आ गया ₹2,198 · W-7K2M9Q · Razorpay pay_ABC123$/);
-  assert.ok(text.endsWith(orderText([{ name: "काजू कतली", qty: 2, price: "₹1,099 / kg" }], "Asha Sweets", true, { note: "शाम को", name: "Ravi", address: "" })));
+  assert.deepEqual(text.split("\n").slice(1, 3), ["नाम: Ravi", "नोट: शाम को"], "who gets it stands before the things: a long order is cut at its end");
+  assert.ok(text.endsWith(`\n${orderText([{ name: "काजू कतली", qty: 2, price: "₹1,099 / kg" }], "Asha Sweets", true)}`));
   assert.match(P.paidText({ ...o, test: true, lang: "en" }).split("\n")[0], /^TEST: no real money/);
   assert.match(P.paidText(o, ["pay_ZZZ"]), /दो बार.*pay_ZZZ/);
   const codes = ["off", "busy", "wait", "gone", "noprice", "sold", "changed", "twice", "phone", "empty", "small", "many"];

@@ -19,6 +19,7 @@ import { SITE_URL, cardHome, withView } from "@/lib/site-url";
 import { publicCardUrl } from "@/lib/own-domain";
 import { askMerchantKeys, closePayLink, makePayLink, merchantKeys, readPayLink, signedByRazorpay, type PayLink } from "@/lib/merchant-pay";
 import { leadPhone, mergeLeadId } from "@/lib/lead-in";
+import { orderHref } from "@/lib/crm-place";
 import { notify } from "@/lib/notify";
 import { patchSite } from "@/lib/site-server";
 import { modulesOf } from "@/lib/site-modules";
@@ -100,7 +101,7 @@ async function finished(ownerId: string, names: string[]): Promise<string[] | nu
 
 /* ---------------- the tap on "Pay online" ---------------- */
 
-export type StartInput = { username: string; cart: CartLine[]; /** the cart's own key, made up by the browser */ key: string; name: string; phone: string; address: string; note: string; hi: boolean; /** "yes, once more" */ again: boolean };
+export type StartInput = { username: string; cart: CartLine[]; /** the cart's own key, made up by the browser */ key: string; name: string; phone: string; address: string; note: string; hi: boolean; /** "yes, once more" */ again: boolean; /** this visitor has been on a payment page of this cart: only for the words */ before: boolean };
 export type StartAnswer =
   | { ok: true; /** where to go: the payment page, or the receipt when this very cart is paid already */ url: string; paid: boolean; id: string; t: string; code: string }
   | { ok: false; status: number; code: SayCode; error: string; /** the thing it is about */ item?: string; prices?: { name: string; price: string }[] };
@@ -133,13 +134,15 @@ export async function startPayment(p: StartInput, now = Date.now()): Promise<Sta
   const phone = leadPhone(p.phone);
   if (!phone) return no("phone", 400);
   const shop = await shopOfCart(p.username);
-  if (shop === "busy") return no("busy", 503);
+  // No answer before we know how an earlier page of this cart stands: whoever has been on it may have paid, and never reads "nothing was paid".
+  const silent = p.before ? "wait" : "busy";
+  if (shop === "busy") return no(silent, 503);
   if (!shop) return no("off", 403);
   const owner = shop.row.owner_id;
 
   // What this cart has begun before comes first: when it is paid, the answer is its receipt, whatever things cost by now.
   const had = await rest<ShopOrder[]>(`shop_orders?owner_id=eq.${owner}&cart_key=eq.${p.key}&select=${COLS}&order=created_at.desc&limit=6`);
-  if (!had.ok) return no("busy", 503);
+  if (!had.ok) return no(silent, 503);
   const mine = await Promise.all(list(had).map((x) => asItIs(x, now))), done = mine.find((x) => x !== "wait" && x.status === "paid");
   if (done && done !== "wait") return go(done);
   if (mine.includes("wait")) return no("wait", 503);
@@ -201,9 +204,8 @@ export async function startPayment(p: StartInput, now = Date.now()): Promise<Sta
 
   const until = Math.floor(now / 1000) + LINK_MINUTES * 60;
   const made = await makePayLink(keys, {
-    amount: priced.total, reference_id: `${code}-${id.slice(0, 8)}`, expire_by: until,
-    description: `${code} · ${name}: ${shortLines(priced.lines, 160)}`.slice(0, 250),
-    customer: { ...(p.name ? { name: p.name.slice(0, 80) } : {}), contact: phone },
+    amount: priced.total, code, reference_id: `${code}-${id.slice(0, 8)}`, expire_by: until,
+    description: `${code} · ${name}: ${shortLines(priced.lines, 160)}`.slice(0, 250), name: p.name, contact: phone,
     notes: { order_id: id, order_code: code },
     callback_url: `${SITE_URL}/api/shop/paid?id=${id}&t=${token}`,
   });
@@ -230,7 +232,8 @@ export async function settle(x: ShopOrder, now = Date.now()): Promise<{ row: Sho
   if (!keys || keys === "silent") return { row: x, asked: false, silent: !!keys };
   const { link, silent } = await readPayLink(keys, x.link_id);
   if (!link || link.notes?.order_id !== x.id) return { row: x, asked: false, silent };
-  if (link.status !== "paid" || !(link.amount_paid >= x.total_paise)) {
+  // The money decides, not the word beside it: a page may be called "cancelled" or "expired" and have been paid all the same (the bank let it through late).
+  if (!(link.amount_paid >= x.total_paise)) {
     const over = !!x.link_url && (link.status === "expired" || link.status === "cancelled");
     return { row: over ? list(await change(x.id, "&status=neq.paid", shutRow(x, Math.min(now, Date.parse(x.link_until ?? "") || now))))[0] ?? await again(x) : x, asked: true };
   }
@@ -257,16 +260,26 @@ async function finish(x: ShopOrder, now: number): Promise<ShopOrder> {
   return record(won, keys ? (await readPayLink(keys, x.link_id)).link : null, now);
 }
 
+const turns = new Map<string, Promise<unknown>>();
+/** One after the other for one customer: their row is read and written back, and two orders of one number may be found paid in the same moment. */
+function inTurn<T>(who: string, job: () => Promise<T>): Promise<T> {
+  const mine = (turns.get(who) ?? Promise.resolve()).then(job, job), over = () => { if (turns.get(who) === mine) turns.delete(who); };
+  turns.set(who, mine); mine.then(over, over);
+  return mine;
+}
 /** The paid order becomes a row in the shop's customers, marked paid with the payment's id, and the owner's phone rings. */
 async function record(x: ShopOrder, link: PayLink | null, now: number): Promise<ShopOrder> {
   // Two payments for one cart should not be possible; if it happens all the same, the shop hears of it. Money is never sent back by itself.
   const others = list(await rest<{ code: string }[]>(`shop_orders?cart_key=eq.${x.cart_key}&status=eq.paid&id=neq.${x.id}&select=code&limit=5`)).map((o) => o.code);
   const twice = [...(link?.payments ?? []).filter((q) => q.status === "captured" && q.payment_id !== x.payment_id).map((q) => q.payment_id), ...others];
-  const lead = await leadFor(x, paidText(x, twice).slice(0, 2000));
+  const text = paidText(x, twice), lead = await inTurn(`${x.owner_id} ${x.phone}`, () => leadFor(x, text.slice(0, 2000)));
   if (lead === undefined) return x;                                     // the minute job tries again
+  // That row has room for so much, and the customer's next words go on top of it. This line of their Activity is the shop's lasting copy: the
+  // whole order, written once (it has the order's own id), and nobody's next message touches it.
+  if (lead && !(await rest("lead_events", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify({ id: x.id, owner_id: x.owner_id, lead_id: lead, kind: "order", text }) })).ok) return x;
   await notify(x.owner_id, "new_lead", {
     title: `${x.test ? "TEST " : "💰 "}${rs(x.total_paise)} paid online: ${x.name || x.phone}`.slice(0, 80), body: `${twice.length ? "Paid twice, please look. " : ""}${shortLines(x.lines)} · ${x.code}`,
-    path: "/poster/crm?tag=order", ref: `shop-order:${x.id}`, channels: ["push"],
+    path: orderHref(lead), ref: `shop-order:${x.id}`, channels: ["push"],
   }).catch(() => undefined);
   return list(await change(x.id, "", { lead_id: lead, recorded_at: iso(now), check_at: null }))[0] ?? x;
 }
@@ -289,14 +302,19 @@ async function leadFor(x: ShopOrder, text: string): Promise<string | null | unde
 /* ---------------- the customer ---------------- */
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, TOKEN = /^[0-9a-f]{16,40}$/i;
-export async function orderOf(id: string, t: string): Promise<ShopOrder | null> {
-  return ID.test(id) && TOKEN.test(t) ? list(await rest<ShopOrder[]>(`shop_orders?id=eq.${id}&token=eq.${t}&select=${COLS}&limit=1`))[0] ?? null : null;
+/** Does this look like a link to an order at all? */
+export const orderForm = (id: string, t: string) => ID.test(id) && TOKEN.test(t);
+/** "silent": the database gave no answer. Never the same as "there is no such order": whoever asks may have paid for it a moment ago. */
+async function orderOf(id: string, t: string): Promise<ShopOrder | "silent" | null> {
+  if (!orderForm(id, t)) return null;
+  const r = await rest<ShopOrder[]>(`shop_orders?id=eq.${id}&token=eq.${t}&select=${COLS}&limit=1`);
+  return r.ok ? list(r)[0] ?? null : "silent";
 }
 const askedAt = new Map<string, number>();
 /** The order as it stands now. Razorpay is asked while it is not paid, but not more often than every four seconds, however often the page asks. */
-export async function orderNow(id: string, t: string, now = Date.now()): Promise<ShopOrder | null> {
+export async function orderNow(id: string, t: string, now = Date.now()): Promise<ShopOrder | "silent" | null> {
   const x = await orderOf(id, t);
-  if (!x || (x.status === "paid" && x.recorded_at) || now - Date.parse(x.created_at) > 24 * HOUR || now - (askedAt.get(x.id) ?? 0) < 4000) return x;
+  if (!x || x === "silent" || (x.status === "paid" && x.recorded_at) || now - Date.parse(x.created_at) > 24 * HOUR || now - (askedAt.get(x.id) ?? 0) < 4000) return x;
   if (askedAt.size > 2000) askedAt.clear();
   askedAt.set(x.id, now);
   return (await settle(x, now)).row;
@@ -310,12 +328,11 @@ export async function shopOfOrder(x: ShopOrder): Promise<{ username: string; hom
 }
 /** The customer comes back from the payment page. An address that Razorpay did not sign, or that is about another page, is not looked at any
  *  further: nobody can make us ask by making up addresses. A signed one is only the reason to ask, never the answer. */
-export async function cameBack(q: URLSearchParams, now = Date.now()): Promise<ShopOrder | null> {
+export async function cameBack(q: URLSearchParams, now = Date.now()): Promise<void> {
   const x = await orderOf(q.get("id") ?? "", q.get("t") ?? "");
-  if (!x || x.status === "paid") return x;
+  if (!x || x === "silent" || x.status === "paid") return;
   const keys = await merchantKeys(x.owner_id).catch(() => null);
-  if (!keys || !x.link_id || q.get("razorpay_payment_link_id") !== x.link_id || !signedByRazorpay(keys, q)) return x;
-  return (await settle(x, now)).row;
+  if (keys && x.link_id && q.get("razorpay_payment_link_id") === x.link_id && signedByRazorpay(keys, q)) await settle(x, now);
 }
 
 /* ---------------- without the customer: every minute ---------------- */

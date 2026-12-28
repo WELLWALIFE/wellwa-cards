@@ -24,7 +24,7 @@ import { AddLead, type Ctx } from "@/components/crm/crm";
 import { AppHelp } from "@/components/poster/field-help";
 import { ErrNote } from "@/components/poster/err-note";
 import { HELP_CRM } from "@/lib/help-texts";
-import { crmHref, crmPlace, type Section } from "@/lib/crm-place";
+import { crmHref, crmPlace, opensOn, type Section } from "@/lib/crm-place";
 
 const WS_KEY = "akp-crm-ws";
 let loggedCb: (() => void) | null = null;   // what to do once the call outcome is saved (the call list moves on)
@@ -150,7 +150,7 @@ function CrmPage() {
                 : <SettingsSection onChanged={loadWs} />}
             </div></div>
           </div>
-          {customer && <div className="@container min-w-0"><CustomerScreen key={customer} id={customer} onBack={closeCustomer} /></div>}
+          {customer && <div className="@container min-w-0"><CustomerScreen key={customer} id={customer} onBack={closeCustomer} initialTab={opensOn(sp)} /></div>}
         </div>
       </div></div>
       <CallReturnWatcher />

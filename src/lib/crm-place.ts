@@ -30,6 +30,11 @@ export function crmHref(section: Section, o: { lead?: string | null; tag?: strin
   return `/poster/crm?${q}`;
 }
 
+/** The customer of an order paid on the website, open on their Activity: the whole order stands there, while the chat shows only what was
+ *  written on WhatsApp. Behind them the list of orders. */
+export const orderHref = (lead: string | null) => `/poster/crm?tag=order${lead ? `&lead=${lead}&v=activity` : ""}`;
+export const opensOn = (sp: { get: (k: string) => string | null }) => (sp.get("v") === "activity" ? "activity" as const : "chat" as const);
+
 /** The list Today opens on: the one tapped, else the first with somebody in it — people to call before chats to read. */
 export function openTab(n: Record<TodayTab, number>, chosen: TodayTab | null): TodayTab {
   if (chosen) return chosen;

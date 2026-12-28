@@ -372,7 +372,7 @@ create table if not exists public.crm_quotes (
 | `/api/crm/reports` | GET `?days=` | the analytics payload + calls, discipline, lost reasons, revenue |
 
 Rules: validate like `lead/route.ts` (`S()`, `cleanPhone`, length caps); friendly errors in the user's language; service-role writes only for
-counters/unread; every mutation adds a `lead_events` line (kind: `call`, `task`, `task_done`, `sale`, `quote`, `merge`).
+counters/unread; every mutation adds a `lead_events` line (kind: `call`, `task`, `task_done`, `sale`, `quote`, `merge`; `order` = paid on the website, the whole order).
 
 ---
 

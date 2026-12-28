@@ -104,16 +104,28 @@ type Link = { id: string; short_url: string; status: string; amount: number; amo
 
 export type PayLink = Link;
 const LINK_ID = /^plink_[A-Za-z0-9]{6,30}$/;
-/** Makes a page that can be paid once and in full. `refused`: Razorpay does not take these keys any more. No answer at all: it may have been
- *  made all the same, so it is looked for under its own reference before anybody makes a second one. */
-export async function makePayLink(keys: MerchantKeys, body: Record<string, unknown> & { reference_id: string }): Promise<{ link: Link | null; refused: boolean; error: string }> {
-  const made = await rzp<Link>(keys, "/payment_links", { method: "POST", body: { currency: "INR", accept_partial: false, notify: { sms: false, email: false }, reminder_enable: false, callback_method: "get", ...body } });
-  if (made.ok && made.data?.short_url) return { link: made.data, refused: false, error: "" };
-  if (made.status === 0 || made.status >= 500) {
+/** `code`: how the order is called; `description`, `name` and `contact` are a help on the page and in the shop's own Razorpay, no more. */
+export type PayPage = { amount: number; code: string; reference_id: string; expire_by: number; description: string; name: string; contact: string; notes: Record<string, string>; callback_url: string };
+/** Makes a page that can be paid once and in full. `refused`: Razorpay does not take these keys any more. */
+export async function makePayLink(keys: MerchantKeys, { code, description, name, contact, ...page }: PayPage): Promise<{ link: Link | null; refused: boolean; error: string }> {
+  // Razorpay's list of customers takes no name with vowel signs (so hardly one in Hindi) and none under three letters; whether a payment page
+  // does is written nowhere. The order keeps the name as it was typed, here it goes along only when it is plain. No picture signs either.
+  const plain = /^[a-z0-9][a-z0-9 .'()/-]{1,70}[a-z0-9.)]$/i.test(name) ? { name } : {}, text = description.replace(/[\u{10000}-\u{10FFFF}\p{Cs}\uFE0F]/gu, "").replace(/\s+/g, " ").trim();
+  const made = await onePayLink(keys, { ...page, description: text, customer: { ...plain, contact } });
+  if (made.status !== 400) return made;
+  // Refused for something that stands in it: once more with nothing that a person typed. Nothing was made, so this is still the only page.
+  console.error(`[merchant-pay] ${code}: refused as written (${made.error}), once more without names`);
+  return onePayLink(keys, { ...page, reference_id: `${page.reference_id}-2`, description: `Order ${code}` });
+}
+/** No answer at all: the page may have been made all the same, so it is looked for under its own reference before anybody makes a second one. */
+async function onePayLink(keys: MerchantKeys, body: Record<string, unknown> & { reference_id: string }): Promise<{ link: Link | null; refused: boolean; error: string; status: number }> {
+  const made = await rzp<Link>(keys, "/payment_links", { method: "POST", body: { currency: "INR", accept_partial: false, notify: { sms: false, email: false }, reminder_enable: false, callback_method: "get", ...body } }), { status } = made;
+  if (made.ok && made.data?.short_url) return { link: made.data, refused: false, error: "", status };
+  if (status === 0 || status >= 500) {
     const found = (await rzp<{ payment_links?: Link[] }>(keys, `/payment_links?reference_id=${encodeURIComponent(body.reference_id)}`)).data?.payment_links?.[0];
-    if (found?.short_url) return { link: found, refused: false, error: "" };
+    if (found?.short_url) return { link: found, refused: false, error: "", status };
   }
-  return { link: null, refused: made.status === 401, error: made.error || `answered ${made.status}` };
+  return { link: null, refused: status === 401, error: made.error || `answered ${status}`, status };
 }
 /** How a page stands, from Razorpay itself. No `link`: this account knows no such page; `silent`: or Razorpay gave no answer just now. */
 export async function readPayLink(keys: MerchantKeys, linkId: string): Promise<{ link: Link | null; silent: boolean }> {
@@ -143,15 +155,18 @@ export async function createBillLink(bill: BillRow, shop: string, back: string):
   const keys = await merchantKeys(bill.owner_id);
   if (!keys) return { ok: false, error: "Online payment is not set up for this shop." };
   const phone = bill.customer_phone.replace(/\D/g, "").slice(-10);
-  const made = await rzp<Link>(keys, "/payment_links", { method: "POST", body: {
+  const page = {
     amount: bill.balance_paise, currency: "INR", accept_partial: false,
     description: `${bill.code} — ${shop}`.slice(0, 250),
     reference_id: `${bill.code.replace(/[^A-Za-z0-9-]/g, "-").slice(0, 24)}-${crypto.randomBytes(4).toString("hex")}`,
-    ...(bill.customer_name || phone.length === 10 ? { customer: { ...(bill.customer_name ? { name: bill.customer_name.slice(0, 80) } : {}), ...(phone.length === 10 ? { contact: `+91${phone}` } : {}) } } : {}),
     notify: { sms: false, email: false }, reminder_enable: false,
     notes: { bill_id: bill.id, bill_code: bill.code },
     callback_url: back, callback_method: "get",
-  } });
+  };
+  const who = bill.customer_name || phone.length === 10 ? { customer: { ...(bill.customer_name ? { name: bill.customer_name.slice(0, 80) } : {}), ...(phone.length === 10 ? { contact: `+91${phone}` } : {}) } } : null;
+  let made = await rzp<Link>(keys, "/payment_links", { method: "POST", body: { ...page, ...who } });
+  // Refused with the customer in it (a name in Hindi, a number that is none): the page does not need them.
+  if (made.status === 400 && who) made = await rzp<Link>(keys, "/payment_links", { method: "POST", body: { ...page, reference_id: `${page.reference_id}-2` } });
   if (!made.ok || !made.data?.short_url) return { ok: false, error: made.status === 401 ? "The shop's Razorpay keys no longer work. Please pay by UPI or tell the shop." : "Could not open the payment page. Please try again, or pay by UPI." };
   return { ok: true, url: made.data.short_url };
 }
