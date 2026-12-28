@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+// "turbopackIgnore" below: this folder lies outside the app. Without it the build looks through the whole project for files these lines might open.
 
 export type Answer<T> = { /** The database answered (a "no such row" is an answer too). */ ok: boolean; value: T | null };
 export type Good<T> = { value: T | null; /** live = the answer of now · kept = the last good one · unknown = no answer, and nothing kept */ from: "live" | "kept" | "unknown" };
@@ -17,8 +18,8 @@ export type Good<T> = { value: T | null; /** live = the answer of now · kept = 
 const DAY = 864e5, KEEP = 30 * DAY, AGAIN = DAY / 2, MANY = 5000;
 /** Only the running server keeps copies: not a build, not a developer's own server (tests name a folder of their own). */
 const on = () => !!process.env.LAST_GOOD_DIR || (process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build");
-const folder = () => process.env.LAST_GOOD_DIR || path.join(os.homedir(), ".shubhora-last-good");
-const fileOf = (key: string) => path.join(folder(), `${createHash("sha256").update(key).digest("hex").slice(0, 40)}.json`);
+const folder = () => process.env.LAST_GOOD_DIR || path.join(/* turbopackIgnore: true */ os.homedir(), ".shubhora-last-good");
+const fileOf = (key: string) => path.join(/* turbopackIgnore: true */ folder(), `${createHash("sha256").update(key).digest("hex").slice(0, 40)}.json`);
 const sum = (v: unknown) => createHash("sha1").update(JSON.stringify(v) ?? "").digest("base64");
 
 /** While the database is known to be silent nobody waits long for it: 15 seconds from the last question it did not answer. */
@@ -45,8 +46,8 @@ function noteWrote(key: string, s: string, at: number) {
 async function sweep(now: number) {
   if (now - sweptAt < DAY) return;
   sweptAt = now;
-  for (const name of await fs.readdir(folder()).catch(() => [] as string[])) {
-    const f = path.join(folder(), name), st = await fs.stat(f).catch(() => null);
+  for (const name of await fs.readdir(/* turbopackIgnore: true */ folder()).catch(() => [] as string[])) {
+    const f = path.join(/* turbopackIgnore: true */ folder(), name), st = await fs.stat(/* turbopackIgnore: true */ f).catch(() => null);
     if (st && now - st.mtimeMs > (name.endsWith(".tmp") ? DAY / 24 : KEEP)) await fs.rm(f, { force: true }).catch(() => undefined);
   }
 }
@@ -76,8 +77,8 @@ async function kept<T>(key: string, now: number): Promise<T | null> {
   if (!on()) return null;
   try {
     const f = fileOf(key);
-    if (now - (await fs.stat(f)).mtimeMs > KEEP) return null;
-    const row = JSON.parse(await fs.readFile(f, "utf8")) as { key: string; value: T };
+    if (now - (await fs.stat(/* turbopackIgnore: true */ f)).mtimeMs > KEEP) return null;
+    const row = JSON.parse(await fs.readFile(/* turbopackIgnore: true */ f, "utf8")) as { key: string; value: T };
     return row.key === key ? row.value : null;
   } catch { return null; }
 }
