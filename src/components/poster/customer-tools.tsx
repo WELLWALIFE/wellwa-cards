@@ -2,6 +2,7 @@
 // Customer messaging on the CRM tab (phase 2, owner's call 8 Oct 2026): festival wishes on/off, the review ask on/off,
 // and "send an offer to everyone" — all from the owner's own linked WhatsApp.
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Gift, Megaphone, Star } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
@@ -14,8 +15,19 @@ function Switch({ on, onClick }: { on: boolean; onClick: () => void }) {
   );
 }
 
-type Info = { customers: number; linked: boolean; prefs: { festival_wishes: boolean; review_ask: boolean }; nextFestivals: { date: string; en: string; hi: string }[] };
+type Info = { customers: number; /** the Growth Plan is running */ plan: boolean; /** WhatsApp is linked by QR */ linked: boolean; prefs: { festival_wishes: boolean; review_ask: boolean }; nextFestivals: { date: string; en: string; hi: string }[] };
 
+/** Why an offer did not start, in the reader's language (the code of /api/crm/customers); anything else as the server said it. */
+const WHY: Record<string, string> = {
+  plan_needed: "सबको भेजना Growth Plan के साथ खुलता है।",
+  empty: "अभी CRM में number वाला कोई ग्राहक नहीं है।",
+  stopped: "“सब अपने-आप भेजना बंद” चालू है। पहले उसे बंद करें, फिर भेजें।",
+  not_linked: "पहले WhatsApp जोड़ें (Connections → WhatsApp), फिर message आपके number से जाएगा।",
+  line_down: "आपका WhatsApp अभी जुड़ रहा है। एक मिनट बाद दोबारा कोशिश करें।",
+  done: "यह message सब ग्राहकों को जा चुका है। दोबारा भेजने के लिए नया message लिखें।",
+  limit: "एक दिन में सबको ज़्यादा से ज़्यादा 3 message, ताकि आपका number सुरक्षित रहे।",
+  start: "शुरू नहीं हो पाया। दोबारा कोशिश करें।",
+};
 export function CustomerTools({ offerOnly = false }: { offerOnly?: boolean } = {}) {
   const { lang } = useT();
   const hi = lang === "hi";
@@ -39,9 +51,14 @@ export function CustomerTools({ offerOnly = false }: { offerOnly?: boolean } = {
   }
   async function send() {
     setBusy(true); setMsg(""); setSendErr(""); setTogErr(null);
-    const r = await api<{ ok?: boolean; planned?: number; left?: number; error?: string }>("/api/crm/customers", { method: "POST", json: { text } });
+    const r = await api<{ ok?: boolean; planned?: number; left?: number; error?: string; code?: string; waitMin?: number }>("/api/crm/customers", { method: "POST", json: { text } });
     setBusy(false);
-    if (!r.ok) { setSendErr(r.data.error || T("भेज नहीं पाया।", "Could not send.")); return; }
+    if (!r.ok) {
+      const { code = "", waitMin = 1, error } = r.data;
+      if (code === "plan_needed" || code === "not_linked") setInfo({ ...info!, plan: code !== "plan_needed", linked: false });
+      setSendErr(hi && code === "busy" ? `पिछला message अभी जा रहा है। क़रीब ${waitMin} मिनट बाद दोबारा कोशिश करें।` : (hi && WHY[code]) || error || T("भेज नहीं पाया।", "Could not send."));
+      return;
+    }
     const left = r.data.left ?? 0;
     setMsg(T(`✅ ${r.data.planned} ग्राहकों को जा रहा है — धीरे-धीरे, आपके नंबर से।${left ? ` बाकी ${left} को भेजने के लिए यही message दोबारा भेजें (एक बार में 150, दिन में 3 बार — ताकि आपका नंबर सुरक्षित रहे)।` : ""}`, `✅ Going to ${r.data.planned} customers — paced, from your number.${left ? ` To reach the other ${left}, send the same message again (150 at a time, 3 times a day — so your number stays safe).` : ""}`));
     setText(""); setOpen(false);
@@ -72,7 +89,8 @@ export function CustomerTools({ offerOnly = false }: { offerOnly?: boolean } = {
         <div className="pb-3 space-y-2">
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={900} className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm outline-none focus:border-brand" placeholder={T("नमस्ते {name} जी 🙏 इस हफ़्ते 20% छूट — कोड DIWALI20। आज ही ऑर्डर करें: ", "Hi {name} 🙏 20% off this week — code DIWALI20. Order today: ")} />
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] text-muted">{info.linked ? (text.trim().length < 10 ? T("भेजने के लिए कम से कम 10 अक्षर लिखें।", "Write at least 10 characters to send.") : T("{name} की जगह ग्राहक का नाम आएगा।", "{name} becomes the customer's first name.")) : T("पहले WhatsApp जोड़ें (Connections → WhatsApp)।", "Link your WhatsApp first (Connections → WhatsApp).")}</p>
+            <p className="text-[11px] text-muted">{info.linked ? (text.trim().length < 10 ? T("भेजने के लिए कम से कम 10 अक्षर लिखें।", "Write at least 10 characters to send.") : T("{name} की जगह ग्राहक का नाम आएगा।", "{name} becomes the customer's first name.")) : info.plan ? T("पहले अपना WhatsApp जोड़ें।", "Link your WhatsApp first.") : T("सबको भेजना Growth Plan के साथ खुलता है।", "Sending to everyone opens with the Growth Plan.")}
+              {!info.linked && <Link href={info.plan ? "/poster/leads?tab=wa" : "/poster/plan"} className="ml-1 inline-flex min-h-[32px] items-center font-semibold text-brand-ink">{info.plan ? T("WhatsApp जोड़ें →", "Link WhatsApp →") : T("Plan देखें →", "See the plans →")}</Link>}</p>
             <button type="button" disabled={busy || !info.linked || text.trim().length < 10} onClick={send} className="rounded-full grad-brand px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{busy ? "…" : T(`${info.customers} को भेजें`, `Send to ${info.customers}`)}</button>
           </div>
           {sendErr && <p className="text-xs font-medium text-danger">{sendErr}</p>}

@@ -50,7 +50,7 @@ export async function GET(request: Request) {
   const candDesign = cand && ["signature", "signature-classic", "signature-ai"].includes(q.get("design") ?? "") ? q.get("design")! : "";
   const candNote = cand ? String(q.get("note") ?? "").replace(/\s+/g, " ").trim().slice(0, 300) : "";
   const preview = q.get("preview") === "1"; // calendar "next 7 days": render only, no quota, no posters row (paid plans)
-  if (preview && quota.plan === "free" && !sample) return NextResponse.json({ error: "plan", message: "Preview of upcoming posters is part of the Personal / Business plan." }, { status: 402 });
+  if (preview && quota.plan === "free" && !sample) return NextResponse.json({ error: "plan", message: "The posters of the coming days open with the Growth Plan." }, { status: 402 });
   // style: ?style= (chip tap) beats the profile's saved style; a different style re-renders without spending quota
   const STYLE_KEYS = ["signature", "signature-classic", "signature-ai", "classic", "bold", "clean", "festive", "minimal", "traditional"];
   const eng0 = await posterEngine();

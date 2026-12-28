@@ -310,7 +310,7 @@ async function sendOne(ctx: Ctx, lead: Lead, text: string, lastIn: string | null
       return { ok: false, error: friendlyGraphError(e) };
     }
   }
-  if (!ctx.expiry) return { ok: false, error: "WhatsApp sending needs the Business plan or the CRM." };
+  if (!ctx.expiry) return { ok: false, error: "Sending on WhatsApp opens with the Growth Plan, or with the CRM alone." };
   const r = await bridgeCall(ctx.ownerId, ctx.expiry, "send", { to: lead.phone.replace(/\D/g, ""), text });
   if (r.ok) return { ok: true };
   if (r.timeout) return { ok: false, timeout: true, error: "timeout" };

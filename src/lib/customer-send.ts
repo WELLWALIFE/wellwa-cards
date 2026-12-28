@@ -104,6 +104,16 @@ export async function sendVia(ownerId: string, expiry: string, body: Record<stri
     return (e as { cause?: { code?: string } })?.cause?.code === "ECONNREFUSED" ? "offline" : "unsure";
   }
 }
+/** The number linked by QR, this minute. "off": never linked, or WhatsApp logged it out (a new scan is needed). "down": linked, but not to
+ *  be reached right now (reconnecting, the manager restarting). Asking starts nothing for an account that never linked. */
+export type LineNow = "on" | "off" | "down";
+export async function lineNow(ownerId: string, expiry: string, ms = 20_000): Promise<LineNow> {
+  try {
+    const r = await fetch(`${BRIDGE}/status`, { cache: "no-store", signal: AbortSignal.timeout(ms), headers: { "X-Shubhora-User": ownerId, "X-Shubhora-Plan-Expires": expiry } });
+    const d = (await r.json().catch(() => ({}))) as { state?: string; linked?: boolean };
+    return !r.ok ? "down" : d.state === "connected" ? "on" : d.linked === false || d.state === "awaiting_qr" ? "off" : "down";
+  } catch { return "down"; }
+}
 /** Sent, or maybe sent: either way it must not go a second time, by this code or by the owner's hand. */
 const went = (end: SendEnd) => end === "sent" || end === "unsure";
 
@@ -179,7 +189,9 @@ export async function askForReview(ownerId: string, who: { name: string; phone: 
   } catch (e) { console.error("[review-ask]", e instanceof Error ? e.message : e); }
 }
 
-/** Every customer the owner may message: distinct numbers from the CRM, opted-out ones left out. */
+/** Every customer the owner may message: distinct numbers from the CRM, opted-out ones left out. The oldest first, a new one at the end:
+ *  an offer goes down this list in rounds and keeps its place by number (lib/offer-round.ts). With the newest first (until 28 Dec 2026)
+ *  one new customer moved everybody by a place: the next round wrote to one person twice, and never to the new one. */
 export async function customersOf(ownerId: string): Promise<{ name: string; phone: string }[]> {
   const rows = (await restAsService<{ name: string; phone: string; opted_out: boolean | null; tags: string[] | null }[]>(`leads?owner_id=eq.${ownerId}&phone=neq.&select=name,phone,opted_out,tags&order=created_at.desc&limit=3000`)).data ?? [];
   const seen = new Set<string>(); const out: { name: string; phone: string }[] = [];
@@ -188,7 +200,7 @@ export async function customersOf(ownerId: string): Promise<{ name: string; phon
   // "not-interested" (the stop tag) is left out like opted_out (26 Dec 2026): the AI is silent for them, so are offers and wishes.
   const notCustomer = (t: string[] | null) => (t ?? []).some((x) => x === "team" || x === "personal" || x === STOP_TAG);
   for (const r of rows) { const d = digitsOf(r.phone); if (!d || seen.has(d) || r.opted_out || notCustomer(r.tags)) continue; seen.add(d); out.push({ name: r.name ?? "", phone: r.phone }); }
-  return out;
+  return out.reverse();
 }
 
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
@@ -196,17 +208,24 @@ const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
  *  becomes the customer's first name. Returns how many went. Optional: `until` (a Date.now() deadline: no new send is
  *  started after it) and `claim` / `release` (claim a number before sending, false = already sent, skip it; release it
  *  again when the send failed) — the festival cron uses them to resume a big list over several runs without sending
- *  anyone the same wish twice. `complete` is false when the deadline or a gone bridge stopped the list early.
+ *  anyone the same wish twice. `complete` is false when the deadline or a gone bridge stopped the list early; `reached` = how many of
+ *  the list were dealt with till then. WhatsApp not linked: `linked` false and nothing is tried (until 28 Dec 2026 every number was
+ *  refused one after the other and the owner read "sent").
  *  A send that is "unsure" (handed to WhatsApp, no answer in time: see sendVia) keeps its claim and is counted in `unsure`, never
  *  in `sent`: until 26 Dec 2026 its claim was released and the next run sent the same wish again. */
-export async function blast(ownerId: string, text: string, opts: { max?: number; from?: number; gapMs?: number; until?: number; claim?: (to: string) => Promise<boolean>; release?: (to: string) => Promise<void> } = {}): Promise<{ sent: number; unsure: number; total: number; linked: boolean; complete: boolean }> {
+export async function blast(ownerId: string, text: string, opts: { max?: number; from?: number; gapMs?: number; until?: number; claim?: (to: string) => Promise<boolean>; release?: (to: string) => Promise<void> } = {}): Promise<{ sent: number; unsure: number; total: number; plan: boolean; linked: boolean; complete: boolean; reached: number }> {
   const expiry = await ownerPlanExpiry(ownerId);
   const list = await customersOf(ownerId);
-  if (!expiry) return { sent: 0, unsure: 0, total: list.length, linked: false, complete: true };
+  const none = { sent: 0, unsure: 0, total: list.length, plan: !!expiry, linked: true, complete: true, reached: 0 };
+  if (!expiry) return { ...none, linked: false };
   // "Stop all automatic sending": nothing goes, and the list is not called finished (a caller that resumes asks again later).
-  if (await stopAllOn(ownerId)) return { sent: 0, unsure: 0, total: list.length, linked: true, complete: false };
+  if (await stopAllOn(ownerId)) return { ...none, complete: false };
+  // Reconnecting: a minute's patience, then the caller comes back later.
+  let line = await lineNow(ownerId, expiry);
+  for (let i = 0; line === "down" && i < 6; i++) { await sleep(opts.gapMs ?? 10_000); line = await lineNow(ownerId, expiry); }
+  if (line !== "on") return { ...none, linked: line === "down", complete: line === "off" };
   const max = Math.max(0, opts.max ?? 100);
-  let sent = 0, unsure = 0, complete = true;
+  let sent = 0, unsure = 0, reached = 0, complete = true;
   // `from`: where in the list this send starts (the "offer to everyone" goes down the list 150 at a time — lib/offer-round.ts).
   // It never wraps round: past the end there is nobody left to send to.
   const off = Math.max(0, Math.round(opts.from ?? 0));
@@ -214,14 +233,17 @@ export async function blast(ownerId: string, text: string, opts: { max?: number;
     if (opts.until && Date.now() > opts.until) { complete = false; break; }
     if (await stopAllOn(ownerId)) { complete = false; break; }   // switched on while this list was going: it stops here
     const to = digitsOf(c.phone);
-    if (opts.claim && !(await opts.claim(to))) continue;
+    if (opts.claim && !(await opts.claim(to))) { reached++; continue; }
     const body = text.replace(/\{name\}/g, (c.name || "").split(" ")[0] || (/[ऀ-ॿ]/.test(text) ? "जी" : "there"));
     const end = await sendVia(ownerId, expiry, { to, text: body });
     if (end === "sent") sent++;
     else if (end === "unsure") unsure++;                          // the claim stays: this number is not written to again
     else await opts.release?.(to).catch(() => undefined);        // certainly not sent: a later run may try this number again
     if (end === "offline") { complete = false; break; } // bridge gone: stop, do not hammer
+    // Refused: only this number, or the whole line (logged out on the phone, reconnecting)? Then all the rest would be refused too.
+    if (end === "refused" && (line = await lineNow(ownerId, expiry)) !== "on") { complete = false; break; }
+    reached++;
     await sleep(opts.gapMs ?? 2500 + Math.floor(Math.random() * 1500));
   }
-  return { sent, unsure, total: list.length, linked: true, complete };
+  return { sent, unsure, total: list.length, plan: true, linked: line !== "off", complete, reached };
 }

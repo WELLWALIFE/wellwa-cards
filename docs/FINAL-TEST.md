@@ -169,3 +169,4 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 | 7 | Social and Ads: torn picture of the Facebook page | repaired | the channel's mark when Facebook's link has ended | 28 Dec, last round |
 | 9 | An account without a plan opens Bills & accounts, GST or a small tool | repaired | "opens with the Growth Plan" in the reader's language and a button to the plans; ten pages looked at on a phone's size | 28 Dec, last round |
 | 11 | Texts that send people to a menu that is not there any more | repaired | about 25 places, today's names | 28 Dec, last round |
+| 6 | "Send an offer to everyone" and festival wishes with no WhatsApp linked, or logged out on the way | repaired | said "going to N customers" and nobody got it; now it says why before it starts, stops when the line goes, goes on with the rest, nobody twice (tests with a stand-in WhatsApp; no real message sent) | 28 Dec, last round |

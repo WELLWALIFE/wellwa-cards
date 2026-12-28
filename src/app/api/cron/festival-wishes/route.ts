@@ -55,12 +55,16 @@ export const GET = watched("festival-wishes", async function GET(request: Reques
     messages += r.sent;
     if (r.sent) sentOwners++;
     if (!r.complete) { more = true; return; }   // the next run carries on with this owner; the notice waits till then
+    if (!r.total) return;                       // no customer with a number yet: nothing to tell
     // Everyone this festival across all runs, for the owner's notice.
-    const total = r.linked ? ((await restAsService<unknown[]>(`festival_sends?owner_id=eq.${owner_id}&festival=eq.${encodeURIComponent(festival)}&select=phone&limit=5000`)).data?.length ?? r.sent) : 0;
+    const total = r.plan ? ((await restAsService<unknown[]>(`festival_sends?owner_id=eq.${owner_id}&festival=eq.${encodeURIComponent(festival)}&select=phone&limit=5000`)).data?.length ?? r.sent) : 0;
+    const got = hindi ? `${total} ग्राहकों को आपके नाम से मैसेज गया।` : `Sent to ${total} customers in your name.`;
+    const why = !r.plan ? (hindi ? "ये Growth Plan के साथ चलता है। Plan चालू करें, अगली बार अपने-आप जाएगा।" : "It works with the Growth Plan. Start the plan and the next one goes by itself.")
+      : hindi ? "WhatsApp जुड़ा नहीं है। Connections → WhatsApp में जोड़ें, अगली बार अपने-आप जाएगा।" : "WhatsApp is not linked. Link it under Connections → WhatsApp and the next one goes by itself.";
     // The owner's own notice doubles as the "done" mark for this festival.
     await notify(owner_id, "festival_wishes", {
-      title: hindi ? `🪔 ${f.hi} की शुभकामनाएँ भेज दीं` : `🪔 ${f.en} wishes sent`,
-      body: r.linked ? (hindi ? `${total} ग्राहकों को आपके नाम से मैसेज गया।` : `Sent to ${total} customers in your name.`) : (hindi ? "WhatsApp लिंक नहीं है — Connections → WhatsApp में लिंक करें, अगली बार अपने-आप जाएगा।" : "WhatsApp is not linked — link it under Connections → WhatsApp and next time it goes by itself."),
+      title: total ? (hindi ? `🪔 ${f.hi} की शुभकामनाएँ भेज दीं` : `🪔 ${f.en} wishes sent`) : (hindi ? `🪔 ${f.hi} की शुभकामनाएँ नहीं गईं` : `🪔 ${f.en} wishes were not sent`),
+      body: r.plan && r.linked ? got : total ? `${got} ${why}` : why,
       path: "/poster/leads", ref: festival, channels: ["push", "whatsapp"],
     }).catch(() => undefined);
   };

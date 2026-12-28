@@ -50,10 +50,10 @@ export async function POST(request: Request) {
   }
   // A plan, or the CRM bought alone (single service, 28 Nov 2026).
   const exp = (scope.role === "owner" ? await waPlanExpiry(me.token) : await ownerPlanExpiry(scope.ownerId)) ?? (await serviceExpiry(scope.ownerId, "crm"));
-  if (!exp) return NextResponse.json({ error: "plan_expired", message: "WhatsApp sending needs the Business plan or the CRM." }, { status: 402 });
+  if (!exp) return NextResponse.json({ error: "Sending from the app opens with the Growth Plan, or with the CRM alone. See My plan.", code: "plan_expired" }, { status: 402 });
   const r = await bridge(scope.ownerId, exp, "send", { to: lead.phone, text, imageUrl, videoUrl, documentUrl, fileName, asOwner: true, sentBy: scope.role === "owner" ? undefined : me.id });
   if (!r.ok) {
-    const msg = r.data.error === "not connected" ? "WhatsApp is not connected — open the WhatsApp AI tab and scan the QR." : r.data.error === "bridge_offline" ? "WhatsApp service is offline right now." : String(r.data.error ?? "Send failed.");
+    const msg = r.data.error === "not connected" ? "WhatsApp is not connected: open Connections → WhatsApp and link it." : r.data.error === "bridge_offline" ? "WhatsApp service is offline right now." : String(r.data.error ?? "Send failed.");
     return NextResponse.json({ error: msg }, { status: r.status === 409 ? 409 : 502 });
   }
   if (typeof b.template_id === "string" && /^[0-9a-f-]{36}$/i.test(b.template_id)) {

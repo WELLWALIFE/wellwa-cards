@@ -260,11 +260,11 @@ export async function publishCard(card: Card, opts: { freshSite?: boolean } = {}
 
   // A template straight out of the box must not go live as "Your Name" at a public address.
   if (/\byour name\b/i.test(card.name ?? "") || /your-name/.test(card.username ?? "")) {
-    return { ok: false, error: "Put your own name on the card (Content tab) and pick your link (Setup tab) before publishing." };
+    return { ok: false, error: "Put your own name on the card (Text & photos) and pick your link (More) before publishing." };
   }
   const username = cleanUsername(card.username ?? "");
   if (username.length < USERNAME_MIN) {
-    return { ok: false, error: `Set a link of at least ${USERNAME_MIN} characters (Setup tab).` };
+    return { ok: false, error: `Set a link of at least ${USERNAME_MIN} characters (More).` };
   }
 
   let materialized: Card;

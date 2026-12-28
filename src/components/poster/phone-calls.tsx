@@ -37,7 +37,7 @@ export function PhoneCalls() {
             <p className="font-semibold leading-tight">{T("AI फ़ोन रिसेप्शनिस्ट", "AI phone receptionist")}</p>
             {data.line
               ? <p className="text-xs text-muted">{T("आपका नंबर:", "Your number:")} <b className="text-ink">{pretty(data.line.number)}</b>{data.line.label ? ` · ${data.line.label}` : ""} · {data.line.active ? T("चालू", "on") : T("बंद", "off")}</p>
-              : <p className="text-xs text-muted">{T("अभी कोई नंबर नहीं। Pro प्लान में Shubhora आपको एक नंबर देता है — अपने फ़ोन की मिस्ड कॉल उस पर फ़ॉरवर्ड करें, AI उठाकर बात करेगा, बुकिंग लेगा और आपको WhatsApp पर बताएगा।", "No number yet. On the Pro plan Shubhora gives you a number — forward your missed calls to it and the AI answers, takes bookings and tells you on WhatsApp.")}</p>}
+              : <p className="text-xs text-muted">{T("अभी कोई नंबर नहीं। ये नंबर Shubhora आपके account पर चालू करता है। फिर अपने फ़ोन की मिस्ड कॉल उस पर फ़ॉरवर्ड करें, AI उठाकर बात करेगा, बुकिंग लेगा और आपको WhatsApp पर बताएगा।", "No number yet. Shubhora switches one on for your account. Then forward your missed calls to it and the AI answers, takes bookings and tells you on WhatsApp.")}</p>}
           </div>
         </div>
         {data.line && <p className="mt-3 rounded-xl bg-bg px-3 py-2 text-xs text-muted">{T("अपने फ़ोन में सेट करें: Settings → Calls → Call forwarding → \"When unanswered / busy\" → ये नंबर। तब आपकी हर मिस्ड कॉल AI उठाएगा।", "On your phone: Settings → Calls → Call forwarding → \"When unanswered / busy\" → this number. Then the AI picks up every call you miss.")}</p>}
