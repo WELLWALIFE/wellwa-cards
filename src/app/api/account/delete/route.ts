@@ -7,7 +7,7 @@
 // signing in with it. A Google-only login types DELETE only.
 import { NextResponse } from "next/server";
 import { clientIp, rateLimited } from "@/lib/api-security";
-import { forgetUser, userFromRequest } from "@/lib/poster-server";
+import { MAX_LOGIN_KEY, forgetUser, userFromRequest } from "@/lib/poster-server";
 import { SUPA_URL } from "@/lib/service";
 import { razorpayConfigured } from "@/lib/billing";
 import { LIVE_STATES, latestAutopay, razorpay, saveAutopay } from "@/lib/autopay";
@@ -76,7 +76,7 @@ async function isStaffToken(request: Request): Promise<boolean> {
   const auth = request.headers.get("authorization") ?? "";
   if (!auth.toLowerCase().startsWith("bearer ")) return false;
   const token = auth.slice(7);
-  if (!token || token.length > 4096) return false;
+  if (!token || token.length > MAX_LOGIN_KEY) return false;
   const r = await fetch(`${SUPA_URL}/auth/v1/user`, { headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", Authorization: `Bearer ${token}` }, cache: "no-store" }).catch(() => null);
   const j = r?.ok ? ((await r.json().catch(() => null)) as { app_metadata?: { staff_owner?: unknown } } | null) : null;
   return !!j?.app_metadata?.staff_owner;

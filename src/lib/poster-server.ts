@@ -54,11 +54,16 @@ async function whoIs(token: string): Promise<Who | null> {
 /** Drop what is remembered about a token (after the account itself changed: password, metadata, deletion). */
 export function forgetUser(token: string) { whoCache.delete(token); }
 
+/** The longest login key a route looks at. The key carries what the account keeps on its login (name, business, its own "about" text), so it
+ *  grows with it: 4,115 characters with an English "about" of 1,100 letters, about twice that in Hindi. The limit was 4,096 until 28 Dec 2026,
+ *  and such an account read "Please log in" from every route while it was logged in (the CRM said "Could not save"). */
+export const MAX_LOGIN_KEY = 16_384;
+
 export async function userFromRequest(request: Request): Promise<Caller | null> {
   const auth = request.headers.get("authorization") ?? "";
   if (!auth.toLowerCase().startsWith("bearer ")) return null;
   const token = auth.slice(7);
-  if (!token || token.length > 4096) return null;
+  if (!token || token.length > MAX_LOGIN_KEY) return null;
   const who = await whoIs(token);
   if (!who) return null;
   // A staff login: only the routes its ticks open, as itself or as the business (24 Dec 2026). Everything else is closed to it.

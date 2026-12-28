@@ -10,6 +10,7 @@ import { categoryOf } from "@/lib/poster-categories";
 import { noClaims } from "@/lib/product-lookup";
 import { normalizeFacts, type CardFacts, type SavedProduct, type SetupInfo } from "@/lib/card-facts";
 import { aboutNamesOther } from "@/lib/own-words";
+import { cutSentence } from "@/lib/cut";
 
 type Meta = {
   display_name?: string; full_name?: string; phone?: string; contact_email?: string;
@@ -174,7 +175,8 @@ export async function patchBusinessMeta(userId: string, patch: Record<string, un
     const cur = await fetch(`${SUPA_URL}/auth/v1/admin/users/${userId}`, { headers: h, cache: "no-store" }).then((r) => (r.ok ? r.json() : null)) as { user_metadata?: Meta } | null;
     if (!cur) return false;
     const md = cur.user_metadata ?? {};
-    const business = { ...(md.business ?? {}), ...patch };
+    // The login's key carries this along on every request: a long website text is kept there in short, the website has it whole.
+    const business = { ...(md.business ?? {}), ...patch, ...(typeof patch.about === "string" ? { about: cutSentence(patch.about.trim(), 1200) } : {}) };
     const r = await fetch(`${SUPA_URL}/auth/v1/admin/users/${userId}`, { method: "PUT", headers: h, body: JSON.stringify({ user_metadata: { ...md, business } }) });
     return r.ok;
   } catch { return false; }

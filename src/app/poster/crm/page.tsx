@@ -22,6 +22,7 @@ import { CalendarSection } from "@/components/crm/tasks";
 import { SettingsSection, ReportsSection } from "@/components/crm/settings";
 import { AddLead, type Ctx } from "@/components/crm/crm";
 import { AppHelp } from "@/components/poster/field-help";
+import { ErrNote } from "@/components/poster/err-note";
 import { HELP_CRM } from "@/lib/help-texts";
 import { crmHref, crmPlace, type Section } from "@/lib/crm-place";
 
@@ -52,9 +53,9 @@ function CrmPage() {
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(`/poster/crm${window.location.search}`)}`); return; } setReady(true); })(); }, [router]);
   const loadWs = useCallback(async () => {
     const w = await loadWorkspace(as);
-    if (!w) { if (as) { setAs(null); try { localStorage.removeItem(WS_KEY); } catch { /* ignore */ } return; } setWsErr(L.failed); return; }
+    if (!w) { if (as) { setAs(null); try { localStorage.removeItem(WS_KEY); } catch { /* ignore */ } return; } setWsErr("Could not load the CRM."); return; }
     setWs(w); setWsErr("");
-  }, [as, L.failed]);
+  }, [as]);
   useEffect(() => { if (ready) loadWs(); }, [ready, loadWs]);
 
   /** Open a customer: a new entry in the history, so Back (the arrow here or the phone's own) closes it. From one customer to the next
@@ -103,7 +104,7 @@ function CrmPage() {
 
   const switchWs = (id: string | null) => { setAs(id); setWs(null); goSection("today"); try { if (id) localStorage.setItem(WS_KEY, id); else localStorage.removeItem(WS_KEY); } catch { /* ignore */ } };
   if (!ready || (!ws && !wsErr)) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
-  if (!ws || !shell) return <div className="space-y-3 py-16 text-center"><p className="text-sm text-danger">{wsErr}</p><button type="button" onClick={loadWs} className="rounded-xl border border-border px-4 py-2 text-sm">↻</button></div>;
+  if (!ws || !shell) return <ErrNote err={wsErr} again={() => void loadWs()} />;
   const firstName = ((isStaffHere() && ws.agents.find((a) => a.id === ws.me)?.name) || ws.business || "").split(/\s+/)[0] || "";
   const sections: [Section, string, LucideIcon][] = [["today", L.today, ListTodo], ["customers", L.customers, Users], ["calendar", L.calendar, CalendarDays], ["reports", L.reports, BarChart3], ["settings", L.settings, Settings]];
   const callThese = (leads: LeadPro[]) => setCallList(leads.map((lead) => ({ lead, why: lead.ai_next || lead.ai_intent || "" })));
