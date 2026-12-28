@@ -5,7 +5,7 @@ import { accOf, between, entryPage, gstRowsOf, partyName, type Books, type Entry
 import { daysIn, fyEnd, fyName } from "@/lib/books-assets";
 import { reconcile } from "@/lib/books-bank";
 import { banksOf, type BankTop, type KeptLine } from "@/lib/books-bank-view";
-import { NEW_ACT, TDS_FROM } from "@/lib/books-law";
+import { NEW_ACT, TAX_FROM, TDS_FROM } from "@/lib/books-law";
 import { daySay, spanSay, type Column, type Report, type ReportRow } from "@/lib/books-report";
 import { yearPage, type YearFacts } from "@/lib/books-year-facts";
 import { build3b, gstSums, matchMonth, noTax, okGstin, taxOf, type Basis, type BookRow, type Heads, type MatchRow, type TwoBDoc } from "@/lib/gst";
@@ -127,8 +127,9 @@ function booksPart(v: YearFacts, x: MatchIn): Pick<Matched, "gaps" | "fine"> {
   return { gaps, fine: gaps.length ? [] : [{ g: "books", say: w("Nothing is open in the books.", "किताबों में कुछ बाक़ी नहीं है।") }] };
 }
 
+/** Of a year whose income tax is not worked out here nothing is asked for that is typed for it under Details: that page has only the years after it. */
 export function matchOf(x: MatchIn): Matched {
-  const { v } = x, parts = [["gst", gstPart(v, x)], ["bank", bankPart(v, x)], ["tds", tdsPart(v, x)], ["books", { ...booksPart(v, x), tables: [] as Report[] }]] as const; return { gaps: parts.flatMap(([, p]) => p.gaps), fine: parts.flatMap(([, p]) => p.fine), tables: Object.fromEntries(parts.filter(([, p]) => p.tables.length).map(([g, p]) => [g, p.tables])) };
+  const { v } = x, ask = yearPage(v.y, "ask"), parts = [["gst", gstPart(v, x)], ["bank", bankPart(v, x)], ["tds", tdsPart(v, x)], ["books", { ...booksPart(v, x), tables: [] as Report[] }]] as const; return { gaps: parts.flatMap(([, p]) => p.gaps).filter((g) => v.y >= TAX_FROM || g.href !== ask), fine: parts.flatMap(([, p]) => p.fine), tables: Object.fromEntries(parts.filter(([, p]) => p.tables.length).map(([g, p]) => [g, p.tables])) };
 }
 export const GROUP_SAY: Record<GapGroup, Say> = { gst: w("GST", "GST"), bank: w("Bank", "Bank"), tds: w("TDS", "TDS"), books: w("The books", "किताबें") };
 export function matchReports(v: YearFacts, m: Matched): Report[] {

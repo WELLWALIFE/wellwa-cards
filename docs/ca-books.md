@@ -278,8 +278,22 @@ made-up settings go through. In that build 53 pages and tabs were opened in comp
 English. Excel, Word, Tally and the file of the year came; the text file for TDS rightly asked for the TAN that was not typed; a PDF needs the server's browser, which is not there. Two places need a hand when
 merging: the imports of `src/app/api/biz/route.ts` (keep both sides) and `save()` in `src/app/poster/biz/[kind]/page.tsx` (take the main branch's lines).
 
-**Not** tested: with a real shop's data or on the live site; the migration on the real database; **a real bank's own statement file** (none was
+**Not** tested: with a real shop's data; **a real bank's own statement file** (none was
 at hand: the layouts are made after what banks are known to give); a CA's own sign-in with a real account (the logins of the checks were made up).
+The migration 0144 was run on the live database on 28 December 2026, 21:37 IST (17 empty tables, nothing else changed).
+
+**Read a second time (28 December 2026, evening), by two who had not written it.** The bank side: 210a2dbe. The income tax: 03136ce5 (cash for
+transport up to ₹35,000 for goods vehicles; PF / ESI and bills of small suppliers of an earlier year added back once, off again in the year they
+are paid; TDS paid in after the return's last day; a machine not used by 31 March; the interest and the fee of a late return; this year's loss
+from a house; partners' interest without a name; the minimum tax of a company just above a step; sales written by hand; the audit's day of an
+LLP; "no audit" as a question for a part year; Schedule AL from ₹1 crore; years before 2025-26 without income tax). The books and the balance
+sheet: see HANDOFF.md of that evening. Every fault was shown with a failing test first. The company papers: the dates read a second time with
+every figure right, the forms and the drafts read once more without a test.
+Left open by the second reading of the tax, read in the code and not changed: the word "loss" in s. 58(4) and how a partly paid PF month is split (here
+pro rata) are for the CA; the yearly limits of TDS when the books begin in the middle of a year; TDS on property with a stamp value or several buyers;
+TDS kept back in March on earlier payments; a partner's salary without a partner's name still counts within the limit; a customer's payment written by
+hand is tied to no bill and stays "other" in the turnover; the CA pack of a year before 2025-26 still holds the return and audit sheets
+(`books-pack-server.ts`); TDS on buying a machine may count as an expense without TDS (`ofCosts` in `books-disallow.ts`, not proven).
 
 **The text file for the TDS statement in the department's own checking program (FVU 1.2)**: it is made after the official layout of 22 July 2026, but the program was not run;
 the CA checks it there before filing. The Excel file has the same figures for typing them into the department's return program.
