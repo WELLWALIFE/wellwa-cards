@@ -342,7 +342,7 @@ export default function ChooseDesignPage() {
             {/* Right under the tiles: tapping a design only shows it; this button puts it on the website (owner, 14 Nov 2026: "click kar raha hu, select nahi ho raha" — the button was below the preview, out of sight). */}
             <button type="button" onClick={() => void applyDesign()} disabled={busy || !chosen || (chosen.on && confirmed)} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand py-3.5 text-base font-semibold text-white disabled:opacity-60">
               {busy && <LoaderCircle className="h-4 w-4 animate-spin" />}
-              {chosen?.on ? (confirmed ? T("This design is on your website", "यही design आपकी website पर है") : T(`Keep ${chosen.name} — final`, `${chosen.name} ही रखें — final`)) : T(`Use ${chosen?.name ?? "this design"}`, `${chosen?.name ?? "यह design"} लगाएँ`)}
+              {chosen?.on ? (confirmed ? T("This design is on your website", "यही design आपकी website पर है") : chosen.row === "now" ? T("Keep this design — final", "यही design रखें — final") : T(`Keep ${chosen.name} — final`, `${chosen.name} ही रखें — final`)) : T(`Use ${chosen?.name ?? "this design"}`, `${chosen?.name ?? "यह design"} लगाएँ`)}
             </button>
             <div className="overflow-hidden rounded-2xl border border-border bg-surface2">
               <iframe ref={frame} title={T("Website preview", "Website का preview")} src={`/preview/site?k=${PREVIEW_KEY}&shot=1`} className="h-[30rem] w-full" />

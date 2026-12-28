@@ -22,7 +22,7 @@ import { api, authHeaders, isLoggedIn, setCurrentProfileId, uploadImage, type Pr
 import { dataUrlToFile, shrinkForCrop } from "@/lib/image-utils";
 import { ImageCropper } from "@/components/editor/image-cropper";
 import { CategoryPicker } from "@/components/category-picker";
-import { syncCardFromSetup, loadOwnDetails, personalize, applySetup, setupCard } from "@/lib/card-personalize";
+import { syncCardFromSetup, loadOwnDetails, personalize, applySetup, setupCard, type SetupSync, type SetupWas } from "@/lib/card-personalize";
 import { LiveWindow, type LiveFocus } from "@/components/poster/live-window";
 import { getTemplate } from "@/lib/templates";
 import { fetchMyCardsStrict, publishCard, suggestUsername } from "@/lib/cloud";
@@ -100,13 +100,22 @@ const NO_PEEK: PeekState = { state: "idle", url: "", role: "own", data: null };
 /** The one social / maps link that was pasted as a "website" and kept as what it is. */
 type Detour = { key: "instagram" | "facebook" | "youtube" | "map"; url: string; label: string };
 
-function Photo({ url, label, hint, round, busy, onPick, hi }: { url?: string | null; label: string; hint: string; round?: boolean; busy: boolean; onPick: (f: File) => void; hi?: boolean }) {
+/** A picture, or `none` when there is none or its file is gone (a torn picture says nothing to the owner). */
+function Pic({ url, fit, none }: { url?: string | null; fit: string; none: React.ReactNode }) {
+  const [gone, setGone] = useState("");
+  // eslint-disable-next-line @next/next/no-img-element
+  return url && url !== gone ? <img src={url} alt="" onError={() => setGone(url)} className={`h-full w-full ${fit}`} /> : <>{none}</>;
+}
+function Photo({ url: kept, label, hint, round, busy, onPick, hi }: { url?: string | null; label: string; hint: string; round?: boolean; busy: boolean; onPick: (f: File) => void; hi?: boolean }) {
+  // The words beside it follow too: "Add", not "Change", for a picture whose file is gone.
+  const [gone, setGone] = useState("");
+  const url = kept && kept !== gone ? kept : "";
   return (
     <label className="flex items-center gap-3 cursor-pointer">
       <span className={`grid h-16 w-16 shrink-0 place-items-center overflow-hidden border-2 border-dashed border-border bg-surface2 ${round ? "rounded-full" : "rounded-2xl"}`}>
         {busy ? <LoaderCircle className="h-5 w-5 animate-spin text-muted" /> : url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={url} alt="" className={`h-full w-full ${round ? "object-cover" : "object-contain"}`} />
+          <img src={url} alt="" onError={() => setGone(url)} className={`h-full w-full ${round ? "object-cover" : "object-contain"}`} />
         ) : <Camera className="h-6 w-6 text-muted" />}
       </span>
       <span className="text-sm font-semibold text-brand-ink">{url ? (hi ? `${label} बदलें` : `Change ${label}`) : (hi ? `${label} जोड़ें` : `Add ${label}`)}
@@ -221,6 +230,8 @@ function Onboard() {
   // Loaded with the account, saved with "Save and continue" (the facts route needs the profile to exist first).
   const [facts, setFacts] = useState<CardFacts>(() => normalizeFacts({}));
   const [liveBase, setLiveBase] = useState<Card | null>(null);   // the live window's card (edit screens only)
+  /** What a focused edit opened with: only what differs from it goes onto the website, which may have its own name, logo or address. */
+  const [opened, setOpened] = useState<SetupWas | null>(null);
   const [liveVer, setLiveVer] = useState(0);
   const [photoFocus, setPhotoFocus] = useState<LiveFocus>(null);
   const liveStep = editing && (["you", "trade", "where", "about", "extras"] as string[]).includes(step) && part !== "links";
@@ -442,8 +453,10 @@ function Onboard() {
       const phone0 = (p?.phone || meta.phone || "").replace(/^\+91/, "");
       // Before the profile exists the WhatsApp number waits on the account (step 1 saves it there).
       const wa = f?.whatsapp || (meta.whatsapp ?? "").replace(/\D/g, "").slice(-10);
+      const whoName = meta.display_name || meta.full_name || (p?.persona !== "business" ? p?.name : "") || "";
+      const firmName = meta.business?.name || (!freshWalk && p?.persona === "business" ? p.name : "");
       setYou({
-        name: meta.display_name || meta.full_name || (p?.persona !== "business" ? p?.name : "") || "",
+        name: whoName,
         phone: phone0,
         photo: p?.photo_url ?? meta.photo_url ?? null,
         whatsapp: wa, waSame: !wa || wa === phone0.replace(/\D/g, "").slice(-10), phone2: f?.phone2 ?? "",
@@ -458,7 +471,7 @@ function Onboard() {
       setPromote(meta.also_shubhora === false ? "own" : isPartnerBiz(meta.business) ? "shubhora" : "both");
       // What the account already holds: Next on the website screen does not write (or, for Shubhora, re-publish) it again.
       promoteSaved.current = meta.also_shubhora === false ? "own" : isPartnerBiz(meta.business) ? "shubhora" : meta.also_shubhora === true ? "both" : "";
-      setBiz({ kind: p && p.persona !== "business" && !meta.business?.name ? "person" : "business", role: (meta.business?.role as Role) || (p && p.persona !== "business" && !meta.business?.name ? "professional" : "business"), ...meta.business, name: meta.business?.name || (!freshWalk && p?.persona === "business" ? p.name : ""), category: meta.business?.category || (freshWalk ? "" : p?.category) || "", city: meta.business?.city || p?.city || "", logo: p?.logo_url ?? null });
+      setBiz({ kind: p && p.persona !== "business" && !meta.business?.name ? "person" : "business", role: (meta.business?.role as Role) || (p && p.persona !== "business" && !meta.business?.name ? "professional" : "business"), ...meta.business, name: firmName, category: meta.business?.category || (freshWalk ? "" : p?.category) || "", city: meta.business?.city || p?.city || "", logo: p?.logo_url ?? null });
       const mail = data.user?.email ?? "";
       setNeedEmail(IS_PHONE_EMAIL.test(mail));
       setEmail(meta.contact_email || (IS_PHONE_EMAIL.test(mail) ? "" : mail));
@@ -489,10 +502,22 @@ function Onboard() {
       } catch { /* a bad draft is just ignored */ }
       // A focused edit of the about (Card & Website → Edit → About & logo): the box shows the about the WEBSITE has
       // now (the AI's, or the one edited since), not the set-up's short lines the owner never saw on the site.
+      // The logo likewise: the one on the website, not an older one of the account.
+      let logoShown = p?.logo_url ?? null;
       if (back && asStep(wanted) === "about") {
         const live = cards.find((c) => c.id === f?.primaryCardId) ?? cards[0];
         const liveAbout = live ? (live.pages.flatMap((pg) => pg.blocks).find((bl) => bl.kind === "about")?.body || live.about || "").trim() : "";
         if (liveAbout) { setBiz((b) => ({ ...b, about: liveAbout })); atLoad.current.about = liveAbout; }
+        const liveLogo = live?.site?.logoUrl?.trim();
+        if (liveLogo) { logoShown = liveLogo; setBiz((b) => ({ ...b, logo: liveLogo })); }
+      }
+      if (back) {
+        // The address as the form will send it (its city can come from the poster profile): untouched, it must not count as changed.
+        atLoad.current.address = [meta.business?.address, meta.business?.city || p?.city].map((x) => (x ?? "").trim()).filter(Boolean).join(", ");
+        const mob = phone0.replace(/\D/g, "").slice(-10), wa10 = wa.replace(/\D/g, "").slice(-10), p2 = (f?.phone2 ?? "").replace(/\D/g, "").slice(-10);
+        setOpened({ name: whoName, business: firmName, gstin: (meta.business?.gstin ?? "").toUpperCase(), phone: mob, whatsapp: wa10 !== mob ? wa10 : "", phone2: p2.length === 10 && p2 !== mob ? p2 : "",
+          email: IS_PHONE_EMAIL.test(mail) ? meta.contact_email ?? "" : "", map: meta.business?.map ?? "", upi: f?.upi ?? "", instagram: f?.social.instagram ?? "", facebook: f?.social.facebook ?? "", youtube: f?.social.youtube ?? "",
+          photo: p?.photo_url ?? meta.photo_url ?? null, logo: logoShown, screen: asStep(wanted) ?? "" });
       }
       // Joined from the free Google check (?gc=<place id>): what Google shows about the business fills what is still empty — name,
       // address, city, website, the Maps pin (owner, 26 Nov 2026: joining from the report must take a minute).
@@ -669,6 +694,12 @@ function Onboard() {
     const upi = facts.upi.trim();
     return { ...(upi && !UPI_RE.test(upi) ? {} : { upi }), instagram: facts.social.instagram ?? "", facebook: facts.social.facebook ?? "", youtube: facts.social.youtube ?? "" };
   }
+  /** The set-up's words and pictures for the card, each with what it was when the form opened. */
+  function cardFacts(): SetupSync {
+    const at = atLoad.current;
+    return { about: (biz.about ?? "").trim(), oldAbout: at.about, hours: facts.hours, oldHours: at.hours, address: [(biz.address ?? "").trim(), (biz.city ?? "").trim()].filter(Boolean).join(", "), oldAddress: at.address, map: (biz.map ?? "").trim(), ...linksSync(),
+      banner: facts.bannerUrl, oldBanner: at.banner, photos: facts.photos, oldPhotos: at.photos, designation: facts.designation, oldDesignation: at.designation ?? "" };
+  }
   function youFacts(): { whatsapp: string; phone2: string } {
     const mobile = you.phone.replace(/\D/g, "").slice(-10);
     const wa = you.waSame ? "" : you.whatsapp.replace(/\D/g, "").slice(-10);
@@ -743,7 +774,7 @@ function Onboard() {
         await bumpServerBase();
         await syncCardFromSetup({
           name: you.name.trim(), business: (biz.name ?? "").trim(), photo: you.photo || null, logo: biz.logo || null, phone, ...(factsLoaded.current ? { whatsapp: youFacts().whatsapp, phone2: youFacts().phone2 } : {}), ...(emailMeta().contact_email ? { email: emailMeta().contact_email } : {}),
-          oldPhoto: profile?.photo_url ?? null, oldLogo: profile?.logo_url ?? null,
+          oldPhoto: profile?.photo_url ?? null, oldLogo: profile?.logo_url ?? null, ...(opened ? { was: opened } : {}),
         }).catch(() => undefined);
       } catch {
         setErr(T("No internet — please try again.", "Internet नहीं है — दोबारा try करें।")); return;
@@ -1636,7 +1667,8 @@ function Onboard() {
         // The trade as it stands now, not as it was when ensureProfile made the profile at the first Next.
         tagline: tradeWord() || profile?.tagline || "",
         phone, city, lang: profile?.lang ?? "hi",
-        photo_url: you.photo || null, logo_url: biz.logo || null,
+        // The logo box of a focused edit shows the website's logo; left as it is, the posters keep theirs.
+        photo_url: you.photo || null, logo_url: (opened && (biz.logo || null) === opened.logo ? profile?.logo_url : biz.logo) || null,
         category: biz.category || "", style: profileStyle(profile), mode: profile?.mode ?? "greeting",
         layout: { ...(profile?.layout ?? {}), ...(isBiz && bizName ? { showName: true } : {}) },
       } });
@@ -1680,9 +1712,9 @@ function Onboard() {
       // synced now, never the new site's about / address ahead of the owner's answer.
       const rebuilds = siteChanged && hadLiveCard.current;
       await syncCardFromSetup({
-        name: you.name.trim(), business: bizName, gstin: /^\d{2}[0-9A-Z]{13}$/.test(gst) ? gst : undefined, photo: you.photo || null, logo: biz.logo || null, phone, ...(factsLoaded.current ? { whatsapp: youFacts().whatsapp, phone2: youFacts().phone2 } : {}),
-        oldPhoto: before?.photo_url ?? null, oldLogo: before?.logo_url ?? null,
-        ...(rebuilds ? {} : { facts: { about: (biz.about ?? "").trim(), oldAbout: atLoad.current.about, hours: facts.hours, oldHours: atLoad.current.hours, address: [(biz.address ?? "").trim(), city].filter(Boolean).join(", "), oldAddress: atLoad.current.address, map: (biz.map ?? "").trim(), ...linksSync(), banner: facts.bannerUrl, oldBanner: atLoad.current.banner, photos: facts.photos, oldPhotos: atLoad.current.photos, designation: facts.designation, oldDesignation: atLoad.current.designation ?? "" } }),
+        name: you.name.trim(), business: bizName, gstin: /^\d{2}[0-9A-Z]{13}$/.test(gst) ? gst : opened && step === "about" && !gst ? "" : undefined, photo: you.photo || null, logo: biz.logo || null, phone, ...(factsLoaded.current ? { whatsapp: youFacts().whatsapp, phone2: youFacts().phone2 } : {}),
+        oldPhoto: before?.photo_url ?? null, oldLogo: before?.logo_url ?? null, ...(opened ? { was: opened } : {}),
+        ...(rebuilds ? {} : { facts: cardFacts() }),
       }).catch(() => undefined);
       clearDraft();
       if (!stillOn(from)) return;   // Back / Cancel was pressed while it saved: it is saved, and they stay where they went
@@ -1889,8 +1921,7 @@ function Onboard() {
 
   const liveView = liveBase && liveStep ? applySetup(liveBase, {
     name: you.name.trim(), business: (biz.name ?? "").trim(), photo: you.photo || null, logo: biz.logo || null, phone: you.phone.replace(/\D/g, "").slice(-10),
-    oldPhoto: profile?.photo_url ?? null, oldLogo: profile?.logo_url ?? null,
-    facts: { about: (biz.about ?? "").trim(), hours: facts.hours, address: [(biz.address ?? "").trim(), (biz.city ?? "").trim()].filter(Boolean).join(", "), map: (biz.map ?? "").trim(), ...linksSync(), banner: facts.bannerUrl, photos: facts.photos },
+    oldPhoto: profile?.photo_url ?? null, oldLogo: profile?.logo_url ?? null, ...(opened ? { was: opened } : {}), facts: cardFacts(),
   }) : null;
   const liveFocus: LiveFocus = photoFocus ?? (step === "where" && (biz.address ?? "").trim() ? { text: (biz.address ?? "").trim().slice(0, 18) }
     : step === "about" && (biz.about ?? "").trim() ? { text: (biz.about ?? "").trim().slice(0, 24) } : { top: true });
@@ -2110,10 +2141,7 @@ function Onboard() {
             <div className="flex items-center gap-3.5 bg-gradient-to-br from-brand-soft via-brand-soft/40 to-surface px-4 py-3.5">
               <label className="relative shrink-0 cursor-pointer" aria-label={T("Your photo", "आपकी photo")}>
                 <span className={`grid h-[72px] w-[72px] place-items-center overflow-hidden rounded-full border-[3px] border-white bg-surface2 shadow-card ${photoErr?.kind === "photo" ? "ring-2 ring-danger" : ""}`}>
-                  {busy === "photo" ? <LoaderCircle className="h-5 w-5 animate-spin text-muted" /> : you.photo ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={you.photo} alt="" className="h-full w-full object-cover" />
-                  ) : <User className="h-8 w-8 text-muted" />}
+                  {busy === "photo" ? <LoaderCircle className="h-5 w-5 animate-spin text-muted" /> : <Pic url={you.photo} fit="object-cover" none={<User className="h-8 w-8 text-muted" />} />}
                 </span>
                 <span className="absolute -bottom-0.5 -right-0.5 grid h-7 w-7 place-items-center rounded-full grad-brand text-white shadow-card"><Camera className="h-3.5 w-3.5" /></span>
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void choose(f, "photo"); }} />
@@ -2207,13 +2235,13 @@ function Onboard() {
           <div className="overflow-hidden rounded-3xl border border-border bg-surface shadow-card">
           <div className="flex items-start gap-3.5 bg-gradient-to-br from-brand-soft via-brand-soft/40 to-surface px-4 py-3.5">
             <label className="relative mt-1 shrink-0 cursor-pointer" aria-label={T("Logo", "Logo")}>
-              <span className={`grid h-16 w-16 place-items-center overflow-hidden rounded-2xl border-[3px] border-white bg-surface2 shadow-card ${photoErr?.kind === "logo" ? "ring-2 ring-danger" : ""}`}>
-                {busy === "logo" ? <LoaderCircle className="h-5 w-5 animate-spin text-muted" /> : biz.logo ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={biz.logo} alt="" className="h-full w-full object-contain" />
-                ) : <span className="text-[10px] font-bold uppercase tracking-wide text-muted">Logo</span>}
+              {/* The camera sits on the picture's corner, not on the size written under it. */}
+              <span className="relative mx-auto block h-16 w-16">
+                <span className={`grid h-16 w-16 place-items-center overflow-hidden rounded-2xl border-[3px] border-white bg-surface2 shadow-card ${photoErr?.kind === "logo" ? "ring-2 ring-danger" : ""}`}>
+                  {busy === "logo" ? <LoaderCircle className="h-5 w-5 animate-spin text-muted" /> : <Pic url={biz.logo} fit="object-contain" none={<span className="text-[10px] font-bold uppercase tracking-wide text-muted">Logo</span>} />}
+                </span>
+                <span className="absolute -bottom-1 -right-1 grid h-6 w-6 place-items-center rounded-full grad-brand text-white shadow-card"><Camera className="h-3 w-3" /></span>
               </span>
-              <span className="absolute -bottom-1 -right-1 grid h-6 w-6 place-items-center rounded-full grad-brand text-white shadow-card"><Camera className="h-3 w-3" /></span>
               <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void choose(f, "logo"); }} />
               {/* The logo's size, so one can be made to fit (owner, 13 Nov 2026). */}
               <span className="mt-1 block text-center text-[10px] font-medium leading-tight text-muted">Logo<br />600 × 600 px</span>

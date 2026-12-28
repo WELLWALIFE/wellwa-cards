@@ -52,6 +52,83 @@ test("the GST number of the set-up reaches the card; without one the card keeps 
   assert.equal(applySetup(card(), { ...s, gstin: "07ABCDE1234F1Z5" }).gstin, "07ABCDE1234F1Z5");
   assert.equal(applySetup(card(), s).gstin, "06ABCDE1234F1Z5");
 });
+// Live test, 28 Dec 2026: one full stop in "About us" of the website editor, and Save also laid the account's name, logo, address and
+// GST number over the website's own.
+{
+  const site = () => card({ company: "Asha Silk", name: "Asha", gstin: undefined, about: "Silk since 1990", site: { enabled: true, logoUrl: "https://x.in/site.png" }, avatarUrl: "https://x.in/site.png",
+    pages: [{ slug: "home", blocks: [{ id: "a", kind: "about", title: "About", body: "Silk since 1990" }] }, { slug: "contact", blocks: [{ id: "c", kind: "contact", title: "Contact" }] }] });
+  const was = { name: "Asha Devi", business: "Asha Silk Private Limited", gstin: "06ABCDE1234F1Z5", phone: "9000000001", whatsapp: "", phone2: "", email: "", map: "", upi: "asha@okaxis", instagram: "", facebook: "", youtube: "", photo: null, logo: "https://x.in/site.png", screen: "about" };
+  const facts = { about: "Silk since 1990", oldAbout: "Silk since 1990", hours: "Mon–Sat 10 AM – 8 PM", oldHours: "Mon–Sat 10 AM – 8 PM", address: "704 Palm Court, Gurgaon", oldAddress: "704 Palm Court, Gurgaon", map: "", banner: "", oldBanner: "", photos: [], oldPhotos: [], designation: "", oldDesignation: "" };
+  const form = (more = {}) => ({ name: was.name, business: was.business, gstin: was.gstin, photo: null, logo: was.logo, phone: was.phone, whatsapp: "", phone2: "", oldPhoto: null, oldLogo: "https://x.in/account.png", was, facts, ...more });
+  const kinds = (c) => c.pages.flatMap((p) => p.blocks).map((b) => b.kind);
+
+  test("a focused edit writes only what was changed in it", () => {
+    const n = applySetup(site(), form({ facts: { ...facts, about: "Silk since 1990." } }));
+    const want = site(); want.about = "Silk since 1990."; want.pages[0].blocks[0].body = "Silk since 1990.";
+    assert.deepEqual(n, want);
+  });
+  test("a changed name, number, logo or GST number reaches the website, each alone", () => {
+    const one = (more, w = {}) => applySetup(site(), form({ ...more, was: { ...was, ...w } }));
+    assert.equal(one({ business: "Asha Silk House" }).company, "Asha Silk House");
+    assert.equal(one({ business: "Asha Silk House" }).name, "Asha");
+    assert.equal(one({ gstin: "07ABCDE1234F1Z5" }).gstin, "07ABCDE1234F1Z5");
+    assert.equal("gstin" in applySetup(card(), form({ gstin: "" })), false);                        // the box was emptied
+    const logo = one({ logo: "https://x.in/new.png" });
+    assert.equal(logo.site.logoUrl, "https://x.in/new.png"); assert.equal(logo.avatarUrl, "https://x.in/new.png"); assert.equal(logo.gstin, undefined);
+    const tel = one({ phone: "9000000002" }, { screen: "you" }).links;
+    assert.deepEqual(tel.map((l) => l.value), ["+919000000002", "+919000000002", "asha@x.in", "asha@okaxis"]);
+    assert.deepEqual(one({ whatsapp: "9000000009" }, { screen: "you" }).links.map((l) => l.value), ["+919812234567", "+919000000009", "asha@x.in", "asha@okaxis"]);
+    assert.deepEqual(one({ phone2: "9000000007" }, { screen: "you" }).links.map((l) => l.value), ["+919812234567", "+919000000007", "+919800000001", "asha@x.in", "asha@okaxis"]);
+    assert.deepEqual(one({ whatsapp: undefined, phone2: undefined }, { whatsapp: "9000000009", screen: "you" }).links, site().links);   // the facts were not read
+  });
+  test("a new photo of the owner does not take the place of the shop's logo", () => {
+    assert.equal(applySetup(site(), form({ photo: "https://x.in/me.jpg", was: { ...was, photo: "https://x.in/me.jpg" } })).avatarUrl, "https://x.in/site.png");
+    assert.equal(applySetup({ ...site(), lead: "business" }, form({ photo: "https://x.in/me2.jpg" })).avatarUrl, "https://x.in/site.png");
+  });
+  test("a section taken off the website does not come back from another screen; Map & timings adds it", () => {
+    assert.deepEqual(kinds(applySetup(site(), form({ facts: { ...facts, about: "New words" } }))), ["about", "contact"]);
+    const w = { ...was, screen: "where" };
+    const stand = applySetup(site(), form({ was: w }));
+    assert.deepEqual(kinds(stand), ["about", "hours", "location", "contact"]);
+    assert.equal(stand.pages[1].blocks[1].address, "704 Palm Court, Gurgaon"); assert.equal(stand.company, "Asha Silk"); assert.equal(stand.gstin, undefined);
+    assert.deepEqual(kinds(applySetup(site(), form({ was: w, facts: { ...facts, hours: "Mon–Sat 9 AM – 6 PM" } }))), ["about", "hours", "contact"]);
+    assert.deepEqual(kinds(applySetup(site(), form({ was: w, facts: { ...facts, address: "12 MG Road, Rewari" } }))), ["about", "location", "contact"]);
+    assert.deepEqual(kinds(applySetup(site(), form({ was: { ...was, screen: "trade" }, facts: { ...facts, address: "704 Palm Court, Delhi" } }))), ["about", "contact"]);
+  });
+  test("saved without any change, the About screen adds the GST number and logo the website has none of", () => {
+    const bare = { ...site(), site: { enabled: true } };
+    const n = applySetup(bare, form({ logo: "https://x.in/account.png", was: { ...was, logo: "https://x.in/account.png" } }));
+    assert.equal(n.gstin, "06ABCDE1234F1Z5"); assert.equal(n.site.logoUrl, "https://x.in/account.png"); assert.equal(n.company, "Asha Silk");
+    assert.equal(applySetup(site(), form()).site.logoUrl, "https://x.in/site.png");
+  });
+  test("UPI and social: the changed one goes on or off, the website's others stay", () => {
+    const c = card({ links: [...card().links, { type: "instagram", value: "https://instagram.com/ownpage" }] }), w = { ...was, screen: "extras" };
+    const pay = { upi: "asha@okaxis", instagram: "", facebook: "", youtube: "" };
+    const val = (x, t) => x.links.find((l) => l.type === t)?.value;
+    const fb = applySetup(c, form({ was: w, facts: { ...facts, ...pay, facebook: "ashasilk" } }));
+    assert.equal(val(fb, "facebook"), "https://facebook.com/ashasilk"); assert.equal(val(fb, "instagram"), "https://instagram.com/ownpage"); assert.equal(val(fb, "upi"), "asha@okaxis");
+    assert.equal(val(applySetup(c, form({ was: w, facts: { ...facts, ...pay, upi: "" } })), "upi"), undefined);
+    assert.deepEqual(applySetup(c, form({ was: w, facts: { ...facts, ...pay } })).links, c.links);
+    const none = applySetup({ ...c, links: [] }, form({ was: { ...w, instagram: "ashasilk" }, facts: { ...facts, ...pay, instagram: "ashasilk" } }));
+    assert.deepEqual(none.links.map((l) => l.value), ["asha@okaxis", "https://instagram.com/ashasilk"]);
+  });
+  test("a new address changes the main one, never another branch's", () => {
+    const two = (a) => ({ ...site(), pages: [{ slug: "contact", blocks: [{ id: "1", kind: "location", title: "Shop", address: a }, { id: "2", kind: "location", title: "Branch", address: "Sector 5, Rohtak", mapUrl: "https://maps.app.goo.gl/b" }] }] });
+    const at = (x) => x.pages[0].blocks.map((b) => [b.address, b.mapUrl]);
+    const w = { ...was, screen: "where" }, f = { ...facts, address: "12 MG Road, Rewari", map: "https://maps.app.goo.gl/new" };
+    assert.deepEqual(at(applySetup(two("704 Palm Court, Gurgaon"), form({ was: w, facts: f }))), [["12 MG Road, Rewari", "https://maps.app.goo.gl/new"], ["Sector 5, Rohtak", "https://maps.app.goo.gl/b"]]);
+    assert.deepEqual(at(applySetup(two("Gurgaon"), form({ was: w, facts: f }))), [["12 MG Road, Rewari", "https://maps.app.goo.gl/new"], ["Sector 5, Rohtak", "https://maps.app.goo.gl/b"]]);
+    // The city changed on "Kind of work": it follows where the website shows the old address, not over other words.
+    const t = { ...was, screen: "trade" }, g = { ...facts, address: "704 Palm Court, Delhi" };
+    assert.equal(at(applySetup(two("704 Palm Court, Gurgaon"), form({ was: t, facts: g })))[0][0], "704 Palm Court, Delhi");
+    assert.equal(at(applySetup(two("Near Metro, Gurgaon"), form({ was: t, facts: g })))[0][0], "Near Metro, Gurgaon");
+  });
+  test("the About the AI wrote again for a new name keeps off words the website has of its own", () => {
+    const t = { ...was, screen: "trade" };
+    assert.equal(applySetup(site(), form({ was: t, facts: { ...facts, about: "AI words", oldAbout: "Older words" } })).about, "Silk since 1990");
+    assert.equal(applySetup(site(), form({ was: t, facts: { ...facts, about: "AI words" } })).about, "AI words");
+  });
+}
 test("jewellery settings take the account's facts into empty boxes, with the GSTIN's state", () => {
   const f = fillJwSetup(DEFAULT_JW_SETUP, { phone: "9812234567", address: "12 MG Road", gstin: "06ABCDE1234F1Z5", upi: "a@okaxis" });
   assert.deepEqual(f.filled, ["phone", "address", "gstin", "bank"]); assert.equal(f.setup.stateCode, "06"); assert.equal(f.setup.bank, "UPI: a@okaxis");

@@ -155,48 +155,68 @@ function hoursRows(text: string): { day: string; time: string }[] {
   });
 }
 
+/** What a focused edit (Card & Website → Edit → one screen) opened with, in the words Save sends. */
+export type SetupWas = { name: string; business: string; gstin: string; phone: string; whatsapp: string; phone2: string; email: string; map: string; upi: string; instagram: string; facebook: string; youtube: string; photo: string | null; logo: string | null; /** the screen that is open */ screen: string };
+export type SetupApply = { name: string; business: string; photo: string | null; logo: string | null; phone: string; /** The GST number (undefined = leave the card as it is; "" = take it off, focused edit only). */ gstin?: string; /** Given by a focused edit: only what was CHANGED in it goes onto the card. A website often has its own name, logo or address, and one word corrected in "About" laid the account's older ones over them (live test, 28 Dec 2026). */ was?: SetupWas; /** A separate WhatsApp number and an optional second number (undefined = leave the card as it is). */ whatsapp?: string; phone2?: string; /** The contact email, when one was typed: the card's Email button follows it. */ email?: string; oldPhoto?: string | null; oldLogo?: string | null; facts?: SetupSync };
 /** What the setup's answers make of the card, without saving: the same change Save publishes, so a live window can show it while
- *  the owner types (owner, 24 Oct 2026: "jo change kar raha hai usko sath ke sath dikhana chahiye"). */
-export type SetupApply = { name: string; business: string; photo: string | null; logo: string | null; phone: string; /** The GST number (undefined = leave the card as it is). */ gstin?: string; /** A separate WhatsApp number and an optional second number (undefined = leave the card as it is). */ whatsapp?: string; phone2?: string; /** The contact email, when one was typed: the card's Email button follows it. */ email?: string; oldPhoto?: string | null; oldLogo?: string | null; facts?: SetupSync };
+ *  the owner types (owner, 24 Oct 2026: "jo change kar raha hai usko sath ke sath dikhana chahiye").
+ *  The whole set-up (no `was`) writes everything it holds. A focused edit writes what was changed in it, and nothing else; saved
+ *  without any change, it adds what its screen shows and the website has none of. */
 export function applySetup(c: Card, s: SetupApply): Card {
-  const next = structuredClone(c);
-  if (s.name) next.name = s.name;
-  if (s.business) next.company = s.business;
-  if (s.gstin) next.gstin = s.gstin;
-  const photoChanged = !!s.photo && s.photo !== s.oldPhoto;
-  const logoChanged = !!s.logo && s.logo !== s.oldLogo;
+  const next = structuredClone(c), was = s.was;
+  const moved = (now?: string | null, before?: string | null) => !was || (now ?? "").trim() !== (before ?? "").trim();
+  const sameText = (a?: string, b?: string) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+  if (s.name && moved(s.name, was?.name)) next.name = s.name;
+  if (s.business && moved(s.business, was?.business)) next.company = s.business;
+  if (s.gstin !== undefined && moved(s.gstin, was?.gstin)) { if (s.gstin) next.gstin = s.gstin; else if (was) delete next.gstin; }
+  const photoChanged = !!s.photo && s.photo !== (was ? was.photo : s.oldPhoto);
+  const logoChanged = !!s.logo && s.logo !== (was ? was.logo : s.oldLogo);
+  if (was?.screen === "about" && !logoChanged && !moved(s.gstin, was.gstin) && !moved(s.facts?.about, s.facts?.oldAbout) && !moved(s.facts?.designation, s.facts?.oldDesignation)) {
+    if (s.gstin && !next.gstin) next.gstin = s.gstin;
+    if (s.logo && !next.site?.logoUrl) next.site = { enabled: next.site?.enabled ?? false, ...next.site, logoUrl: s.logo };
+  }
   const showsOld = !c.avatarUrl || c.avatarUrl === s.oldPhoto || c.avatarUrl === s.oldLogo;
   // A shop's card shows its logo, not the owner's face: re-saving the setup must never swap the logo
   // for the personal photo. Only a NEW logo changes such a card's picture.
   const preferLogo = c.lead === "business" && !!s.logo;
-  if (!preferLogo && (photoChanged || (s.photo && showsOld))) { next.avatarUrl = s.photo!; next.avatarShape = "circle"; }
+  if (was) {
+    // A new logo also goes where the card's picture is the old logo.
+    if (photoChanged && !preferLogo) { next.avatarUrl = s.photo!; next.avatarShape = "circle"; }
+    else if (logoChanged && (preferLogo || !s.photo || !c.avatarUrl || c.avatarUrl === s.oldLogo || c.avatarUrl === was.logo)) { next.avatarUrl = s.logo!; next.avatarShape = "square"; }
+  }
+  else if (!preferLogo && (photoChanged || (s.photo && showsOld))) { next.avatarUrl = s.photo!; next.avatarShape = "circle"; }
   else if ((preferLogo || !s.photo) && (logoChanged || (s.logo && showsOld))) { next.avatarUrl = s.logo!; next.avatarShape = "square"; }
-  if (s.logo) next.site = { enabled: next.site?.enabled ?? false, ...next.site, logoUrl: s.logo };
-  if (s.phone) {
+  if (s.logo && (!was || logoChanged)) next.site = { enabled: next.site?.enabled ?? false, ...next.site, logoUrl: s.logo };
+  // The WhatsApp number was not read (no internet for a moment): the separate one stays, one that is the mobile follows it.
+  const waNow = (s.whatsapp === undefined ? was?.whatsapp : s.whatsapp) || s.phone;
+  const callNew = moved(s.phone, was?.phone), waNew = moved(waNow, was && (was.whatsapp || was.phone)), secondNew = s.phone2 !== undefined && moved(s.phone2, was?.phone2);
+  if (s.phone && (callNew || waNew || secondNew)) {
     // The first Call link is the mobile; the WhatsApp link is the separate WhatsApp number when there is one; any further Call link is
     // the optional second number — added, kept in step or removed to match what the owner typed (it was copied from the mobile before).
     let seen = 0;
     const links = next.links.flatMap((l) => {
-      if (l.type === "whatsapp") return [{ ...l, value: `+91${s.whatsapp || s.phone}` }];
+      if (l.type === "whatsapp") return [waNew ? { ...l, value: `+91${waNow}` } : l];
       if (l.type !== "phone") return [l];
       seen += 1;
-      if (seen === 1) return [{ ...l, value: `+91${s.phone}` }];
-      return s.phone2 === undefined ? [l] : s.phone2 ? [{ ...l, value: `+91${s.phone2}` }] : [];
+      if (seen === 1) return [callNew ? { ...l, value: `+91${s.phone}` } : l];
+      return !secondNew ? [l] : s.phone2 ? [{ ...l, value: `+91${s.phone2}` }] : [];
     });
-    if (s.phone2 && seen < 2) {
+    if (s.phone2 && secondNew && seen < 2) {
       const at = links.findIndex((l) => l.type === "phone");
       if (at >= 0) links.splice(at + 1, 0, { id: uid(), type: "phone", label: "Call", value: `+91${s.phone2}` });
     }
     next.links = links;
   }
-  if (s.email) next.links = next.links.map((l) => (l.type === "email" ? { ...l, value: s.email! } : l));
+  if (s.email && moved(s.email, was?.email)) next.links = next.links.map((l) => (l.type === "email" ? { ...l, value: s.email! } : l));
   // The focused edits from Card & Website → Edit (owner's call, 7 Oct 2026): what was changed here lands on the live
   // website at once — before, a new timing or about waited for "Write again".
   const f = s.facts;
   if (f) {
     const changed = (a?: string, b?: string) => (a ?? "").trim() !== (b ?? "").trim() && !!(a ?? "").trim();
     const mapBlocks = (fn: (b: CardBlock) => CardBlock) => { next.pages = next.pages.map((p) => ({ ...p, blocks: p.blocks.map(fn) })); };
-    if (changed(f.about, f.oldAbout)) {
+    // Written again on another screen (the AI does it for a new name or trade): it follows only where the website shows the old one.
+    const aboutThere = next.pages.flatMap((p) => p.blocks).find((b) => b.kind === "about")?.body || next.about || "";
+    if (changed(f.about, f.oldAbout) && (!was || was.screen === "about" || !aboutThere.trim() || sameText(aboutThere, f.oldAbout))) {
       next.about = f.about!.trim();
       let first = true;
       mapBlocks((b) => (b.kind === "about" && first ? (first = false, { ...b, body: f.about!.trim() }) : b));
@@ -212,20 +232,29 @@ export function applySetup(c: Card, s: SetupApply): Card {
       const hiFaq = next.language === "hi";
       mapBlocks((b) => (b.kind === "faq" ? { ...b, items: b.items.map((it) => (isTime(it.q ?? "", it.a ?? "") ? { ...it, a: hiFaq ? `हमारा समय: ${line}।` : `Our timings: ${line}.` } : it)) } : b));
     }
-    if (changed(f.address, f.oldAddress)) mapBlocks((b) => (b.kind === "location" ? { ...b, address: f.address!.trim() } : b));
+    // The address and the map pin are the business's own: another branch's address on the website keeps its words and its pin.
+    const places = [...next.pages.filter((p) => !p.hidden), ...next.pages.filter((p) => p.hidden)].flatMap((p) => p.blocks).filter((b): b is Extract<CardBlock, { kind: "location" }> => b.kind === "location");
+    const showsOldPlace = places.some((b) => sameText(b.address, f.oldAddress)), mainPlace = showsOldPlace ? f.oldAddress : places[0]?.address;
+    const mainIds = new Set(places.filter((b) => sameText(b.address, mainPlace)).map((b) => b.id));
+    // Only "Map & timings" shows the address; a city changed on another screen follows where the website has the old address.
+    const onPlace = !was || was.screen === "where";
+    if (changed(f.address, f.oldAddress) && (onPlace || showsOldPlace)) mapBlocks((b) => (b.kind === "location" && mainIds.has(b.id) ? { ...b, address: f.address!.trim() } : b));
     // A website made without a timings or address section (found on the live walk, 24 Oct 2026: the owner filled both and nothing showed,
     // and "Map & timings" never turned ✓) gets one, on its Contact page (else the first page) — the same blocks a fresh build makes.
     const shown = next.pages.filter((p) => !p.hidden);
     const hasKind = (k: CardBlock["kind"]) => shown.some((p) => p.blocks.some((b) => b.kind === k));
     const host = shown.find((p) => p.slug === "contact") ?? shown.find((p) => p.slug === "home") ?? shown[0];
     const hiCard = next.language === "hi";
-    const map = (f.map ?? "").trim();
+    const map = (f.map ?? "").trim(), mapNew = !!map && moved(map, was?.map);
+    // In a focused edit a missing section comes with its new answer, or when "Map & timings" is saved as it stands; never from another screen.
+    const hoursNew = changed(f.hours, f.oldHours), placeNew = onPlace && (changed(f.address, f.oldAddress) || mapNew);
+    const asItStands = !was || (onPlace && !hoursNew && !placeNew);
     if (host) {
       const at = () => { const i = host.blocks.findIndex((b) => b.kind === "contact"); return i < 0 ? host.blocks.length : i; };
-      if ((f.hours ?? "").trim() && !hasKind("hours")) host.blocks.splice(at(), 0, { id: uid(), kind: "hours", title: hiCard ? "खुलने का समय" : "Opening hours", rows: hoursRows(f.hours!) });
-      if (((f.address ?? "").trim() || map) && !hasKind("location")) host.blocks.splice(at(), 0, { id: uid(), kind: "location", title: hiCard ? "पता" : "Find us", address: (f.address ?? "").trim(), ...(map ? { mapUrl: map } : {}) });
+      if ((f.hours ?? "").trim() && !hasKind("hours") && (asItStands || hoursNew)) host.blocks.splice(at(), 0, { id: uid(), kind: "hours", title: hiCard ? "खुलने का समय" : "Opening hours", rows: hoursRows(f.hours!) });
+      if (((f.address ?? "").trim() || map) && !hasKind("location") && (asItStands || placeNew)) host.blocks.splice(at(), 0, { id: uid(), kind: "location", title: hiCard ? "पता" : "Find us", address: (f.address ?? "").trim(), ...(map ? { mapUrl: map } : {}) });
     }
-    if (map) mapBlocks((b) => (b.kind === "location" && b.mapUrl !== map ? { ...b, mapUrl: map } : b));
+    if (map) mapBlocks((b) => (b.kind === "location" && mainIds.has(b.id) && b.mapUrl !== map && (mapNew || (asItStands && !b.mapUrl)) ? { ...b, mapUrl: map } : b));
     // UPI and social links typed on "UPI & social" reach the card's buttons (they were only read at the first build; found on the live walk).
     const setLink = (type: CardLink["type"], label: string, value: string | undefined) => {
       if (value === undefined) return;
@@ -234,11 +263,18 @@ export function applySetup(c: Card, s: SetupApply): Card {
       if (at >= 0) next.links = next.links.map((l, i) => (i === at ? { ...l, value } : l));
       else next.links = [...next.links, { id: uid(), type, label, value }];
     };
-    if (map) setLink("location", "Google Maps", mapLink(map) || undefined);
-    setLink("upi", "UPI", f.upi === undefined ? undefined : f.upi.trim().toLowerCase());
-    setLink("instagram", "Instagram", f.instagram === undefined ? undefined : socialUrl("instagram", f.instagram));
-    setLink("facebook", "Facebook", f.facebook === undefined ? undefined : socialUrl("facebook", f.facebook));
-    setLink("youtube", "YouTube", f.youtube === undefined ? undefined : socialUrl("youtube", f.youtube));
+    if (map && (mapNew || (asItStands && !next.links.some((l) => l.type === "location")))) setLink("location", "Google Maps", mapLink(map) || undefined);
+    const PAY = ["upi", "instagram", "facebook", "youtube"] as const;
+    const payNew = PAY.filter((k) => f[k] !== undefined && moved(f[k], was?.[k]));
+    const pay = (k: (typeof PAY)[number]): string | undefined => {
+      const v = f[k];
+      if (v === undefined || !(payNew.includes(k) || (!payNew.length && !!v.trim() && !next.links.some((l) => l.type === k)))) return undefined;
+      return k === "upi" ? v.trim().toLowerCase() : socialUrl(k, v);
+    };
+    setLink("upi", "UPI", pay("upi"));
+    setLink("instagram", "Instagram", pay("instagram"));
+    setLink("facebook", "Facebook", pay("facebook"));
+    setLink("youtube", "YouTube", pay("youtube"));
     if (changed(f.banner, f.oldBanner)) {
       next.coverUrl = f.banner!.trim();
       // The part to keep in view was chosen on the photo that is gone.
