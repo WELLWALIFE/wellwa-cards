@@ -1,10 +1,12 @@
 // One paper: GET it with the papers and bills around it; PATCH to change its details (never its lines), send it on WhatsApp (only on
 // a tap), take goods of a challan back, or cancel it with a reason. A paper is never deleted.
 import { NextResponse } from "next/server";
+import { stopLocked } from "@/lib/books-lock-server";
 import { closedMonths } from "@/lib/gst-filing-server";
 import { istDate } from "@/lib/jewellery-reports";
 import { cleanPhone } from "@/lib/jobs";
 import { msCtx, msDenied, msHas, shopOf } from "@/lib/mobile-server";
+import { restAsService } from "@/lib/poster-server";
 import { advanceLeft, cleanBroken, cleanMeta, paperDef, restLines, takeBack, type PaperMeta } from "@/lib/papers";
 import { around, cancelPaper, claimPaper, goodsBack, hidePaper, mayMake, mayOpen, openAdvances, paperById, paperLink, sendPaper, type Fail } from "@/lib/papers-server";
 
@@ -63,6 +65,11 @@ export async function PATCH(request: Request, { params }: Ctx) {
         const closed = await closedMonths(scope.ownerId);
         if (!closed) return no({ error: "Could not save. Try again.", status: 502 });
         if (closed.gstr3b.includes(istDate(p.created_at).slice(0, 7))) return NextResponse.json({ error: "GSTR-3B of that month is filed, so this paper can no longer be cancelled. Ask your CA how to put it right.", hi: "उस महीने की GSTR-3B भरी जा चुकी है, इसलिए यह काग़ज़ अब रद्द नहीं हो सकता। इसे कैसे ठीक करें, अपने CA से पूछें।" }, { status: 409 });
+      }
+      // Money and goods of a month that is locked in the books stay as they are (docs/ca-books.md).
+      if (p.kind === "debit" || p.kind === "voucher" || (p.kind === "receipt" && p.meta.advance)) {
+        const e = p.kind === "voucher" && p.expense_id ? (await restAsService<{ day: string; created_at: string }[]>(`ms_expenses?id=eq.${p.expense_id}&owner_id=eq.${scope.ownerId}&select=day,created_at&limit=1`)).data?.[0] : undefined;
+        const stop = await stopLocked(scope.ownerId, [e ? { day: e.day, written: e.created_at } : { day: istDate(p.created_at) }]); if (stop) return stop;
       }
       const r = await cancelPaper(scope.ownerId, p, reason, access.name);
       return "error" in r ? no(r) : NextResponse.json({ paper: hidePaper(r.paper, access) });

@@ -5,8 +5,9 @@
 // Messages come in both languages: { error, hi }.
 import { NextResponse } from "next/server";
 import { cleanGstin, cleanHeads, clean2bDocs, isMonth, monthRange, ownName, workMonth } from "@/lib/gst";
+import { stopLocked } from "@/lib/books-lock-server";
 import { closedMonths } from "@/lib/gst-filing-server";
-import { costLines, filledIn, gstMonth, monthsOf, saveMonth, saveTax } from "@/lib/gst-server";
+import { costLines, filledIn, gstMonth, monthsOf, saveMonth, saveTax, taxDays } from "@/lib/gst-server";
 import { inRange } from "@/lib/jewellery-reports";
 import { istDay } from "@/lib/jewellery-server";
 import { buildMsReport } from "@/lib/mobile-reports";
@@ -65,13 +66,14 @@ export async function POST(request: Request) {
       if (!isMonth(month)) return noMonth();
       const patch = { ...(b.opening !== undefined ? { opening: cleanHeads(b.opening) } : {}), ...(b.basis === "books" || b.basis === "2b" ? { basis: b.basis as "books" | "2b" } : {}) };
       if (!Object.keys(patch).length) return nothing();
-      const stop = await closed((f) => f.includes(month)); if (stop) return stop;
+      const stop = (await closed((f) => f.includes(month))) ?? (await stopLocked(o, [{ day: monthRange(month).to }])); if (stop) return stop;
       return (await saveMonth(o, month, patch)) ? NextResponse.json({ ok: true }) : notSaved();
     }
     case "tax": {
       const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 100) as Record<string, unknown>[];
       if (!rows.length) return nothing();
       const stop = await closed((f) => filledIn(o, rows, f)); if (stop) return stop;
+      const days = await taxDays(o, rows); if (!days) return notSaved(); const shut = await stopLocked(o, days); if (shut) return shut;
       let done = 0;
       // Ten at a time: a whole month filled in from the file must not open a hundred connections.
       for (let i = 0; i < rows.length; i += 10) done += (await Promise.all(rows.slice(i, i + 10).map((r) => saveTax(o, { id: r.id, kind: r.kind, gst: r.gst, gstin: r.gstin, no: r.no, day: r.day, total: r.total })))).filter(Boolean).length;

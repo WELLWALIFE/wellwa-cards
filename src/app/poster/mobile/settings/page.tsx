@@ -12,7 +12,7 @@ import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf } from "@/lib/jewellery";
 import { OnlinePayCard } from "@/components/mobile/online-pay-card";
-import { fillSetup, type AccountFacts, BILL_STYLES, MS_RIGHTS, itemMatches, itemTitle, validUpi, type ItemRow, type MsRight, type MsSetup, type MsStaff } from "@/lib/mobile";
+import { fillSetup, type AccountFacts, BILL_STYLES, MS_MANAGER_RIGHTS, MS_RIGHTS, itemMatches, itemTitle, validUpi, type ItemRow, type MsRight, type MsSetup, type MsStaff } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
 
@@ -193,7 +193,7 @@ export default function MobileSettings() {
           <h2 className="text-sm font-bold">{T("Staff rights", "Staff के हक़")}{tip("Tick what each staff login may do here. The owner can always do everything.", "हर staff login यहाँ क्या कर सकता है, tick करें। मालिक हमेशा सब कर सकता है।")}</h2>
           {d.staff.length === 0 && <p className="text-xs text-muted">{T("No staff logins yet. Add them on the Staff screen: ", "अभी कोई staff login नहीं। Staff screen में जोड़ें: ")}<Link href="/poster/staff" className="font-semibold text-brand-ink">Staff</Link></p>}
           {d.staff.map((m) => {
-            const st: MsStaff = s.staff[m.id] ?? { title: m.role === "manager" ? "Manager" : "Counter", rights: (m.role === "manager" ? MS_RIGHTS.map((r) => r.key) : ["bill"]) as MsRight[], store: "", commissionBp: 0, repairBp: 0, target: 0 };
+            const st: MsStaff = s.staff[m.id] ?? { title: m.role === "manager" ? "Manager" : "Counter", rights: (m.role === "manager" ? MS_MANAGER_RIGHTS : ["bill"]) as MsRight[], store: "", commissionBp: 0, repairBp: 0, target: 0 };
             const put = (p: Partial<MsStaff>) => set({ staff: { ...s.staff, [m.id]: { ...st, ...p } } });
             const toggle = (r: MsRight) => set({ staff: { ...s.staff, [m.id]: { ...st, rights: st.rights.includes(r) ? st.rights.filter((x) => x !== r) : [...st.rights, r] } } });
             return (

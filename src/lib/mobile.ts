@@ -43,9 +43,12 @@ export const MS_RIGHTS = [
   { key: "reports", en: "See all bills, day close and money", hi: "सारे बिल, डे क्लोज़ और पैसे देखना" },
   { key: "setup", en: "Change settings", hi: "Settings बदलना" },
   { key: "expense", en: "Write shop expenses", hi: "दुकान के ख़र्चे लिखना" },
+  { key: "books", en: "The CA's work: see all accounts, ask, lock a month", hi: "CA का काम: पूरा हिसाब देखना, सवाल पूछना, महीना lock करना" },
 ] as const;
 export type MsRight = (typeof MS_RIGHTS)[number]["key"];
 export const MS_ALL_RIGHTS: MsRight[] = MS_RIGHTS.map((r) => r.key);
+/** What a manager has when nobody ticked anything: all but the CA's own work. */
+export const MS_MANAGER_RIGHTS: MsRight[] = MS_ALL_RIGHTS.filter((r) => r !== "books");
 
 export type MsSetup = {
   shopName: string; address: string; phone: string;
@@ -411,8 +414,8 @@ export function billMessage(b: Pick<BillRow, "kind" | "code" | "customer_name" |
 
 /* ---------------- returns (credit notes) ---------------- */
 
-/** A line in a bill's payments that is not money: goods that came back (cleared udhaar), or an old phone taken in exchange. */
-export const isReturnAdjust = (p: Pick<Payment, "ref">) => /^(Return|Exchange|Points) /.test(p.ref || "");
+/** A line in a bill's payments that is not money: goods that came back (cleared udhaar), an old phone taken in exchange, points, or the tax (TDS) the customer kept back. */
+export const isReturnAdjust = (p: Pick<Payment, "ref">) => /^(Return|Exchange|Points|TDS) /.test(p.ref || "");
 /** How many of each line of a bill have already come back. */
 export function returnedQty(bill: Pick<BillRow, "lines">, returns: Pick<BillRow, "lines" | "status">[]): number[] {
   const out = (bill.lines ?? []).map(() => 0);

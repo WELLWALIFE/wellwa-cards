@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { BILL_COLS, dayClose, type BillRow } from "@/lib/mobile";
 import { hideBillCost, itemsOf, msCtx, msHas, shopOf, unitCounts } from "@/lib/mobile-server";
+import { asksFor } from "@/lib/books-ca-server";
+import { isCa, seeBooks } from "@/lib/books-server";
 import { addAdvances } from "@/lib/papers";
 import { openAdvances } from "@/lib/papers-server";
 import { istDay } from "@/lib/jewellery-server";
@@ -43,7 +45,7 @@ export async function GET(request: Request) {
   for (const j of list(jobRows as { data: { status: string; due_date: string | null; payments: Payment[] | null; bill_id: string | null }[] | null })) {
     const live = ["received", "repairing", "waiting", "ready"].includes(j.status);
     if (live) { jobs.open += 1; if (j.status === "ready") jobs.ready += 1; else if (j.due_date && j.due_date < today) jobs.late += 1; }
-    if (!j.bill_id && all) for (const p of j.payments ?? []) if (p.at && ist(p.at) === day && p.paise > 0) { close.money[p.mode] = (close.money[p.mode] ?? 0) + p.paise; close.moneyTotal += p.paise; }
+    if (!j.bill_id && all) for (const p of j.payments ?? []) if (p.at && ist(p.at) === day && p.paise) { close.money[p.mode] = (close.money[p.mode] ?? 0) + p.paise; close.moneyTotal += p.paise; }
   }
   const stockOf = (i: { id: string; serial: boolean; qty: number }) => (i.serial ? units[i.id] ?? 0 : i.qty);
   const low = items.filter((i) => i.kind !== "service" && i.low_qty > 0 && stockOf(i) <= i.low_qty).map((i) => ({ id: i.id, name: i.name, brand: i.brand, variant: i.variant, stock: stockOf(i), low: i.low_qty }));
@@ -55,5 +57,7 @@ export async function GET(request: Request) {
     expenses: seeExp ? list(exp as { data: { amount_paise: number }[] | null }).reduce((a, e) => a + e.amount_paise, 0) : null,
     month: access.owner ? null : { sale: list(mine30 as { data: { total_paise: number; kind: string }[] | null }).reduce((a, b) => a + (b.kind === "return" ? -b.total_paise : b.total_paise), 0), target },
     stores: setup.stores.length,
+    // Questions between the owner and the CA that wait for this login (docs/ca-books.md).
+    asks: seeBooks(access) ? await asksFor(scope.ownerId, isCa(access)) : 0,
   });
 }

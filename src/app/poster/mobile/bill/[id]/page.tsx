@@ -20,7 +20,7 @@ import type { MsAccess } from "@/lib/mobile-types";
 import type { GovNum } from "@/lib/gst-files";
 
 /** A payment that can have a receipt of its own: money that came, not a return, exchange or points set against the bill. */
-const hasReceipt = (p: Payment) => p.paise > 0 && !!p.at && !/^(Return|Exchange|Points|Advance) /.test(p.ref || "");
+const hasReceipt = (p: Payment) => p.paise > 0 && !!p.at && !/^(Return|Exchange|Points|TDS|Advance) /.test(p.ref || "");
 
 type Ans = { gov?: GovNum | null; advance?: number; review?: boolean; lead?: string | null; bill: BillRow; setup: MsSetup; access: MsAccess; shop: string; link: string; returned?: number[]; returns?: { id: string; code: string; total_paise: number }[]; from?: { id: string; code: string } | null; error?: string };
 

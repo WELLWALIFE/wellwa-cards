@@ -145,7 +145,7 @@ export const BIZ_APPS: BizApp[] = [
     fields: [NAME({ en: "Staff name", hi: "Staff का नाम" }), PHONE(), F("title", "Month", "महीना", "text", { col: "title", req: true, ph: "December 2026" }),
       F("basic", "Salary ₹", "तनख़्वाह ₹", "money", { req: true }), F("allow", "Allowance / bonus ₹", "भत्ता / bonus ₹", "money"), F("overtime", "Overtime ₹", "Overtime ₹", "money"),
       F("cut", "Cut (leave, fine) ₹", "कटौती (छुट्टी, fine) ₹", "money"), F("advance", "Advance taken ₹", "लिया हुआ advance ₹", "money"),
-      F("day", "Paid on", "कब दिया", "date", { col: "day" }), F("mode", "Paid by", "कैसे दिया", "select", { opts: [["cash", "Cash", "Cash"], ["upi", "UPI", "UPI"], ["bank", "Bank", "Bank"]] }), F("days", "Days worked", "कितने दिन काम किया", "number"), F("pf", "PF / ESI cut ₹", "PF / ESI कटौती ₹", "money")] },
+      F("day", "Paid on", "कब दिया", "date", { col: "day" }), F("mode", "Paid by", "कैसे दिया", "select", { opts: [["cash", "Cash", "Cash"], ["upi", "UPI", "UPI"], ["bank", "Bank", "Bank"]] }), F("days", "Days worked", "कितने दिन काम किया", "number"), F("pf", "PF / ESI cut ₹", "PF / ESI कटौती ₹", "money"), F("tds", "TDS (income tax) cut ₹", "TDS (income tax) कटौती ₹", "money")] },
   { kind: "job", emoji: "🧑‍💼", group: "team", en: "Hiring", hi: "भर्ती", oneEn: "job opening", oneHi: "नौकरी", child: "candidate",
     noteEn: "Need a new person? Write the job once and share its link; people apply with their name and number, and you mark who you called and who you chose.",
     noteHi: "नया व्यक्ति चाहिए? नौकरी एक बार लिखें, लिंक भेजें; लोग नाम और नंबर से apply करें, और आप निशान लगाएँ किसे call किया, किसे चुना।",
@@ -254,10 +254,10 @@ export function formOf(app: BizApp, r: Pick<BizRecord, "title" | "person" | "pho
   }
   return out;
 }
-/** A salary slip's amount to pay: salary + allowance + overtime − cut − advance (paise). */
+/** A salary slip's amount to pay: salary + allowance + overtime − cut − advance − PF / ESI − TDS (paise). */
 export function salaryNet(data: Record<string, string | number>): number {
   const n = (k: string) => Number(data?.[k]) || 0;
-  return Math.max(0, n("basic") + n("allow") + n("overtime") - n("cut") - n("advance") - n("pf"));
+  return Math.max(0, n("basic") + n("allow") + n("overtime") - n("cut") - n("advance") - n("pf") - n("tds"));
 }
 /** "Add to my calendar" for an event (Google Calendar opens with it filled in): an all-day entry on the event's day. */
 export function calendarLink(title: string, day: string, place = "", detail = ""): string {

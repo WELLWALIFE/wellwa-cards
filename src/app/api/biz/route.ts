@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 import { restAsService, userFromRequest } from "@/lib/poster-server";
 import { shopOpen } from "@/lib/mobile-server";
+import { stopSlip } from "@/lib/books-lock-server";
 import { publicNameOf } from "@/lib/public-name";
 import { SOON_KINDS, comingUp, BIZ, cleanRecord, mergePeople, salaryExpense, salaryNet, type BizRecord } from "@/lib/biz";
 import { istDay, linkCustomerPhone } from "@/lib/jewellery-server";
@@ -84,6 +85,8 @@ export async function PATCH(request: Request) {
   }
   else if (app.statuses.some((s) => s[0] === b.status)) patch = { status: b.status };
   else return NextResponse.json({ error: "Nothing to save." }, { status: 400 });
+  // A salary of a month that is locked in the books stays as it is; one of an open month may still be paid (docs/ca-books.md).
+  if (old.kind === "salary") { const stop = await stopSlip(o, old, { ...old, ...(patch as Partial<BizRecord>) }); if (stop) return stop; }
   const r = await restAsService<BizRecord[]>(`biz_records?id=eq.${old.id}&owner_id=eq.${o}&select=${COLS}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }) });
   if (!r.ok || !r.data?.[0]) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 500 });
   let rec = r.data[0];
@@ -115,6 +118,8 @@ export async function DELETE(request: Request) {
   const g = await gate(request); if (!g.me) return g.res;
   const id = new URL(request.url).searchParams.get("id");
   if (!isId(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  const slip = (await restAsService<BizRecord[]>(`biz_records?id=eq.${id}&owner_id=eq.${g.me.id}&kind=eq.salary&select=${COLS}&limit=1`).catch(() => null))?.data?.[0];
+  if (slip) { const stop = await stopSlip(g.me.id, slip, null); if (stop) return stop; }
   // A document's own file goes with it (the private store, api/biz/paper).
   const file = (await restAsService<{ data: Record<string, unknown> | null }[]>(`biz_records?id=eq.${id}&owner_id=eq.${g.me.id}&kind=eq.doc&select=data&limit=1`).catch(() => null))?.data?.[0]?.data?.file;
   const r = await restAsService(`biz_records?id=eq.${id}&owner_id=eq.${g.me.id}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });

@@ -7,6 +7,7 @@ import { BILL_COLS, billTotals, buyerState, returnLines, returnedQty, type BillR
 import { askForReview, prefsOf } from "@/lib/customer-send";
 import { advanceOnBill, billCancelled, openAdvances, receiptOf } from "@/lib/papers-server";
 import { advanceLeft } from "@/lib/papers";
+import { stopLocked } from "@/lib/books-lock-server";
 import { closedMonths } from "@/lib/gst-filing-server";
 import { billNumbers } from "@/lib/gst-server";
 import { istDate } from "@/lib/jewellery-reports";
@@ -73,11 +74,15 @@ export async function PATCH(request: Request, { params }: Ctx) {
         // Its month's GSTR-1 is filed: this bill is in it. Goods that come back go into the return of the month they come back in.
         const closed = await closedMonths(scope.ownerId);
         if (!closed) return NextResponse.json({ error: "Could not save. Try again.", hi: "Save नहीं हुआ। दोबारा कोशिश करें।" }, { status: 502 });
+        const jobOf = async () => (await restAsService<{ id: string }[]>(`ms_jobs?owner_id=eq.${scope.ownerId}&bill_id=eq.${bill.id}&select=id&limit=1`)).data?.[0];
         if (closed.gstr1.includes(istDate(bill.created_at).slice(0, 7))) {
-          const job = (await restAsService<{ id: string }[]>(`ms_jobs?owner_id=eq.${scope.ownerId}&bill_id=eq.${bill.id}&select=id&limit=1`)).data?.[0];
+          const job = await jobOf();
           return NextResponse.json(job ? { error: "GSTR-1 of that month is filed, so this bill can no longer be cancelled. Ask your CA how to put it right.", hi: "उस महीने की GSTR-1 भरी जा चुकी है, इसलिए यह बिल अब रद्द नहीं हो सकता। इसे कैसे ठीक करें, अपने CA से पूछें।" }
             : { error: "GSTR-1 of that month is filed, so this bill can no longer be cancelled. Use “Return items” instead: it goes into this month's GSTR-1.", hi: "उस महीने की GSTR-1 भरी जा चुकी है, इसलिए यह बिल अब रद्द नहीं हो सकता। इसकी जगह “सामान वापसी” करें: वह इस महीने की GSTR-1 में जाएगी।" }, { status: 409 });
         }
+        // Its month is locked in the books (docs/ca-books.md): goods that come back count in the month they come back in.
+        const at = [{ day: istDate(bill.created_at) }], stop = await stopLocked(scope.ownerId, at);
+        if (stop) return stop.status === 409 && !(await jobOf()) ? (await stopLocked(scope.ownerId, at, { en: "Use “Return items” instead: it counts in this month.", hi: "इसकी जगह “सामान वापसी” करें: वह इस महीने में गिनी जाएगी।" })) ?? stop : stop;
       }
       const next = await save({ status: "cancelled", cancel_reason: `${reason} — ${access.name}` });
       // Made from challans: they open again and their goods stay out, so the stock is not touched here.

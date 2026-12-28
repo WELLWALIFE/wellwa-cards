@@ -14,7 +14,7 @@ import { SITE_URL } from "@/lib/site-url";
 import { finYear } from "@/lib/jewellery";
 import { istDay, isUuid, linkCustomerPhone } from "@/lib/jewellery-server";
 import {
-  BILL_COLS, DEFAULT_MS_SETUP, cardLogo, type AccountFacts, ITEM_COLS, MS_ALL_RIGHTS, UNIT_COLS, billInputOf, billMessage, billTotals, cleanCode, cleanMsSetup, pointsBalance, pointsEarned, remindMessage, validUpi,
+  BILL_COLS, DEFAULT_MS_SETUP, cardLogo, type AccountFacts, ITEM_COLS, MS_ALL_RIGHTS, MS_MANAGER_RIGHTS, UNIT_COLS, billInputOf, billMessage, billTotals, cleanCode, cleanMsSetup, pointsBalance, pointsEarned, remindMessage, validUpi,
   type BillKind, type BillLine, type BillRow, type ItemRow, type MsRight, type MsSetup, type UnitRow,
 } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
@@ -84,7 +84,9 @@ export async function msCtx(request: Request, as: string | null): Promise<{ ok: 
   const name = (row?.name || prof || "").trim().slice(0, 60);
   if (scope.role === "owner") return { ok: true, scope, setup, access: { title: "Owner", rights: MS_ALL_RIGHTS, owner: true, name: name || "Owner", store: "", agentId: "", general } };
   const st = row ? setup.staff[row.id] : undefined;
-  const rights: MsRight[] = scope.tasks ? billRights(scope.tasks) : st ? st.rights : scope.role === "manager" ? MS_ALL_RIGHTS : ["bill"];
+  const has: MsRight[] = scope.tasks ? billRights(scope.tasks) : st ? st.rights : scope.role === "manager" ? MS_MANAGER_RIGHTS : ["bill"];
+  // The CA sees everything and changes nothing by that: the two rights to look count only where something is read.
+  const rights: MsRight[] = has.includes("books") && request.method === "GET" ? [...new Set<MsRight>([...has, "reports", "cost"])] : has;
   return { ok: true, scope, setup, access: { title: st?.title || (scope.role === "manager" ? "Manager" : "Counter"), rights, owner: false, name, store: st?.store ?? "", agentId: row?.id ?? "", general } };
 }
 

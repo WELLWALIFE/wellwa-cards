@@ -2,7 +2,10 @@
 // advance, give the phone back (this makes the bill), or return / cancel it (its parts go back on the shelf). Never deleted.
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
+import { locksFor, notSavedNow } from "@/lib/books-lock-server";
+import { isShut } from "@/lib/books-locks";
 import { cleanPayment, type Payment } from "@/lib/jewellery";
+import { istDate } from "@/lib/jewellery-reports";
 import { istDay, isUuid } from "@/lib/jewellery-server";
 import { billTotals } from "@/lib/mobile";
 import { cleanJobFields, jobBillLines, jobOpen, jobStatus, jobTotals, type JobPart, type JobRow, type JobStatus } from "@/lib/mobile-repair";
@@ -109,7 +112,10 @@ export async function PATCH(request: Request, { params }: Ctx) {
       if (open || job.status === "delivered") return NextResponse.json({ error: "An advance is returned only on a job that was returned or cancelled." }, { status: 400 });
       const paid = jobTotals(job).paid;
       if (!paid) return NextResponse.json({ error: "No advance on this job." }, { status: 400 });
-      return out(await saveJob(o, job.id, { payments: [], events: ev(`Advance ${rs(paid)} returned to the customer`) }));
+      // Taken in a month that is locked in the books: that money stays there, and what goes back is money out today.
+      const k = await locksFor(o); if (!k) return notSavedNow();
+      const shut = (job.payments ?? []).some((p) => isShut(k, istDate(p.at || job.created_at)));
+      return out(await saveJob(o, job.id, { payments: shut ? [...job.payments, { mode: "cash", paise: -paid, ref: "Refund", at: new Date().toISOString() }] : [], events: ev(`Advance ${rs(paid)} returned to the customer`) }));
     }
     case "return":
     case "cancel": {

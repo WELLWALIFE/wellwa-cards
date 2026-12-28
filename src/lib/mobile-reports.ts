@@ -82,7 +82,7 @@ export function buildMsReport(bills: BillRow[], jobs: JobLike[], stateCode: stri
     if (inRange(istDate(j.created_at), range)) r.repair.received += 1;
     if (j.status === "delivered" && j.delivered_at && inRange(istDate(j.delivered_at), range)) { r.repair.delivered += 1; r.repair.income += j.labour_paise || 0; }
     // An advance on a job that has no bill yet is money in the drawer; once billed, the bill carries it.
-    if (!j.bill_id) for (const p of j.payments ?? []) { const d = p.at ? istDate(p.at) : ""; if (p.paise > 0 && d && inRange(d, range)) cash(p, 1, d); }
+    if (!j.bill_id) for (const p of j.payments ?? []) { const d = p.at ? istDate(p.at) : ""; if (p.paise && d && inRange(d, range)) cash(p, 1, d); }
   }
   for (const a of advances) { const d = istDate(a.at); if (a.paise > 0 && inRange(d, range)) { cash(a, 1, d); move(d, "in", a.mode, a.paise); } }
   r.net = r.sale - r.returns;

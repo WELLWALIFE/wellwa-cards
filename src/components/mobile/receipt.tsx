@@ -9,7 +9,7 @@ import type { GovNum } from "@/lib/gst-files";
 const day = (d: string) => new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const MODE: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card", bank: "Bank", cheque: "Cheque", other: "Other" };
 
-const payWord = (p: { mode: string; ref: string }, ret: boolean) => /^Razorpay /.test(p.ref) ? "Paid online (Razorpay)" : ret ? `Given back · ${MODE[p.mode] ?? p.mode}` : /^Return /.test(p.ref) ? `Goods returned (${p.ref.slice(7)})` : /^Exchange /.test(p.ref) ? `Old phone taken (${p.ref.slice(9)})` : /^Points /.test(p.ref) ? `Points used (${p.ref.slice(7)})` : /^EMI/.test(p.ref) ? p.ref : `${MODE[p.mode] ?? p.mode}${p.ref ? ` (${p.ref})` : ""}`;
+const payWord = (p: { mode: string; ref: string }, ret: boolean) => /^Razorpay /.test(p.ref) ? "Paid online (Razorpay)" : ret ? `Given back · ${MODE[p.mode] ?? p.mode}` : /^Return /.test(p.ref) ? `Goods returned (${p.ref.slice(7)})` : /^Exchange /.test(p.ref) ? `Old phone taken (${p.ref.slice(9)})` : /^Points /.test(p.ref) ? `Points used (${p.ref.slice(7)})` : /^TDS /.test(p.ref) ? `TDS kept back (${p.ref.slice(4)})` : /^EMI/.test(p.ref) ? p.ref : `${MODE[p.mode] ?? p.mode}${p.ref ? ` (${p.ref})` : ""}`;
 
 /** gov: the e-way bill / e-invoice numbers received for this bill, when there are any (lib/gst-files.ts). */
 export function Receipt({ bill, setup: base, shop, qr = true, gov = null }: { bill: BillRow; setup: MsSetup; shop: string; qr?: boolean; gov?: GovNum | null }) {

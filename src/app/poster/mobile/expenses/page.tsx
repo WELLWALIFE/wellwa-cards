@@ -18,6 +18,7 @@ import { EXPENSE_CATS, expenseCat, storeName, type DayClose, type ExpenseRow, ty
 import { expensesCsvRows } from "@/lib/mobile";
 import { toCsv } from "@/lib/jewellery-reports";
 import type { MsAccess } from "@/lib/mobile-types";
+import { EntryPapers, usePapers } from "@/components/mobile/books-papers";
 
 type Ans = { month: string; today: string; expenses: ExpenseRow[]; byCat: Record<string, number>; total: number; access: MsAccess; setup: MsSetup; error?: string };
 
@@ -38,6 +39,7 @@ export default function ExpensesPage() {
   const [f, setF] = useState({ category: "tea", amount: "", mode: "cash", note: "", day: "" });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
+  const papers = usePapers("kind=expense", ws);
 
   const load = useCallback(async (m: string) => {
     try {
@@ -64,7 +66,7 @@ export default function ExpensesPage() {
   async function remove(id: string) {
     if (!(await confirmSheet({ title: T("Remove this expense?", "यह खर्च हटा दें?"), body: T("It goes out of your accounts and reports. It cannot be brought back.", "यह आपके हिसाब और report से हट जाएगा। वापस नहीं आएगा।"), ok: T("Remove", "हटाएँ"), danger: true, hi }))) return;
     setBusy(true);
-    try { const r = await api<{ error?: string }>(`/api/mobile/expenses${amp}id=${id}`, { method: "DELETE" }); if (!r.ok) setNote({ ok: false, t: r.data?.error || T("Could not remove.", "हटा नहीं पाए।") }); else void load(month); } catch { /* offline */ }
+    try { const r = await api<{ error?: string; hi?: string }>(`/api/mobile/expenses${amp}id=${id}`, { method: "DELETE" }); if (!r.ok) setNote({ ok: false, t: (hi && r.data?.hi) || r.data?.error || T("Could not remove.", "हटा नहीं पाए।") }); else void load(month); } catch { /* offline */ }
     setBusy(false);
   }
 
@@ -125,10 +127,11 @@ export default function ExpensesPage() {
       {d.expenses.length === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("No expenses this month.", "इस महीने कोई ख़र्चा नहीं।")}</p>}
       <div className="space-y-1.5">
         {d.expenses.map((e) => (
-          <div key={e.id} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-sm">
+          <div key={e.id} className="rounded-xl border border-border bg-surface px-3 py-2 text-sm"><div className="flex items-center justify-between gap-2">
             <span className="min-w-0"><span className="font-semibold">{expenseCat(e.category, hi)}</span>{e.note ? <span className="text-muted"> · {e.note}</span> : null}
               <span className="block text-[12px] text-muted">{new Date(`${e.day}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · {e.mode.toUpperCase()} · {e.created_by_name}{d.setup.stores.length ? ` · ${storeName(d.setup, e.store, hi)}` : ""}</span></span>
-            <span className="flex shrink-0 items-center gap-2"><b className="tabular-nums">{inr(e.amount_paise)}</b>{(d.access.owner || can("setup")) && <button type="button" aria-label="Remove" disabled={busy} onClick={() => void remove(e.id)} className="grid h-10 w-10 shrink-0 place-items-center text-muted"><Trash2 className="h-4 w-4" /></button>}</span>
+            <span className="flex shrink-0 items-center gap-2"><b className="tabular-nums">{inr(e.amount_paise)}</b>{(d.access.owner || can("setup")) && <button type="button" aria-label="Remove" disabled={busy} onClick={() => void remove(e.id)} className="grid h-10 w-10 shrink-0 place-items-center text-muted"><Trash2 className="h-4 w-4" /></button>}</span></div>
+            <EntryPapers p={papers} entry={`expense:${e.id}`} hi={hi} add={{ en: "Add a photo of the receipt", hi: "रसीद की photo जोड़ें" }} />
           </div>
         ))}
       </div>

@@ -84,7 +84,8 @@ export function jobTotals(j: Pick<JobRow, "parts" | "labour_paise" | "payments">
   const parts = (j.parts ?? []).reduce((a, p) => a + p.qty * p.price, 0);
   const cost = (j.parts ?? []).reduce((a, p) => a + p.qty * (p.cost || 0), 0);
   const labour = Math.max(0, j.labour_paise || 0);
-  const paid = (j.payments ?? []).reduce((a, p) => a + Math.max(0, p.paise), 0);
+  // A line below zero is an advance given back after its month was locked in the books.
+  const paid = Math.max(0, (j.payments ?? []).reduce((a, p) => a + p.paise, 0));
   return { parts, labour, total: parts + labour, paid, due: parts + labour - paid, cost };
 }
 

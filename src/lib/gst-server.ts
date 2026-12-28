@@ -130,6 +130,17 @@ export async function filledIn(o: string, rows: { id?: unknown; kind?: unknown }
   return (a ? list(a) : []).some((x) => in_(x.bill_date || istDate(x.created_at))) || (b ? list(b) : []).some((x) => !!(x.meta as { gst?: unknown }).gst && in_(istDate(x.created_at)));
 }
 
+/** The days these stand on in the books, as they are and as they would be: a locked month is not changed (lib/books-lock-server.ts). null = not read. */
+export async function taxDays(o: string, rows: { id?: unknown; kind?: unknown; day?: unknown }[]): Promise<{ day: string; written: string }[] | null> {
+  const day = new Map(rows.filter((r) => isUuid(r.id) && typeof r.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.day)).map((r) => [String(r.id), String(r.day)])), ids = (debit: boolean) => rows.filter((r) => (r.kind === "debit") === debit && isUuid(r.id)).map((r) => String(r.id)), p = ids(false), d = ids(true);
+  const [a, b] = await Promise.all([
+    p.length ? restAsService<Pick<Pur, "id" | "bill_date" | "created_at">[]>(`ms_purchases?owner_id=eq.${o}&id=in.(${p.join(",")})&select=id,bill_date,created_at`) : null,
+    d.length ? restAsService<{ created_at: string }[]>(`ms_papers?owner_id=eq.${o}&id=in.(${d.join(",")})&kind=eq.debit&select=created_at`) : null,
+  ]);
+  if ((a && !a.ok) || (b && !b.ok)) return null;
+  return [...(a ? list(a) : []).flatMap((x) => [x.bill_date || istDate(x.created_at), day.get(x.id) ?? ""].filter(Boolean).map((v) => ({ day: v, written: x.created_at }))), ...(b ? list(b) : []).map((x) => ({ day: istDate(x.created_at), written: x.created_at }))];
+}
+
 /** Tax details of one purchase, or of goods sent back; the supplier's GSTIN, bill number and date can be put right with them. */
 export async function saveTax(o: string, b: { id: unknown; kind: unknown; gst: unknown; gstin?: unknown; no?: unknown; day?: unknown; total?: unknown }): Promise<boolean> {
   if (!isUuid(b.id)) return false;

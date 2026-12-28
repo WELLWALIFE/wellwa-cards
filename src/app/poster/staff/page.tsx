@@ -1,7 +1,7 @@
 "use client";
 // Staff (owner, 24 Dec 2026): add a person, tick their work, give them a login — one screen, no codes.
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, Copy, KeyRound, LoaderCircle, Pencil, Plus, RefreshCw, Send, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { api, isLoggedIn } from "@/lib/poster-client";
@@ -49,7 +49,13 @@ export default function StaffPage() {
     const r = await api<Data & { error?: string }>("/api/staff", { fresh: true }).catch(() => null);
     if (r?.ok) { setD(r.data); setErr(""); } else setErr(say(r?.data.error));
   }, [say]);
-  useEffect(() => { void (async () => { if (!(await isLoggedIn())) { router.replace("/login?next=/poster/staff"); return; } await load(); })(); }, [router, load]);
+  // ?add=ca (from the books, docs/ca-books.md) opens the form with that work ticked, once.
+  const asked = useRef(false);
+  useEffect(() => { void (async () => {
+    if (!(await isLoggedIn())) { router.replace("/login?next=/poster/staff"); return; }
+    await load(); const want = asked.current ? undefined : DESIGNATIONS.find((x) => x.en.toLowerCase() === new URLSearchParams(location.search).get("add")); asked.current = true;
+    if (want) setForm({ ...EMPTY, designation: want.en, tasks: want.tasks });
+  })(); }, [router, load]);
 
   const send = async (key: string, method: string, json: Record<string, unknown> | undefined, path = "/api/staff") => {
     setBusy(key); setErr("");
@@ -65,7 +71,7 @@ export default function StaffPage() {
     e.preventDefault(); if (!form) return;
     const { id, name, phone, designation, email, tasks, password } = form;
     const ok = await send("save", id ? "PATCH" : "POST", { ...(id ? { id } : {}), name, phone, designation, email, tasks, ...(password.trim() ? { password } : {}) });
-    if (ok) { setAdded(id ? "" : name.trim()); setForm(null); window.scrollTo({ top: 0 }); }
+    if (ok) { setAdded(id || tasks.join() === "ca" ? "" : name.trim()); setForm(null); window.scrollTo({ top: 0 }); }
   }
   const open = (f: Partial<Form>) => { setErr(""); setReady(null); setAdded(""); setForm({ ...EMPTY, ...f }); window.scrollTo({ top: 0 }); };
   const shown = STAFF_TASKS.filter((t) => !t.module || d?.modules[t.module]);

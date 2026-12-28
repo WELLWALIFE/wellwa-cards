@@ -5,7 +5,7 @@ import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeftRight, Boxes, Files, Wallet, Wrench, ChevronRight, FileText, IndianRupee, Landmark, LoaderCircle, PackagePlus, ReceiptText, Settings2, Target } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, Boxes, Files, Wallet, Wrench, ChevronRight, FileText, IndianRupee, Landmark, LoaderCircle, NotebookText, PackagePlus, ReceiptText, Settings2, Target } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
@@ -20,7 +20,7 @@ import { BillLink } from "@/components/mobile/bill-link";
 import { OfflineBar } from "@/components/mobile/offline-bar";
 import { MobileStartList } from "@/components/mobile/start-list";
 
-type Home = { shop: string; setup: MsSetup; access: MsAccess; today: string; day: string; close: DayClose; items: number; low: { id: string; name: string; brand: string; variant: string; stock: number; low: number }[]; due: { count: number; paise: number }; recent: BillRow[]; jobs?: { open: number; ready: number; late: number }; seeJobs?: boolean; expenses?: number | null; month?: { sale: number; target: number } | null; stores?: number; error?: string };
+type Home = { shop: string; setup: MsSetup; access: MsAccess; today: string; day: string; close: DayClose; items: number; low: { id: string; name: string; brand: string; variant: string; stock: number; low: number }[]; due: { count: number; paise: number }; recent: BillRow[]; jobs?: { open: number; ready: number; late: number }; seeJobs?: boolean; expenses?: number | null; month?: { sale: number; target: number } | null; stores?: number; /** questions of the CA that wait for an answer */ asks?: number; error?: string };
 
 export default function MobileHome() {
   const router = useRouter();
@@ -103,6 +103,7 @@ export default function MobileHome() {
         {can("reports") && <Link href={`/poster/mobile/ledger${q}`} className={`${tile} flex items-center justify-between`}><span><p className="text-[12px] text-muted">{T("Customer account", "ग्राहक का खाता")}</p><p className="text-sm font-bold">{T("Khaata of one customer", "एक ग्राहक का पूरा हिसाब")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
         {can("reports") && <Link href={`/poster/mobile/reports${q}`} className={`${tile} flex items-center justify-between`}><span><p className="text-[12px] text-muted">{T("Reports", "रिपोर्ट")}</p><p className="text-sm font-bold">{T("Month, GST, Excel", "महीना, GST, Excel")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
         {d.setup.gstOn && can("reports") && can("cost") && <Link href={`/poster/mobile/gst${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><Landmark className="h-3 w-3" /> GST</p><p className="text-sm font-bold">{T("To pay, credit, 2B match", "कितना भरना है, credit, मिलान")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
+        {can("reports") && can("cost") && <Link href={`/poster/mobile/books${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><NotebookText className="h-3 w-3" /> {T("Books for your CA", "बही-खाता (CA के लिए)")}</p><p className={`text-sm font-bold ${d.asks ? "text-amber-800" : ""}`}>{d.asks ? T(`Your CA asks: ${d.asks} to answer`, `CA ने पूछा है: ${d.asks} जवाब बाक़ी`) : T("Cash, bank, who owes what", "नक़द, bank, लेना-देना")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
         <Link href={`/poster/mobile/bills${q}`} className={`${tile} flex items-center justify-between`}><span><p className="text-[12px] text-muted">{T("All bills", "सारे बिल")}</p><p className="text-sm font-bold">{T("Search, print, send", "खोजें, print, भेजें")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>
         {d.expenses !== null && d.expenses !== undefined && <Link href={`/poster/mobile/expenses${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><Wallet className="h-3 w-3" /> {T("Expenses & cash book", "ख़र्चे और रोकड़")}</p><p className="text-sm font-bold">{d.expenses > 0 ? `${T("Today", "आज")} ${inr(d.expenses)}` : T("Rent, tea, salary…", "किराया, चाय, तनख़्वाह…")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
         {!!d.stores && can("stock") && <Link href={`/poster/mobile/transfer${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><ArrowLeftRight className="h-3 w-3" /> {T("Stock transfer", "स्टॉक ट्रांसफ़र")}</p><p className="text-sm font-bold">{T("Between branches", "ब्रांचों के बीच")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}

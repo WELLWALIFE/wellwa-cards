@@ -267,7 +267,7 @@ export async function takeMoney(scope: Scope, setup: MsSetup, access: MsAccess, 
 /** The receipt of one payment that is already on a bill; made once. */
 export async function receiptOf(scope: Scope, access: MsAccess, setup: MsSetup, bill: BillRow, at: string, client_id: string | null = null): Promise<PaperRow | null> {
   const p = (bill.payments ?? []).find((x) => x.at === at && x.paise > 0);
-  if (!p || /^(Return|Exchange|Points|Advance) /.test(p.ref || "")) return null;
+  if (!p || /^(Return|Exchange|Points|TDS|Advance) /.test(p.ref || "")) return null;
   const find = async () => list(await restAsService<PaperRow[]>(`ms_papers?owner_id=eq.${scope.ownerId}&kind=eq.receipt&bill_id=eq.${bill.id}&meta->>pay_at=eq.${enc(at)}&select=${PAPER_COLS}&limit=1`))[0] ?? null;
   return (await find()) ?? (await insertPaper(scope.ownerId, setup, "receipt", { party_name: bill.customer_name, party_phone: bill.customer_phone, party_gstin: bill.customer_gstin, party_state: bill.customer_state, total_paise: p.paise, status: "done", bill_id: bill.id, client_id, store: bill.store || "",
     meta: { mode: p.mode, ...(p.ref ? { ref: p.ref } : {}), about: `Bill ${bill.code}`, pay_at: at }, created_by: scope.userId, created_by_name: access.name })) ?? (await find());
