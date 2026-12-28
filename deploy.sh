@@ -125,6 +125,11 @@ answers() { for i in $(seq 1 40); do [ "$(code /api/health)" = 200 ] && [ "$(cod
 [ -s .next.new/BUILD_ID ] || { echo "   !! the uploaded release is not complete (no BUILD_ID): nothing was changed"; exit 1; }
 rm -rf .next.old
 mv .next .next.old && mv .next.new .next || { [ -d .next ] || mv .next.old .next; echo "   !! the folders could not be changed: the old release goes on"; exit 1; }
+# Who has the app open keeps the release they opened, and it asks for a part of itself when that is first needed: with the file gone they
+# saw "Something went wrong here" (28 Dec 2026, on the page where a website is ordered). So the files of the last seven days stay beside
+# the new ones, as hard links (no space). Before the start: the app lists its files once, when it starts.
+( cd .next.old/static && find . -type f -mtime -7 -print0 | xargs -0 -r cp -al -n --parents -t ../../.next/static ) 2>/dev/null
+echo "   script files: $(find .next/static -type f | wc -l), $(find .next.old/static -type f | wc -l) in the release before"
 pm2 restart neuraledge-app >/dev/null 2>&1 </dev/null
 if answers; then echo "   the new release answers"; exit 0; fi
 echo "   !! the new release does not answer: the one before comes back (the new one is kept as .next.bad)"
