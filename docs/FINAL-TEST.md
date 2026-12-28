@@ -155,3 +155,9 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 | 4 | All 341 addresses of the sitemap again | PASS | all 200; 0.6 s on the server itself | |
 | 9 | Jewellery shop | NOT TESTED | locked in @Next_Level: it says so on each screen | |
 | 11 | 121 signed-in screens on a computer, after the papers went live | PASS | no error, blank or sideways scroll; some were slow because of the internet here (0.6 s on the server). Phone width: only the new paper screens looked at this time | |
+| 4 | Real website, "About us": one full stop added and saved, then "Bring back" (28 Dec) | PASS | on 22 pages only that full stop differed; after Bring back the pages were exactly the old ones | |
+| 4 | Real website, Products page: a TEST product added, renamed, new price, no MRP, hidden, shown, deleted (28 Dec) | PASS | right on Home, Products and in the price list at every step; at the end all 22 pages as before | |
+| 9 | New bill for a buyer of another state (28 Dec, not saved) | PASS | the state fills itself from the GSTIN, IGST on the bill | |
+| 11 | 257 public customer pages before and after the deploy of 28 Dec, morning | PASS | 250 the same, 7 changed as wanted | |
+| 4 | An empty box where a photo's file is gone; the assistant offering such a file | repaired | left out of what is shown and offered | 28 Dec, afternoon |
+| 4 | "₹80,000" on one page and "₹80000" on the next | repaired | Indian commas on every page | 28 Dec, afternoon |

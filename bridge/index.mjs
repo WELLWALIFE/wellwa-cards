@@ -33,6 +33,7 @@ import { fileURLToPath } from "node:url";
 import * as baileys from "@whiskeysockets/baileys";
 import { cardDigest, currentNotes } from "./card-digest.mjs";
 import { guardedFetch, originOf } from "./url-guard.mjs";
+import { fileState, goneFilter } from "./gone-files.mjs";
 import { rulesBlock, alertBlock, ownLanguage } from "./ai-rules.mjs";
 import {
   autoTags, bookDays, bookedText, cardAnswer, dayMenu, deskBill, deskDue, deskIntent, deskNothing, deskStatus, formQuestions, formResult, freeSlots,
@@ -256,6 +257,8 @@ async function sendMediaList(jid, media) {
       }
       botSentAt.set(jid, Date.now());
     } catch (e) {
+      // A file of the owner's that is gone from the storage: its link would only say "not found", so nothing goes out for it.
+      if (originOf(url) === originOf(SUPA_URL) && (await fileState(url).catch(() => "unknown")) === "gone") { console.error("[wa] file is gone, not sent:", url); continue; }
       console.error("[wa] media send failed, falling back to link:", url, e?.message ?? e);
       await sock.sendMessage(jid, { text: url + BOT_MARKER }).catch(() => {});
     }
@@ -664,6 +667,9 @@ const knownPlan = () => (cardContext || !config.cardUsername ? ownPlan() : null)
 
 /* ---------------- card context (for AI + leads) ---------------- */
 let cardContext = null;   // {id, owner_id, data}
+// Files that are no longer in the storage are not offered to a customer (bridge/gone-files.mjs); asked again with every refresh of the card.
+const withoutGoneFiles = goneFilter((() => { try { return new URL(SUPA_URL).hostname; } catch { return ""; } })());
+const readyRow = (row) => (row?.data ? { ...row, data: withoutGoneFiles(row.data) } : row);
 let brandTraining = null; // {brand_name, brand_persona, brand_knowledge, brand_faq, brand_domain}
 
 function cardLink() {
@@ -724,7 +730,7 @@ async function refreshCard() {
         config.cardUsername = selected.username;
         config.businessName = selected.data?.company || selected.data?.name || config.businessName;
         saveConfig();
-        cardContext = selected;
+        cardContext = readyRow(selected);
         return;
       }
     }
@@ -734,7 +740,7 @@ async function refreshCard() {
       { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } },
     );
     const rows = await r.json();
-    cardContext = Array.isArray(rows) && rows[0] ? rows[0] : null;
+    cardContext = Array.isArray(rows) && rows[0] ? readyRow(rows[0]) : null;
   } catch { cardContext = null; }
 }
 refreshCard();

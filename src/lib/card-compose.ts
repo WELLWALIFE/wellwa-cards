@@ -9,7 +9,7 @@ import { chosenParts, partsLabel } from "@/lib/trade-parts";
 import type { CardBlock, CardImage, CardLink, CardPage, FaqItem, ProductItem, ServiceItem, SiteStyle, TestimonialItem } from "@/lib/types";
 import type { TemplateCard } from "@/lib/templates";
 import { styleFromReference, styleFromLook, homeOrderFromLook, cleanStyle, SITE_PALETTES, type ReferenceStyle, type MeasuredLook } from "@/lib/site-style";
-import { productName } from "@/lib/card-products";
+import { DETAIL, productName } from "@/lib/card-products";
 import type { CardCopy } from "@/lib/card-ai";
 import type { ProductInfo } from "@/lib/product-lookup";
 import { categoryOf } from "@/lib/poster-categories";
@@ -469,10 +469,9 @@ export function composeCard(input: ComposeInput): { card: TemplateCard; checks: 
     const mrp = p.mrp && p.price && amount(p.mrp) > amount(p.price) ? rupee(p.mrp) : "";
     // The owner writes specifications as "Label: value" lines (the product form's Specifications box); they become the
     // product's specification table, the rest stay benefit lines. Their own table wins over the maker's from the web.
-    const SPEC = /^([^:\n]{1,24}):\s*(\S.{0,54})$/;
     const ownLines = p.benefits.map((x) => x.trim()).filter(Boolean);
-    const ownSpecs = ownLines.flatMap((l) => { const m = l.match(SPEC); return m ? [{ label: m[1].trim(), value: m[2].trim() }] : []; });
-    const ownFeatures = ownLines.filter((l) => !SPEC.test(l));
+    const ownSpecs = ownLines.flatMap((l) => { const m = l.match(DETAIL); return m ? [{ label: m[1].trim(), value: m[2].trim() }] : []; });
+    const ownFeatures = ownLines.filter((l) => !DETAIL.test(l));
     const features = ownFeatures.length ? ownFeatures.slice(0, 6) : (web?.features ?? []).slice(0, 5);
     const specs = (ownSpecs.length ? ownSpecs : web?.specs ?? []).slice(0, 6);
     // The one-line description must not just repeat the price (the AI sometimes writes "₹900 per kg" as the line).

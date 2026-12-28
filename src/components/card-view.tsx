@@ -31,6 +31,7 @@ import { youtubeEmbed, youtubeId } from "@/lib/youtube";
 import { GalleryBrowser } from "@/components/gallery-browser";
 import { asPrograms, galleryInput } from "@/lib/gallery-programs";
 import { splitGlyph } from "@/lib/glyph";
+import { rupeeCommas } from "@/lib/cart";
 
 const quickTypes = ["phone", "whatsapp", "email", "website", "location", "upi"] as const;
 
@@ -684,7 +685,7 @@ function CardGallery({ block, t, hi = false }: { block: Extract<CardBlock, { kin
             <Pic src={all[0].url!} alt={all[0].label} sizes="(min-width: 640px) 448px, 100vw" className="mx-auto w-auto max-w-full h-auto max-h-80 object-contain" />
             {all[0].video && <PlayMark />}
           </button>
-          {all[0].label && <figcaption className="px-3 py-2 text-xs text-muted">{t(all[0].label)}</figcaption>}
+          {all[0].label && <figcaption className="px-3 py-2 text-xs text-muted">{rupeeCommas(t(all[0].label))}</figcaption>}
         </figure>
         {viewer}
       </section>
@@ -720,7 +721,7 @@ function CardGallery({ block, t, hi = false }: { block: Extract<CardBlock, { kin
           ) : (
             <div key={i} className="aspect-square rounded-xl grid place-items-center text-white text-xs font-medium shadow-card"
               style={{ background: `linear-gradient(135deg, ${img.color}, ${img.color}bb)` }}>
-              {t(img.label)}
+              {rupeeCommas(t(img.label))}
             </div>
           ),
         )}
@@ -976,6 +977,7 @@ export function Block({ block, card, theme }: { block: CardBlock; card: Card; th
       );
 
     case "image":
+      if (!block.images.some((i) => i.url)) return null;
       return (
         <section>
           <BlockTitle>{t(block.title)}</BlockTitle>
@@ -983,7 +985,7 @@ export function Block({ block, card, theme }: { block: CardBlock; card: Card; th
             {block.images.map((img, i) => (
               <figure key={i} className="rounded-2xl overflow-hidden border border-border">
                 <Pic src={img.url} alt={img.caption ?? ""} sizes="(min-width: 640px) 448px, 100vw" className="w-full object-contain bg-surface2/50" />
-                {img.caption && <figcaption className="p-2.5 text-xs text-muted">{t(img.caption)}</figcaption>}
+                {img.caption && <figcaption className="p-2.5 text-xs text-muted">{rupeeCommas(t(img.caption))}</figcaption>}
               </figure>
             ))}
           </div>
@@ -1484,7 +1486,7 @@ function ProductCarousel({ images, theme }: { images: CardImage[]; theme: string
           </>
         )}
       </div>
-      {img.caption && <figcaption className="p-2.5 text-xs text-muted text-center">{t(img.caption)}</figcaption>}
+      {img.caption && <figcaption className="p-2.5 text-xs text-muted text-center">{rupeeCommas(t(img.caption))}</figcaption>}
     </figure>
   );
 }

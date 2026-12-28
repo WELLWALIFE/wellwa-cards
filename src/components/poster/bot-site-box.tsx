@@ -98,6 +98,15 @@ export function BotSiteBox({ card, onChanged, siteOnly = false, trainOnly = fals
   const files: BotFile[] = card.botFiles ?? [];
   const imgRef = useRef<HTMLInputElement>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
+  // A file that is no longer in the storage is not sent to customers (bridge/gone-files.mjs): said in its row, so it can be added again.
+  const [gone, setGone] = useState<string[]>([]);
+  const uploads = files.filter((f) => f.kind !== "link").map((f) => f.url).join("\n");
+  useEffect(() => {
+    let on = true;
+    void Promise.all(uploads.split("\n").filter(Boolean).map(async (u) => { const r = await fetch(u, { method: "HEAD" }).catch(() => null); return r?.status === 400 || r?.status === 404 ? u : ""; }))
+      .then((l) => { if (on) setGone(l.filter(Boolean)); });
+    return () => { on = false; };
+  }, [uploads]);
   const [fileBusy, setFileBusy] = useState(false);
   const [labels, setLabels] = useState<Record<string, string>>({});
   async function saveFiles(next: BotFile[], rowUrl?: string) {
@@ -218,6 +227,7 @@ export function BotSiteBox({ card, onChanged, siteOnly = false, trainOnly = fals
                   : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-surface2 text-muted">{f.kind === "link" ? (/youtu/i.test(f.url) ? <PlaySquare className="h-5 w-5" /> : <Link2 className="h-5 w-5" />) : <FileText className="h-5 w-5" />}</span>}
                 <input value={labels[f.url] ?? f.label} onChange={(e) => setLabels({ ...labels, [f.url]: e.target.value })} onBlur={() => { if ((labels[f.url] ?? f.label) !== f.label) void renameFile(f.url); }} maxLength={60} className="min-w-0 flex-1 bg-transparent px-1 text-sm outline-none" placeholder={T("फ़ाइल का नाम, जैसे AlkaFresh 1101 specifications", "File name, e.g. AlkaFresh 1101 specifications")} />
                 <button type="button" onClick={() => removeFile(f.url)} className="p-1.5 text-muted hover:text-danger" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
+                {gone.includes(f.url) && <p className="basis-full px-1 text-xs font-medium text-danger">{T("यह file अब नहीं है, इसलिए ग्राहक को नहीं जाती। इसे हटाकर फिर से जोड़ें।", "This file is no longer there, so it is not sent to customers. Remove it and add it again.")}</p>}
                 {rowErr?.url === f.url && <p role="alert" className="basis-full px-1 text-xs font-medium text-danger">{rowErr.text}</p>}
               </li>
             ))}

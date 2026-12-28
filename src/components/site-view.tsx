@@ -49,6 +49,7 @@ import { catalogLabel, ctaLabel as recipeCta, recipeFor } from "@/lib/site-recip
 import { SiteHeader, HEAD_CSS } from "@/components/site-head";
 import { flatMenu, headerOf, homePartLive, menuTargets, resolveMenu } from "@/lib/site-header";
 import { openLink, scrollToPart } from "@/lib/menu-target";
+import { rupeeCommas } from "@/lib/cart";
 import { BackToTop, ClosingFacts, FaqAsk, HoursList, PROOF_CSS, ReviewBy, SOCIAL_TYPES, VisitPanel, tidyBlurb } from "@/components/site-proof";
 import { AdvancedSite } from "@/components/site-adv";
 import { BasicDrafts } from "@/components/site-adv/draft-host";
@@ -1896,7 +1897,7 @@ function Pulled({ section: s, index, card, theme, ink, waHref, go, links, hrefFo
               <button key={i} type="button" onClick={() => setZoom({ images: imgs.map((x) => x.url!), i, alt: g.label })} className={`group relative overflow-hidden rounded-2xl border border-border cursor-zoom-in ${i === 0 ? "col-span-2 row-span-2 aspect-square md:aspect-auto" : "aspect-square md:aspect-auto"} ${FOCUS}`}>
                 <Img src={g.url!} alt={g.label} className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none" eager={i < 3} sizes={i === 0 ? "(min-width: 768px) 50vw, 100vw" : "(min-width: 768px) 25vw, 50vw"} slot={gS(g, "photo")} />
                 {g.video && <PlayMark />}
-                {g.label && <span className="absolute inset-x-0 bottom-0 px-3 py-2 text-left text-xs text-white bg-gradient-to-t from-black/60 to-transparent" {...S(gS(g, "caption"))}>{t(g.label)}</span>}
+                {g.label && <span className="absolute inset-x-0 bottom-0 px-3 py-2 text-left text-xs text-white bg-gradient-to-t from-black/60 to-transparent" {...S(gS(g, "caption"))}>{rupeeCommas(t(g.label))}</span>}
               </button>
             ))}
           </div>
@@ -2082,7 +2083,7 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
       const gl = preferredLayouts(card.site?.style?.layouts, { gallery: imgs.length }).gallery ?? galleryLayout(imgs.length);
       const open = (i: number) => setZoom({ images: imgs.map((x) => x.url!), i, alt: imgs[i].label });
       // A YouTube video in the gallery wears a play mark over its still; the viewer plays it (lib/youtube.ts).
-      const cap = (g: { label: string; video?: string }, always = false) => <>{g.video && <PlayMark />}{g.label && <span className={`absolute inset-x-0 bottom-0 px-3 py-2 text-left text-xs text-white bg-gradient-to-t from-black/60 to-transparent ${always ? "" : "opacity-0 group-hover:opacity-100 transition-opacity"}`} {...S(gS(g, "caption"))}>{t(g.label)}</span>}</>;
+      const cap = (g: { label: string; video?: string }, always = false) => <>{g.video && <PlayMark />}{g.label && <span className={`absolute inset-x-0 bottom-0 px-3 py-2 text-left text-xs text-white bg-gradient-to-t from-black/60 to-transparent ${always ? "" : "opacity-0 group-hover:opacity-100 transition-opacity"}`} {...S(gS(g, "caption"))}>{rupeeCommas(t(g.label))}</span>}</>;
       const sceneVisible = bp === "bento" ? 4 : bp === "story" ? imgs.length - (imgs.length % 3) : bp === "shop" ? imgs.length - (imgs.length % 4) : bp === "collage" ? imgs.length - (imgs.length % 5) : bp === "wordmark" ? (imgs.length >= 6 ? Math.min(12, Math.floor(imgs.length / 3) * 3) : 3) : imgs.length;
       // A design's own arrangement takes whole rows (3, 4 or 5 across); the photos left over used to sit behind a "See all" button, so a
       // photo the owner had just added was nowhere on the page (12 Nov 2026). They are shown now, as plain tiles under the arrangement.
@@ -2139,7 +2140,7 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
               <button key={i} type="button" onClick={() => setZoom({ images: imgs.map((x) => x.url!), i, alt: g.label })} className={`group relative block w-full break-inside-avoid cursor-zoom-in rounded-2xl overflow-hidden ${FOCUS}`}>
                 <Img src={g.url!} alt={g.label} className="w-full h-auto transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none" eager={i < 8} sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw" slot={gS(g, "photo")} />
                 {g.video && <PlayMark />}
-                {g.label && <span className="absolute inset-x-0 bottom-0 px-3 py-2 text-left text-xs text-white bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" {...S(gS(g, "caption"))}>{t(g.label)}</span>}
+                {g.label && <span className="absolute inset-x-0 bottom-0 px-3 py-2 text-left text-xs text-white bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" {...S(gS(g, "caption"))}>{rupeeCommas(t(g.label))}</span>}
               </button>
             ))}
           </div>
@@ -2159,7 +2160,7 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
                 <button type="button" onClick={() => setZoom({ images: imgs.map((x) => x.url), i, alt: g.caption ?? block.title })} className={`block w-full cursor-zoom-in rounded-3xl overflow-hidden ${FOCUS}`} style={{ background: "var(--paper-2)" }}>
                   <Img src={g.url} alt={g.caption ?? ""} className={many ? "w-full aspect-[4/3] object-contain p-4" : "w-full h-auto object-contain"} sizes={many ? "(min-width: 768px) 50vw, 100vw" : "(min-width: 1024px) 1024px, 100vw"} slot={kS(block.images, g, "photo")} />
                 </button>
-                {g.caption && <figcaption className="mt-3 text-[15px] text-muted text-center leading-relaxed" {...S(kS(block.images, g, "caption"))}>{t(g.caption)}</figcaption>}
+                {g.caption && <figcaption className="mt-3 text-[15px] text-muted text-center leading-relaxed" {...S(kS(block.images, g, "caption"))}>{rupeeCommas(t(g.caption))}</figcaption>}
               </figure>
             ))}
           </div>
@@ -2175,7 +2176,7 @@ function SiteBlock({ block, index, card, theme, ink, waHref, go, links, hrefFor,
             {imgs.map((g, i) => (
               <figure key={i} className={`${cls.card} overflow-hidden ${CARD_HOVER}`}>
                 <div className="p-img"><button type="button" onClick={() => setZoom({ images: imgs.map((x) => x.url), i, alt: g.caption ?? block.title })} className={`absolute inset-0 p-4 cursor-zoom-in ${FOCUS}`}><FitImg src={g.url} alt={g.caption ?? ""} className="h-full w-full object-contain" eager={i < 3} sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" slot={kS(block.images, g, "photo")} /></button></div>
-                {g.caption && <figcaption className="p-4 text-center font-medium" {...S(kS(block.images, g, "caption"))}>{t(g.caption)}</figcaption>}
+                {g.caption && <figcaption className="p-4 text-center font-medium" {...S(kS(block.images, g, "caption"))}>{rupeeCommas(t(g.caption))}</figcaption>}
               </figure>
             ))}
           </div>

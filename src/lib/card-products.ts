@@ -51,7 +51,11 @@ const priced = (v: unknown) => { const s = text(v); return /^[\d.,]/.test(s) ? `
 const money = (v: unknown) => text(v).replace(/^(?:₹|rs\.?|inr)\s*/i, "").replace(/[,\s]/g, "").toLowerCase();
 
 /** A benefit line written "Label: value" is a detail of the product (the form's Details), as the build reads it (lib/card-compose.ts). */
-const DETAIL = /^([^:\n]{1,24}):\s*(\S.{0,54})$/;
+export const DETAIL = /^([^:\n]{1,32}):\s*(\S.{0,54})$/;
+export const DETAIL_LABEL = 32;
+/** How long the value beside this label can be: the list keeps 80 characters of a line (api/poster/products). */
+export const detailRoom = (label: string) => Math.min(54, 78 - label.length);
+export const detailLine = (label: string, value: string) => { const l = label.trim().slice(0, DETAIL_LABEL).trim(); return `${l}: ${value.trim().slice(0, detailRoom(l))}`; };
 
 /** What the website shows of one product. */
 type Shown = { name: string; price: string; mrp: string; badge: string; images: string[]; features: string[]; specs: SpecRow[]; cta: string; variants: string[]; category: string };
@@ -505,6 +509,6 @@ export function rowOfItem(it: ProductItem): { name: string; price: string; mrp: 
   const bare = (v?: string) => text(v).replace(/^(?:₹|rs\.?|inr)\s*/i, "");
   return {
     name: text(it.name).slice(0, 60), price: bare(it.price), mrp: bare(it.mrp), offer: text(it.badge).slice(0, 60), category: text(it.category).slice(0, 30), photos: onSite(it).images.slice(0, 6),
-    benefits: [...(it.features ?? []).map((x) => text(x).slice(0, 80)).filter(Boolean).slice(0, 6), ...(it.specs ?? []).filter((s) => text(s.label) && text(s.value)).slice(0, 6).map((s) => `${text(s.label).slice(0, 24)}: ${text(s.value).slice(0, 54)}`)],
+    benefits: [...(it.features ?? []).map((x) => text(x).slice(0, 80)).filter(Boolean).slice(0, 6), ...(it.specs ?? []).filter((s) => text(s.label) && text(s.value)).slice(0, 6).map((s) => detailLine(text(s.label), text(s.value)))],
   };
 }

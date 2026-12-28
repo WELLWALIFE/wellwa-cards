@@ -15,10 +15,10 @@ test("no products, sample items and hidden pages give nothing", () => {
   assert.equal(C.catalogueOf(card([item("Plan A")], {}, true)).count, 0);
 });
 
-test("one list under six products; by kind from six up; prices as typed, hidden when the owner hid them", () => {
+test("one list under six products; by kind from six up; prices with Indian commas, hidden when the owner hid them", () => {
   let c = C.catalogueOf(card([item("Fan", { price: "2400", mrp: "3000", images: ["https://x.test/a.jpg", "https://x.test/b.jpg"], desc: "  Quiet   and strong " }), item("Bulb", { price: "₹90 each", mrp: "₹90 each", imageUrl: "javascript:alert(1)", features: ["9 W", "2 year warranty", "cool white"] })]));
   assert.equal(c.groups.length, 1); assert.equal(c.groups[0].name, "");
-  assert.deepEqual(c.groups[0].items[0], { name: "Fan", slug: "p-fan", photo: "https://x.test/a.jpg", price: "₹2400", mrp: "₹3000", desc: "Quiet and strong", badge: "" });
+  assert.deepEqual(c.groups[0].items[0], { name: "Fan", slug: "p-fan", photo: "https://x.test/a.jpg", price: "₹2,400", mrp: "₹3,000", desc: "Quiet and strong", badge: "" });
   assert.deepEqual([c.groups[0].items[1].photo, c.groups[0].items[1].price, c.groups[0].items[1].mrp, c.groups[0].items[1].desc], ["", "₹90 each", "", "9 W · 2 year warranty"]);
   const six = [item("A", { category: "Fans" }), item("B", { category: "Lights" }), item("C", { category: "Fans" }), item("D"), item("E", { category: "Lights" }), item("F", { category: "Fans", price: "100" })];
   c = C.catalogueOf(card(six));

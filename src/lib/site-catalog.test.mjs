@@ -50,6 +50,22 @@ test("prices on: the very same card; prices off: no price or MRP on any product,
   assert.equal(s.pages[0].blocks[1], c.pages[0].blocks[1]);
   assert.equal(c.pages[0].blocks[0].items[0].price, "₹900");   // the stored card is never changed
 });
+test("a price is written one way on every page: Indian commas, also in a price list; the stored card stays as typed", () => {
+  const home = (items, rows = []) => ({ site: { enabled: true }, pages: [{ slug: "home", blocks: [{ id: "a", kind: "product", title: "T", items }, { id: "t", kind: "table", title: "Prices", columns: ["Item", "Price", "About"], rows }] }] });
+  const c = home([{ name: "Aura", price: "₹80000", mrp: "₹125000", variants: [{ name: "8 plate", price: "150000" }, { name: "Any" }] }, { name: "Jug", price: "₹900" }, { name: "Rent", price: "₹1500 / month" }, { name: "Range", price: "₹12000 – ₹15000" }, { name: "Ask", price: "On request" }, { name: "Bag" }],
+    [["Aura", "₹80000", "12000 litre a year, ₹1500 a visit"], ["Model 9011", "₹1,25,000", "9011"]]);
+  const was = JSON.stringify(c), s = shownCard(c), [p, t] = s.pages[0].blocks;
+  assert.deepEqual(p.items[0], { name: "Aura", price: "₹80,000", mrp: "₹1,25,000", variants: [{ name: "8 plate", price: "₹1,50,000" }, { name: "Any" }] });
+  assert.deepEqual(p.items.slice(1).map((i) => i.price), ["₹900", "₹1,500 / month", "₹12,000 – ₹15,000", "On request", undefined]);
+  assert.equal(p.items[1], c.pages[0].blocks[0].items[1]);
+  assert.deepEqual(t.rows, [["Aura", "₹80,000", "12000 litre a year, ₹1500 a visit"], ["Model 9011", "₹1,25,000", "9011"]]);
+  assert.equal(JSON.stringify(c), was);
+  assert.equal(shownCard(s), s);
+});
+test("a card saved long ago, with holes in it, is drawn all the same", () => {
+  for (const c of [{}, { pages: null }, { pages: [] }, { pages: [null, { slug: "x" }, { slug: "y", blocks: [null, { kind: "product" }, { kind: "product", items: [null, { name: "A", variants: null }] }, { kind: "table", rows: [null, [null, 5]] }] }] }]) assert.equal(shownCard(c), c);
+  assert.equal(shownCard({ pages: [{ blocks: [{ kind: "product", items: [{ name: "A", price: 1500 }] }] }] }).pages[0].blocks[0].items[0].price, "₹1,500");
+});
 test("button words: the item's own, then the owner's for all, then the website's own", () => {
   assert.deepEqual(itemButtonLabel(shop(), undefined, "Ask"), { text: "Ask", own: false });
   assert.deepEqual(itemButtonLabel(shop({ btnLabel: "Order now" }), "", "Ask"), { text: "Order now", own: true });

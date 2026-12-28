@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { leadById, messagesFor, eventsFor, templatesFor, markRead, refreshInsights, resolveScope } from "@/lib/crm-server";
 import { isShubhoraSellerCard } from "@/lib/shubhora-page";
+import { withoutGoneFiles } from "@/lib/gone-files";
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
@@ -55,7 +56,7 @@ async function ownerLinks(ownerId: string): Promise<LinkRow[]> {
   const site = c.data?.botSite?.trim();
   if (site && /^https?:\/\//.test(site)) out.push({ label: "Website", url: site, kind: "link" });
   out.push({ label: site ? "V-Card" : "Website", url: site ? withView(await publicCardUrl(c.username, c.id), "card") : await publicCardUrl(c.username, c.id), kind: "link" });
-  for (const f of c.data?.botFiles ?? []) {
+  for (const f of withoutGoneFiles(c.data?.botFiles ?? [])) {
     const url = String(f.url ?? "").trim();
     if (!/^https?:\/\//.test(url) || out.some((o) => o.url === url)) continue;
     out.push({ label: String(f.label ?? "").trim().slice(0, 60) || (f.kind === "link" ? "Link" : "File"), url, kind: String(f.kind ?? "link") });

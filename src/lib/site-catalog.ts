@@ -1,6 +1,7 @@
 // The Products / Services section's own settings (card.site.catalog), set in Website edit → Products / Services (catalog-panel.tsx).
 // One cleaner for the editor, the save route and the website. Nothing stored = the section exactly as it was drawn before.
-import type { Card } from "./types";
+import { priceText, rupeeCommas } from "./cart";
+import type { Card, CardBlock, ProductItem } from "./types";
 
 export type SiteCatalog = {
   /** The small label over the heading ("OUR RANGE"); unset = the website's own "Products" / "Services". */ kicker?: string;
@@ -42,10 +43,37 @@ export function catalogOf(card: Pick<Card, "site">): SiteCatalog | null {
 /** How many items the home section draws. */
 export const catalogCount = (c: SiteCatalog | null | undefined): number => c?.count ?? CATALOG_COUNT_AUTO;
 
-/** The card the website draws from: with prices switched off, every product's price and MRP are taken out here, once, so no page
- *  (home, the list, an item's own page, a whole-page design) can show one. Prices on = the very same card object. */
+/** The list with `f` over every entry; the very same list when none of them changed. */
+function eachOf<T>(list: T[], f: (x: T) => T): T[] {
+  let hit = false;
+  const out = list.map((x) => { const y = f(x); hit ||= y !== x; return y; });
+  return hit ? out : list;
+}
+/** A price on every page alike, however it was typed: "₹80000" and "80000" → "₹80,000" (28 Dec 2026: one page of a website said ₹80,000, the
+ *  next ₹80000). "₹1,299 onwards" and "Ask" stay as written. */
+const priceShown = (p?: string) => (p ? rupeeCommas(priceText(p)) : p);
+const itemShown = (it: ProductItem): ProductItem => {
+  if (!it) return it;
+  const price = priceShown(it.price), mrp = priceShown(it.mrp);
+  const variants = Array.isArray(it.variants) ? eachOf(it.variants, (v) => { const p = priceShown(v?.price); return p === v?.price ? v : { ...v, price: p }; }) : it.variants;
+  return price === it.price && mrp === it.mrp && variants === it.variants ? it : { ...it, ...(price ? { price } : {}), ...(mrp ? { mrp } : {}), ...(variants ? { variants } : {}) };
+};
+/** A cell of a price list that is one amount and nothing else; a cell with words stays as written (its translation is found by them). */
+const cellShown = (c: string) => (/^₹\s?\d{4,}(?:\.\d{1,2})?$/.test(c) ? priceText(c) : c);
+const blockShown = (b: CardBlock): CardBlock => {
+  if (b?.kind === "product" && Array.isArray(b.items)) { const items = eachOf(b.items, itemShown); return items === b.items ? b : { ...b, items }; }
+  if (b?.kind === "table" && Array.isArray(b.rows)) { const rows = eachOf(b.rows, (r) => (Array.isArray(r) ? eachOf(r, cellShown) : r)); return rows === b.rows ? b : { ...b, rows }; }
+  return b;
+};
+
+/** The card the website draws from: every price is written the same way, and with prices switched off every product's price and MRP are
+ *  taken out here, once, so no page (home, the list, an item's own page, a whole-page design) can show one. Nothing to change = the very
+ *  same card object. */
 export function shownCard<T extends Pick<Card, "site" | "pages">>(card: T): T {
-  if (catalogOf(card)?.price !== "off") return card;
+  if (catalogOf(card)?.price !== "off") {
+    const pages = eachOf(card.pages ?? [], (p) => { if (!Array.isArray(p?.blocks)) return p; const blocks = eachOf(p.blocks, blockShown); return blocks === p.blocks ? p : { ...p, blocks }; });
+    return !card.pages || pages === card.pages ? card : { ...card, pages };
+  }
   return { ...card, pages: card.pages.map((p) => ({ ...p, blocks: p.blocks.map((b) => (b.kind === "product" ? { ...b, items: b.items.map((it) => { const { price: _p, mrp: _m, ...rest } = it; void _p; void _m; return rest.variants ? { ...rest, variants: rest.variants.map((v) => { const { price: _v, ...w } = v; void _v; return w; }) } : rest; }) } : b)) })) };
 }
 

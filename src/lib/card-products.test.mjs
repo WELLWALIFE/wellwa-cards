@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createJiti } from "jiti";
 const jiti = createJiti(import.meta.url, { alias: { "@": new URL("../", import.meta.url).pathname } });
-const { applyProducts, productEdits, siteOnly, takeOff, takenOver, sameProducts, rowOfItem, evenOut, listMark, withoutMarks, productName } = await jiti.import("./card-products.ts");
+const { applyProducts, productEdits, siteOnly, takeOff, takenOver, sameProducts, rowOfItem, evenOut, listMark, withoutMarks, productName, DETAIL, detailLine } = await jiti.import("./card-products.ts");
 const { currentNotes } = await import("../../bridge/card-digest.mjs");
 
 const A = "00000000-1111-4000-8000-0001aaaaaaaa", B = "00000000-1111-4000-8000-0002bbbbbbbb", C = "00000000-1111-4000-8000-0003cccccccc";
@@ -78,6 +78,26 @@ test("f) details go to the product's table; lines an earlier sync wrote among th
   const r = row(A, "RO", { benefits: ["Clean water", "Capacity: 20 litre"] });
   assert.deepEqual(plain(items(applyProducts(card([list([item("RO", { features: ["Clean water", "Capacity: 20 litre"], specs: [{ label: "Power", value: "60 W" }] })])]), [r]))[0]), { name: "RO", features: ["Clean water"], specs: [{ label: "Capacity", value: "20 litre" }] });
   assert.deepEqual(items(applyProducts(card([list([item("RO", { features: ["Clean water"], specs: [{ label: "Power", value: "60 W" }] })])]), [r]))[0].specs, [{ label: "Power", value: "60 W" }]);
+});
+test("a detail's name can be 32 characters; a longer one is a point. A line never passes the list's 80 characters", () => {
+  const r = row(A, "Aura", { benefits: ["Dissolved hydrogen estimate: Up to 1,500 ppb", "Good for a family that is as large as this: six people"] });
+  const it = items(applyProducts(card([list([item("Aura", { features: ["Dissolved hydrogen estimate: Up to 1,500 ppb", "Good for a family that is as large as this: six people"] })])]), [r]))[0];
+  assert.deepEqual([it.specs, it.features], [[{ label: "Dissolved hydrogen estimate", value: "Up to 1,500 ppb" }], ["Good for a family that is as large as this: six people"]]);
+  for (const [label, value] of [["Size", "20 litre"], ["L".repeat(32), "v".repeat(90)], ["L".repeat(50), "x"], [" Dissolved hydrogen estimate ", " Up to 1,500 ppb "]]) {
+    const line = detailLine(label, value);
+    assert.ok(line.length <= 80 && DETAIL.test(line), line);
+  }
+  assert.equal(detailLine("Size", "v".repeat(90)).length, "Size: ".length + 54);
+  assert.equal(detailLine(" Dissolved hydrogen estimate ", " Up to 1,500 ppb "), "Dissolved hydrogen estimate: Up to 1,500 ppb");
+  assert.deepEqual(rowOfItem(item("Aura", { specs: [{ label: "Dissolved hydrogen estimate", value: "Up to 1,500 ppb" }] })).benefits, ["Dissolved hydrogen estimate: Up to 1,500 ppb"]);
+});
+test("a mark written when a detail's name was at most 24 characters: at the next look the line moves into the details, the rest stays", () => {
+  const benefits = ["Clean water", "Capacity: 20 litre", "Dissolved hydrogen estimate: Up to 1,500 ppb"], r = row(A, "Aura", { price: "80000", benefits });
+  // As it stood on the owner's website on 28 Dec 2026, with the mark that version wrote.
+  const old = item("Aura", { price: "₹80000", features: ["Clean water", benefits[2]], specs: [{ label: "Capacity", value: "20 litre" }], desc: "Own words", from: "aaaaaaaa.tkce.uzvb.ntfp.ntfp.ntfp.o3m.z7rz.ntfp.ntfp.ntfp" });
+  const c = card([list([old])]), out = applyProducts(c, [r]), it = items(out)[0];
+  assert.deepEqual([it.features, it.specs, it.desc], [["Clean water"], [{ label: "Capacity", value: "20 litre" }, { label: "Dissolved hydrogen estimate", value: "Up to 1,500 ppb" }], "Own words"]);
+  assert.equal(applyProducts(out, [r]), out);
 });
 test("g) the kinds the website is sorted by follow the list, by the same rule as the build", () => {
   const rows = [row(A, "Kurta", { category: "Men" }), row(B, "Shirt", { category: "Men" }), row(C, "Saree", { category: "Women" }), row("dddddddd-1", "Suit", { category: "Women" })];

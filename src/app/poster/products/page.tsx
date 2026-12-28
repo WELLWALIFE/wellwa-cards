@@ -15,7 +15,7 @@ import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { dropStaleLocal } from "@/lib/local-reset";
 import { fetchMyCardsStrict, publishCard } from "@/lib/cloud";
 import { syncProductsToCard, setupCard } from "@/lib/card-personalize";
-import { rowOfItem, siteOnly, takeOff, takenOver, type ProductSync } from "@/lib/card-products";
+import { DETAIL, DETAIL_LABEL, detailLine, detailRoom, rowOfItem, siteOnly, takeOff, takenOver, type ProductSync } from "@/lib/card-products";
 import { isShubhoraSellerCard } from "@/lib/shubhora-page";
 import { LiveWindow, type LiveFocus } from "@/components/poster/live-window";
 import type { Card as LiveCard, CardBlock as LiveBlock, ProductItem } from "@/lib/types";
@@ -43,14 +43,13 @@ type Draft = { id?: string; name: string; photo_url: string | null; benefits: st
 const rowOf = (d: Omit<Draft, "site">): ProductSync => ({ name: d.name, brand: d.brand, price: d.price, mrp: d.mrp, offer: d.offer, benefits: d.benefits.split("\n"), photo_url: d.photo_url, photos: d.photos, cta_label: d.cta_label, variants: (d.variantText ?? "").split(/[,،\n]/) });
 
 /** A detail (size, material…) is one benefit line written "Label: value" (no new column: the poster and the website both read the same lines). */
-const SPEC_RE = /^([^:\n]{1,24}):\s*(\S.{0,54})$/;
 type SpecRow = { label: string; value: string };
-const specsOf = (text: string): SpecRow[] => text.split("\n").map((l) => l.trim()).flatMap((l) => { const m = l.match(SPEC_RE); return m ? [{ label: m[1].trim(), value: m[2].trim() }] : []; });
-const benefitText = (text: string) => text.split("\n").filter((l) => !SPEC_RE.test(l.trim())).join("\n");
+const specsOf = (text: string): SpecRow[] => text.split("\n").map((l) => l.trim()).flatMap((l) => { const m = l.match(DETAIL); return m ? [{ label: m[1].trim(), value: m[2].trim() }] : []; });
+const benefitText = (text: string) => text.split("\n").filter((l) => !DETAIL.test(l.trim())).join("\n");
 /** The benefit lines as typed (kept raw in the box so Enter and half-typed lines survive) + the specification rows, within the server's
  *  limits: 12 lines of 80 characters, the specs first in line (a spec is cut by the limit last, never mid-row). */
 const joinBenefits = (benefits: string, rows: SpecRow[]) => {
-  const specs = rows.filter((r) => r.label.trim() && r.value.trim()).slice(0, 6).map((r) => `${r.label.trim().slice(0, 24)}: ${r.value.trim().slice(0, 54)}`);
+  const specs = rows.filter((r) => r.label.trim() && r.value.trim()).slice(0, 6).map((r) => detailLine(r.label, r.value));
   const lines = benefits.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => l.slice(0, 80)).slice(0, Math.max(0, 12 - specs.length));
   return [...lines, ...specs].join("\n");
 };
@@ -764,8 +763,8 @@ export default function ProductsPage() {
                 <span className="block text-xs font-semibold">{C("Details", "Details")} <span className="font-normal text-muted">({C("optional · size, material, finish…", "optional · size, material, finish…")})</span></span>
                 {specRows.map((r, k) => (
                   <div key={k} className="flex items-center gap-1.5">
-                    <input className={`${inp} min-w-0 flex-1`} placeholder={C("e.g. Size", "जैसे Size")} value={r.label} maxLength={24} onChange={(e) => { const rows = specRows.map((x, n) => (n === k ? { ...x, label: e.target.value } : x)); setSpecRows(rows); setDraft({ ...draft, benefits: joinBenefits(benText, rows) }); }} />
-                    <input className={`${inp} min-w-0 flex-[1.4]`} placeholder={C("e.g. 20 litre", "जैसे 20 litre")} value={r.value} maxLength={54} onChange={(e) => { const rows = specRows.map((x, n) => (n === k ? { ...x, value: e.target.value } : x)); setSpecRows(rows); setDraft({ ...draft, benefits: joinBenefits(benText, rows) }); }} />
+                    <input className={`${inp} min-w-0 flex-1`} placeholder={C("e.g. Size", "जैसे Size")} value={r.label} maxLength={DETAIL_LABEL} onChange={(e) => { const rows = specRows.map((x, n) => (n === k ? { ...x, label: e.target.value } : x)); setSpecRows(rows); setDraft({ ...draft, benefits: joinBenefits(benText, rows) }); }} />
+                    <input className={`${inp} min-w-0 flex-[1.4]`} placeholder={C("e.g. 20 litre", "जैसे 20 litre")} value={r.value} maxLength={detailRoom(r.label.trim())} onChange={(e) => { const rows = specRows.map((x, n) => (n === k ? { ...x, value: e.target.value } : x)); setSpecRows(rows); setDraft({ ...draft, benefits: joinBenefits(benText, rows) }); }} />
                     <button type="button" aria-label={C("Remove", "हटाएँ")} onClick={() => { const rows = specRows.filter((_, n) => n !== k); setSpecRows(rows); setDraft({ ...draft, benefits: joinBenefits(benText, rows) }); }} className="p-2 text-muted"><Trash2 className="h-4 w-4" /></button>
                   </div>
                 ))}

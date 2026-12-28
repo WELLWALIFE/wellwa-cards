@@ -1,6 +1,7 @@
 // Server-side anon client for PUBLIC data (published cards). No cookies/session.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cache } from "react";
+import { withoutGoneFiles } from "@/lib/gone-files";
 import type { Card } from "@/lib/types";
 
 export function getPublicSupabase(): SupabaseClient | null {
@@ -48,7 +49,8 @@ export const fetchCloudCard = cache(async (username: string): Promise<Card | nul
     // inside the JSON can be a stale pre-publish draft id.
     // Super Admin paused the website (lib/site-ready.ts sitePaused): publicCard shows the card instead.
     const paused = (data as { site_paused?: boolean }).site_paused === true && !!card.site;
-    return { ...card, id: data.id, views: data.views ?? 0, ...(paused ? { site: { ...card.site!, paused: true } } : {}) };
+    // A photo or file that is no longer in the storage is not shown and not offered by the chat (lib/gone-files.ts).
+    return withoutGoneFiles({ ...card, id: data.id, views: data.views ?? 0, ...(paused ? { site: { ...card.site!, paused: true } } : {}) });
   } catch {
     return null;
   }
