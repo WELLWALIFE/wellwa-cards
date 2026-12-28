@@ -25,6 +25,7 @@ export { rosterKind };
 import sharp from "sharp";
 import { renderCarousel } from "./carousel.mjs";
 import { isAiPoster, isStandIn, aiWasDown, aiFailOf } from "./poster-reuse.mjs";
+import { headlineRight, againNote } from "./poster-words.mjs";
 export { sameStyle, isAiPoster, isStandIn, aiRetryDue, claimAiRetry, noteAiFail, aiFailOf, readyAiFor, markKept } from "./poster-reuse.mjs";
 import { guardedFetch, originOf } from "./url-guard.mjs";
 
@@ -1127,6 +1128,8 @@ const CLICHES = `"सफलता की ओर", "आइए मिलकर", "
 // The poster is there to sell (owner, 23 Dec 2026: "we want to sell the product … attract kare, pinch kare, click karke lead
 // generate kare"): the headline pinches a want or a worry of the customer, the second line says what this business does and asks them to act.
 const TRADE_LINE = (group, label) => label ? `The business is a ${label} (${group}). This poster must bring this business a customer: both lines are about THIS trade. A reader must be able to tell the kind of business from the two lines alone. Do not name a product, a price or a brand (they are not known here).` : "";
+/** Read once more before it is printed (28 Dec 2026: "नये साल की स्वागत तैयारी", "आज का पाठ यही से शुरू होता है" stood on posters). */
+const READ_AGAIN = (L) => `Read both lines once more before you answer: spelling and grammar must be right${L === "hi" ? " (का / की / के agrees with the word it belongs to: \"नये साल के स्वागत की तैयारी\"; यहीं = right here, यही = this very one)" : ""}, as in a printed newspaper.`;
 /** The rules of a line that sells, shared by the trade's lines and a product's lines. */
 const SELL_RULES = `Honest only: pinch with an everyday truth the customer already feels, never with a made-up health, money or safety scare; never invent a fact, a number, a discount, a free thing or a guarantee.`;
 const TRADE_EXAMPLES = {
@@ -1158,7 +1161,7 @@ ${SELL_RULES}
 Examples for other trades, h1 → h2 (style only, never copy; write for the trade given above): ${TRADE_EXAMPLES[L]}`
     : `h1 — the headline, at most 6 words. It must make the reader pause: ${HOOK_STYLES[day % HOOK_STYLES.length]}. Plain, spoken words a shopkeeper would say; no exclamation marks; never a plain greeting. Tone examples (style only, never copy): ${HOOK_EXAMPLES[L]}
 h2 — one warm line, at most 12 words, that lands h1 in everyday life${occasion ? " and wishes the reader well for the occasion" : ""}. It must say something h1 did not.`}
-Never use: ${CLICHES}. No brand names, no numbers, no hashtags, no emojis, no quotation marks. Return JSON only: {"h1":"…","h2":"…"}`;
+Never use: ${CLICHES}. No brand names, no numbers, no hashtags, no emojis, no quotation marks. ${READ_AGAIN(L)} Return JSON only: {"h1":"…","h2":"…"}`;
   try {
     const out = await writeJson(prompt);
     const h1 = String(out.h1 || "").replace(/\s+/g, " ").trim(), h2 = String(out.h2 || "").replace(/\s+/g, " ").trim();
@@ -1183,7 +1186,7 @@ h1 — the headline, at most 7 words. It must PINCH: name the want or the small 
 h2 — one line, at most 12 words: what this product does about it (use the given benefit), ending with a short call to act now (call, WhatsApp, ask, order, book — whichever suits).
 ${SELL_RULES}
 Examples for other products, h1 → h2 (style only, never copy): ${L === "hi" ? `(पानी का ionizer) "आपका पानी कितना साफ़ है?" → "हर गिलास साफ़ और हल्का — आज ही demo पूछें" · (काजू कतली) "मेहमान आ रहे हैं, मिठाई तैयार है?" → "ताज़ा काजू कतली — अभी order करें" · (business का software) "ग्राहक ने message किया, जवाब कब गया?" → "हर message का जवाब तुरंत — आज ही शुरू करें"` : `(water ionizer) "How clean is your water?" → "Clean, light water in every glass — ask for a demo" · (kaju katli) "Guests are coming. Sweets ready?" → "Fresh kaju katli — order now" · (business software) "A customer messaged. When did you reply?" → "Every message answered at once — start today"`}
-No hashtags, no emojis, no quotation marks. Return JSON only: {"h1":"…","h2":"…"}`;
+No hashtags, no emojis, no quotation marks. ${READ_AGAIN(L)} Return JSON only: {"h1":"…","h2":"…"}`;
   try {
     const out = await writeJson(prompt, { temperature: 0.7 });
     const h1 = String(out.h1 || "").replace(/\s+/g, " ").trim(), h2 = String(out.h2 || "").replace(/\s+/g, " ").trim();
@@ -1403,28 +1406,8 @@ async function aiImage(parts) {
   }
   throw new Error(last || "no image");
 }
-const looseText = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/\u093C/g, "").replace(/[^\p{L}\p{N}\p{M}]/gu, "");   // nukta (ड़ / ड) ignored: readers drop it
-function closeEnough(a, b) {
-  const x = looseText(a), y = looseText(b);
-  if (!x || !y) return false;
-  const d = Array.from({ length: y.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= x.length; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= y.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (x[i - 1] === y[j - 1] ? 0 : 1)); prev = t; } }
-  if (1 - d[y.length] / Math.max(x.length, y.length) < 0.85) return false;
-  // …and word by word (20 Dec 2026: "बड़ी क्षमता वाला आरओ" came out "…वाला आओ" — one letter of 17, so the whole line still
-  // looked 94% right). Every asked-for word must be there: short words (≤ 4 letters) exactly, longer ones nearly.
-  const words = (s) => String(s || "").normalize("NFC").split(/[\s,.!?।:;"'()\-–—/]+/u).map(looseText).filter(Boolean);
-  const sim = (p, q) => { const e = Array.from({ length: q.length + 1 }, (_, i) => i); for (let i = 1; i <= p.length; i++) { let pv = e[0]; e[0] = i; for (let j = 1; j <= q.length; j++) { const t = e[j]; e[j] = Math.min(e[j] + 1, e[j - 1] + 1, pv + (p[i - 1] === q[j - 1] ? 0 : 1)); pv = t; } } return 1 - e[q.length] / Math.max(p.length, q.length); };
-  const read = words(a);
-  return words(b).every((w) => read.some((r) => (w.length <= 4 ? r === w : sim(r, w) >= 0.8)));
-}
-/** The headline an AI picture really shows (vision read) matches the one asked for — a misspelt Hindi headline never goes out. */
-async function aiHeadlineOk(buf, want) {
-  try {
-    const j = await gemini(CHECK_MODEL, { contents: [{ parts: [{ inlineData: { mimeType: "image/png", data: buf.toString("base64") } }, { text: "Read the biggest headline text in this poster exactly as written (keep its script and spelling). Answer JSON only: {\"headline\":\"...\"}" }] }], generationConfig: { temperature: 0, maxOutputTokens: 120, responseMimeType: "application/json" } });
-    const o = JSON.parse(String(j.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}").replace(/^```(json)?|```$/g, "").trim());
-    return closeEnough(o.headline, want);
-  } catch { return true; }   // the checker down never blocks the day
-}
+/** The headline an AI picture really shows is the one asked for (bridge/poster-words.mjs): a misspelt Hindi headline never goes out. */
+const wordsRight = (buf, want) => headlineRight(gemini, buf, want, { small: CHECK_MODEL, strong: TEXT_MODEL }).catch(() => ({ ok: true, by: "not checked" }));   // the checker down never blocks the day
 async function renderEditorialPoster(spec, out, { trade = "", city = "", kind = "", note = "", keepFrom = "", side = null } = {}) {
   const pid = spec.meta?.profileId;
   // Only the strip changes (name / phone / language): the AI picture of the poster being replaced is used as it is.
@@ -1465,12 +1448,13 @@ async function renderEditorialPoster(spec, out, { trade = "", city = "", kind = 
   const parts = [{ text: prompt }];
   const ref = hero?.file || sideFile;
   if (ref) { const img = await sharp(ref).resize(1024, 1024, { fit: "inside" }).png().toBuffer(); parts.unshift({ inlineData: { mimeType: "image/png", data: img.toString("base64") } }); }
-  let pic = null;
+  let pic = null, again = "";
   for (let attempt = 0; attempt < 2 && !pic; attempt++) {
-    const raw = await aiImage(parts);
+    const raw = await aiImage(again ? [...parts, { text: again }] : parts);
     aiCount(pid, "poster");
     const png = await sharp(raw).resize(1080, 1350, { fit: "cover", position: "attention" }).png().toBuffer();
-    if (await aiHeadlineOk(png, spec.h1)) pic = png; else console.log(`[poster] editorial headline misread (try ${attempt + 1})`);
+    const seen = await wordsRight(png, spec.h1);
+    if (seen.ok) pic = png; else { again = againNote(seen.word, spec.h1); console.log(`[poster] editorial headline misread (try ${attempt + 1}): "${seen.word}" — ${seen.why || ""}`); }
   }
   if (!pic) throw new Error("the AI headline did not come out right");
   // the picture without our strip, kept beside the poster: a later name / phone change redraws only the strip on it
@@ -1737,6 +1721,17 @@ function wrapText(text, max) {
 /* ---------------- CLI: daily base art ---------------- */
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
+  // --words [files]: the headlines of the AI posters that are kept here, looked at again. Asks the small models, draws nothing, changes nothing.
+  if (args[0] === "--words") {
+    const files = args.length > 1 ? args.slice(1) : fs.readdirSync(OUT_DIR).filter((f) => f.endsWith(".raw.jpg")).sort();
+    let wrong = 0;
+    for (const f of files) {
+      const file = path.resolve(OUT_DIR, f); let want = ""; try { want = JSON.parse(fs.readFileSync(file.replace(/\.raw\.jpg$/, ".spec.json"), "utf8")).h1 || ""; } catch { /* no words kept with it */ }
+      const r = await wordsRight(await sharp(file).png().toBuffer(), want); if (!r.ok) wrong++;
+      console.log(`${r.ok ? "ok   " : "WRONG"} ${path.basename(file).slice(0, 8)} ${path.basename(file).slice(37, 47)} | ${want} | ${r.looks || ""} ${r.by}${r.word ? ` | ${r.word}` : ""}${r.why ? ` | ${r.why}` : ""}`);
+    }
+    console.log(`[poster] ${files.length} looked at, ${wrong} wrong`); process.exit(0);
+  }
   const i = args.indexOf("--date");
   const date = i >= 0 ? args[i + 1] : istDate();
   ensureBaseArt(date, { force: args.includes("--force") })

@@ -44,7 +44,9 @@ test("the public forms (28 Dec 2026): an answer without a name, a resume that is
 test("WhatsApp to an applicant opens with the job's name, and with the day of the interview once it is set", () => {
   const k = { title: "", person: "Ravi", status: "new", day: null, data: {} };
   assert.equal(B.waWords(B.BIZ.candidate, k, false, "Shop helper"), 'Hello Ravi, you applied for "Shop helper".');
-  assert.match(B.waWords(B.BIZ.candidate, { ...k, status: "interview", day: "2026-12-30" }, true, "Shop helper"), /«Shop helper».*interview 30 Dec 2026 को/);
+  for (const status of ["new", "called", "interview"]) assert.match(B.waWords(B.BIZ.candidate, { ...k, status, day: "2026-12-30" }, true, "Shop helper"), /«Shop helper».*interview 30 Dec 2026 को/, status);
+  const over = B.BIZ.candidate.statuses.map((s) => s[0]).filter((s) => !/interview/.test(B.waWords(B.BIZ.candidate, { ...k, status: s, day: "2026-12-30" }, false, "Shop helper")));
+  assert.deepEqual(over, ["chosen", "no", "joined"], "after the decision the old day is not named");
   assert.equal(B.waWords(B.BIZ.event_reg, k, false, "Camp"), "", "the others just open the chat");
 });
 test("a customer's form reads only the public boxes and cannot set the status", () => {

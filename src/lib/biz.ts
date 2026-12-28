@@ -386,7 +386,7 @@ export function waWords(app: BizApp, r: Pick<BizRecord, "title" | "status" | "da
   if (app.kind === "rental") { const u = String(r.data?.until ?? ""); return hi ? `याद दिला दें: «${r.title}»${u ? ` ${u} तक` : ""} वापस करना है।` : `A reminder: "${r.title}" is due back${u ? ` by ${u}` : ""}.`; }
   if (app.kind === "shift") return hi ? `आपकी duty: ${r.day ?? ""} ${String(r.data?.time ?? "")}`.trim() : `Your duty: ${r.day ?? ""} ${String(r.data?.time ?? "")}`.trim();
   if (app.kind === "candidate" && of) {
-    const on = r.status === "interview" && r.day ? new Date(`${r.day}T12:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "";
+    const on = r.day && ["new", "called", "interview"].includes(r.status) ? new Date(`${r.day}T12:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "";
     return hi ? `नमस्ते${r.person ? ` ${r.person} जी` : ""}, आपने «${of}» के लिए apply किया था।${on ? ` आपका interview ${on} को है।` : ""}`
       : `Hello${r.person ? ` ${r.person}` : ""}, you applied for "${of}".${on ? ` Your interview is on ${on}.` : ""}`;
   }
