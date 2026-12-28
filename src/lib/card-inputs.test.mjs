@@ -68,7 +68,7 @@ const details = () => db.poster_profiles.find((p) => p.id === P1).card_facts;
 const wrote = (t) => writes.filter((w) => !t || w.t === t).map((w) => `${w.method} ${w.t}`);
 
 const facts = await jiti.import("@/app/api/card/facts/route"), list = await jiti.import("@/app/api/poster/profiles/route"), brand = await jiti.import("@/app/api/poster/brand/route");
-const photos = await jiti.import("@/app/api/card/photos/route"), banner = await jiti.import("@/app/api/card/banner/route"), build = await jiti.import("@/app/api/card/build/route"), hello = await jiti.import("@/app/api/setup/chat/route");
+const photos = await jiti.import("@/app/api/card/photos/route"), banner = await jiti.import("@/app/api/card/banner/route"), build = await jiti.import("@/app/api/card/build/route"), hello = await jiti.import("@/app/api/setup/chat/route"), outside = await jiti.import("@/app/api/outside/route");
 const account = await jiti.import("@/lib/account-facts"), { freshStartMember } = await jiti.import("@/lib/member-wipe");
 fresh(); await call(list, "GET", "/api/poster/profiles");   // logged in once; from here on "account" is only what the code under test asks
 
@@ -99,11 +99,14 @@ test("a form never gets empty details for details that could not be read", async
   assert.deepEqual([r.status, r.data.facts, r.data.setup.address, r.data.products.map((p) => p.name)], [200, FULL(), "12 TEST Road", ["TEST Facial"]]);
 });
 test("a database without the newer columns (migration 0050) still answers, and only then are they left out", async () => {
-  fresh(); let asked = [];
-  quiet = (m, t, q) => { if (m === "GET" && t === "poster_products") { asked.push(/price/.test(q)); if (/price/.test(q)) return 400; } return null; };
-  const real = globalThis.fetch;
-  globalThis.fetch = async (url, init) => { const r = await real(url, init); return r.status === 400 ? answer({ code: "42703", message: "column poster_products.price does not exist" }, 400) : r; };
-  try { const r = await call(facts, "GET", "/api/card/facts"); assert.deepEqual([r.status, r.data.products.map((p) => [p.name, p.price]), asked], [200, [["TEST Facial", ""]], [true, false]]); } finally { globalThis.fetch = real; }
+  // The database's own word for a column that is not there, and that of the server in front of it.
+  for (const no of [{ code: "42703", message: "column poster_products.price does not exist" }, { code: "PGRST204", message: "Could not find the 'price' column of 'poster_products' in the schema cache" }]) {
+    fresh(); let asked = [];
+    quiet = (m, t, q) => { if (m === "GET" && t === "poster_products") { asked.push(/price/.test(q)); if (/price/.test(q)) return 400; } return null; };
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url, init) => { const r = await real(url, init); return r.status === 400 ? answer(no, 400) : r; };
+    try { const r = await call(facts, "GET", "/api/card/facts"); assert.deepEqual([r.status, r.data.products?.map((p) => [p.name, p.price]), asked], [200, [["TEST Facial", ""]], [true, false]], no.code); } finally { globalThis.fetch = real; }
+  }
 });
 test("two details saved at the same moment are both kept", async () => {
   fresh();
@@ -140,16 +143,22 @@ test("the AI banner goes into the details as they are when it is ready; without 
     assert.deepEqual({ ...details(), bannerUrl: "" }, FULL({ bannerUrl: "", hours: "9 to 9" }));
   } finally { delete process.env.GEMINI_API_KEY; }
 });
-test("a photo changed on the website never costs the other details", async () => {
+test("a photo changed on the website never costs the other details; when they cannot be read, the website stays as it is too", async () => {
   const change = (b) => call(photos, "POST", "/api/card/photos", b);
-  for (const how of HOWS) {
+  // On the website only, a photo taken off would come back with the next build, and a new one would be gone.
+  for (const how of HOWS) for (const b of [{ action: "remove", slot: "gallery:g:1", expect: pic("p2") }, { action: "replace", slot: "gallery:g:0", expect: pic("p1"), url: pic("new") }, { action: "add", url: pic("new") }, { action: "replace", slot: "banner", url: pic("new") }]) {
     fresh(); once(how, "poster_profiles");
-    assert.equal((await change({ action: "remove", slot: "gallery:g:1", expect: pic("p2") })).status, 200); assert.equal(db.cards[0].data.pages[0].blocks[0].images.length, 2);
-    assert.deepEqual(details(), FULL(), String(how));
+    const r = await change(b); assert.deepEqual([r.status, writes, details()], [503, [], FULL()], `${b.action} ${b.slot} ${how}`); assert.match(r.data.error, /could not be read/);
   }
+  fresh(); never(503, "poster_profiles"); assert.equal((await change({ action: "replace", slot: "cardbanner", url: pic("new") })).status, 200);   // the card's own banner is no detail
   fresh(); await change({ action: "remove", slot: "gallery:g:1", expect: pic("p2") }); assert.deepEqual(details(), FULL({ photos: FULL().photos.filter((u) => u !== pic("p2")) }));
   fresh(); await change({ action: "replace", slot: "gallery:g:0", expect: pic("p1"), url: pic("new") }); assert.deepEqual(details(), FULL({ photos: [pic("new"), ...FULL().photos.slice(1)] }));
   fresh(); await change({ action: "add", url: pic("new") }); assert.deepEqual(details(), FULL({ photos: [...FULL().photos, pic("new")] }));
+});
+
+test("ready to copy for another site: details that could not be read are not shown as 'not filled in yet'", async () => {
+  for (const how of HOWS) { fresh(); never(how, "poster_profiles"); const r = await call(outside, "GET", "/api/outside"); assert.deepEqual([r.status, r.data.details], [503, undefined], String(how)); }
+  fresh(); const { data } = await call(outside, "GET", "/api/outside"); assert.deepEqual([data.details.hours, data.details.since], ["10 to 8", "2009"]);
 });
 
 const shown = async () => (await call(brand, "GET", `/api/poster/brand?profile=${P1}`)).data.brand;

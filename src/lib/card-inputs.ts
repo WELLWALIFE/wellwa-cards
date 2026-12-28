@@ -77,7 +77,7 @@ const ask = <T>(path: string) => restAsService<T[]>(path, { signal: AbortSignal.
  */
 async function selectNew<T>(path: string, cols: string, extra: string): Promise<T[] | null> {
   let r = await ask<T>(`${path}&select=${cols}${extra}`);
-  if (r?.status === 400 && /42703|does not exist/i.test(r.text)) r = await ask<T>(`${path}&select=${cols}`);
+  if (r?.status === 400 && /42703|PGRST204|does not exist/i.test(r.text)) r = await ask<T>(`${path}&select=${cols}`);
   return r?.ok && Array.isArray(r.data) ? r.data : null;
 }
 
