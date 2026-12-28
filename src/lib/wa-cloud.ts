@@ -142,15 +142,35 @@ export function templateComponents(params: { source: string; value?: string }[],
   return out;
 }
 
+/** Asks the database once more, a moment later, when it gives no answer (busy, a limit, no connection). null = still none. That is never
+ *  "nothing there": until 28 Dec 2026 a customer's marks that could not be read counted as none, so the AI answered in a chat the owner
+ *  had taken over, and the next order wiped every mark of that customer. */
+async function twice<T>(q: string, init?: RequestInit): Promise<{ data: T | null } | null> {
+  for (let again = false; ; again = true) {
+    const r = await restAsService<T>(q, { ...init, signal: AbortSignal.timeout(10_000) }).catch(() => null);
+    if (r?.ok) return r;
+    if (again) return null;
+    await new Promise((go) => setTimeout(go, 2500));
+  }
+}
+/** The marks of a customer (leads.tags: "ai-off", "not-interested", the shop's own). null = they could not be read: nobody knows then
+ *  whose chat this is, so nothing automatic goes out, and nothing is written over them. */
+async function marksOf(leadId: string): Promise<string[] | null> {
+  const rows = (await twice<{ tags: string[] | null }[]>(`leads?id=eq.${leadId}&select=tags`))?.data;
+  return Array.isArray(rows) ? rows[0]?.tags ?? [] : null;
+}
+
 /* ---------------- card + CRM log ---------------- */
 export async function cardForOwner(ownerId: string): Promise<Card | null> {
   const row = one(await restAsService<{ id: string; username: string; active: boolean | null; data: Card }[]>(`cards?owner_id=eq.${ownerId}&order=created_at.desc&limit=1&select=id,username,active,data`));
   return row ? { ...(row.data as Card), id: row.id, username: row.username, active: row.active ?? true } : null;
 }
+/** Saves one message of the chat. The lead it belongs to, or null: it could not be saved. */
 export async function logCloud(o: { ownerId: string; cardId: string | null; phone: string; name?: string; waId: string; direction: "in" | "out"; sender: "customer" | "bot" | "owner"; kind?: string; text: string; sentAt?: string; sentBy?: string | null; status?: string }): Promise<string | null> {
-  const r = await restAsService<string>("rpc/wa_log_message", { method: "POST", body: JSON.stringify({ p_owner: o.ownerId, p_card: o.cardId, p_phone: o.phone, p_name: o.name ?? "", p_wa_id: o.waId, p_direction: o.direction, p_sender: o.sender, p_kind: o.kind ?? "text", p_text: o.text, p_sent_at: o.sentAt ?? new Date().toISOString(), p_sent_by: o.sentBy ?? null }) });
-  await restAsService(`wa_messages?owner_id=eq.${o.ownerId}&wa_id=eq.${encodeURIComponent(o.waId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ channel: "cloud", status: o.status ?? (o.direction === "out" ? "sent" : "") }) });
-  return r.ok ? r.data : null;
+  const r = await twice<string>("rpc/wa_log_message", { method: "POST", body: JSON.stringify({ p_owner: o.ownerId, p_card: o.cardId, p_phone: o.phone, p_name: o.name ?? "", p_wa_id: o.waId, p_direction: o.direction, p_sender: o.sender, p_kind: o.kind ?? "text", p_text: o.text, p_sent_at: o.sentAt ?? new Date().toISOString(), p_sent_by: o.sentBy ?? null }) });
+  if (!r) return null;
+  await twice(`wa_messages?owner_id=eq.${o.ownerId}&wa_id=eq.${encodeURIComponent(o.waId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ channel: "cloud", status: o.status ?? (o.direction === "out" ? "sent" : "") }) });
+  return r.data;
 }
 /** This WhatsApp message id is already in the CRM log: Meta re-delivered it (a retry after a slow answer, or after an
  *  app restart emptied the in-memory list) and it was handled the first time — no second reply, no second lead. */
@@ -247,12 +267,12 @@ async function ownerUpi(ownerId: string, card: Card): Promise<string> {
   const own = String(card.links.find((l) => l.type === "upi")?.value ?? "").trim();
   return UPI_RE.test(shop) ? shop : UPI_RE.test(own) ? own : "";
 }
-/** Fields and tags onto the lead (the tags it already has are kept). */
+/** Fields and tags onto the lead (the tags it already has are kept; when they cannot be read, only the fields are written). */
 async function leadPatch(leadId: string | null, fields: Record<string, unknown>, tags: string[]) {
   if (!leadId) return;
-  const have = one(await restAsService<{ tags: string[] | null }[]>(`leads?id=eq.${leadId}&select=tags`))?.tags ?? [];
-  const add = tags.filter((t) => !have.includes(t));
-  const body = { ...fields, ...(add.length ? { tags: [...have, ...add].slice(0, 30) } : {}) };
+  const have = await marksOf(leadId);
+  const add = have ? tags.filter((t) => !have.includes(t)) : [];
+  const body = { ...fields, ...(have && add.length ? { tags: [...have, ...add].slice(0, 30) } : {}) };
   if (Object.keys(body).length) await restAsService(`leads?id=eq.${leadId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(body) });
 }
 const setConv = (key: string, kind: Conv["kind"], st: Record<string, unknown>) => { convState.set(key, { kind, st, at: Date.now() }); if (convState.size > 5000) for (const [k, c] of convState) if (Date.now() - c.at > CONV_TTL) convState.delete(k); };
@@ -313,6 +333,7 @@ async function deskCloud(c: DeskCtx, text: string, flow: Flow | null): Promise<D
 type WaMsg = { id: string; from?: string; from_user_id?: string; timestamp?: string; type: string; text?: { body: string }; image?: { caption?: string }; video?: { caption?: string }; document?: { caption?: string; filename?: string }; interactive?: { button_reply?: { title: string }; list_reply?: { title: string } }; button?: { text: string }; location?: { name?: string; address?: string }; contacts?: unknown[]; audio?: unknown; sticker?: unknown; reaction?: unknown };
 type WaValue = { metadata?: { phone_number_id?: string }; contacts?: WaContact[]; messages?: WaMsg[]; message_echoes?: (WaMsg & { to?: string; to_user_id?: string })[]; statuses?: { id: string; status: string; recipient_id?: string; errors?: { code: number; title?: string }[] }[] };
 const seen = new Map<string, number>(); // message id → ts (webhook retries)
+const silent = (why: string, phone: string) => console.warn(`[wa-cloud] ${why}: no automatic answer to`, phone.slice(0, 6) + "…");
 
 function textOf(m: WaMsg): { kind: string; text: string } {
   switch (m.type) {
@@ -365,32 +386,33 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     // A personal number the owner removed from the CRM for good: not saved, never answered (lib/crm-block.ts).
     if (await isBlocked(acc.owner_id, phone).catch(() => false)) continue;
     const leadId = await logCloud({ ownerId: acc.owner_id, cardId: card?.id ?? null, phone, name, waId: m.id, direction: "in", sender: "customer", kind, text: text || (kind === "text" ? "" : `[${kind}]`), sentAt });
+    // Not saved, so nobody knows who this is and whose chat: nothing automatic goes out, and nothing is promised.
+    if (!leadId) { silent("the message could not be saved", phone); continue; }
     // STOP is honoured even when the account is switched off here (nothing automatic may go to them from anywhere).
     const stop = isStopText(text);
-    if (stop && leadId) await restAsService(`leads?id=eq.${leadId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ opted_out: true }) });
+    const stopKept = stop && !!(await twice(`leads?id=eq.${leadId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ opted_out: true }) }));
     // Auto follow-up (lib/crm-followup-server.ts): STOP ends it, a reply stops it (call-back task), a first message may start it.
     // Loaded lazily: that module imports this one.
-    if (leadId) void import("@/lib/crm-followup-server").then((f) => f.onFollowupInbound(acc.owner_id, leadId, text)).catch(() => null);
+    void import("@/lib/crm-followup-server").then((f) => f.onFollowupInbound(acc.owner_id, leadId, text)).catch(() => null);
     const given = sharedNumber(m);
     if (given && isBsuid(phone)) await adoptNumber(acc.owner_id, phone, given, leadId);
     if (!acc.enabled) continue;
     markRead(acc, m.id);
     if (given) { if (acc.ai_enabled) await reply(acc, card, phone, "धन्यवाद 🙏 आपका नंबर मिल गया।"); continue; }
     if (stop) {
-      await reply(acc, card, phone, "ठीक है 🙏 अब आपको हमारी तरफ़ से promotional message नहीं आएँगे। कभी भी ज़रूरत हो तो यहीं लिख दें।");
+      // Said only when it is kept: else they write it again, and offers do not go on after our word.
+      if (stopKept) await reply(acc, card, phone, "ठीक है 🙏 अब आपको हमारी तरफ़ से promotional message नहीं आएँगे। कभी भी ज़रूरत हो तो यहीं लिख दें।");
       continue;
     }
     // Marked "Not interested" in the CRM (owner, 23 Oct 2026): the message is saved, nothing automatic goes back.
-    let tags: string[] = [];
-    if (leadId) {
-      const lr = (await restAsService<{ tags: string[] | null }[]>(`leads?id=eq.${leadId}&select=tags`)).data;
-      // …or the AI switched off for this one chat ("I answer myself", the chat screen's switch).
-      tags = (Array.isArray(lr) ? lr[0]?.tags : null) ?? [];
-      if (tags.includes(AI_STOP_TAG) || tags.includes(AI_OFF_TAG)) continue;
-    }
+    // …or the AI switched off for this one chat ("I answer myself", the chat screen's switch).
+    const tags = await marksOf(leadId);
+    if (!tags) { silent("the customer's marks could not be read", phone); continue; }
+    if (tags.includes(AI_STOP_TAG) || tags.includes(AI_OFF_TAG)) continue;
     // Owner/agent replied in the last 15 min → human is handling this chat.
-    const hist = (await restAsService<{ direction: string; sender: string; text: string; sent_at: string }[]>(`wa_messages?owner_id=eq.${acc.owner_id}&phone=eq.${encodeURIComponent(phone)}&select=direction,sender,text,sent_at&order=sent_at.desc&limit=14`)).data ?? [];
-    const rows = Array.isArray(hist) ? hist.reverse() : [];
+    const hist = (await twice<{ direction: string; sender: string; text: string; sent_at: string }[]>(`wa_messages?owner_id=eq.${acc.owner_id}&phone=eq.${encodeURIComponent(phone)}&select=direction,sender,text,sent_at&order=sent_at.desc&limit=14`))?.data;
+    if (!Array.isArray(hist)) { silent("the last messages could not be read", phone); continue; }
+    const rows = hist.reverse();
     const lastOwner = rows.filter((r) => r.sender === "owner").pop();
     if (lastOwner && Date.now() - new Date(lastOwner.sent_at).getTime() < 15 * 60_000) continue;
     if (!card) continue;
@@ -457,7 +479,9 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
         const kind = order.kind === "booking" ? "Booking" : order.kind === "callback" ? "Call back" : "Order";
         const ist = new Date(Date.now() + 5.5 * 3600_000);
         const followUp = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + (ist.getUTCHours() >= 18 ? 2 : 1), 11, 0) - 5.5 * 3600_000).toISOString();
-        await restAsService(`leads?id=eq.${leadId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...(order.name ? { name: order.name } : {}), ai_intent: kind, value_paise: orderPaise(order), tags: [...new Set([...tags, order.kind])], next_follow_up: followUp, reminded_at: null, updated_at: new Date().toISOString() }) });
+        // The marks as they stand now: while the AI was writing, the owner may have taken the chat over.
+        const now = await marksOf(leadId);
+        await restAsService(`leads?id=eq.${leadId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...(order.name ? { name: order.name } : {}), ai_intent: kind, value_paise: orderPaise(order), ...(now ? { tags: [...new Set([...now, order.kind])] } : {}), next_follow_up: followUp, reminded_at: null, updated_at: new Date().toISOString() }) });
         await note(acc.owner_id, leadId, `🛒 ${kind}: ${orderSummary(order)}`, true);
         const at = order.kind === "booking" ? istInstant(order.at) : null;
         if (at) await createBooking({ ownerId: acc.owner_id, cardId: card.id, leadId, name: order.name || name, phone, service: order.items.map((i) => i.name).join(", ") || order.note, startsAt: at, note: order.when, source: "whatsapp" });
@@ -538,9 +562,10 @@ async function reply(acc: CloudAccount, card: Card | null, phone: string, raw: s
 /** "AI first, then us" on the API number: this chat is the people's now. The lead gets the tag "ai-off" (the chat screen's own switch shows
  *  it and gives it back). Nothing is sent to the customer. The same words as on the QR number (bridge/index.mjs, handOverChat). */
 async function stepAside(ownerId: string, leadId: string, why: "human" | "unknown"): Promise<void> {
-  const cur = one(await restAsService<{ tags: string[] | null }>(`leads?id=eq.${leadId}&owner_id=eq.${ownerId}&select=tags`) as { data: { tags: string[] | null }[] | null });
-  if (!cur || (cur.tags ?? []).includes(AI_OFF_TAG)) return;
-  await restAsService(`leads?id=eq.${leadId}&owner_id=eq.${ownerId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ tags: [...(cur.tags ?? []), AI_OFF_TAG], updated_at: new Date().toISOString() }) });
+  const cur = await marksOf(leadId);
+  if (!cur || cur.includes(AI_OFF_TAG)) return;
+  const kept = await twice(`leads?id=eq.${leadId}&owner_id=eq.${ownerId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ tags: [...cur, AI_OFF_TAG], updated_at: new Date().toISOString() }) });
+  if (!kept) return;   // no note that says so either
   await note(ownerId, leadId, why === "human" ? "🙋 Asked for a person — the AI stepped aside in this chat. Give it back with the chat's AI switch." : "🙋 The AI did not know the answer and stepped aside in this chat. Give it back with the chat's AI switch.", false);
 }
 async function note(ownerId: string, leadId: string, text: string, hot: boolean) {

@@ -20,7 +20,7 @@ import { albumIdeas } from "@/lib/album-ideas";
 import { rateLimited } from "@/lib/api-security";
 import { restAsService, userFromRequest } from "@/lib/poster-server";
 import { myCard } from "@/lib/site-server";
-import { DETAILS_NOT_READ, changeFacts, loadCardInputs } from "@/lib/card-inputs";
+import { DETAILS_NOT_READ, changeFacts, loadCardInputs, loadSavedFacts } from "@/lib/card-inputs";
 import { slotImage, IMG_MODEL } from "@/lib/media/ai-image";
 import { logImages } from "@/lib/ai-usage";
 import { bannerFocus } from "@/lib/media/photo-focus";
@@ -350,19 +350,24 @@ export async function POST(request: Request) {
   }
   if (!next) return NextResponse.json({ error: "That picture is not on the website." }, { status: 400 });
 
+  // The facts keep what the website shows, so the next build starts from it.
+  // The card's own banner is not a website fact (a rebuild keeps an owner's own card cover by itself, lib/card-facts.ts), nor is the About picture.
+  const isFact = action !== "group" && action !== "video" && action !== "album" && action !== "album-remove" && action !== "order" && action !== "cover" && slot !== "cardbanner" && !(slideNo(slot) > 0) && !slot.startsWith("about:");
+  // Read before the website is changed: a photo taken off the website but not out of the facts comes back with the next build, a new one is
+  // gone with it. (The AI's picture is paid by now, and the facts were read before it.)
+  if (isFact && action !== "ai" && !(await loadSavedFacts(me.id))) return NextResponse.json({ error: DETAILS_NOT_READ }, { status: 503 });
+
   const r = await restAsService(`cards?id=eq.${row.id}&owner_id=eq.${me.id}`, { method: "PATCH", body: JSON.stringify({ data: next }) });
   if (!r.ok) { await refund?.().catch(() => undefined); return NextResponse.json({ error: "Could not save the change. Please try again." }, { status: 500 }); }
 
-  // The facts keep what the website shows, so the next build starts from it.
-  // The card's own banner is not a website fact (a rebuild keeps an owner's own card cover by itself, lib/card-facts.ts).
-  if (action !== "group" && action !== "video" && action !== "album" && action !== "album-remove" && action !== "order" && action !== "cover" && slot !== "cardbanner" && !(slideNo(slot) > 0)) {
+  if (isFact) {
     const old = slot ? urlOf(card, slot) : "";
     const put = (f: CardFacts): CardFacts => slot === "banner" || slot === "sitebanner" || slot === "slide:0"
       ? { ...f, bannerUrl: newUrl || f.bannerUrl }
       : action === "remove" ? { ...f, photos: f.photos.filter((u) => u !== old) }
       : action === "replace" || (action === "ai" && slot) ? { ...f, photos: f.photos.includes(old) ? f.photos.map((u) => (u === old ? newUrl : u)) : [...f.photos, newUrl].slice(0, MAX_GALLERY_PHOTOS) }
       : { ...f, photos: [...f.photos, newUrl].slice(0, MAX_GALLERY_PHOTOS) };
-    if (slot.startsWith("about:")) { /* the About picture is not a fact */ } else await changeFacts(me.id, put).catch(() => undefined);
+    await changeFacts(me.id, put).catch(() => undefined);
   }
   return NextResponse.json({ ok: true, url: newUrl, slots: slotsOf(next, scope), albums: albumsOf(next), oldFirst: oldFirstOf(next) });
   } catch {
