@@ -76,7 +76,7 @@ On top "ready for customers: 7 of 10" and the next step only.
 4. Every cron line written by deploy.sh on every deploy (seven are missing or were added by hand).
 5. Room: a cap on WhatsApp workers by free memory and a plain "busy" beyond it (today the next one risks killing all).
 6. Jobs that walk through every account one by one (AI Manager, morning posts, wishes): measured, then widened. LATER: a queue.
-7. Backup outside the server. Needs the owner: a storage account. LATER.
+7. Backup. Since 28 Dec 2026 a copy of the whole database and the photos is made every night on our own server (docs/BACKUP.md): the database itself stands at Supabase, so that is a second place. Supabase's own backup needs the Pro plan ($25 a month, the owner's payment). A third place needs a storage account: LATER.
 8. Support: where a new user asks, and in what time the answer comes, said in the app.
 
 ## F. Simple and linked

@@ -14,7 +14,7 @@
 import { NextResponse } from "next/server";
 import { SUPA_URL } from "@/lib/admin-guard";
 import { userFromRequest, userHeaders } from "@/lib/poster-server";
-import { partnerCall, partnerLinked } from "@/lib/partner-link";
+import { syncPartnerPassword } from "@/lib/partner-link";
 
 const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const WRONG_MAX = 5;
@@ -57,7 +57,8 @@ export async function POST(request: Request) {
   const check = await fetch(`${SUPA_URL}/auth/v1/token?grant_type=password`, {
     method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" }, body: JSON.stringify({ email: me.email, password: current }), cache: "no-store",
   }).catch(() => null);
-  if (!check) return NextResponse.json({ error: "The password cannot be changed right now. Please try again later." }, { status: 503 });
+  // No answer, a limit (429) or a fault there says nothing about the password: it is not counted as a wrong one.
+  if (!check || check.status === 429 || check.status >= 500) return NextResponse.json({ error: "The password cannot be changed right now. Please try again later." }, { status: 503 });
   if (!check.ok) {
     noteWrong(me.id);
     return NextResponse.json({ error: "The current password is not correct." }, { status: 401 });
@@ -74,14 +75,6 @@ export async function POST(request: Request) {
   }
 
   // Keep the partner record's own password the same (best effort; it never fails the person's change).
-  if (partnerLinked()) {
-    try {
-      const r = await partnerCall("password_sync", { suiteUserId: me.id, password: next }, 6000);
-      // 404 = this account has no partner record (nothing to keep in step); anything else not ok is worth a line in the log.
-      if (!r.ok && r.status !== 404) console.error("[business/password] partner password not synced", me.id, r.status, r.data.error);
-    } catch (e) {
-      console.error("[business/password] partner password not synced", me.id, (e as Error).message);
-    }
-  }
+  await syncPartnerPassword(me.id, next, "business/password");
   return NextResponse.json({ ok: "Password changed." });
 }

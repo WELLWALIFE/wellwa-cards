@@ -4,7 +4,7 @@ import "server-only";
 import { restAsService } from "@/lib/poster-server";
 import { cloudAccount, friendlyGraphError, graph, GraphError, phoneInfo, type CloudAccount } from "@/lib/wa-cloud";
 import { pinFor, waWebhookUrl } from "@/lib/wa-app";
-import { limitOf, needsRegister, PLATFORM_SECRET, type PhoneInfo } from "@/lib/wa-api-calc";
+import { limitOf, needsRegister, PLATFORM_SECRET, rupeeNote, type PhoneInfo } from "@/lib/wa-api-calc";
 
 const token = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
 export const phoneColumns = (i: PhoneInfo) => ({ display_phone: i.display_phone_number ?? "", verified_name: i.verified_name ?? "", quality_rating: i.quality_rating ?? "", messaging_limit: limitOf(i), official: !!i.is_official_business_account });
@@ -20,6 +20,13 @@ export async function switchOn(acc: Pick<CloudAccount, "access_token" | "phone_n
     const code = (e as GraphError).code;
     return { ok: false, needPin: code === 133005, error: code === 133005 && pin ? "That PIN is not right. If nobody remembers it, turn two-step verification off in WhatsApp Manager and try again." : friendlyGraphError(e) };
   }
+}
+
+/** What to tell about the currency Meta bills this account in (lib/wa-api-calc.ts rupeeNote). A question that fails never stops a connection. */
+export async function currencyNote(accessToken: string, wabaId: string, info: PhoneInfo): Promise<string> {
+  if (!wabaId) return "";
+  const a = await graph<{ currency?: string }>(accessToken, wabaId, { query: { fields: "currency" } }).catch(() => null);
+  return rupeeNote(a?.currency, info.display_phone_number);
 }
 
 /** `hooked`: messages reach us without anything to paste at Meta. */
@@ -52,6 +59,8 @@ export async function connectNumber(o: { ownerId: string; phoneId: string; wabaI
   }
   const on = await switchOn({ access_token: o.accessToken, phone_number_id: o.phoneId }, info, o.pin);
   if (!on.ok) warn.push(on.error!);
-  if (warn.length) await restAsService(`wa_cloud_accounts?owner_id=eq.${o.ownerId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ last_error: warn.join(" ").slice(0, 200) }) });
+  const money = await currencyNote(o.accessToken, o.wabaId, info);
+  if (money) warn.push(money);
+  if (warn.length) await restAsService(`wa_cloud_accounts?owner_id=eq.${o.ownerId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ last_error: warn.join(" ").slice(0, 400) }) });
   return { ok: true, onPhone: !!info.is_on_biz_app, hooked, ...(warn.length ? { warn: warn.join(" ") } : {}), ...(on.needPin ? { needPin: true } : {}) };
 }

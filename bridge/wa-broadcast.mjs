@@ -32,6 +32,7 @@ const PER_RUN = 80;
 // that, and every item is claimed ("sending") before it goes out, so a killed run never sends the same message twice.
 const RUN_BUDGET_MS = 45_000;
 const STARTED = Date.now();
+const MINUTE = new Date(STARTED).getUTCMinutes();
 const timeLeft = () => Date.now() - STARTED < RUN_BUDGET_MS;
 async function rest(q, init) { const r = await fetch(`${SUPA}/rest/v1/${q}`, { ...init, headers: { ...H, ...(init?.headers ?? {}) } }); const t = await r.text(); try { return JSON.parse(t); } catch { return null; } }
 async function restList(q) { const j = await rest(q); if (Array.isArray(j)) return j; if (j?.message) console.error(`[broadcast] ${q.split("?")[0]}: ${j.message}`); return []; }
@@ -54,6 +55,10 @@ async function sendTemplate(acc, item, b) {
 async function main() {
   if (!SUPA || !KEY) throw new Error("env missing");
   const now = new Date().toISOString();
+  // Nothing to send (nearly every minute): one question instead of four. Every tenth minute the whole pass runs all the same, for an item
+  // that was left half way under a campaign that has ended.
+  const open = await rest(`wa_broadcasts?or=(status.eq.sending,and(status.eq.scheduled,scheduled_at.lte.${now}))&select=id&limit=1`);
+  if (Array.isArray(open) && !open.length && MINUTE % 10) return;
   // scheduled → sending
   await patch(`wa_broadcasts?status=eq.scheduled&scheduled_at=lte.${now}`, { status: "sending" });
   // An item claimed by a run that was killed mid-send: it may or may not have gone out — never resend it.
@@ -115,7 +120,9 @@ async function main() {
     console.log(`[broadcast] ${b.id.slice(0, 8)}: +${ok} sent, ${bad} failed`);
   }
 }
-// The watchman's book (bridge/job-runs.mjs): "started" is not waited for, so the 45 s of sending time stay whole.
+// The watchman's book (bridge/job-runs.mjs): "started" is not waited for, so the 45 s of sending time stay whole. A good run is written
+// every fourth minute only (the watchman rings after ten); an error always.
 const { jobTried, jobOk, jobFailed } = jobRuns(env);
-void jobTried("wa-broadcast");
-main().then(() => jobOk("wa-broadcast")).catch(async (e) => { console.error("[broadcast] fatal", e); await jobFailed("wa-broadcast", e); process.exit(1); });
+const silent = MINUTE % 4 > 0;
+if (!silent) void jobTried("wa-broadcast");
+main().then(() => silent || jobOk("wa-broadcast")).catch(async (e) => { console.error("[broadcast] fatal", e); await jobFailed("wa-broadcast", e); process.exit(1); });

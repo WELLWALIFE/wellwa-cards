@@ -3,6 +3,9 @@
 // The server resolves what was typed to the account's sign-in address (auth_email_for, service role — addresses
 // never reach the browser), then asks Supabase for a password session. Wrong username, wrong mobile and wrong
 // password all get the same answer, so nothing can be probed. Same-origin JSON: the phone app uses it as it is.
+// The login service takes 150 sign-ins in 5 minutes from one address, and all of ours come from this server. When it says "too many" (429),
+// has a fault (5xx) or does not answer, that is said as it is (503) and not counted: until 28 Dec 2026 a person with the right password read
+// that it does not match, and after ten tries was locked out for 15 minutes. The login page then asks once from the person's own phone.
 import { NextResponse } from "next/server";
 import { SUPA_URL } from "@/lib/admin-guard";
 import { clientIp } from "@/lib/api-security";
@@ -43,11 +46,12 @@ export async function POST(request: Request) {
   const emails = [...new Set(candidates)];
   if (!emails.length) { failed(key, ip); return NextResponse.json({ error: MISMATCH }, { status: 401 }); }
 
-  let unconfirmed = false;
+  let unconfirmed = false, busy = false;
   for (const email of emails) {
     const t = await fetch(`${SUPA_URL}/auth/v1/token?grant_type=password`, {
       method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" }, body: JSON.stringify({ email, password }), cache: "no-store",
-    });
+    }).catch(() => null);
+    if (!t || t.status === 429 || t.status >= 500) { busy = true; continue; }
     const j = (await t.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; error_code?: string; msg?: string; error_description?: string };
     if (t.ok && j.access_token && j.refresh_token) {
       attempts.delete(key);
@@ -55,6 +59,7 @@ export async function POST(request: Request) {
     }
     if (j.error_code === "email_not_confirmed" || /not confirmed/i.test(j.msg ?? j.error_description ?? "")) unconfirmed = true;
   }
+  if (busy) return NextResponse.json({ error: "Many people are logging in right now. Please try again in a minute.", busy: true }, { status: 503 });
   failed(key, ip);
   if (unconfirmed) return NextResponse.json({ error: "Please confirm your email first — open the link we sent you, then log in." }, { status: 403 });
   return NextResponse.json({ error: MISMATCH }, { status: 401 });

@@ -74,6 +74,16 @@ export const PHONE_FIELDS_BASIC = "display_phone_number,verified_name,quality_ra
 export const limitOf = (i: PhoneInfo): string => i.whatsapp_business_manager_messaging_limit || i.messaging_limit_tier || "";
 /** Must the number still be registered for the API? Never for one that is also on the WhatsApp Business app (Meta does it itself). */
 export const needsRegister = (i: PhoneInfo): boolean => !i.is_on_biz_app && !(i.platform_type === "CLOUD_API" && (i.status ?? "CONNECTED") === "CONNECTED");
+/** Meta's rule for India (read on its pricing page, 28 Dec 2026): from 1 January 2027 it delivers no messages of an Indian business whose
+ *  WhatsApp account is billed in another currency than rupees. A number that is also on the WhatsApp Business app cannot be moved to another
+ *  currency afterwards, so it has to be chosen right. `currency` = the account's, as Meta says it; "" = nothing to tell (rupees, not known,
+ *  not an Indian number). */
+export const RUPEE_MARK = "Billing currency at Meta";
+export const rupeeNote = (currency: unknown, displayPhone: unknown): string => {
+  const c = String(currency ?? "").trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(c) || c === "INR" || !/^\+?91[\s-]*[6-9]/.test(String(displayPhone ?? "").trim())) return "";
+  return `${RUPEE_MARK}: ${c}. Choose INR (₹) in WhatsApp Manager → Payment settings: from 1 January 2027 Meta delivers no messages of an Indian number that is billed in another currency.`;
+};
 /** Several numbers in one account: the one connected last. */
 export function newestPhone(list: PhoneInfo[]): PhoneInfo | null {
   const at = (p: PhoneInfo) => Date.parse(p.last_onboarded_time ?? "") || 0;

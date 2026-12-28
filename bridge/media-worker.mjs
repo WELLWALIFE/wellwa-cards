@@ -35,6 +35,7 @@ import { processStockReel } from "./stock-reel.mjs";
 import { isEleven, elevenPcm, elevenReady } from "./eleven.mjs";
 import { processExplainer } from "./explainer-engine.mjs";
 import { guardedFetch, originOf } from "./url-guard.mjs";
+import { lookGate, wakeWatcher } from "./media-wake.mjs";
 
 const run = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1476,9 +1477,26 @@ async function runJob(job, fn) {
   } finally { clearTimeout(timer); current = null; }
 }
 
+// What waits is asked in ONE question: at once when the app has written a job (bridge/media-wake.mjs) or a place here has just become free,
+// else once a minute. Until 28 Dec 2026 an idle worker asked three questions every 15 seconds, a quarter of everything the whole app asked
+// of the database at night. tick() and tickStoryboard() still find and claim their job themselves.
+const gate = lookGate({ every: 60_000, woken: wakeWatcher() });
+let looking = false;
+async function look() {
+  if (looking || !gate.due()) return;
+  looking = true;
+  try {
+    const r = await sb(`/rest/v1/media_jobs?status=eq.queued&select=kind,pipeline,phase&order=created_at.asc&limit=200`);
+    const rows = r.ok ? await r.json().catch(() => null) : null;   // no answer, or a database before migration 0044: the two ask for themselves
+    const has = (one) => !Array.isArray(rows) || rows.some(one);
+    if (has((j) => ["reel", "ad", "explainer"].includes(j.kind) && (j.pipeline !== 2 || j.phase === "animate"))) tick();
+    if (has((j) => j.kind === "ad" && j.pipeline === 2 && j.phase === "storyboard")) tickStoryboard();
+  } catch (e) { console.error("[media] look error:", e?.message ?? e); } finally { looking = false; }
+}
 async function tick() {
   if (busy) return;
   busy = true;
+  let worked = false;
   try {
     // This (legacy) path may only ever render pipeline-1 jobs: a pipeline-2 row is cost 0 until the owner approves its storyboard.
     let r = await sb(`/rest/v1/media_jobs?kind=in.(reel,ad,explainer)&status=eq.queued&pipeline=eq.1&order=created_at.asc&limit=1`);
@@ -1496,6 +1514,7 @@ async function tick() {
       });
       const mine = claim.ok ? await claim.json().catch(() => []) : [];
       if (Array.isArray(mine) && mine.length > 0) {
+        worked = true;
         const j = { ...job, ...mine[0] };
         if (j.kind === "explainer") await runJob(j, () => processExplainer(j, v2Helpers()));   // long video from the owner's own text
         else if (j.kind === "ad" && j.input?.tier === "stock") await runJob(j, () => processStockReel(j, { ...v2Helpers(), PEXELS })); // Reel Maker: stock clips + own images, no AI video
@@ -1506,11 +1525,11 @@ async function tick() {
     else if (HAS_PIPELINE_COL) { // pipeline 2, animate phase — shares the render slot (ffmpeg + Kling)
       const r2 = await sb(`/rest/v1/media_jobs?kind=eq.ad&status=eq.queued&pipeline=eq.2&phase=eq.animate&order=created_at.asc&limit=1`);
       const j2 = r2.ok ? (await r2.json())[0] : null;
-      if (j2) { const c = await sb(`/rest/v1/media_jobs?id=eq.${j2.id}&status=eq.queued`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status: "running", attempts: (j2.attempts ?? 0) + 1, updated_at: new Date().toISOString() }) }); if (c.ok && (await c.json()).length) await runJob(j2, () => runAnimate({ ...j2, status: "running" }, v2Helpers())); }
+      if (j2) { const c = await sb(`/rest/v1/media_jobs?id=eq.${j2.id}&status=eq.queued`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status: "running", attempts: (j2.attempts ?? 0) + 1, updated_at: new Date().toISOString() }) }); if (c.ok && (await c.json()).length) { worked = true; await runJob(j2, () => runAnimate({ ...j2, status: "running" }, v2Helpers())); } }
     }
   } catch (e) {
     console.error("[media] tick error:", e?.message ?? e);
-  } finally { busy = false; }
+  } finally { busy = false; if (worked) gate.again(); }
 }
 // Storyboard slot: network + sharp only (no ffmpeg, no Kling), so it may run while a render is in progress.
 let busyStoryboard = false;
@@ -1540,19 +1559,20 @@ const v2Helpers = () => ({ sb, SUPA_URL, SUPA_KEY, GEMINI, FAL_KEY: env.FAL_KEY,
 async function tickStoryboard() {
   if (busyStoryboard || !HAS_PIPELINE_COL) return;
   busyStoryboard = true;
+  let worked = false;
   try {
     const r = await sb(`/rest/v1/media_jobs?kind=eq.ad&status=eq.queued&pipeline=eq.2&phase=eq.storyboard&order=created_at.asc&limit=1`);
     const job = r.ok ? (await r.json())[0] : null;
     if (job) {
       const c = await sb(`/rest/v1/media_jobs?id=eq.${job.id}&status=eq.queued`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status: "running", attempts: (job.attempts ?? 0) + 1, updated_at: new Date().toISOString() }) });
       if (c.ok && (await c.json()).length) {
+        worked = true;
         try { await runStoryboard({ ...job, status: "running" }, v2Helpers()); }
         catch (e) { const msg = (e instanceof Error ? e.message : String(e)).slice(0, 300); console.error(`[ad2] ${job.id} STORYBOARD FAILED:`, msg); await sb(`/rest/v1/media_jobs?id=eq.${job.id}&status=eq.running`, { method: "PATCH", body: JSON.stringify({ status: "failed", error: msg, updated_at: new Date().toISOString() }) }); } // nothing was charged
       }
     }
-  } catch (e) { console.error("[media] storyboard tick error:", e?.message ?? e); } finally { busyStoryboard = false; }
+  } catch (e) { console.error("[media] storyboard tick error:", e?.message ?? e); } finally { busyStoryboard = false; if (worked) gate.again(); }
 }
-setInterval(tickStoryboard, 15_000); // was 6 s: an idle worker alone made ~1.5 million queue reads a month
 setInterval(() => { if (HAS_PIPELINE_COL) sweepV2(v2Helpers()); }, 3600_000);
 
 // PAUSED long videos. When the picture service refuses (no balance, no quota, nothing coming back) the explainer
@@ -1652,4 +1672,4 @@ async function requeueInterrupted() {
 }
 // Nothing is claimed until the interrupted jobs have been sorted out, so tick()
 // cannot pick one up and have this loop fail it a second later.
-requeueInterrupted().finally(() => { setInterval(tick, 15_000); tick(); });
+requeueInterrupted().finally(() => { tick(); setInterval(look, 2000); });

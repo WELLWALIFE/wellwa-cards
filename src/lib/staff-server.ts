@@ -98,8 +98,10 @@ export async function setLoginPassword(rowId: string, userId: string, ownerId: s
   return { ok: true, session: keep && s ? s : undefined };
 }
 export type Session = { access_token: string; refresh_token: string };
-export async function tryLogin(rowId: string, password: string): Promise<Session | null> {
-  const r = await fetch(`${SUPA_URL}/auth/v1/token?grant_type=password`, { method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" }, body: JSON.stringify({ email: staffEmail(rowId), password }), cache: "no-store" });
+/** The session, or null for a wrong password. `onBusy` is called when the login service gave no real answer (a limit, a fault). */
+export async function tryLogin(rowId: string, password: string, onBusy?: () => void): Promise<Session | null> {
+  const r = await fetch(`${SUPA_URL}/auth/v1/token?grant_type=password`, { method: "POST", headers: { apikey: ANON, "Content-Type": "application/json" }, body: JSON.stringify({ email: staffEmail(rowId), password }), cache: "no-store" }).catch(() => null);
+  if (!r || r.status === 429 || r.status >= 500) { onBusy?.(); return null; }
   const j = (await r.json().catch(() => ({}))) as Partial<Session>;
   return r.ok && j.access_token && j.refresh_token ? { access_token: j.access_token, refresh_token: j.refresh_token } : null;
 }

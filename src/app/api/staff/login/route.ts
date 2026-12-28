@@ -13,11 +13,12 @@ export async function POST(request: Request) {
   const phone = toE164(String(b.phone ?? "")), password = String(b.password ?? "").trim().slice(0, 100);
   if (!phone || !password) return NextResponse.json({ error: WRONG }, { status: 400 });
   if (rateLimited(`staff-login:${clientIp(request)}|${phone}`, 10, 15 * 60_000) || rateLimited(`staff-login:${phone}`, 40, 60 * 60_000)) return NextResponse.json({ error: "wait" }, { status: 429 });
+  let busy = false;
   for (const row of await rowsOfPhone(phone)) {
-    const s = await tryLogin(row.id, password);
+    const s = await tryLogin(row.id, password, () => { busy = true; });
     if (!s) continue;
     void restAsService(`crm_agents?id=eq.${row.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ last_login: new Date().toISOString() }) }).catch(() => null);
     return NextResponse.json(s);
   }
-  return NextResponse.json({ error: WRONG }, { status: 401 });
+  return busy ? NextResponse.json({ error: "busy" }, { status: 503 }) : NextResponse.json({ error: WRONG }, { status: 401 });
 }

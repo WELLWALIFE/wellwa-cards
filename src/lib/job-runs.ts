@@ -35,19 +35,24 @@ export async function jobRows(): Promise<JobRow[] | null> {
 type Handler = (request: Request) => Promise<Response>;
 /** A cron route with its two lines in the book: "started" before it runs, then "ended well" (an answer under 400) or the error.
  *  `job` may depend on the call (ads-sync hourly / daily). A call without the cron key, or one
- *  the route names "" (a dry look), is not a run and is not written down. */
-export function watched(job: string | ((request: Request) => string), handler: Handler): Handler {
+ *  the route names "" (a dry look), is not a run and is not written down.
+ *  `everyMinute`: a job that runs every minute writes a good run only every fourth minute (the watchman rings after ten); an error, and
+ *  the first good run after one, always. Until 28 Dec 2026 such lines were a tenth of all the database was asked at night. */
+export function watched(job: string | ((request: Request) => string), handler: Handler, { everyMinute = false } = {}): Handler {
+  let writtenAt = -Infinity;
   return async (request: Request) => {
     if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return handler(request);
     const name = typeof job === "string" ? job : job(request);
     if (!name) return handler(request);   // a look only (?dry=1): not a run
-    await jobTried(name);
+    const now = Date.now(), silent = everyMinute && now - writtenAt < 3.5 * MIN;
+    if (!silent) await jobTried(name);
     try {
       const res = await handler(request);
-      if (res.status < 400) await jobOk(name);
-      else await jobFailed(name, `answered ${res.status}${await res.clone().text().then((t) => ` ${t.slice(0, 200)}`).catch(() => "")}`);
+      if (res.status < 400) { if (!silent && await jobOk(name)) writtenAt = now; }
+      else { writtenAt = -Infinity; await jobFailed(name, `answered ${res.status}${await res.clone().text().then((t) => ` ${t.slice(0, 200)}`).catch(() => "")}`); }
       return res;
     } catch (e) {
+      writtenAt = -Infinity;
       await jobFailed(name, e);
       throw e;
     }

@@ -105,3 +105,24 @@ test("which job has stopped", () => {
   // a job not in the plan (the "alert:" marks) is never looked at
   assert.deepEqual(p([{ job: "alert:disk", last_ok: at(99999), last_try: null, last_error: null, runs: 0 }]), []);
 });
+
+test("a job that runs every minute writes a good run every fourth minute, an error and the good run after it at once", async () => {
+  const real = Date.now; let t = real(), status = 200;
+  Date.now = () => t;
+  try {
+    const every = J.watched("minute", async () => Response.json({}, { status }), { everyMinute: true });
+    const run = async () => { calls = []; await every(req()); t += 60_000; return marks().join(" "); };
+    const good = "minute:try minute:ok";
+    assert.deepEqual([await run(), await run(), await run(), await run(), await run()], [good, "", "", "", good]);
+    status = 503;
+    assert.equal(await run(), "minute:fail");                 // between two written runs: the error all the same
+    assert.equal(await run(), "minute:try minute:fail");
+    status = 200;
+    assert.deepEqual([await run(), await run()], [good, ""]);
+    // The watchman's ten minutes are never reached by a job that runs well: at most four minutes between two lines.
+    assert.deepEqual(J.jobProblems([{ job: "minute", last_ok: new Date(t - 4.5 * 60_000).toISOString(), last_try: null, last_error: null, runs: 1 }], { minute: { every: 1 } }, t), []);
+    mode = "down"; t += 600_000;
+    await run(); mode = "ok";
+    assert.equal(await run(), good);                          // a line that was not written is written the next minute
+  } finally { Date.now = real; mode = "ok"; }
+});

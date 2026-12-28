@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { cloudAccount, cloudAccountsByWaba, publicAccount, phoneInfo, sendCloud, friendlyGraphError, graph, logCloud, cardForOwner } from "@/lib/wa-cloud";
 import { isOurToken } from "@/lib/wa-app";
-import { connectNumber, phoneColumns, switchOn } from "@/lib/wa-connect";
+import { connectNumber, currencyNote, phoneColumns, switchOn } from "@/lib/wa-connect";
 import { PLATFORM_SECRET } from "@/lib/wa-api-calc";
 import { qrHasIt } from "@/lib/wa-way";
 
@@ -65,7 +65,7 @@ export async function PATCH(request: Request) {
   }
   if (b.refresh === true) {
     const a = await cloudAccount(me.id);
-    if (a) { try { const i = await phoneInfo(a.access_token, a.phone_number_id); Object.assign(patch, { ...phoneColumns(i), last_error: "" }); } catch (e) { patch.last_error = friendlyGraphError(e); } }
+    if (a) { try { const i = await phoneInfo(a.access_token, a.phone_number_id); Object.assign(patch, { ...phoneColumns(i), last_error: await currencyNote(a.access_token, a.waba_id, i) }); } catch (e) { patch.last_error = friendlyGraphError(e); } }
   }
   await restAsService(`wa_cloud_accounts?owner_id=eq.${me.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(patch) });
   const a = await cloudAccount(me.id);

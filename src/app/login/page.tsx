@@ -13,6 +13,7 @@ import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { GoogleButton } from "@/components/google-button";
 import { HelpTip } from "@/components/poster/field-help";
 import { HELP_AUTH } from "@/lib/help-texts";
+import { phoneEmail, toE164 } from "@/lib/phone";
 import { forgetStaffHere } from "@/lib/staff-client";
 import { StaffLogin } from "@/components/staff/staff-login";
 
@@ -81,10 +82,17 @@ export default function LoginPage() {
     try {
       const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: ident, password }) });
       const j = (await r.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; error?: string };
+      // The login service has had too many questions from our server: this phone asks it once itself, with its own address (a username cannot
+      // be asked that way: only the server knows which address it stands for).
+      if (r.status === 503) {
+        const phone = toE164(ident), direct = ident.includes("@") ? ident.trim().toLowerCase() : phone ? phoneEmail(phone) : "";
+        if (direct && !(await sb.auth.signInWithPassword({ email: direct, password })).error) { forgetStaffHere(); go(nextPath(), true); return; }
+      }
       if (!r.ok || !j.access_token || !j.refresh_token) {
         // /api/login answers in English; in Hindi the same four answers are said here, by their status.
         const said = r.status === 401 ? "Username / mobile number / email और password मेल नहीं खाते।"
           : r.status === 429 ? "बहुत बार कोशिश हुई। 15 मिनट रुककर फिर करें।"
+          : r.status === 503 ? "अभी बहुत लोग log in कर रहे हैं। एक मिनट रुककर फिर करें।"
           : r.status === 403 ? "पहले अपना email confirm करें — हमने जो link भेजा है उसे खोलें, फिर log in करें।"
           : r.status === 400 ? "अपना username, mobile number या email, और password लिखें।" : "";
         setError(hi ? said || "Log in नहीं हो पाया। फिर कोशिश करें।" : j.error || "Could not log in. Please try again."); setBusy(false); return;

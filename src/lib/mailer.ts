@@ -16,12 +16,37 @@ function smtp(): Transporter | null {
   let pass = process.env.SMTP_PASS ?? "";
   if (!pass && process.env.SMTP_PASS_FILE) { try { pass = readFileSync(process.env.SMTP_PASS_FILE, "utf8").trim(); } catch { pass = ""; } }
   transport = user && pass
-    ? nodemailer.createTransport({ host: process.env.SMTP_HOST || "smtpout.secureserver.net", port: Number(process.env.SMTP_PORT || 465), secure: Number(process.env.SMTP_PORT || 465) === 465, auth: { user, pass } })
+    ? nodemailer.createTransport({ host: process.env.SMTP_HOST || "smtpout.secureserver.net", port: Number(process.env.SMTP_PORT || 465), secure: Number(process.env.SMTP_PORT || 465) === 465, auth: { user, pass },
+        connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000 })   // its own limits are 2 to 10 minutes: a page waits for some mails
     : null;
   return transport;
 }
 
 export const mailReady = () => !!smtp();
+
+// How the mail server took us last. A mail to one wrong address (EENVELOPE) says nothing about the others.
+const last = { okAt: 0, badAt: 0, why: "" };
+const noteMail = (e?: unknown) => {
+  if (!e) { last.okAt = Date.now(); return; }
+  if ((e as { code?: string }).code === "EENVELOPE") return;
+  last.badAt = Date.now(); last.why = String((e as Error)?.message ?? e).replace(/\s+/g, " ").slice(0, 160);
+};
+/** May a page say "we have sent you a mail"? Not without settings, and not for half an hour after the mail server refused us. */
+export const mailWorks = () => mailReady() && !(last.badAt > last.okAt && Date.now() - last.badAt < 30 * 60_000);
+export type MailState = { state: "ok" | "off" | "bad"; why?: string };
+let checked = 0;
+/** Does the mail server accept our login? Nothing is sent. Asked again after 6 hours, after 15 minutes when it did not (the watchman and the
+ *  panel's System page look often). Until 28 Dec 2026 nobody could see whether any mail of ours ever left. */
+export async function mailCheck(): Promise<MailState> {
+  const t = smtp();
+  if (!t) return { state: "off" };
+  const bad = last.badAt > last.okAt;
+  if (Date.now() - Math.max(checked, last.okAt, last.badAt) > (bad ? 15 * 60_000 : 6 * 3600_000)) {
+    checked = Date.now();
+    try { await t.verify(); noteMail(); } catch (e) { noteMail(e); }
+  }
+  return last.badAt > last.okAt ? { state: "bad", why: last.why } : { state: "ok" };
+}
 /** Where new-registration alerts go (the company inbox unless set). */
 export const ALERT_TO = () => process.env.SIGNUP_ALERT_TO || SUPPORT_EMAIL;
 /** A real inbox, not the stand-in address made for mobile-number sign-ups. */
@@ -32,8 +57,10 @@ export async function sendMail(m: { to: string; subject: string; html: string; t
   if (!t) return { ok: false, skipped: true };
   try {
     await t.sendMail({ from: `"${BRAND}" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`, to: m.to, subject: m.subject, html: m.html, text: m.text, replyTo: m.replyTo });
+    noteMail();
     return { ok: true };
   } catch (e) {
+    noteMail(e);
     console.error("[mail]", (e as Error).message);
     return { ok: false, error: (e as Error).message };
   }
@@ -95,6 +122,18 @@ export function planMail(p: { hi: { title: string; body: string; path: string; b
     subject: `${p.hi.title} | ${p.en.title}`,
     html: layout(p.hi.title, `<p>${esc(p.hi.body)}</p><p style="font-size:13px;color:#667"><b>${esc(p.en.title)}.</b> ${esc(p.en.body)}</p>`, { label: p.hi.button, url }),
     text: `${p.hi.body}\n\n${p.en.title}. ${p.en.body}\n\n${p.hi.button}: ${url}\n\nHelp: ${SUPPORT_PHONE} · ${SUPPORT_EMAIL}`,
+  };
+}
+
+/** "Forgot password": the link that sets a new one. Hindi first, the same in English under it. `login` = what they log in with. */
+export function resetMail(p: { login: string; url: string }) {
+  const hi = "नमस्ते, इस account का नया password बनाने के लिए नीचे का button दबाएँ। यह link 1 घंटे तक और एक ही बार चलता है।";
+  const hiNot = "आपने नहीं माँगा? तो कुछ न करें, आपका password वही रहेगा।";
+  const en = "Press the button to choose a new password for this account. The link works once, within 1 hour. You did not ask for it? Then do nothing, your password stays as it is.";
+  return {
+    subject: `${BRAND}: नया password बनाएँ | Choose a new password`,
+    html: layout("नया password बनाएँ", `<p>${hi}</p><p>Account: <b>${esc(p.login)}</b></p><p>${hiNot}</p><p style="font-size:13px;color:#667">${en}</p>`, { label: "नया password बनाएँ", url: p.url }),
+    text: `${hi}\n\nAccount: ${p.login}\n${p.url}\n\n${hiNot}\n\n${en}\n\nHelp: ${SUPPORT_PHONE} · ${SUPPORT_EMAIL}`,
   };
 }
 

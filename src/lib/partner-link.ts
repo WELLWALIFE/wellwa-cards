@@ -26,6 +26,14 @@ export async function partnerCall<T = Record<string, unknown>>(action: string, b
 
 /* ---------- the account ↔ partner record ---------- */
 
+/** The account's partner record, when there is one, gets the new password too, so the old one stops working there as well. Best effort: it
+ *  never fails the person's own change. (404 = no partner record, nothing to keep in step.) */
+export async function syncPartnerPassword(userId: string, password: string, where: string): Promise<void> {
+  if (!partnerLinked()) return;
+  const r = await partnerCall("password_sync", { suiteUserId: userId, password }, 6000);
+  if (!r.ok && r.status !== 404) console.error(`[${where}] partner password not synced`, userId, r.status, r.data.error);
+}
+
 /** Name, mobile and email as the account knows them — for the partner record. */
 export async function accountIdentity(userId: string): Promise<{ name: string; mobile: string; email: string; meta: Record<string, unknown>; kind: AccountKind }> {
   const r = await fetch(`${SUPA_URL}/auth/v1/admin/users/${userId}`, { headers: serviceHeaders(), cache: "no-store" });

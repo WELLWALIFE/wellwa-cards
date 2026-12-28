@@ -16,6 +16,15 @@ export function getBrowserSupabase(): SupabaseClient | null {
   return client;
 }
 
+/** The login service takes 30 changes in 5 minutes from one internet address, and many phones of a mobile network share one. "Too many" (429)
+ *  is not an answer to lose something over: what a person typed in the set-up is saved a few seconds later. Most callers do not look at the
+ *  error, so until 28 Dec 2026 such an answer was simply gone. */
+export async function patiently<R extends { error: { status?: number } | null }>(run: () => Promise<R>, waits: number[] = [4_000, 11_000]): Promise<R> {
+  let r = await run();
+  for (const ms of waits) { if (r.error?.status !== 429) break; await new Promise((ok) => setTimeout(ok, ms)); r = await run(); }
+  return r;
+}
+
 /** `auth.getUser()` asks the Supabase server every time, and a page asks it a dozen times (each screen, the menu, the plan, the
  *  guards…) at 2–7 seconds apiece on a busy hour — the whole app felt slow (owner, 14 Oct 2026). Calls made together share one
  *  answer, and a fresh answer is reused for 20 seconds; anything that changes the user (updateUser, signing in or out) clears it. */
@@ -37,6 +46,6 @@ function speedUpGetUser(sb: SupabaseClient) {
     // last answer we had is used while the real one keeps going.
     return Promise.race([mine, new Promise<R>((res) => setTimeout(() => { if (last) res(last); }, 6_000))]);
   }) as typeof sb.auth.getUser;
-  sb.auth.updateUser = ((...a: Parameters<typeof origUpdate>) => { forget(); return origUpdate(...a).finally(forget); }) as typeof sb.auth.updateUser;
+  sb.auth.updateUser = ((...a: Parameters<typeof origUpdate>) => { forget(); return patiently(() => origUpdate(...a)).finally(forget); }) as typeof sb.auth.updateUser;
   sb.auth.onAuthStateChange((ev) => { forget(); if (ev === "SIGNED_OUT" || ev === "SIGNED_IN") last = null; });
 }

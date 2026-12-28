@@ -5,7 +5,8 @@
 //   (b) the server filling up: the disk above 85%, or free memory under 300 MB;
 //   (c) the WhatsApp manager (bridge/manager.mjs, GET /manager-status) not answering, or saying that numbers wait for memory or
 //       that slow sends failed in the last hour;
-//   (d) the AI (Gemini) refusing us because the balance is empty or the key is not good any more (lib/ai-health.ts).
+//   (d) the AI (Gemini) refusing us because the balance is empty or the key is not good any more (lib/ai-health.ts);
+//   (e) the mail server refusing our login: "Forgot password", plan reminders and receipts would reach nobody (lib/mailer.ts mailCheck).
 // The platform owners are told through /api/notify/owner (email + WhatsApp + phone, type "system_alert"), each problem once in
 // 6 hours. Nothing is sent when all is well. Before migration 0133 has run, (a) is skipped and the rest still works.
 import fs from "node:fs";
@@ -14,6 +15,7 @@ import { NextResponse } from "next/server";
 import { jobOk, jobProblems, jobRows, watched, type JobPlan, type JobProblem } from "@/lib/job-runs";
 import { aiMark, aiProblem } from "@/lib/ai-health";
 import { geminiComplete } from "@/lib/gemini";
+import { mailCheck, type MailState } from "@/lib/mailer";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -29,6 +31,7 @@ const JOBS: Record<string, JobPlan> = {
   "ads-sync-daily": { every: DAY }, "crm-daily-morning": { every: DAY }, "crm-daily-evening": { every: DAY }, "card-renewals": { every: DAY },
   "advanced-expiry": { every: DAY }, "mobile-remind": { every: DAY, run: 60 }, "festival-wishes": { every: DAY, run: 120 }, "trial-reminders": { every: DAY },
   "daily-summary": { every: DAY }, "site-alerts": { every: DAY, run: 60 }, "google-rating": { every: DAY, run: 60 },
+  "db-backup": { every: DAY, run: 90 },   // scripts/db-backup.mjs, the nightly copy (docs/BACKUP.md)
   "weekly-report": { every: WEEK, run: 60 }, "google-health": { every: WEEK, run: 60 }, "kit-monthly": { every: MONTH },
   // bridge jobs under pm2 (bridge/job-runs.mjs)
   "wa-broadcast": { every: 1 },
@@ -77,11 +80,14 @@ async function aiProblems(): Promise<JobProblem[]> {
   return p ? [p] : [];
 }
 
+const mailProblems = (m: MailState): JobProblem[] => (m.state === "bad" ? [{ key: "mail", text: `E-mails are not going out: the mail server answered "${m.why ?? ""}". "Forgot password", plan reminders and receipts reach nobody until this is repaired.` }] : []);
+
 export const GET = watched("watchman", async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const now = Date.now();
   const rows = await jobRows();
-  const problems = [...(rows ? jobProblems(rows, JOBS, now) : []), ...(await Promise.all([serverProblems(), managerProblems(), aiProblems()])).flat()];
+  const mail = await mailCheck();
+  const problems = [...(rows ? jobProblems(rows, JOBS, now) : []), ...mailProblems(mail), ...(await Promise.all([serverProblems(), managerProblems(), aiProblems()])).flat()];
   // Each problem once in 6 hours: the mark is a line "alert:<problem>" in the same book.
   const toldAt = (key: string) => Math.max(toldHere.get(key) ?? 0, Date.parse(rows?.find((r) => r.job === `alert:${key}`)?.last_ok ?? "") || 0);
   const fresh = problems.filter((p) => now - toldAt(p.key) > TOLD_MS);
@@ -99,5 +105,5 @@ export const GET = watched("watchman", async function GET(request: Request) {
     if (told) for (const p of fresh) { toldHere.set(p.key, now); await jobOk(`alert:${p.key}`); }
     else console.error("[watchman] the owners could not be told:", fresh.map((p) => p.text).join(" | "));
   }
-  return NextResponse.json({ ok: true, book: rows ? "read" : "not there (migration 0133) or not reachable", problems, told: told ? fresh.map((p) => p.key) : [] });
+  return NextResponse.json({ ok: true, book: rows ? "read" : "not there (migration 0133) or not reachable", mail: mail.state, problems, told: told ? fresh.map((p) => p.key) : [] });
 });

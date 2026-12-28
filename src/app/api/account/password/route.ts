@@ -8,7 +8,7 @@ import { NextResponse } from "next/server";
 import { rateLimited } from "@/lib/api-security";
 import { forgetUser, userFromRequest, userHeaders } from "@/lib/poster-server";
 import { SUPA_URL } from "@/lib/service";
-import { partnerCall, partnerLinked } from "@/lib/partner-link";
+import { syncPartnerPassword } from "@/lib/partner-link";
 import { needsPassword } from "@/lib/account-delete";
 import { passwordCheck, readLogin } from "@/lib/account-delete-auth";
 
@@ -56,14 +56,6 @@ export async function POST(request: Request) {
   }
   forgetUser(me.token);
 
-  if (partnerLinked()) {
-    try {
-      const r = await partnerCall("password_sync", { suiteUserId: me.id, password: next }, 6000);
-      // 404 = no partner record for this account: nothing to keep in step.
-      if (!r.ok && r.status !== 404) console.error("[account/password] partner password not synced", me.id, r.status, r.data.error);
-    } catch (e) {
-      console.error("[account/password] partner password not synced", me.id, (e as Error).message);
-    }
-  }
+  await syncPartnerPassword(me.id, next, "account/password");
   return NextResponse.json({ ok: true });
 }

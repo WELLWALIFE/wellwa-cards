@@ -170,6 +170,16 @@ export async function ringDue(now = Date.now(), out: PartnerOut = REAL): Promise
   const stats: RingStats = { ready: false, due: 0, rung: 0, nudged: 0, missed: 0, words: 0 };
   if (!(await partnerReady())) return stats;
   stats.ready = true;
+  // In most minutes nothing is new, due or waiting for an answer: one small question for all of it, and only the words of the day are left.
+  const any = await rest<{ id: string }[]>(`mgr_self?or=(sched.eq.0,and(next_at.lte.${enc(iso(now))},paused.is.false),rung_at.not.is.null)&select=id&limit=1`).catch(() => null);
+  if (!any?.ok || list(any).length) await ringPass(now, out, stats);
+
+  // One morning word, one evening word (and with "more" one at mid-day): in the first minutes of their hour, once a day.
+  stats.words = await words(now, out).catch((e) => { console.error("[partner] words:", (e as Error)?.message); return 0; });
+  return stats;
+}
+/** New rows get their next ring, what is due rings, and rings that wait are answered, nudged or written down as missed. */
+async function ringPass(now: number, out: PartnerOut, stats: RingStats): Promise<void> {
   const known = new Map<string, PartnerOwner>();
   const owners = async (ids: string[]) => { const need = [...new Set(ids)].filter((id) => !known.has(id)); if (need.length) for (const [k, v] of await partnerOwners(need)) known.set(k, v); };
 
@@ -234,10 +244,6 @@ export async function ringDue(now = Date.now(), out: PartnerOut = REAL): Promise
     await logRow(x, x.rung_slot!, "missed", now, true);
     stats.missed += 1;
   });
-
-  // d. One morning word, one evening word (and with "more" one at mid-day): in the first minutes of their hour, once a day.
-  stats.words = await words(now, out).catch((e) => { console.error("[partner] words:", (e as Error)?.message); return 0; });
-  return stats;
 }
 
 type Word = "am" | "mid" | "pm";

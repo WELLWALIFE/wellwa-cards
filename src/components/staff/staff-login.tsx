@@ -13,7 +13,7 @@ export function StaffLogin({ other = false }: { /** another account is open on t
     try {
       const r = await fetch("/api/staff/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ phone, password: pw }) });
       const j = (await r.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; error?: string };
-      if (!r.ok || !j.access_token || !j.refresh_token) { setErr(j.error === "wait" ? "बहुत बार गलत password डाला गया। 15 मिनट बाद फिर करें।" : "Mobile या password सही नहीं है। न चले तो अपनी कंपनी के मालिक से पूछें।"); setBusy(false); return; }
+      if (!r.ok || !j.access_token || !j.refresh_token) { setErr(j.error === "wait" ? "बहुत बार गलत password डाला गया। 15 मिनट बाद फिर करें।" : j.error === "busy" ? "अभी बहुत लोग log in कर रहे हैं। एक मिनट रुककर फिर करें।" : "Mobile या password सही नहीं है। न चले तो अपनी कंपनी के मालिक से पूछें।"); setBusy(false); return; }
       const s = await getBrowserSupabase()?.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
       if (!s || s.error) { setErr("Login नहीं हुआ। फिर से करें।"); setBusy(false); return; }
       forgetStaffHere(); markStaff([]);

@@ -13,8 +13,8 @@ export const HELP_AUTH = {
   },
   memberForgot: {
     t: "Forgot password", th: "Password भूल गए",
-    en: "Tap Forgot password? and type your mobile, username or email. If your account has an email, a reset link goes there. An account made with only a mobile number is reset by Shubhora support on WhatsApp.",
-    hi: "Forgot password? दबाएँ और अपना mobile, username या email लिखें। Account में email है तो reset link वहाँ जाएगा। सिर्फ़ mobile number वाले account का password Shubhora support WhatsApp पर reset करता है।",
+    en: "Tap Forgot password? and type your mobile, username or email. A link to choose a new password goes to the email you gave when you made the account. It works for 1 hour. If there is no email in the account, Shubhora support gives you a new password on WhatsApp.",
+    hi: "Forgot password? दबाएँ और अपना mobile, username या email लिखें। Account बनाते समय जो email दिया था, उस पर नया password बनाने का link जाएगा। Link 1 घंटे तक चलता है। Account में email नहीं है तो Shubhora support WhatsApp पर नया password देता है।",
   },
   adminLogin: {
     t: "Who logs in here", th: "यहाँ कौन login करता है",

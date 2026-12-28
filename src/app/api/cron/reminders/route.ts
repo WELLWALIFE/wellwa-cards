@@ -29,4 +29,4 @@ async function run(request: Request) {
 }
 
 export const POST = (request: Request) => run(request);
-export const GET = watched("reminders", run);
+export const GET = watched("reminders", run, { everyMinute: true });

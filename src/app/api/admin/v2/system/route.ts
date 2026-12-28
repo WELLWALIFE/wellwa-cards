@@ -7,6 +7,7 @@ import { watchServer } from "@/lib/server-watch";
 import { promisify } from "node:util";
 import { requireAdmin } from "@/lib/admin-v2";
 import { svc, svcCount } from "@/lib/service";
+import { mailCheck } from "@/lib/mailer";
 
 const run = promisify(execFile);
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
@@ -38,9 +39,9 @@ export async function GET(request: Request) {
   const videoFeedback = { counts: { loved: 0, ok: 0, slow: 0, quality: 0 } as Record<string, number>, recent: fb.slice(0, 12) };
   for (const x of fb) videoFeedback.counts[x.feedback] = (videoFeedback.counts[x.feedback] ?? 0) + 1;
   const errors24h = list(await svc<{ id: string }[]>(`audit_log?action=like.error.*&at=gte.${new Date(Date.now() - 86400_000).toISOString()}&select=id&limit=200`)).length;
-  const watch = await watchServer().catch(() => null);
+  const [watch, mail] = await Promise.all([watchServer().catch(() => null), mailCheck()]);
   return Response.json({
-    watch,
+    watch, mail,
     server: { host: os.hostname(), load: os.loadavg().map((x) => Math.round(x * 100) / 100), cpus: os.cpus().length, mem: { total, used: total - free }, disk, uptime: Math.round(os.uptime()), appUptime: Math.round(process.uptime()), node: process.version, platform: `${os.type()} ${os.release()}` },
     processes, workers: { bridge, mediaQueue, broadcastsDue, waCloudAccounts: waCloud },
     db: { ok: dbOk, ms: dbMs }, errors24h, videoFeedback, at: new Date().toISOString(),

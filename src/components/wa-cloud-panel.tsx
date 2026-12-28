@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, Copy, Check, RefreshCw, Send, Plus, Trash2, BadgeCheck, Megaphone, FileText, Plug, X } from "lucide-react";
 import { api } from "@/lib/poster-client";
-import { readSignup, SIGNUP_EXTRAS, signupErrorText, type SignupEvent } from "@/lib/wa-api-calc";
+import { readSignup, RUPEE_MARK, SIGNUP_EXTRAS, signupErrorText, type SignupEvent } from "@/lib/wa-api-calc";
 
 type Account = { phone_number_id: string; waba_id: string; access_token: string; app_secret: string; verify_token: string; display_phone: string; verified_name: string; quality_rating: string; messaging_limit: string; official: boolean; enabled: boolean; ai_enabled: boolean; last_error: string; connected_at: string; ours?: boolean };
 type Tpl = { id: string; name: string; status: string; category: string; language: string; components: { type: string; format?: string; text?: string; buttons?: { type: string; text: string; url?: string }[] }[]; rejected_reason?: string };
@@ -122,7 +122,7 @@ function EmbeddedConnect({ cfg, again, onDone }: { cfg: ConnectCfg; again: boole
         <li>Log in to Facebook, choose your business and your number in Meta&apos;s window. Nothing to copy.</li>
         <li>Number on the <b>WhatsApp Business</b> app: it stays on your phone, chats stay. Keep the phone at hand to scan a code.</li>
         <li>Number on the normal WhatsApp: move it to the WhatsApp Business app first. A new number works too.</li>
-        <li>Meta bills you directly for messages; add a payment method in Meta when it asks.</li>
+        <li>Meta bills you directly for messages; add a payment method in Meta when it asks. Choose <b>INR (₹)</b> as the currency: from 1 January 2027 Meta delivers no messages of an Indian number that is billed in another one.</li>
       </ul>
       <button type="button" disabled={state === "busy"} onClick={start} className="grad-brand mt-3 inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{state === "busy" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Plug className="h-4 w-4" />} Connect with Facebook</button>
       {msg && <p role="status" className={`mt-2 text-xs ${/✓/.test(msg) ? "text-good" : state === "error" ? "text-danger" : "text-muted"}`}>{msg}</p>}
@@ -186,7 +186,7 @@ function Connect({ acc, hook, onChange }: { acc: Account | null; hook: { url: st
               <div>Phone number ID: <span className="mono">{acc.phone_number_id}</span></div><div>WABA ID: <span className="mono">{acc.waba_id || "—"}</span></div>
               <div>Token: <span className="mono">{acc.access_token}</span></div><div>{acc.ours ? "Through Shubhora ✓" : <>App secret: {acc.app_secret ? "set ✓" : <span className="text-lead">not set</span>}</>}</div>
             </div>
-            {acc.last_error && <p className="rounded-lg bg-danger/10 px-2 py-1 text-xs text-danger">Last error: {acc.last_error}</p>}
+            {acc.last_error && <p className="rounded-lg bg-danger/10 px-2 py-1 text-xs text-danger">{acc.last_error.startsWith(RUPEE_MARK) ? "" : "Last error: "}{acc.last_error}</p>}
             {/switched on for the API|two-step PIN|not verified yet|PIN is not right/i.test(acc.last_error) && <SwitchOn pin={needPin || /PIN/.test(acc.last_error)} onDone={onChange} />}
             {acc.enabled && !acc.ai_enabled && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface2/50 px-2 py-1.5 text-xs text-muted"><span className="flex-1">AI replies are off: messages only come into your CRM.</span><button type="button" onClick={() => toggle("ai_enabled", true)} className="rounded-lg border border-border bg-surface px-2.5 py-1 font-semibold text-ink">Turn AI on</button></div>}
             <div className="flex flex-wrap gap-2 pt-1">

@@ -20,7 +20,7 @@ const DAY = "2026-12-24", NEXT = "2026-12-25";      // Thursday, Friday
 
 /* ---------------- the stand-in database ---------------- */
 const TABLES = ["mgr_self", "mgr_self_log", "mgr_settings", "gm_settings", "wa_messages", "mgr_messages"];
-let db, migrated = true, seq = 0;
+let db, migrated = true, seq = 0, asked = [];
 const reset = () => { db = Object.fromEntries(TABLES.map((t) => [t, []])); };
 reset();
 const SELF = () => ({ due_at: null, repeat: "", on_day: null, at_hour: null, done_at: null, done_day: null, reminded_at: null, reminded_day: null, ...(migrated ? { kind: "", times: [], days: [], until_day: null, paused: false, next_at: null, rung_at: null, rung_slot: null, nudged_at: null, sched: 0, replied_at: null } : {}) });
@@ -51,7 +51,11 @@ globalThis.fetch = async (url, init = {}) => {
   // Before the migration: a question that names a new column fails, as the real database's does.
   if (!migrated && NEW_COLS.test(`${u.search} ${method === "GET" ? "" : init.body ?? ""}`)) return answer(400, { code: "42703", message: "column does not exist" });
   const filters = [...u.searchParams].filter(([k]) => !WORDS.has(k));
-  const one = (r, k, e) => (k === "or" ? e.replace(/^\(|\)$/g, "").split(",").some((part) => { const [col, ...x] = part.split("."); return holds(r[col], x.join(".")); }) : holds(r[k], e));
+  // "or=(a,b,and(c,d))": the parts between the outer brackets, each a condition or a group of its own.
+  const parts = (e) => { const t = e.slice(1, -1), out = []; let depth = 0, from = 0; for (let i = 0; i <= t.length; i++) { if (t[i] === "(") depth++; else if (t[i] === ")") depth--; else if (i === t.length || (t[i] === "," && !depth)) { out.push(t.slice(from, i)); from = i + 1; } } return out; };
+  const part = (r, p) => { const g = /^(and|or)(\(.*\))$/.exec(p); if (g) return g[1] === "or" ? parts(g[2]).some((x) => part(r, x)) : parts(g[2]).every((x) => part(r, x)); const [col, ...x] = p.split("."); return holds(r[col], x.join(".")); };
+  const one = (r, k, e) => (k === "or" ? parts(e).some((p) => part(r, p)) : holds(r[k], e));
+  asked.push(`${method} ${table}`);
   const rows = () => db[table].filter((r) => filters.every(([k, e]) => one(r, k, e)));
   if (method === "GET") {
     const order = (u.searchParams.get("order") ?? "").split(",").filter(Boolean).map((o) => o.split("."));
@@ -345,4 +349,28 @@ test("before migration 0132: nothing is run, the old row is saved the old way, t
   assert.deepEqual([st.ready, st.week.length, st.today.length, st.today[0].hm, st.items[0].next_at], [false, 0, 1, "09:00", null]);
   const none = await S.ringReplies(w.owner, [{ text: "1", kind: "text", sent_at: iso(at(DAY, "09:02")) }], async () => assert.fail("no"), at(DAY, "09:03"));
   assert.equal(none.size, 0);
+});
+
+test("a minute with nothing due asks the database one question; a ring still comes at its minute, and its answer is waited for", async () => {
+  const w = world({ name: "Meera" });
+  NOW = at(DAY, "08:20");
+  await w.add(MED);
+  await S.ringDue(at(DAY, "08:30"), w.out);                    // the first look also asks whether the tables are there
+  asked = [];
+  for (const hm of ["08:31", "08:45", "08:59"]) await w.run(DAY, hm);
+  assert.deepEqual(asked, ["GET mgr_self", "GET mgr_self", "GET mgr_self"]);
+  assert.equal((await w.run(DAY, "09:00")).rung, 1);
+  asked = [];
+  await w.run(DAY, "09:20");                                   // the ring waits for its answer: the whole pass runs
+  assert.ok(asked.length > 3, asked.join(" "));
+});
+
+test("the first question gets no answer: the whole pass runs, and the ring is not lost", async () => {
+  const w = world({ name: "Meera" });
+  NOW = at(DAY, "08:20");
+  await w.add(MED);
+  const real = globalThis.fetch; let refused = 0;
+  globalThis.fetch = async (url, init) => (String(url).includes("mgr_self?or=(sched") ? (refused += 1, new Response("{}", { status: 500 })) : real(url, init));
+  try { assert.equal((await w.run(DAY, "09:00")).rung, 1); } finally { globalThis.fetch = real; }
+  assert.equal(refused, 1);
 });

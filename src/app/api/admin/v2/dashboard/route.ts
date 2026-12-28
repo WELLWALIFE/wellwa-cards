@@ -7,12 +7,14 @@ import { requireAdmin } from "@/lib/admin-v2";
 import { svc, svcCount } from "@/lib/service";
 import { franchiseBalance, FR_COLS, type FranchiseRow } from "@/lib/franchise-server";
 import { SAAS_PLANS } from "@/lib/billing";
+import { monthBounds } from "@/lib/sales-team";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
 const iso = (d: Date) => d.toISOString();
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
-const monthStart = () => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; };
-const lastMonthStart = () => { const d = monthStart(); d.setMonth(d.getMonth() - 1); return d; };
+// India's months: the server counts in London time, so its month began at half past five in the morning.
+const monthStart = () => new Date(monthBounds(null).start);
+const lastMonthStart = () => new Date(monthBounds(null, new Date(monthStart().getTime() - 1)).start);
 
 type Newest = { id: string; full_name: string | null; username: string | null; plan: string; saas_tier: string | null; created_at: string; franchise_id: string | null };
 const NEWEST = "id,full_name,username,plan,saas_tier,created_at,franchise_id";

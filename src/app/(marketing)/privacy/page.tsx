@@ -13,7 +13,7 @@ export default function PrivacyPage() {
   return (
     <div className="mx-auto max-w-3xl px-5 py-12 text-[15px] leading-relaxed text-ink [&_h1]:text-3xl [&_h1]:font-semibold [&_h1]:tracking-tight [&_h1]:mb-4 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:mt-8 [&_h2]:mb-2 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:mb-3 [&_li]:mb-1 [&_a]:text-brand-ink [&_a]:underline [&_em]:text-muted">
       <h1>Privacy Policy</h1>
-      <p><em>Last updated: 26 December 2026 · Applies to {SITE_HOST}, Shubhora digital cards, and the Shubhora app. Operated by {LEGAL_NAME}, {COMPANY_CITY}.</em></p>
+      <p><em>Last updated: 28 December 2026 · Applies to {SITE_HOST}, Shubhora digital cards, and the Shubhora app. Operated by {LEGAL_NAME}, {COMPANY_CITY}.</em></p>
 
       <h2>What we collect</h2>
       <ul>
@@ -40,7 +40,7 @@ export default function PrivacyPage() {
       </ul>
 
       <h2>Where it lives</h2>
-      <p>Data is stored with Supabase (database and file storage) and on our server hosted with GoDaddy. Payments, when enabled, are processed by Razorpay; we never see your card details.</p>
+      <p>Data is stored with Supabase (database and file storage) and on our server hosted with GoDaddy. So that nothing is lost, a backup copy is made on that server every night; only we can open it, and it is deleted after 30 days. Payments, when enabled, are processed by Razorpay; we never see your card details.</p>
 
       <h2 id="connections">Connected accounts (Facebook, Instagram, Google, WhatsApp)</h2>
       <p>You connect these yourself, from Connections in the app, and each one asks you to allow it first. We use only what that feature needs:</p>
@@ -54,7 +54,7 @@ export default function PrivacyPage() {
       <h2 id="delete">Your choices</h2>
       <ul>
         <li>Edit or delete any profile from the app at any time — its posters are deleted with it.</li>
-        <li>To delete your whole account and data, email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> from your registered email/mobile or message {SUPPORT_PHONE}. We complete deletion within 7 days. Step-by-step instructions, including removing a single connected account, are on <a href="/data-deletion">shubhora.com/data-deletion</a>.</li>
+        <li>To delete your whole account and data, email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> from your registered email/mobile or message {SUPPORT_PHONE}. We complete deletion within 7 days; the last backup copy that still holds it is deleted 30 days after that. Step-by-step instructions, including removing a single connected account, are on <a href="/data-deletion">shubhora.com/data-deletion</a>.</li>
         <li>Children: the Student/Kids profile shows only greetings and never a phone number. The app is meant to be set up by a parent.</li>
       </ul>
 

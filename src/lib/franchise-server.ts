@@ -6,6 +6,7 @@ import { GST_PCT } from "@/lib/billing";
 import { svc, svcCount } from "@/lib/service";
 import { notify } from "@/lib/notify";
 import { cleanPhone } from "@/lib/jobs";
+import { monthBounds } from "@/lib/sales-team";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
 export type FranchiseRow = {
@@ -101,7 +102,7 @@ export type Balance = { earned: number; paid: number; adjusted: number; balance:
 /** The franchise's account: earned − paid out (+ adjustments), and what is asked for but not paid yet. */
 export async function franchiseBalance(frId: string): Promise<Balance> {
   const rows = list(await svc<{ kind: string; amount_paise: number; at: string }[]>(`franchise_ledger?franchise_id=eq.${frId}&select=kind,amount_paise,at&limit=20000`));
-  const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
+  const month = new Date(monthBounds(null).start);   // India's month
   const b: Balance = { earned: 0, paid: 0, adjusted: 0, balance: 0, pending: 0, thisMonth: 0 };
   for (const r of rows) {
     const a = Number(r.amount_paise) || 0;

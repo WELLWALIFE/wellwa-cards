@@ -47,6 +47,11 @@ test("registering: only a number that is not on yet, never one from the phone ap
   assert.equal(c.needsRegister({ platform_type: "CLOUD_API", status: "CONNECTED" }), false); assert.equal(c.needsRegister({ platform_type: "CLOUD_API", status: "PENDING" }), true);
   assert.equal(c.needsRegister({ platform_type: "NOT_APPLICABLE" }), true); assert.equal(c.needsRegister({ is_on_biz_app: true, platform_type: "NOT_APPLICABLE" }), false); assert.equal(c.needsRegister({}), true);
 });
+test("an Indian number billed in another currency than rupees is told so, nobody else is", () => {
+  assert.match(c.rupeeNote("USD", "+91 74109 95599"), /^Billing currency at Meta: USD\. Choose INR/); assert.match(c.rupeeNote("usd", "917410995599"), /1 January 2027/);
+  for (const [cur, phone] of [["INR", "+91 74109 95599"], ["", "+91 74109 95599"], [undefined, "+91 74109 95599"], ["USD", "+971 50 123 4567"], ["USD", "+1 919 555 0100"], ["USD", ""]]) assert.equal(c.rupeeNote(cur, phone), "", `${cur} ${phone}`);
+  assert.ok(c.rupeeNote("USD", "+91 74109 95599").length <= 200);
+});
 test("the number and the account from Meta's lists", () => {
   assert.equal(c.newestPhone([{ id: "111111111", last_onboarded_time: "2026-01-01T00:00:00+0000" }, { id: "222222222", last_onboarded_time: "2026-12-26T00:00:00+0000" }, { id: "x" }]).id, "222222222");
   assert.equal(c.newestPhone([]), null);

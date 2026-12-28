@@ -7,6 +7,7 @@ import { requireAdmin, audit, getSettings, findAuthUser, createOrResetAuthUser, 
 import { ROLES } from "@/lib/admin-rights";
 import { svc } from "@/lib/service";
 import { cleanCode, franchisePatch, FR_COLS, type FranchiseRow } from "@/lib/franchise-server";
+import { monthBounds } from "@/lib/sales-team";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
 export async function GET(request: Request) {
@@ -56,10 +57,11 @@ export async function GET(request: Request) {
 }
 
 async function leaderboard(me: { franchise?: { id: string } | null; franchiseIds?: string[] | null }, month: string) {
-  const from = new Date(`${month}-01T00:00:00+05:30`), to = new Date(from); to.setMonth(to.getMonth() + 1);
+  // India's month. (The server counts in London time: "the same day a month later" ended December on the 30th and gave February three days of March.)
+  const { start, end } = monthBounds(month);
   const ids = me.franchise ? (me.franchiseIds?.length ? me.franchiseIds : [me.franchise.id]) : null;
   const scope = ids ? `&franchise_id=in.(${ids.join(",")})` : "";
-  const range = (col: string) => `${col}=gte.${from.toISOString()}&${col}=lt.${to.toISOString()}`;
+  const range = (col: string) => `${col}=gte.${start}&${col}=lt.${end}`;
   const [frs, joined, led] = await Promise.all([
     svc<FranchiseRow[]>(`franchises?select=id,code,name,city,status,parent_id,target_paise,commission_first_pct,commission_renewal_pct${ids ? `&id=in.(${ids.join(",")})` : ""}&status=neq.ended&order=code`),
     svc<{ franchise_id: string }[]>(`profiles?franchise_id=not.is.null${scope}&${range("franchise_joined_at")}&select=franchise_id&limit=50000`),

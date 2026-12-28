@@ -32,6 +32,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as baileys from "@whiskeysockets/baileys";
 import { cardDigest, currentNotes } from "./card-digest.mjs";
+import { kept } from "./fresh.mjs";
 import { guardedFetch, originOf } from "./url-guard.mjs";
 import { fileState, goneFilter } from "./gone-files.mjs";
 import { rulesBlock, alertBlock, ownLanguage } from "./ai-rules.mjs";
@@ -694,107 +695,68 @@ function sellerLink() {
  * different stories. */
 async function refreshBrand() {
   if (!SUPA_URL || !SUPA_KEY || !config.cardUsername) return;
+  const rows = await fromDb("rpc/card_ai_context", { p_username: config.cardUsername });
+  if (rows !== undefined) brandTraining = Array.isArray(rows) && rows[0] ? rows[0] : null;
+}
+/** One question to the database with the server's own key: its answer, or undefined when there was none (then what is kept stays as it is). */
+async function fromDb(q, body) {
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/rpc/card_ai_context`, {
-      method: "POST",
-      headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ p_username: config.cardUsername }),
-    });
-    const rows = r.ok ? await r.json() : [];
-    brandTraining = Array.isArray(rows) && rows[0] ? rows[0] : null;
-  } catch { brandTraining = null; }
+    const r = await fetch(`${SUPA_URL}/rest/v1/${q}`, { method: body ? "POST" : "GET", signal: AbortSignal.timeout(20_000),
+      headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    return r.ok ? await r.json() : undefined;
+  } catch { return undefined; }
 }
 async function refreshCard() {
   if (!SUPA_URL || !SUPA_KEY) return;
-  try {
-    // The card this number was linked with is gone (deleted, or the card made again under a new username such as
-    // "…-limi2"): without this the worker kept looking for the old username, had no card at all — no CRM lead was
-    // saved and the AI answered without the business (owner, 28 Oct 2026: "crm me kuch nahi aa raha"). The owner's
-    // first live card takes over.
-    if (config.cardUsername && TENANT_ID !== "legacy") {
-      const chk = await fetch(
-        `${SUPA_URL}/rest/v1/cards?select=id&username=eq.${encodeURIComponent(config.cardUsername)}&owner_id=eq.${encodeURIComponent(TENANT_ID)}&active=eq.true`,
-        { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } },
-      ).catch(() => null);
-      const rows = chk && chk.ok ? await chk.json().catch(() => null) : null;
-      if (Array.isArray(rows) && rows.length === 0) {
-        console.log(`[wa] card /${config.cardUsername} not found for this owner — switching to the owner's live card`);
-        config.cardUsername = "";
-      }
-    }
-    if (!config.cardUsername && TENANT_ID !== "legacy") {
-      const first = await fetch(
-        `${SUPA_URL}/rest/v1/cards?select=id,owner_id,username,data,active&owner_id=eq.${encodeURIComponent(TENANT_ID)}&active=eq.true&order=created_at.asc&limit=1`,
-        { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } },
-      );
-      const firstRows = first.ok ? await first.json() : [];
-      const selected = Array.isArray(firstRows) ? firstRows[0] : null;
-      if (selected?.username) {
-        config.cardUsername = selected.username;
-        config.businessName = selected.data?.company || selected.data?.name || config.businessName;
-        saveConfig();
-        cardContext = readyRow(selected);
-        return;
-      }
-    }
-    if (!config.cardUsername) return;
-    const r = await fetch(
-      `${SUPA_URL}/rest/v1/cards?select=id,owner_id,username,data,active&username=eq.${encodeURIComponent(config.cardUsername)}&owner_id=eq.${encodeURIComponent(TENANT_ID)}`,
-      { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } },
-    );
-    const rows = await r.json();
-    cardContext = Array.isArray(rows) && rows[0] ? readyRow(rows[0]) : null;
-  } catch { cardContext = null; }
+  const mine = `cards?select=id,owner_id,username,data,active&owner_id=eq.${encodeURIComponent(TENANT_ID)}`;
+  let row = null;
+  if (config.cardUsername) {
+    const rows = await fromDb(`${mine}&username=eq.${encodeURIComponent(config.cardUsername)}&limit=1`);
+    if (!Array.isArray(rows)) return;   // no answer: the card we have stays
+    row = rows[0] ?? null;
+    if (row?.active) { cardContext = readyRow(row); return; }
+  }
+  if (TENANT_ID === "legacy") return;
+  // The card this number was linked with is gone (deleted, or the card made again under a new username such as
+  // "…-limi2") or switched off: without this the worker kept looking for the old username, had no card at all — no CRM
+  // lead was saved and the AI answered without the business (owner, 28 Oct 2026: "crm me kuch nahi aa raha"). The
+  // owner's first live card takes over.
+  const live = await fromDb(`${mine}&active=eq.true&order=created_at.asc&limit=1`);
+  if (!Array.isArray(live)) return;
+  if (live[0]?.username) {
+    if (config.cardUsername) console.log(`[wa] card /${config.cardUsername} not found for this owner — switching to the owner's live card`);
+    config.cardUsername = live[0].username;
+    config.businessName = live[0].data?.company || live[0].data?.name || config.businessName;
+    saveConfig();
+    cardContext = readyRow(live[0]);
+  } else if (row) cardContext = readyRow(row);   // their only card was switched off by Super Admin: nobody gets an answer (cardActive)
+  else config.cardUsername = "";                 // no card at all
 }
-refreshCard();
-refreshBrand();
 
 // Global bot training set by the platform owner in Super Admin.
 let platformKnowledge = { persona: "", knowledge: "" };
 // Super Admin → Shubhora AI: the owner's edits to Shubhora's own facts (empty = the built-in text in shubhora-kb.mjs).
-// Read on the same 5-minute refresh, so an edit reaches every partner's assistant without a restart.
+// Read with the card (`facts` below), so an edit reaches every partner's assistant without a restart.
 let shubhoraOverride = { persona: "", knowledge: "", faq: "" };
 async function refreshPlatform() {
   if (!SUPA_URL || !SUPA_KEY) return;
-  try {
-    const r = await fetch(
-      `${SUPA_URL}/rest/v1/platform_settings?select=bot_persona,bot_knowledge&id=eq.1`,
-      { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } },
-    );
-    const rows = await r.json();
-    if (Array.isArray(rows) && rows[0]) {
-      platformKnowledge = {
-        persona: (rows[0].bot_persona || "").trim(),
-        knowledge: (rows[0].bot_knowledge || "").trim(),
-      };
-    }
-  } catch { /* best effort */ }
-  try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/platform_settings?select=shubhora_persona,shubhora_knowledge,shubhora_faq&id=eq.1`,
-      { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } });
-    const rows = r.ok ? await r.json() : [];   // columns not added yet → 400 → built-in text
-    if (Array.isArray(rows) && rows[0]) shubhoraOverride = { ...shubhoraOverride, persona: rows[0].shubhora_persona || "", knowledge: rows[0].shubhora_knowledge || "", faq: rows[0].shubhora_faq || "" };
-  } catch { /* built-in text */ }
-  // The partner menu's text and links (Super Admin → Shubhora AI → Menu; bridge/shubhora-menu.mjs). Its own request, so a
-  // database without the column (0100 not run) keeps the facts above and the built-in menu.
-  try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/platform_settings?select=shubhora_menu&id=eq.1`, { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } });
-    const rows = r.ok ? await r.json() : [];
-    if (Array.isArray(rows) && rows[0]) shubhoraOverride = { ...shubhoraOverride, menu: rows[0].shubhora_menu || {} };
-  } catch { /* keep the last menu */ }
-  try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/platform_settings?select=ai_v2&id=eq.1`, { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } });
-    const rows = r.ok ? await r.json() : [];   // column not added yet (0056 not run) → 400 → stays "off"
-    if (Array.isArray(rows) && rows[0]) {
-      const next = String(rows[0].ai_v2 ?? "off");
-      if (next !== aiV2Flag) console.log(`[v2] new AI switch: ${next}`);
-      aiV2Flag = next;
-    }
-  } catch { /* keep the last value */ }
+  // Everything in one question. A database without one of the columns answers 400: then group by group, and what is missing stays built-in.
+  const groups = ["bot_persona,bot_knowledge", "shubhora_persona,shubhora_knowledge,shubhora_faq", "shubhora_menu", "ai_v2"];
+  const read = async (cols) => { const rows = await fromDb(`platform_settings?select=${cols}&id=eq.1`); return Array.isArray(rows) ? rows[0] ?? {} : null; };
+  let p = await read(groups.join(","));
+  if (!p) p = Object.assign({}, ...(await Promise.all(groups.map(read))));
+  if ("bot_persona" in p) platformKnowledge = { persona: (p.bot_persona || "").trim(), knowledge: (p.bot_knowledge || "").trim() };
+  if ("shubhora_persona" in p) shubhoraOverride = { ...shubhoraOverride, persona: p.shubhora_persona || "", knowledge: p.shubhora_knowledge || "", faq: p.shubhora_faq || "" };
+  // The partner menu's text and links (Super Admin → Shubhora AI → Menu; bridge/shubhora-menu.mjs).
+  if ("shubhora_menu" in p) shubhoraOverride = { ...shubhoraOverride, menu: p.shubhora_menu || {} };
+  if ("ai_v2" in p) {
+    const next = String(p.ai_v2 ?? "off");
+    if (next !== aiV2Flag) console.log(`[v2] new AI switch: ${next}`);
+    aiV2Flag = next;
+  }
 }
 // Super Admin → Shubhora AI → "New AI": "off" | "shubhora" | "all" | a list of card names (pilot). Default off.
 let aiV2Flag = "off";
-refreshPlatform();
 
 /** Which assistant this card gets right now: "shubhora" (the new playbook), "generic" (its own AI + memory and the
  *  personal-message filter) or null (everything exactly as before). */
@@ -806,21 +768,13 @@ let ownerHandle = null;
 let savedTemplates = [];
 async function refreshAgentData() {
   if (!SUPA_URL || !SUPA_KEY || !config.cardUsername) return;
-  const headers = { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, "content-type": "application/json" };
-  try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/rpc/card_owner_username`, { method: "POST", headers, body: JSON.stringify({ p_card: config.cardUsername }) });
-    const d = r.ok ? await r.json() : null;
+  const [d, rows] = await Promise.all([fromDb("rpc/card_owner_username", { p_card: config.cardUsername }), fromDb("card_templates?active=eq.true&select=key,name,category")]);
+  if (d !== undefined) {
     const row = Array.isArray(d) ? d[0] : d;
-    const handle = row && typeof row === "object" ? row.username : typeof row === "string" ? row : null;
-    if (r.ok) ownerHandle = handle || null;
-  } catch { /* keep the last one */ }
-  try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/card_templates?active=eq.true&select=key,name,category`, { headers });
-    const rows = r.ok ? await r.json() : null;
-    if (Array.isArray(rows)) savedTemplates = rows;
-  } catch { /* built-in list */ }
+    ownerHandle = (row && typeof row === "object" ? row.username : typeof row === "string" ? row : null) || null;
+  }
+  if (Array.isArray(rows)) savedTemplates = rows;   // else the built-in list
 }
-refreshAgentData();
 
 /** The card's own "Register free" button link (with the referral code the owner typed) — the joining link when the
  *  owner has no account name yet. */
@@ -873,9 +827,16 @@ function effectiveBrand(card) {
   if (isShubhoraCard(card)) return { ...(brandTraining ?? {}), ...shubhoraTraining(shubhoraOverride) };
   return brandTraining;
 }
-// Refresh card + platform training periodically so admin edits take effect live.
-setInterval(() => { refreshCard(); refreshBrand(); refreshPlatform(); refreshAgentData(); }, 5 * 60 * 1000);
-setTimeout(refreshAgentData, 20 * 1000); // a new tenant's card name is only known after the first refreshCard()
+/* What this worker keeps from the database: its card, the brand's and the platform's text, the joining link, the templates. Read again when a
+ * customer writes (or a follow-up is due) and it is older than 5 minutes, which is what the screens promise ("WhatsApp within 5 minutes"),
+ * and once an hour in any case. Until 28 Dec 2026 every linked number read all of it every 5 minutes, day and night (bridge/fresh.mjs). */
+const HOUR = 60 * 60 * 1000;
+const facts = kept(async () => { await refreshCard(); await Promise.all([refreshBrand(), refreshPlatform(), refreshAgentData()]); }, { ms: 5 * 60 * 1000 });
+facts.refresh();
+setInterval(facts.refresh, HOUR);
+/** Before a customer's message is answered. Without a card (the database was away at the start) it asks again after half a minute; with the
+ *  bot switched off only the CRM needs the card's id, and the hourly read is enough. */
+const freshFacts = () => facts.fresh(!cardContext ? 30_000 : config.enabled ? undefined : HOUR);
 
 /* ---------------- LID → phone number ----------------
  * WhatsApp now addresses many chats by a privacy "LID" (…@lid) instead of the
@@ -1002,14 +963,15 @@ const FLOW_TTL = 30 * 60 * 1000;
 async function refreshFlow() {
   if (!SUPA_URL || !TENANT_ID) return;
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/wa_flows?owner_id=eq.${TENANT_ID}&select=enabled,data&limit=1`, { headers: { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}` } });
-    const rows = r.ok ? await r.json() : [];
-    const row = Array.isArray(rows) ? rows[0] : null;
+    const rows = await fromDb(`wa_flows?owner_id=eq.${TENANT_ID}&select=enabled,data&limit=1`);
+    if (!Array.isArray(rows)) return;   // no answer: keep the last flow
+    const row = rows[0];
     flow = row?.enabled && Array.isArray(row.data?.nodes) && row.data.nodes.length ? { enabled: true, ...row.data } : null;
   } catch { /* keep the last flow */ }
 }
-refreshFlow();
-setInterval(refreshFlow, 60 * 1000);
+// Read at a customer's message when it is older than a minute ("a saved menu is live within a minute"), not every minute by the clock.
+const savedFlow = kept(refreshFlow, { ms: 60 * 1000 });
+savedFlow.refresh();
 const NUM_EMOJI = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣"];
 const flowFirst = (name) => String(name ?? "").replace(/[^\p{L}\p{M} .'-]/gu, "").trim().split(/\s+/)[0] || "";
 const flowVars = (t, name = "") => String(t ?? "").replace(/\s*\{(naam|name)\}/gi, flowFirst(name) ? ` ${flowFirst(name)}` : "").replace(/\{business\}/gi, cardContext?.data?.company || config.businessName || "").replace(/\{card\}/gi, sellerLink() || "").replace(/\{phone\}/gi, cardContext?.data?.links?.find?.((l) => l.type === "phone")?.value || "");
@@ -1645,6 +1607,7 @@ Rules:
 async function runFollowups() {
   // First what is over: 3 messages sent, or days too late (the AI was off, the number unlinked) — also while the AI is off, so switching
   // it on never sends a pile of old messages.
+  if (Object.values(followups).some((e) => e.active && (e.nextAt ?? 0) <= Date.now())) await facts.fresh();   // the owner's plan as it is now
   let ended = 0;
   for (const e of Object.values(followups)) {
     const why = endReason(e, knownPlan(), Date.now());
@@ -2419,6 +2382,8 @@ async function startWhatsApp() {
 
   const onUpsert = async ({ messages, type, replay = false }) => {
     console.log(`[wa] upsert type=${type} count=${messages.length} enabled=${config.enabled}${replay ? " (a waiting message)" : ""}`);
+    // What the owner changed since the last message: the card, the training, the menu. Groups, statuses and the holder's own messages need none of it.
+    if (messages.some((m) => !m.key?.fromMe && !/@(g\.us|broadcast|newsletter)$/.test(m.key?.remoteJid ?? ""))) await Promise.all([freshFacts(), config.enabled ? savedFlow.fresh() : null]);
     if (!config.enabled) {
       if (replay) return;   // switched off meanwhile: the holder answers by hand
       // Owner switched the bot off — stays fully silent, but the CRM still gets every chat.
@@ -3009,9 +2974,8 @@ const server = createServer(async (req, res) => {
         config.neverReply = [...new Set(config.neverReply.map((n) => String(n ?? "").replace(/[^0-9]/g, "")).filter((n) => n.length >= 10))].slice(0, 200);
       }
       saveConfig();
-      refreshCard();
-      refreshBrand();
-      refreshAgentData();
+      facts.refresh();
+      savedFlow.refresh();
       return json(res, 200, config);
     }
     if (req.method === "GET" && url.pathname === "/contacts") {
@@ -3106,6 +3070,7 @@ const server = createServer(async (req, res) => {
       // owner's own words for that step (not saved yet), `step` -1 = the welcome. Without `text` the AI writes it as it would.
       const { step = 0, lastMsg = "", to, toMe = false, outreach = false, name = "", text = "", imageUrl = "", raw = false } = await readBody(req);
       const own = String(text || "").trim();
+      await facts.fresh();
       // `raw`: the text as it is (a menu keeps its blank lines; ownText would join them).
       const msg = own ? (raw ? own : ownText(own, name || "Rahul")) : Number(step) < 0 ? null : await followupMessage({ step: Number(step) || 0, lastMsg, outreach, name });
       const meNum = String(me?.id || "").split(":")[0].split("@")[0];
@@ -3142,6 +3107,7 @@ const server = createServer(async (req, res) => {
       const { to } = await readBody(req);
       if (state !== "connected") return json(res, 409, { error: "not connected" });
       const jid = String(to || "").replace(/[^0-9]/g, "") + "@s.whatsapp.net";
+      await facts.fresh();
       await sendCardPreview(jid, `Namaste! 🙏 Ye hamari digital card hai — tap karke dekhein: ${cardLink()}`);
       return json(res, 200, { ok: true });
     }

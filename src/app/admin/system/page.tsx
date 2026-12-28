@@ -6,6 +6,8 @@ import { adminApi, fmtDate } from "@/lib/admin-client";
 import { Badge, Btn, Card, ErrorBox, PageHeader, Spinner, Stat, Table, td } from "@/components/admin/ui";
 
 type Sys = {
+  /** does the mail server accept our login? (lib/mailer.ts) */
+  mail?: { state: "ok" | "off" | "bad"; why?: string };
   watch?: { suspects: { pid: number; name: string; exe: string; why: string }[]; overloaded: boolean } | null;
   server: { host: string; load: number[]; cpus: number; mem: { total: number; used: number }; disk: { total: number; free: number } | null; uptime: number; appUptime: number; node: string; platform: string };
   processes: { name: string; status: string; memory: number; cpu: number; restarts: number; uptime: number | null }[];
@@ -49,6 +51,8 @@ export default function SystemPage() {
         <Card title="Workers & queues">
           <ul className="space-y-2 text-sm">
             <li className="flex items-center justify-between"><span>WhatsApp bridge</span>{d.workers.bridge === "up" ? <Badge tone="good" dot>running</Badge> : <Badge tone="danger" dot>down</Badge>}</li>
+            {d.mail && <li className="flex items-center justify-between gap-2"><span>E-mail (support@shubhora.com)</span>{d.mail.state === "ok" ? <Badge tone="good" dot>sending</Badge> : d.mail.state === "off" ? <Badge tone="danger" dot>no settings on the server</Badge> : <Badge tone="danger" dot>refused</Badge>}</li>}
+            {d.mail?.why && <li className="text-xs text-danger">{d.mail.why}</li>}
             <li className="flex items-center justify-between"><span>Videos / pictures in queue</span><b>{d.workers.mediaQueue}</b></li>
             <li className="flex items-center justify-between"><span>WhatsApp broadcasts waiting</span><b>{d.workers.broadcastsDue}</b></li>
             <li className="flex items-center justify-between"><span>WhatsApp Cloud accounts</span><b>{d.workers.waCloudAccounts}</b></li>
