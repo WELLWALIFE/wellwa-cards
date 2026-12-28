@@ -4,10 +4,11 @@ import { accOf, balancesOn, balOf, between, duesOf, fyRangeOf, isMoneyAcc, ledge
 import { addDays, fyOf } from "@/lib/books-assets";
 import { profitLoss } from "@/lib/books-statements";
 import type { StockBook } from "@/lib/books-stock";
+import { entryTitle } from "@/lib/books-words";
 
 export type AccMap = Record<string, Say & { g: GroupKey }>;
 /** An entry in a list. */
-export type RowView = { id: string; day: string; kind: EntryKind; src: Src; no: string; who: string; note: string; p: number; bal?: number; with: string[]; warn?: Warn[]; ca?: boolean };
+export type RowView = { id: string; day: string; kind: EntryKind; src: Src; no: string; who: string; note: string; p: number; bal?: number; with: string[]; warn?: Warn[]; ca?: boolean; /** the day on the paper, when its month was locked before it was written */ late?: string };
 export type LineView = { acc: string; party: string; name: Say; p: number };
 /** At most this many entries on one screen: longer lists are asked for by month. */
 export const MOST = 2500;
@@ -15,7 +16,11 @@ export const MOST = 2500;
 const accMap = (b: Books, keys: Iterable<string>): AccMap => Object.fromEntries([...new Set(keys)].map((k) => { const a = accOf(b, k); return [k, { en: a.en, hi: a.hi, g: a.g }]; }));
 const names = (b: Books, acc: string, party: string | undefined): Say => ({ en: party ? partyName(b, acc, party, false) : "", hi: party ? partyName(b, acc, party, true) : "" });
 export const amountOf = (e: Entry) => e.lines.reduce((a, l) => (l.p > 0 ? a + l.p : a), 0);
-const rowOf = (e: Entry, p: number, w: string[], bal?: number): RowView => ({ id: e.id, day: e.day, kind: e.kind, src: e.src, no: e.no, who: e.who, note: e.note, p, ...(bal === undefined ? {} : { bal }), with: w, ...(e.warn?.length ? { warn: e.warn } : {}), ...(e.ca ? { ca: true } : {}) });
+const rowOf = (e: Entry, p: number, w: string[], bal?: number): RowView => ({ id: e.id, day: e.day, kind: e.kind, src: e.src, no: e.no, who: e.who, note: e.note, p, ...(bal === undefined ? {} : { bal }), with: w, ...(e.warn?.length ? { warn: e.warn } : {}), ...(e.ca ? { ca: true } : {}), ...(e.late ? { late: e.late } : {}) });
+
+/** An entry in a few words, for a list of questions, papers or changes. */
+export type About = { title: Say; who: string; day: string; p: number };
+export const aboutOf = (b: Books, e: Entry): About => ({ title: entryTitle(e, (k) => accOf(b, k)), who: e.who, day: e.day, p: amountOf(e) });
 
 /* ---------------- how it stands today ---------------- */
 

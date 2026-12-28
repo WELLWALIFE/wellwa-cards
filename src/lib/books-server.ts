@@ -2,12 +2,15 @@ import "server-only";
 // The books of Bills & accounts — the database side (docs/ca-books.md). The engine is lib/books.ts; here its papers are read, and the
 // few things that only the books know are kept (migration 0144). Every read and write goes through the service role and always by
 // owner_id; who may do what is checked in the routes (/api/mobile/books/…) with booksCtx.
-import type { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import type { Scope } from "@/lib/crm-server";
-import { buildBooks, FIXED, isMoneyAcc, newSetup, type Acc, type BookAccount, type Books, type BookSetup, type Facts, type OpenLine, type PartySide, type PurchaseRow, type VoucherRow } from "@/lib/books";
+import { buildBooks, FIXED, isMoneyAcc, newSetup, type Say, type Acc, type BookAccount, type Books, type BookSetup, type Facts, type OpenLine, type PartySide, type PurchaseRow, type VoucherRow } from "@/lib/books";
 import { acc, GROUPS, HEAD_OF, headOf, type GroupKey } from "@/lib/books-accounts";
 import { fyEnd, fyName, fyOf } from "@/lib/books-assets";
+import { firstFree, lockedDay, locksOf, type Locks } from "@/lib/books-locks";
+import { isOff } from "@/lib/books-lock-server";
+import { sameUpTo } from "@/lib/books-months";
 import { cleanEntity, cleanPrefs, voucherCode, type BookPrefs, type VoucherIn } from "@/lib/books-setup";
 import { stockBook, type StockBook, type StockFacts } from "@/lib/books-stock";
 import { cleanHeads } from "@/lib/gst";
@@ -21,21 +24,29 @@ export const enc = encodeURIComponent;
 export const nowIso = () => new Date().toISOString();
 /** The first moment of an India date. */
 export const from0 = (day: string) => new Date(`${day}T00:00:00+05:30`).toISOString();
-/** The table is not there: migration 0144 is not run yet. */
-export const isOff = (r: { ok: boolean; status: number; text: string }) => !r.ok && (r.status === 404 || /PGRST205|42P01|schema cache/.test(r.text));
+export { isOff };
 
 /* ---------------- who may do what ---------------- */
 
-/** The figures of the whole business: the owner, or a login with both "reports" and "cost". */
-export const seeBooks = (a: MsAccess) => a.owner || (msHas(a, "reports") && msHas(a, "cost"));
+/** The figures of the whole business: the owner, a login with both "reports" and "cost", or the CA. */
+export const seeBooks = (a: MsAccess) => a.owner || msHas(a, "books") || (msHas(a, "reports") && msHas(a, "cost"));
+/** The CA (or somebody of the CA's office): questions, journal entries, ticks, locks. The owner's own login is never the CA's. */
+export const isCa = (a: MsAccess) => !a.owner && msHas(a, "books");
 /** Writes entries, the bank and the settings of the books. */
 export const writeBooks = (a: MsAccess) => a.owner || (seeBooks(a) && msHas(a, "expense"));
 type Ctx = { ok: true; scope: Scope; setup: MsSetup; access: MsAccess; o: string; today: string } | { ok: false; res: NextResponse };
-export async function booksCtx(request: Request, as: unknown, write = false): Promise<Ctx> {
+/** write: true = the owner's side writes; "ca" = also what the CA alone may do (the route looks at isCa itself). */
+export async function booksCtx(request: Request, as: unknown, write: boolean | "ca" = false): Promise<Ctx> {
   const c = await msCtx(request, typeof as === "string" ? as : null); if (!c.ok) return c;
-  if (!(write ? writeBooks : seeBooks)(c.access)) return { ok: false, res: msDenied(write ? "change the books" : "see the books") };
+  if (!(write === "ca" ? (a: MsAccess) => writeBooks(a) || isCa(a) : write ? writeBooks : seeBooks)(c.access)) return { ok: false, res: msDenied(write ? "change the books" : "see the books") };
   return { ...c, o: c.scope.ownerId, today: istDay() };
 }
+
+/** What every page of the books gets besides its own figures. */
+export const baseOf = (c: { today: string; access: MsAccess; setup: MsSetup }, h: Head) => ({ ready: true as const, today: c.today, begin: h.setup.begin, entity: h.setup.entity, saved: h.saved, owner: c.access.owner, write: writeBooks(c.access), ca: isCa(c.access), locked: h.locks.to, /** the first day that can still be written on */ free: firstFree(h.locks, h.setup.begin), name: h.prefs.legal || c.setup.shopName });
+export const failSay = (s: Say, status = 400) => NextResponse.json({ error: s.en, hi: s.hi }, { status });
+/** A date typed in a locked month is refused; null = it is free. */
+export const stopDay = (h: Head, day: string) => (h.locks.to && day <= h.locks.to ? failSay(lockedDay(h.locks), 409) : null);
 
 /* ---------------- reading ---------------- */
 
@@ -53,32 +64,33 @@ export async function allRows<T>(path: string, most = 60): Promise<T[] | null> {
 
 export type YearRow = { year: number; stock_paise: number | null; stock_by_name: string; stock_at: string | null; data: Record<string, unknown> };
 export type PartyRow = { side: PartySide; key: string; name: string; phone: string; gstin: string; pan: string; data: Record<string, unknown> };
-export type Head = { /** has the owner saved how the books begin? */ saved: boolean; setup: BookSetup; prefs: BookPrefs; opening: OpenLine[]; accounts: BookAccount[]; moves: Record<string, string>; parties: PartyRow[]; years: YearRow[] };
+export type Head = { /** has the owner saved how the books begin? */ saved: boolean; setup: BookSetup; prefs: BookPrefs; opening: OpenLine[]; accounts: BookAccount[]; moves: Record<string, string>; parties: PartyRow[]; years: YearRow[]; locks: Locks };
 
 type BooksRow = { begin_day: string; entity: string; setup: unknown; opening: unknown };
 /** What is kept of the books themselves. "off" = migration 0144 is not run yet; null = the database did not answer. */
 export async function headOf0(o: string, today: string): Promise<Head | "off" | null> {
-  const [b, a, m, p, y] = await Promise.all([
+  const [b, a, m, p, y, k] = await Promise.all([
     restAsService<BooksRow[]>(`ms_books?owner_id=eq.${o}&select=begin_day,entity,setup,opening&limit=1`),
     restAsService<{ id: string; kind: BookAccount["kind"]; name: string; opening_paise: number | null; data: Record<string, unknown>; active: boolean }[]>(`ms_book_accounts?owner_id=eq.${o}&select=id,kind,name,opening_paise,data,active&order=created_at,id&limit=1000`),
     allRows<{ money: string; acc: string }>(`ms_book_moves?owner_id=eq.${o}&select=money,acc&order=money`),
     allRows<PartyRow>(`ms_book_parties?owner_id=eq.${o}&select=side,key,name,phone,gstin,pan,data&order=side,key`),
     restAsService<YearRow[]>(`ms_book_years?owner_id=eq.${o}&select=year,stock_paise,stock_by_name,stock_at,data&order=year&limit=100`),
+    restAsService<{ month: string; locked_at: string | null }[]>(`ms_book_months?owner_id=eq.${o}&locked_at=not.is.null&select=month,locked_at&order=month&limit=1000`),
   ]);
-  if (isOff(b)) return "off"; if (!b.ok || !a.ok || !m || !p || !y.ok) return null;
+  if (isOff(b)) return "off"; if (!b.ok || !a.ok || !m || !p || !y.ok || !k.ok) return null;
   const row = list(b)[0], prefs = cleanPrefs(row?.setup), start = newSetup(today);
   return {
-    saved: !!row, prefs, setup: { ...start, ...(row ? { begin: row.begin_day, entity: cleanEntity(row.entity) } : {}), modes: prefs.modes, main: prefs.main, unknown: prefs.unknown },
+    saved: !!row, prefs, setup: { ...start, ...(row ? { begin: row.begin_day, entity: cleanEntity(row.entity) } : {}), modes: prefs.modes, main: prefs.main, unknown: prefs.unknown, ...(prefs.past ? { past: prefs.past } : {}) },
     opening: Array.isArray(row?.opening) ? (row.opening as OpenLine[]) : [], accounts: list(a).map((x) => ({ id: x.id, kind: x.kind, name: x.name, opening: x.opening_paise, data: x.data ?? {}, active: x.active })),
-    moves: Object.fromEntries(m.map((x) => [x.money, x.acc])), parties: p, years: list(y),
+    moves: Object.fromEntries(m.map((x) => [x.money, x.acc])), parties: p, years: list(y), locks: locksOf(list(k)),
   };
 }
 const PERSONAL: Record<BookAccount["kind"], GroupKey> = { bank: "bank", loan: "loans", asset: "fixed", partner: "capital", ledger: "expenses" };
 /** The accounts that can be written on, without building the books. */
-export function accsOf(h: Pick<Head, "accounts">): Map<string, Acc> {
+export function accsOf(h: Pick<Head, "accounts" | "setup">): Map<string, Acc> {
   const m = new Map(FIXED.map((a) => [a.key, a]));
   for (const a of h.accounts) { const key = `${a.kind}:${a.id}`; m.set(key, acc(key, a.kind === "ledger" && String(a.data.g) in GROUPS ? (a.data.g as GroupKey) : PERSONAL[a.kind], a.name, a.name, a.active)); }
-  if (!h.accounts.some((a) => a.kind === "bank")) m.set("bank:main", acc("bank:main", "bank", "Bank", "Bank"));
+  if (!h.accounts.some((a) => a.kind === "bank") || h.setup.past?.some((p) => !p.main)) m.set("bank:main", acc("bank:main", "bank", "Bank", "Bank"));
   return m;
 }
 
@@ -113,11 +125,24 @@ export async function loadBooks(o: string, ms: MsSetup, today: string, had?: Hea
   // The value the owner confirmed for 31 March wins over the one worked out from the stock list.
   const said = new Map(head.years.filter((y) => y.stock_paise !== null).map((y) => [fyEnd(y.year), y.stock_paise as number])), stockAt = (day: string) => said.get(day) ?? st.on(day).total;
   const g = gst.ok ? list(gst)[0] : undefined;
-  const facts: Facts = { setup: head.setup, stateCode: ms.stateCode, today, bills, purchases, papers, expenses, jobs, slips, items: items.map((i) => ({ id: i.id, kind: i.kind })), accounts: head.accounts, vouchers: vouchers.map(voucherOf), opening: head.opening, moved: head.moves, gstOpening: g ? cleanHeads(g.opening) : null, known: head.parties, stockAt };
+  const facts: Facts = { setup: head.setup, stateCode: ms.stateCode, today, bills, purchases, papers, expenses, jobs, slips, items: items.map((i) => ({ id: i.id, kind: i.kind })), accounts: head.accounts, vouchers: vouchers.map(voucherOf), opening: head.opening, moved: head.moves, gstOpening: g ? cleanHeads(g.opening) : null, known: head.parties, stockAt, locks: head.locks };
   return { b: buildBooks(facts), facts, st, head };
 }
 
+/** Would the books stand in every locked month as they do now, if this were changed? null = they could not be read. */
+export async function holds(o: string, ms: MsSetup, today: string, head: Head, next: Partial<Pick<Head, "setup" | "accounts" | "opening">>): Promise<boolean | null> {
+  if (!head.locks.to) return true; const x = await loadBooks(o, ms, today, head); if (!x || x === "off") return null;
+  return sameUpTo(x.b, buildBooks({ ...x.facts, ...next }), head.locks.to);
+}
+
 /* ---------------- writing ---------------- */
+
+/** What was done to the books as a whole stays written down (ms_book_trace). false = it could not be written. */
+export async function leaveTrace(o: string, by: By, what: string, x: { month?: string; note?: string; data?: Record<string, unknown> } = {}): Promise<boolean> {
+  const r = await restAsService("ms_book_trace", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: o, by_id: by.id, by_name: by.name, ca: by.ca, what, month: x.month ?? "", note: (x.note ?? "").slice(0, 500), data: x.data ?? {} }) }).catch(() => null);
+  if (!r?.ok) console.error("[books] trace", what, r?.status, r?.text.slice(0, 200)); return !!r?.ok;
+}
+export const byOf = (c: { scope: Scope; access: MsAccess }): By => ({ id: c.scope.userId, name: c.access.name, ca: isCa(c.access) });
 
 export async function saveHead(o: string, h: { begin: string; entity: string; prefs: BookPrefs; opening: OpenLine[] }, by: string): Promise<boolean> {
   return (await restAsService("ms_books", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: o, begin_day: h.begin, entity: h.entity, setup: h.prefs, opening: h.opening, updated_by_name: by, updated_at: nowIso() }) })).ok;

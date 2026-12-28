@@ -19,6 +19,8 @@ test("bills: rights that exist, never the settings", () => {
   for (const r of S.billRights(ALL)) assert.ok(M.MS_ALL_RIGHTS.includes(r), r);
   assert.ok(!S.billRights(ALL).includes("setup"));
   assert.deepEqual(S.billRights(["crm", "work"]), []); assert.deepEqual(S.billRights(["bill"]), ["bill"]); assert.deepEqual(S.billRights(["stock"]), ["stock"]);
+  // The CA's tick is one right of its own; with the expenses beside it the CA's office also writes the books.
+  assert.deepEqual(S.billRights(["ca"]), ["books"]); assert.deepEqual(S.billRights(["ca", "expense"]), ["expense", "books"]); assert.ok(!S.billRights(["accounts"]).includes("books")); assert.ok(!M.MS_MANAGER_RIGHTS.includes("books") && M.MS_MANAGER_RIGHTS.length === M.MS_ALL_RIGHTS.length - 1);
 });
 
 test("server: a route opens only with its tick; money, account and staff routes never open", () => {
@@ -32,6 +34,7 @@ test("server: a route opens only with its tick; money, account and staff routes 
   assert.deepEqual(open.filter((p) => S.routeFor(p, "POST", []) || S.routeFor(p, "GET", [])).sort(), ["/api/crm/workspace", "/api/staff/me", "/api/staff/password"]);
   assert.equal(S.routeFor("/api/crm/leads", "GET", ["bill"]), null); assert.equal(S.routeFor("/api/crm/leads", "GET", ["crm"]), "staff");
   assert.equal(S.routeFor("/api/mobile/bills", "POST", ["crm"]), null); assert.equal(S.routeFor("/api/mobile/bills/abc", "GET", ["accounts"]), "staff");
+  assert.equal(S.routeFor("/api/mobile/books/ca", "POST", ["ca"]), "staff"); assert.equal(S.routeFor("/api/biz", "GET", ["ca"]), null); assert.equal(S.routeFor("/api/crm/leads", "GET", ["ca"]), null);
   assert.equal(S.routeFor("/api/card/edit", "POST", ["poster"]), null); assert.equal(S.routeFor("/api/card/edit", "POST", ["website"]), "owner");
   assert.equal(S.routeFor("/api/poster/profiles", "POST", ALL), null); assert.equal(S.routeFor("/api/poster/profiles", "GET", ["poster"]), "owner");
   assert.equal(S.routeFor("/api/crm/leads-x", "GET", ALL), null); assert.equal(S.routeFor("/api/mobilex", "GET", ALL), null);
@@ -43,6 +46,7 @@ test("screens: each tile's screen opens with its tick, the owner's screens never
   for (const p of ["/poster/d/editor", "/poster/site/seo", "/poster/embed-done"]) { assert.ok(S.pageOk(p, ["website"]), p); assert.equal(S.pageOk(p, ["poster"]), false, p); }
   assert.equal(S.pageOk("/poster/onboard", ALL), false);
   assert.ok(S.pageOk("/poster", [])); assert.ok(S.pageOk("/poster/mobile/bill/abc", ["bill"])); assert.equal(S.pageOk("/poster/mobile", ["crm"]), false);
+  assert.ok(S.pageOk("/poster/mobile/books/ca", ["ca"])); assert.ok(S.pageOk("/poster/mobile/bill/abc", ["ca"])); assert.equal(S.pageOk("/poster/mobile/settings", ["ca"]), false); assert.deepEqual(S.tilesFor(["ca"]).map((t) => t.href), ["/poster/mobile/books"]);
 });
 
 test("passwords and the message", () => {

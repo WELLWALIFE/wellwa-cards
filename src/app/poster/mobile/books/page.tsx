@@ -2,7 +2,7 @@
 // The books of Bills & accounts, at a glance (docs/ca-books.md): what still has to be put right, cash and banks, who owes what, the year so
 // far. Every figure opens the account behind it. The sums are in lib/books.ts and lib/books-view.ts.
 import Link from "next/link";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, NotebookPen, TriangleAlert } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Lock, MessageCircleQuestion, NotebookPen, TriangleAlert } from "lucide-react";
 import { BOOKS, BooksShell, LineLink, listBox, S, useBooks, type BooksBase } from "@/components/mobile/books-parts";
 import { dayOf, money, plainBtn } from "@/components/mobile/gst-parts";
 import { FieldTip } from "@/components/field-tip";
@@ -11,7 +11,7 @@ import type { Fix, HomeView } from "@/lib/books-view";
 import { WARN_SAY } from "@/lib/books-words";
 
 export default function BooksHome() {
-  const x = useBooks<BooksBase & { home: HomeView }>(""), { d, ui } = x, { T, hi, q, amp, lang } = ui;
+  const x = useBooks<BooksBase & { home: HomeView; /** questions that wait for the one who looks */ asks: number }>(""), { d, ui } = x, { T, hi, q, amp, lang } = ui;
   const led = (acc: string, more = "") => `${BOOKS}/ledger?acc=${encodeURIComponent(acc)}${more}${amp}`;
   const fixLine = (f: Fix): { label: string; sub: string; href: string } => {
     switch (f.key) {
@@ -30,12 +30,15 @@ export default function BooksHome() {
         <>
           {!d.saved && d.write && <Link href={`${BOOKS}/setup${q}`} className="block rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900"><b>{T("Start here: how much cash and bank balance was there on the first day?", "यहाँ से शुरू करें: पहले दिन कितना नक़द और bank में कितना था?")}</b> <span className="underline">{T("Fill it in", "भरें")} →</span></Link>}
           <p className="text-[13px] text-muted">{T(`${d.name || "Your business"}: ${dayOf(d.home.from, false)} to today. Made from your bills, purchases, expenses and salaries; nothing has to be typed twice.`, `${d.name || "आपका कारोबार"}: ${dayOf(d.home.from, true)} से आज तक। आपके बिल, ख़रीद, ख़र्चे और salary से बना है; कुछ भी दो बार नहीं लिखना।`)}</p>
+          {d.asks > 0 && <Link href={`${BOOKS}/ca${q}`} className="flex min-h-12 items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900"><MessageCircleQuestion className="h-4 w-4 shrink-0" aria-hidden /><span className="flex-1">{d.ca ? T(`${d.asks} ${d.asks === 1 ? "answer" : "answers"} of the owner to look at`, `मालिक के ${d.asks} जवाब देखने हैं`) : T(`Your CA asks: ${d.asks} ${d.asks === 1 ? "question" : "questions"} to answer`, `CA ने पूछा है: ${d.asks} सवाल का जवाब देना है`)}</span> →</Link>}
+          {d.locked && <p className="flex items-center gap-1.5 text-[13px] text-muted"><Lock className="h-3.5 w-3.5 shrink-0" aria-hidden /> {T(`Locked up to ${dayOf(d.locked, false)}: nothing before it can change.`, `${dayOf(d.locked, true)} तक का हिसाब lock है: उसमें कुछ नहीं बदलेगा।`)}</p>}
           {d.home.fix.length > 0 && (
             <section className="overflow-hidden rounded-2xl border border-amber-300 bg-amber-50/60">
               <h2 className="flex items-center gap-1.5 px-3 pt-3 text-sm font-bold text-amber-900"><TriangleAlert className="h-4 w-4" aria-hidden /> {T("To put right", "ठीक करना है")}</h2>
               <div className="divide-y divide-amber-200">{d.home.fix.map((f) => { const l = fixLine(f); return <LineLink key={f.key} href={l.href} label={l.label} sub={l.sub} value={f.paise === undefined ? undefined : money(Math.abs(f.paise))} />; })}</div>
             </section>
           )}
+          {d.ca && <div className="flex flex-wrap gap-2"><Link href={`${BOOKS}/entry?new=journal${amp}`} className={act}><NotebookPen className="h-4 w-4" aria-hidden /> {T("Write a journal entry", "Journal entry लिखें")}</Link></div>}
           {d.write && (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Link href={`${BOOKS}/entry?new=receipt${amp}`} className={act}><ArrowDownLeft className="h-4 w-4" aria-hidden /> {T("Money in", "पैसा आया")}</Link>

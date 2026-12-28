@@ -10,10 +10,10 @@ import { authHeaders } from "@/lib/poster-client";
 /** One download at a time; `get` returns when the file is saved or has failed. */
 export function useFile(ui: Ui) {
   const { T, hi, amp } = ui, [busy, setBusy] = useState(""), [err, setErr] = useState("");
-  const get = async (key: string, query: string) => {
+  const get = async (key: string, query: string, path = "/file") => {
     if (busy) return; setBusy(key); setErr("");
     try {
-      const r = await fetch(`/api/mobile/books/file?${query}${amp}`, { headers: await authHeaders() });
+      const r = await fetch(`/api/mobile/books${path}?${query}${amp}`, { headers: await authHeaders() });
       if (!r.ok) { const d = (await r.json().catch(() => ({}))) as { error?: string; hi?: string }; setErr((hi && d.hi) || d.error || T("The file could not be made. Try again.", "File नहीं बनी। दोबारा कोशिश करें।")); return; }
       const name = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "books", a = document.createElement("a");
       a.href = URL.createObjectURL(await r.blob()); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30_000);

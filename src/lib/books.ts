@@ -13,6 +13,7 @@ import { istDate } from "@/lib/jewellery-reports";
 import { billInputOf, billTotals, type BillLine, type BillRow, type ExpenseRow, type PurchaseLine } from "@/lib/mobile";
 import type { JobRow } from "@/lib/mobile-repair";
 import { advanceLeft, type PaperRow } from "@/lib/papers";
+import { countDay, type Locks } from "@/lib/books-locks";
 import { acc, COUNTER, FIXED, GROUPS, headOf, isFirm, isMoneyAcc, isOwn, isPl, nameKey, PARTY_ACCS, sideOf, type Acc, type BookAccount, type Entity, type Entry, type EntryKind, type GroupKey, type Line, type PartnerData, type PartySide, type VoucherKind, type VoucherLine, type Warn } from "@/lib/books-accounts";
 export * from "@/lib/books-accounts";
 
@@ -71,7 +72,9 @@ export type BookSetup = {
   /** the first day of the books */ begin: string; entity: Entity;
   /** the bank account that UPI, card, bank and cheque money goes to ("" = the main one) */ modes: Partial<Record<"upi" | "card" | "bank" | "cheque", string>>; main: string;
   /** a supplier was paid and nobody wrote how */ unknown: "cash" | "bank";
+  /** what these three were in locked months: a new bank account is for the days after them (the earliest first) */ past?: Past[];
 };
+export type Past = Pick<BookSetup, "modes" | "main" | "unknown"> & { /** the last day it holds for */ to: string };
 export const newSetup = (today: string): BookSetup => ({ begin: fyStart(fyOf(today)), entity: "prop", modes: {}, main: "", unknown: "cash" });
 export type OpenLine = { acc: string; party?: string; name?: string; p: number };
 export type Facts = {
@@ -84,6 +87,7 @@ export type Facts = {
   /** credit of last month typed on the GST page for the first month of the books */ gstOpening?: Heads | null;
   /** people already known by a key (dues from before the app, tax details) */ known?: { side: PartySide; key: string; name: string; phone?: string; gstin?: string }[];
   /** value of the goods at the end of a day (lib/books-stock.ts, or the figure the owner confirmed) */ stockAt?: (day: string) => number;
+  /** the locked months: a paper written after its month was locked counts on the day it was written (lib/books-locks.ts) */ locks?: Locks;
 };
 export type Books = {
   setup: BookSetup; today: string; entries: Entry[]; /** on the morning of `begin`; adds up to zero */ opening: Line[]; /** papers of before the first day: what people owed from them is in `opening` */ before: Entry[];
@@ -158,10 +162,10 @@ export function buildBooks(f: Facts): Books {
   const accs = new Map<string, Acc>(FIXED.map((a) => [a.key, a]));
   const G: Record<BookAccount["kind"], GroupKey> = { bank: "bank", loan: "loans", asset: "fixed", partner: "capital", ledger: "expenses" };
   for (const a of f.accounts) accs.set(`${a.kind}:${a.id}`, acc(`${a.kind}:${a.id}`, a.kind === "ledger" && typeof a.data.g === "string" && a.data.g in GROUPS ? (a.data.g as GroupKey) : G[a.kind], a.name, a.name, a.active));
-  const main = accs.has(`bank:${s.main}`) ? `bank:${s.main}` : "bank:main";
-  if (main === "bank:main") accs.set(main, acc(main, "bank", "Bank", "Bank"));
-  const modeAcc = (mode: string) => { if (mode === "cash") return "cash"; if (mode === "other") return "other_money"; const b = s.modes[mode as "upi"]; return b && accs.has(`bank:${b}`) ? `bank:${b}` : main; };
-  const money = (id: string, mode: string, ref = "") => { const m = f.moved[id]; return m && accs.has(m) ? m : /^EMI\b/.test(ref) ? "emi" : /^Razorpay /.test(ref) ? "online" : modeAcc(mode); };
+  const waysOn = (day: string): Omit<Past, "to"> => s.past?.find((p) => day <= p.to) ?? s, mainOf = (w: Omit<Past, "to">) => (accs.has(`bank:${w.main}`) ? `bank:${w.main}` : "bank:main"), mainOn = (day: string) => mainOf(waysOn(day));
+  if ([s, ...(s.past ?? [])].some((w) => mainOf(w) === "bank:main")) accs.set("bank:main", acc("bank:main", "bank", "Bank", "Bank"));
+  const modeAcc = (mode: string, day: string) => { if (mode === "cash") return "cash"; if (mode === "other") return "other_money"; const b = waysOn(day).modes[mode as "upi"]; return b && accs.has(`bank:${b}`) ? `bank:${b}` : mainOn(day); };
+  const money = (id: string, day: string, mode: string, ref = "") => { const m = f.moved[id]; return m && accs.has(m) ? m : /^EMI\b/.test(ref) ? "emi" : /^Razorpay /.test(ref) ? "online" : modeAcc(mode, day); };
   /* people */
   const known = (side: PartySide) => [...(f.known ?? []).filter((k) => k.side === side), ...[...f.opening, ...f.vouchers.flatMap((v) => v.lines as OpenLine[])].filter((l) => l.party && sideOf(l.acc) === side).map((l) => ({ key: l.party as string, name: l.name ?? "" }))];
   const time = <T extends { created_at: string }>(xs: T[]) => [...xs].sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
@@ -170,6 +174,7 @@ export function buildBooks(f: Facts): Books {
   const workers = partyBook("e", time(f.slips).map((x) => ({ name: x.person, phone: x.phone })), known("e"));
   const book: Record<PartySide, PartyBook> = { c: buyers, s: sellers, e: workers };
   // One way of writing the moment: the papers' own times end in "+00:00", those inside a bill's payments in "Z".
+  const on = (day: string, written: string | undefined): Pick<Entry, "day" | "late"> => { const d = countDay(day, written, f.locks); return d === day ? { day } : { day: d, late: day }; };
   const add = (e: Entry) => { e.lines = live(e.lines); if (!e.lines.length) return; const t = Date.parse(e.at); if (!Number.isNaN(t)) e.at = new Date(t).toISOString(); out.push(e); };
 
   /* bills, returns and the money on them */
@@ -186,10 +191,11 @@ export function buildBooks(f: Facts): Books {
     (b.lines ?? []).forEach((l, i) => { if (isWork(l)) work += t.lines[i].taxable; });
     add({ id: `bill:${b.id}`, day, at: b.created_at, kind: back ? "Credit Note" : "Sales", src: back ? "return" : "bill", no: b.code, who: b.customer_name, note: "", href,
       lines: [L("customers", sign * t.total, party), L(back ? "sales_ret" : "sales", -sign * (t.taxable - (back ? 0 : work))), L("services", back ? 0 : -work), ...heads("out", t, -sign), L("round_off", -sign * t.roundOff)] });
+    const kept = new Map<number, number>();   // of the advance on the repair job: its place there → what the bill took of it
     (b.payments ?? []).forEach((p, i) => {
       if (!(p.paise > 0)) return;
       const d = p.at ? istDate(p.at) : day, ref = p.ref || "", base = { at: p.at || b.created_at, no: b.code, who: b.customer_name, href, day: d };
-      if (back) { const id = `bill:${b.id}:${i}`; add({ ...base, id, kind: "Payment", src: "refund", note: ref, mode: p.mode, lines: [L("customers", p.paise, party), L(money(id, p.mode, ref), -p.paise)] }); return; }
+      if (back) { const id = `bill:${b.id}:${i}`; add({ ...base, id, kind: "Payment", src: "refund", note: ref, mode: p.mode, lines: [L("customers", p.paise, party), L(money(id, d, p.mode, ref), -p.paise)] }); return; }
       if (/^Return /.test(ref)) { if (d < s.begin) add({ ...base, id: `bill:${b.id}:${i}`, kind: "Journal", src: "return", note: ref, lines: [L("sales_ret", p.paise), L("customers", -p.paise, party)] }); return; }
       if (/^Exchange /.test(ref)) { add({ ...base, id: `bill:${b.id}:${i}`, kind: "Journal", src: "exchange", note: ref, lines: [L("exchange", p.paise), L("customers", -p.paise, party)] }); return; }
       if (/^Points /.test(ref)) { add({ ...base, id: `bill:${b.id}:${i}`, kind: "Journal", src: "points", note: ref, lines: [L("discount", p.paise), L("customers", -p.paise, party)] }); return; }
@@ -197,14 +203,22 @@ export function buildBooks(f: Facts): Books {
       if (paper?.meta.uses?.some((u) => u.bill === b.id)) return;   // the receipt itself carries this money, whole and on its own day
       // Money taken on a repair job keeps the job's number after the bill is made, so a bank match stays where it was.
       const k = job ? (job.payments ?? []).findIndex((q) => q.at === p.at && q.mode === p.mode && q.paise >= p.paise) : -1, id = job && k >= 0 ? `job:${job.id}:${k}` : `bill:${b.id}:${i}`;
-      add({ ...base, id, kind: "Receipt", src: "paid", note: ref, mode: p.mode, lines: [L(money(id, p.mode, ref), p.paise), L("customers", -p.paise, party)] });
+      if (job && k >= 0) { kept.set(k, p.paise); return; }
+      add({ ...base, id, kind: "Receipt", src: "paid", note: ref, mode: p.mode, lines: [L(money(id, d, p.mode, ref), p.paise), L("customers", -p.paise, party)] });
     });
+    // The advance on the job came in whole on its own day; what the bill did not need was given back with the bill.
+    if (job && kept.size) {
+      let back = 0;
+      (job.payments ?? []).forEach((p, k) => { if (!(p.paise > 0)) return; const id = `job:${job.id}:${k}`, at = p.at || b.created_at, d = istDate(at); back += p.paise - (kept.get(k) ?? 0); add({ id, day: d, at, no: b.code, who: b.customer_name, href, kind: "Receipt", src: "paid", note: p.ref || "", mode: p.mode, lines: [L(money(id, d, p.mode, p.ref || ""), p.paise), L("customers", -p.paise, party)] }); });
+      if (back > 0) { const id = `job:${job.id}:back`; add({ id, day, at: b.created_at, no: b.code, who: b.customer_name, href, kind: "Payment", src: "refund", note: "", mode: "cash", lines: [L("customers", back, party), L(money(id, day, "cash"), -back)] }); }
+    }
   }
   /* repair jobs not billed yet: the advance in the drawer */
   for (const j of f.jobs) {
     if (j.bill_id) continue;
     const party = buyers.keyOf({ name: j.customer_name, phone: j.customer_phone });
-    (j.payments ?? []).forEach((p, i) => { if (p.paise > 0) { const id = `job:${j.id}:${i}`, at = p.at || j.created_at; add({ id, day: istDate(at), at, kind: "Receipt", src: "job", no: j.code, who: j.customer_name, note: p.ref || "", href: `/poster/mobile/repair/${j.id}`, mode: p.mode, lines: [L(money(id, p.mode, p.ref || ""), p.paise), L("customers", -p.paise, party)] }); } });
+    // Less than nothing = given back after the month it came in was locked (the job's route writes it so).
+    (j.payments ?? []).forEach((p, i) => { if (p.paise) { const id = `job:${j.id}:${i}`, at = p.at || j.created_at, d = istDate(at); add({ id, day: d, at, ...(p.paise > 0 ? { kind: "Receipt", src: "job" } : { kind: "Payment", src: "refund" }), no: j.code, who: j.customer_name, note: p.ref || "", href: `/poster/mobile/repair/${j.id}`, mode: p.mode, lines: [L(money(id, d, p.mode, p.ref || ""), p.paise), L("customers", -p.paise, party)] }); } });
   }
   /* purchases, goods sent back, and what was paid on them */
   const rows = new Map(gstRowsOf(f.purchases, f.papers).map((r) => [r.id, r])), slipsPaid = new Set(f.slips.filter((x) => x.status === "paid" && typeof x.data?.expenseId === "string" && salaryNet(x.data as Record<string, string | number>) > 0).map((x) => String(x.data.expenseId)));
@@ -213,21 +227,21 @@ export function buildBooks(f: Facts): Books {
   for (const p of f.papers) if (p.purchase_id && p.status !== "cancelled" && (p.kind === "voucher" || p.kind === "debit")) { const x = sums.get(p.purchase_id) ?? { v: 0, a: 0 }; if (p.kind === "voucher") x.v += p.total_paise; else x.a += Math.max(0, p.meta.adjusted ?? 0); sums.set(p.purchase_id, x); }
   const sellerOf = new Map<string, string>();
   for (const x of f.purchases) {
-    const r = rows.get(x.id) as BookRow, party = sellers.keyOf({ name: x.supplier_name, phone: x.supplier_phone, gstin: x.supplier_gstin }), href = `/poster/mobile/purchase?open=${x.id}`, old = EXCHANGE.test(x.notes), { lines, warn } = buyLines(r, party);
+    const r = rows.get(x.id) as BookRow, party = sellers.keyOf({ name: x.supplier_name, phone: x.supplier_phone, gstin: x.supplier_gstin }), href = `/poster/mobile/purchase?open=${x.id}`, old = EXCHANGE.test(x.notes), { lines, warn } = buyLines(r, party), its = on(r.day, x.created_at);
     sellerOf.set(x.id, party);
-    add({ id: `purchase:${x.id}`, day: r.day, at: x.created_at, kind: "Purchase", src: "purchase", no: x.bill_no, who: x.supplier_name, note: old ? x.notes : "", href, lines, ...(warn.length ? { warn } : {}) });
-    if (old) { if (x.paid_paise > 0) add({ id: `purchase:${x.id}:first`, day: r.day, at: x.created_at, kind: "Journal", src: "exchange", no: x.bill_no, who: x.supplier_name, note: x.notes, href, lines: [L("suppliers", x.paid_paise, party), L("exchange", -x.paid_paise)] }); continue; }
+    add({ id: `purchase:${x.id}`, ...its, at: x.created_at, kind: "Purchase", src: "purchase", no: x.bill_no, who: x.supplier_name, note: old ? x.notes : "", href, lines, ...(warn.length ? { warn } : {}) });
+    if (old) { if (x.paid_paise > 0) add({ id: `purchase:${x.id}:first`, ...its, at: x.created_at, kind: "Journal", src: "exchange", no: x.bill_no, who: x.supplier_name, note: x.notes, href, lines: [L("suppliers", x.paid_paise, party), L("exchange", -x.paid_paise)] }); continue; }
     const paid = sums.get(x.id) ?? { v: 0, a: 0 };
-    for (const p of paidParts(x, paid.v, paid.a)) { const to = f.moved[p.id]; add({ id: p.id, day: p.day, at: p.day === r.day ? x.created_at : `${p.day}T06:30:00.000Z`, kind: "Payment", src: "supplier", no: x.bill_no, who: x.supplier_name, note: "", href, ...(to && accs.has(to) ? {} : { warn: ["mode"] as Warn[] }), lines: [L("suppliers", p.paise, party), L(to && accs.has(to) ? to : s.unknown === "bank" ? main : "cash", -p.paise)] }); }
+    for (const p of paidParts(x, paid.v, paid.a)) { const to = f.moved[p.id], when = p.day === r.day ? its : { day: p.day }; add({ id: p.id, ...when, at: p.day === r.day ? x.created_at : `${p.day}T06:30:00.000Z`, kind: "Payment", src: "supplier", no: x.bill_no, who: x.supplier_name, note: "", href, ...(to && accs.has(to) ? {} : { warn: ["mode"] as Warn[] }), lines: [L("suppliers", p.paise, party), L(to && accs.has(to) ? to : waysOn(when.day).unknown === "bank" ? mainOn(when.day) : "cash", -p.paise)] }); }
   }
   for (const p of f.papers) {
     if (p.status === "cancelled") continue;
     const day = istDate(p.created_at), base = { id: `paper:${p.id}`, day, at: p.created_at, no: p.code, who: p.party_name, href: `/poster/mobile/papers/${p.id}` };
     if (p.kind === "receipt" && p.meta.advance) {
       const paise = day >= s.begin ? p.total_paise : advanceLeft(p);
-      if (paise > 0) add({ ...base, kind: "Receipt", src: "advance", note: p.meta.ref || p.meta.about || "", mode: p.meta.mode ?? "cash", lines: [L(money(base.id, p.meta.mode ?? "cash", p.meta.ref ?? ""), paise), L("customers", -paise, buyers.keyOf({ name: p.party_name, phone: p.party_phone, gstin: p.party_gstin }))] });
+      if (paise > 0) add({ ...base, kind: "Receipt", src: "advance", note: p.meta.ref || p.meta.about || "", mode: p.meta.mode ?? "cash", lines: [L(money(base.id, day, p.meta.mode ?? "cash", p.meta.ref ?? ""), paise), L("customers", -paise, buyers.keyOf({ name: p.party_name, phone: p.party_phone, gstin: p.party_gstin }))] });
     } else if (p.kind === "voucher" && p.purchase_id) {
-      add({ ...base, kind: "Payment", src: "supplier", note: p.meta.ref || p.meta.about || "", mode: p.meta.mode ?? "cash", lines: [L("suppliers", p.total_paise, sellerOf.get(p.purchase_id) ?? sellers.keyOf({ name: p.party_name, phone: p.party_phone, gstin: p.party_gstin })), L(money(base.id, p.meta.mode ?? "cash"), -p.total_paise)] });
+      add({ ...base, kind: "Payment", src: "supplier", note: p.meta.ref || p.meta.about || "", mode: p.meta.mode ?? "cash", lines: [L("suppliers", p.total_paise, sellerOf.get(p.purchase_id) ?? sellers.keyOf({ name: p.party_name, phone: p.party_phone, gstin: p.party_gstin })), L(money(base.id, day, p.meta.mode ?? "cash"), -p.total_paise)] });
     } else if (p.kind === "debit") {
       const r = rows.get(p.id) as BookRow, { lines, warn } = buyLines(r, (p.purchase_id && sellerOf.get(p.purchase_id)) || sellers.keyOf({ name: p.party_name, phone: p.party_phone, gstin: r.gstin }));
       add({ ...base, kind: "Debit Note", src: "debit", note: p.meta.about ?? "", lines, ...(warn.length ? { warn } : {}) });
@@ -242,16 +256,16 @@ export function buildBooks(f: Facts): Books {
     const expense = typeof d.expenseId === "string" ? spent.get(d.expenseId) : undefined, end = monthEnd(slipMonth(x.title, istDate(x.created_at))), paid = x.status === "paid", payDay = isDay(x.day) && x.day <= today ? x.day : expense?.day ?? end, day = paid && payDay < end ? payDay : end;
     // An advance counts only if the books know it was given; else the slip's smaller amount is the salary, as in the profit report.
     const adv = Math.max(0, Math.min(n("advance"), given.get(party) ?? 0)); given.set(party, (given.get(party) ?? 0) - adv);
-    const base = { who: x.person, no: x.title, href: "/poster/biz/salary" };
-    add({ ...base, id: `slip:${x.id}`, day, at: `${day}T00:00:00.000Z`, kind: "Journal", src: "salary", note: "", lines: [L("salary", net + pf + adv), L("salary_pay", -net, party), L("pf_pay", -pf), L("staff_adv", -adv, party)] });
-    if (paid && net > 0) { const id = expense ? `expense:${expense.id}` : `slip:${x.id}:paid`, amount = expense?.amount_paise ?? net, mode = String(d.mode || expense?.mode || "cash"); add({ ...base, id, day: payDay, at: `${payDay}T06:30:00.000Z`, kind: "Payment", src: "salarypaid", note: "", mode, lines: [L("salary_pay", amount, party), L(money(id, mode), -amount)] }); }
+    const base = { who: x.person, no: x.title, href: "/poster/biz/salary" }, its = on(day, x.created_at);
+    add({ ...base, id: `slip:${x.id}`, ...its, at: `${its.day}T00:00:00.000Z`, kind: "Journal", src: "salary", note: "", lines: [L("salary", net + pf + adv), L("salary_pay", -net, party), L("pf_pay", -pf), L("staff_adv", -adv, party)] });
+    if (paid && net > 0) { const id = expense ? `expense:${expense.id}` : `slip:${x.id}:paid`, amount = expense?.amount_paise ?? net, mode = String(d.mode || expense?.mode || "cash"), given0 = on(payDay, expense?.created_at ?? x.created_at); add({ ...base, id, ...given0, at: `${given0.day}T06:30:00.000Z`, kind: "Payment", src: "salarypaid", note: "", mode, lines: [L("salary_pay", amount, party), L(money(id, given0.day, mode), -amount)] }); }
   }
   /* expenses: on the head it was written on, or the finer one chosen in the books (Insurance, Bank charges, the owner's own …) */
   const head = (e: ExpenseRow) => { const h = f.moved[`head:${e.id}`]; return h && accs.has(h) && !isMoneyAcc(h) && !sideOf(h) ? h : headOf(e.category); };
   for (const e of f.expenses) {
     if (slipsPaid.has(e.id) || !(e.amount_paise > 0)) continue;
-    const id = `expense:${e.id}`, v = voucherOf.get(e.id), mode = v?.meta.mode ?? e.mode;
-    add({ id, day: e.day, at: e.created_at, kind: "Payment", src: "expense", no: v?.code ?? "", who: v?.party_name ?? "", note: e.note, href: v ? `/poster/mobile/papers/${v.id}` : `/poster/mobile/expenses?month=${e.day.slice(0, 7)}`, mode, lines: [L(head(e), e.amount_paise), L(money(id, mode, v?.meta.ref ?? ""), -e.amount_paise)] });
+    const id = `expense:${e.id}`, v = voucherOf.get(e.id), mode = v?.meta.mode ?? e.mode, its = on(e.day, e.created_at);
+    add({ id, ...its, at: e.created_at, kind: "Payment", src: "expense", no: v?.code ?? "", who: v?.party_name ?? "", note: e.note, href: v ? `/poster/mobile/papers/${v.id}` : `/poster/mobile/expenses?month=${e.day.slice(0, 7)}`, mode, lines: [L(head(e), e.amount_paise), L(money(id, its.day, mode, v?.meta.ref ?? ""), -e.amount_paise)] });
   }
   /* entries by hand, by the CA, from the bank */
   for (const v of f.vouchers) {
@@ -266,8 +280,8 @@ export function buildBooks(f: Facts): Books {
     if (a.kind === "loan") {
       const x = a.data as unknown as LoanData; if (!isDay(x.day)) continue;
       const fresh = x.day >= s.begin;
-      if (fresh && x.principal > 0) add({ ...base, id: `loan:${a.id}`, day: x.day, at: `${x.day}T00:00:01.000Z`, kind: "Receipt", src: "loan", lines: [L(fixed(x.into, main), x.principal), L(key, -x.principal)] });
-      if (x.auto) for (const m of emisOf(x, fresh ? x.principal : Math.abs(a.opening ?? 0), s.begin, today)) { const id = `loan:${a.id}:${m.n}`; add({ ...base, id, day: m.day, at: `${m.day}T00:00:02.000Z`, kind: "Payment", src: "emi", note: `EMI ${m.n}`, lines: [L(key, m.principal), L("interest", m.interest), L(f.moved[id] && accs.has(f.moved[id]) ? f.moved[id] : fixed(x.from, main), -m.paise)] }); }
+      if (fresh && x.principal > 0) add({ ...base, id: `loan:${a.id}`, day: x.day, at: `${x.day}T00:00:01.000Z`, kind: "Receipt", src: "loan", lines: [L(fixed(x.into, mainOn(x.day)), x.principal), L(key, -x.principal)] });
+      if (x.auto) for (const m of emisOf(x, fresh ? x.principal : Math.abs(a.opening ?? 0), s.begin, today)) { const id = `loan:${a.id}:${m.n}`; add({ ...base, id, day: m.day, at: `${m.day}T00:00:02.000Z`, kind: "Payment", src: "emi", note: `EMI ${m.n}`, lines: [L(key, m.principal), L("interest", m.interest), L(f.moved[id] && accs.has(f.moved[id]) ? f.moved[id] : fixed(x.from, mainOn(m.day)), -m.paise)] }); }
     }
     if (a.kind === "asset") {
       const x = a.data as unknown as AssetData; if (!isDay(x.bought)) continue;

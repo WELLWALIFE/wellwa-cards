@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { COUNTER, duesOf, isMoneyAcc, type Books } from "@/lib/books";
 import { addDays, emisOf, isDay, type LoanData } from "@/lib/books-assets";
 import { C_COLS, chequeById, clearCheque, daysOf, giveTo, keysOf, setCheque, takeFrom, type Cheque } from "@/lib/books-dues";
-import { accsOf, booksCtx, headOf0, list, loadBooks, nowIso, writeBooks } from "@/lib/books-server";
+import { accsOf, baseOf, booksCtx, headOf0, list, loadBooks, nowIso, stopDay } from "@/lib/books-server";
 import { cleanWho, isSay, isSpend } from "@/lib/books-setup";
 import { supplierDues } from "@/lib/books-view";
 import { isUuid } from "@/lib/jewellery-server";
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   if (x === "off") return NextResponse.json({ ready: false, today: c.today }); if (!x || !q.ok) return fail("Could not load the books. Try again.", "हिसाब नहीं खुला। दोबारा कोशिश करें।", 502);
   const { b, facts, head } = x;
   const loans = head.accounts.filter((a) => a.kind === "loan").map((a) => { const l = a.data as unknown as LoanData, left = Math.max(0, -duesSum(b, `loan:${a.id}`)), next = l.auto ? emisOf(l, left, addDays(c.today, 1), addDays(c.today, 62))[0] : undefined; return { id: a.id, name: a.name, left, emi: l.emi, next: next?.day ?? "" }; });
-  return NextResponse.json({ ready: true, today: c.today, begin: b.setup.begin, entity: b.setup.entity, saved: head.saved, owner: c.access.owner, write: writeBooks(c.access), name: head.prefs.legal || c.setup.shopName, main: b.setup.main, accounts: [...b.accs.values()], people: { c: people(b, "c"), s: people(b, "s") }, suppliers: supplierDues(b, facts.purchases, keysOf(b), daysOf(head)), salary: duesOf(b, "salary_pay", c.today).filter((s) => s.paise < 0).map(({ party, paise }) => ({ party: party.key, name: party.name, paise: -paise })), loans, cheques: list(q), days: daysOf(head) });
+  return NextResponse.json({ ...baseOf(c, head), main: b.setup.main, accounts: [...b.accs.values()], people: { c: people(b, "c"), s: people(b, "s") }, suppliers: supplierDues(b, facts.purchases, keysOf(b), daysOf(head)), salary: duesOf(b, "salary_pay", c.today).filter((s) => s.paise < 0).map(({ party, paise }) => ({ party: party.key, name: party.name, paise: -paise })), loans, cheques: list(q), days: daysOf(head) });
 }
 const duesSum = (b: Books, key: string) => { let t = 0; for (const l of b.opening) if (l.acc === key) t += l.p; for (const e of b.entries) if (e.day <= b.today) for (const l of e.lines) if (l.acc === key) t += l.p; return t; };
 
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   switch (b?.action) {
     case "take": case "give": {
       const who = cleanWho(b), paise = Math.round(Number(b.paise) || 0), acc = String(b.acc ?? "cash"), client = txt(b.client_id, 40), out = b.action === "give"; if (!who || who.party === COUNTER) return out ? fail("Choose the supplier.", "सप्लायर चुनें।") : fail("Choose the customer.", "ग्राहक चुनें।");
-      if (paise <= 0 || paise > 1e13) return fail("Type the amount.", "रकम लिखें।"); if (!isMoneyAcc(acc) || !accs.has(acc)) return fail("Choose cash or a bank account.", "नक़द या bank खाता चुनें।"); if (!okDay(b.day)) return badDay();
+      if (paise <= 0 || paise > 1e13) return fail("Type the amount.", "रकम लिखें।"); if (!isMoneyAcc(acc) || !accs.has(acc)) return fail("Choose cash or a bank account.", "नक़द या bank खाता चुनें।"); if (!okDay(b.day)) return badDay(); const stop = stopDay(head, b.day); if (stop) return stop;
       const mode = acc === "cash" ? "cash" : (["upi", "bank", "cheque"] as const).find((k) => k === b.mode) ?? "bank", r = await (out ? giveTo : takeFrom)(desk, { ...who, phone: txt(b.phone, 15) }, { day: b.day, acc, mode, paise, ref: txt(b.ref, 40), client: client || `${b.action}-${Date.now()}` });
       return !r ? noSave() : isSay(r) ? fail(r.en, r.hi, 409) : NextResponse.json({ ok: true, ids: r.ids });
     }
@@ -54,6 +54,7 @@ export async function POST(request: Request) {
       const state = (["cleared", "bounced", "cancelled"] as const).find((s) => s === b.state), q = await chequeById(o, b.id);
       if (!state || !q) return fail("This cheque was not found.", "यह cheque नहीं मिला।", 404); if (q.state === "cleared" || q.state === "cancelled") return fail("This cheque is already settled.", "इस cheque का काम हो चुका है।"); if (!okDay(b.day)) return badDay();
       if (state !== "cleared") return (await setCheque(o, q.id, "waiting,bounced", { state, done_day: b.day })) ? NextResponse.json({ ok: true }) : noSave();
+      const stop = stopDay(head, b.day); if (stop) return stop;
       const r = await clearCheque(desk, q, b.day, q.account && accs.has(`bank:${q.account}`) ? `bank:${q.account}` : head.setup.main ? `bank:${head.setup.main}` : "bank:main"); return !r ? noSave() : isSay(r) ? fail(r.en, r.hi, 409) : NextResponse.json({ ok: true });
     }
   }

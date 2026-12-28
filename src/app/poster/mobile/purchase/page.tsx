@@ -19,6 +19,7 @@ import type { MsAccess } from "@/lib/mobile-types";
 import { billTotalOf, cleanGstin, draftGst, gstinLooksWrong, newTax, type TaxDraft } from "@/lib/gst";
 import { PurchaseTax, farOf } from "@/components/mobile/purchase-tax";
 import { MsHelp } from "@/components/mobile/page-help";
+import { EntryPapers, usePapers } from "@/components/mobile/books-papers";
 
 type Item = ItemRow & { stock: number };
 type Loaded = { items: Item[]; setup: MsSetup; access: MsAccess; error?: string };
@@ -52,6 +53,7 @@ export default function PurchasePage() {
   const [pay, setPay] = useState<{ id: string; amount: string }>({ id: "", amount: "" });
   const [order, setOrder] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("order") === "1");
   const [poId, setPoId] = useState("");
+  const papers = usePapers("kind=purchase", ws);
   const [sendPo, setSendPo] = useState<{ phone: string; text: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -226,6 +228,7 @@ export default function PurchasePage() {
               <p className="flex justify-between gap-2"><span className="truncate font-semibold">{p.supplier_name || T("Supplier", "सप्लायर")}{p.bill_no ? ` · ${p.bill_no}` : ""}</span>{can("cost") && <b className="shrink-0 tabular-nums">{inr(p.total_paise)}</b>}</p>
               <p className="truncate text-[12px] text-muted">{new Date(p.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} · {(p.lines ?? []).map((l) => `${l.name} ×${l.qty}`).join(", ")}{can("cost") && p.total_paise > p.paid_paise ? ` · ${T("to pay", "देना बाकी")} ${inr(p.total_paise - p.paid_paise)}` : ""}</p>
               <button type="button" disabled={busy} onClick={() => void paper(p.id, "grn")} className="mr-3 mt-1 inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-brand-ink"><FileText className="h-3.5 w-3.5" /> {T("Goods received note", "माल मिलने की पर्ची")}</button>
+              <EntryPapers p={papers} entry={`purchase:${p.id}`} hi={hi} add={{ en: "Add a photo of the supplier's bill", hi: "सप्लायर के बिल की photo जोड़ें" }} />
               {gstReady && d.setup.gstOn && can("cost") && can("reports") && !p.has_gst && <Link href={`/poster/mobile/gst?${ws.q ? `${ws.q}&` : ""}m=${(p.bill_date || new Date(Date.parse(p.created_at) + 5.5 * 3600_000).toISOString()).slice(0, 7)}&tab=buy`} className="mr-3 mt-1 inline-flex min-h-10 items-center text-xs font-semibold text-amber-700">{T("GST details missing: fill →", "GST की जानकारी बाकी: भरें →")}</Link>}
               {can("cost") && p.total_paise > p.paid_paise && (pay.id === p.id
                 ? <span className="mt-1 flex flex-wrap items-center gap-1.5"><input autoFocus className={`${small} w-28`} inputMode="decimal" placeholder="₹" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /><button type="button" disabled={busy || !paiseOf(pay.amount)} onClick={() => void paySupplier()} className="inline-flex min-h-10 items-center justify-center rounded-lg grad-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{T("Paid", "दे दिया")}</button><button type="button" onClick={() => setPay({ id: "", amount: "" })} className="text-xs text-muted">{T("Close", "बंद")}</button></span>

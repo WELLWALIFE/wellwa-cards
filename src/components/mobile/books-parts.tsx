@@ -17,7 +17,7 @@ import { entryTitle, WARN_SAY } from "@/lib/books-words";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 
-export type BooksBase = { ready: boolean; today: string; begin: string; entity: Entity; /** has the owner said how the books begin? */ saved: boolean; owner: boolean; /** may write, not only look */ write: boolean; name: string };
+export type BooksBase = { ready: boolean; today: string; begin: string; entity: Entity; /** has the owner said how the books begin? */ saved: boolean; owner: boolean; /** may write, not only look */ write: boolean; /** the CA's login: sees all, writes journal entries, asks, ticks and locks */ ca: boolean; /** the last day that is locked, "" = none */ locked: string; /** the first day something can be written on */ free: string; name: string };
 export type Ui = { hi: boolean; lang: string; T: Words; /** "?as=…" of the shop that is open, or "" */ q: string; /** the same after another "?" */ amp: string };
 type Answer = { error?: string; hi?: string };
 export const S = (s: Say, hi: boolean) => (hi ? s.hi : s.en);
@@ -48,20 +48,21 @@ export function useBooks<D extends { ready: boolean }>(path: string, query = "")
 }
 export type BooksApi = ReturnType<typeof useBooks>;
 
-export type At = "home" | "bank" | "dues" | "reports" | "setup";
+export type At = "home" | "bank" | "dues" | "reports" | "ca" | "setup";
 const MENU: { at: At; href: string; en: string; hi: string }[] = [
-  { at: "home", href: "", en: "Overview", hi: "एक नज़र में" }, { at: "bank", href: "/bank", en: "Bank", hi: "Bank" }, { at: "dues", href: "/dues", en: "Dues", hi: "लेना-देना" }, { at: "reports", href: "/reports", en: "Reports", hi: "Reports" }, { at: "setup", href: "/setup", en: "Settings", hi: "Settings" },
+  { at: "home", href: "", en: "Overview", hi: "एक नज़र में" }, { at: "bank", href: "/bank", en: "Bank", hi: "Bank" }, { at: "dues", href: "/dues", en: "Dues", hi: "लेना-देना" }, { at: "reports", href: "/reports", en: "Reports", hi: "Reports" }, { at: "ca", href: "/ca", en: "CA", hi: "CA" }, { at: "setup", href: "/setup", en: "Settings", hi: "Settings" },
 ];
 export const BOOKS = "/poster/mobile/books";
 const COLS: Record<number, string> = { 5: "grid-cols-5", 6: "grid-cols-3", 9: "grid-cols-5" };
 
 /** The frame of every page of the books. The parts below stand only when the answer is there. */
-export function BooksShell({ at, title, help, x, children }: { at: At; title?: Say; help: string; x: Pick<BooksApi, "ui" | "ws" | "err" | "load"> & { d: { ready: boolean } | null }; children: ReactNode }) {
+export function BooksShell({ at, title, help, x, children }: { at: At; title?: Say; help: string; x: Pick<BooksApi, "ui" | "ws" | "err" | "load"> & { d: { ready: boolean; ca?: boolean } | null }; children: ReactNode }) {
   const { ui, ws, d, err, load } = x, { T, hi, q } = ui, g = useGeneral();
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <Link href={`/poster/mobile${q}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
+        {/* The CA has nothing to do among the bills: back leads to their own Home. */}
+        <Link href={d?.ca ? "/poster" : `/poster/mobile${q}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {d?.ca ? T("Home", "Home") : shopLabel(g, hi)}</Link>
         <WorkspaceSwitch as={ws.as} setAs={ws.setAs} teams={ws.teams} hi={hi} />
       </div>
       <h1 className="text-lg font-bold print:hidden">{title ? S(title, hi) : T("Books for your CA", "बही-खाता (CA के लिए)")} <span className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-bold text-amber-800">{T("NEW — check with your CA", "नया — CA से जँचवाएँ")}</span></h1>

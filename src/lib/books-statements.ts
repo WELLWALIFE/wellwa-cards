@@ -63,6 +63,7 @@ export function capitalRows(b: Books, day: string, profit: number): Row[] {
 /* ---------------- why this profit is not the one of the profit report ---------------- */
 
 export type Why = Say & { key: string; p: number };
+const list0 = (b: Books) => b.entries.filter((e) => e.late && e.src === "expense");
 /** The profit report (lib/mobile-reports.ts) counts each bill's own cost and what was written in Expenses. The books also know the goods
  *  bought and left, the salary by its month, and everything that is not on a bill. The lines add up to the difference, to the paisa. */
 export function explainProfit(b: Books, f: Pick<Facts, "bills" | "expenses" | "stateCode">, stock: Pick<StockBook, "net">, from0: string, to: string): { report: number; books: number; lines: Why[] } {
@@ -76,11 +77,14 @@ export function explainProfit(b: Books, f: Pick<Facts, "bills" | "expenses" | "s
   const spent = f.expenses.filter((e) => inside(e.day)).reduce((a, e) => a + e.amount_paise, 0), list = between(b, from, to);
   const of = (src: string[], pick: (acc: string) => boolean) => { let t = 0; for (const e of list) if (src.includes(e.src)) for (const l of e.lines) if (pick(l.acc)) t += l.p; return t; };
   const why = (key: string, en: string, hi: string, p: number) => { if (p) lines.push({ key, en, hi, p }); };
+  // Written after its month was locked: the report has it on its own day, the books on the day it was written.
+  const when = new Map(list0(b).map((e) => [e.id, e.day])); let late = 0; for (const e of f.expenses) { const d = when.get(`expense:${e.id}`); if (d) late += (inside(e.day) ? e.amount_paise : 0) - (inside(d) ? e.amount_paise : 0); }
   const goods = of(["purchase", "debit"], (a) => accOf(b, a).g === "purchases"), pay = of(["salary"], (a) => a === "salary"), written = of(["expense"], (a) => isPl(accOf(b, a).g));
   const other = list.reduce((t, e) => (e.src === "expense" && !isPl(accOf(b, e.lines[0].acc).g) ? t + e.lines[0].p : t), 0);
   why("gst", "GST inside the costs typed on purchases: it comes back as credit, so it is not a cost", "ख़रीद की क़ीमत के अंदर का GST: वह credit में वापस मिलता है, इसलिए ख़र्च नहीं है", cost - net);
   why("stock", "Goods: what was bought and what is left in the shop, against the cost written on the bills", "माल: जो ख़रीदा और जो दुकान में बचा, बिलों पर लिखी लागत के सामने", net - (pl.open + goods - pl.close));
-  why("salary", "Salary counts in the month it was earned; the report counts it on the day it was paid", "Salary उस महीने में गिनी जिसकी वह है; report उसे देने के दिन गिनती है", spent - other - written - pay);
+  why("salary", "Salary counts in the month it was earned; the report counts it on the day it was paid", "Salary उस महीने में गिनी जिसकी वह है; report उसे देने के दिन गिनती है", spent - late - other - written - pay);
+  why("late", "Expenses written after their month was locked: the books count them on the day they were written", "ख़र्चे जो महीना बंद (lock) होने के बाद लिखे गए: हिसाब में वे लिखने के दिन गिने गए", late);
   why("other", "Written in Expenses, but not an expense of the business (the owner's own, a machine, a deposit)", "Expenses में लिखा, पर कारोबार का ख़र्च नहीं (मालिक का अपना, मशीन, deposit)", other);
   why("points", "Points that customers used are a discount", "ग्राहकों ने जो points इस्तेमाल किए, वे छूट हैं", -of(["points"], (a) => a === "discount"));
   why("round", "Rounding of bills to whole rupees", "बिल को पूरे रुपये में करने का फ़र्क़", -of(["bill", "return"], (a) => a === "round_off"));

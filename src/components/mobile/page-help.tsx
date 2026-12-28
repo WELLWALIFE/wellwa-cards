@@ -93,6 +93,13 @@ const HELP: Record<string, Help> = {
     ["After 31 March count the goods in the shop and write their value under “Goods in the shop”.", "31 मार्च के बाद दुकान का माल गिनें और उसकी क़ीमत “दुकान का माल” में लिखें।"],
     ["PDF and Excel are in English, so that your CA, the bank and the tax office can read them.", "PDF और Excel English में हैं, ताकि CA, bank और tax office पढ़ सकें।"],
   ] },
+  booksCa: { en: "You and your CA", hi: "आप और आपके CA", steps: [
+    ["Give your CA a login: they see only the books.", "CA को login दें: उन्हें सिर्फ़ हिसाब दिखेगा।"],
+    ["The CA asks about an entry, you answer here. The question is closed by the one who asked it.", "CA किसी entry के बारे में पूछते हैं, आप यहीं जवाब दें। सवाल वही बंद करता है जिसने पूछा।"],
+    ["Months: tick what is checked, lock what must not change any more.", "महीने: जो जाँच लिया उस पर निशान, जिसमें अब कुछ नहीं बदलना उस पर lock।"],
+    ["A locked month can be opened again, with a reason that stays written.", "Lock किया महीना दोबारा खुल सकता है, पर वजह लिखी रहेगी।"],
+    ["File of the year: one ZIP with every statement, list and photo for your CA.", "साल की file: एक ZIP में हर report, list और photo, CA के लिए।"],
+  ] },
   booksDues: { en: "Still to pay", hi: "देना बाक़ी", steps: [
     ["Tap a supplier to see the open bills. Write the payment there and the oldest bill is paid first.", "सप्लायर दबाएँ तो बाक़ी बिल दिखेंगे। Payment वहीं लिखें, पुराना बिल पहले चुकेगा।"],
     ["Write the days of credit once: the page then says by when to pay.", "उधार के दिन एक बार लिखें: फिर page बताएगा कि कब तक देना है।"],

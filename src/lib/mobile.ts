@@ -43,9 +43,12 @@ export const MS_RIGHTS = [
   { key: "reports", en: "See all bills, day close and money", hi: "सारे बिल, डे क्लोज़ और पैसे देखना" },
   { key: "setup", en: "Change settings", hi: "Settings बदलना" },
   { key: "expense", en: "Write shop expenses", hi: "दुकान के ख़र्चे लिखना" },
+  { key: "books", en: "The CA's work: see all accounts, ask, lock a month", hi: "CA का काम: पूरा हिसाब देखना, सवाल पूछना, महीना lock करना" },
 ] as const;
 export type MsRight = (typeof MS_RIGHTS)[number]["key"];
 export const MS_ALL_RIGHTS: MsRight[] = MS_RIGHTS.map((r) => r.key);
+/** What a manager has when nobody ticked anything: all but the CA's own work. */
+export const MS_MANAGER_RIGHTS: MsRight[] = MS_ALL_RIGHTS.filter((r) => r !== "books");
 
 export type MsSetup = {
   shopName: string; address: string; phone: string;

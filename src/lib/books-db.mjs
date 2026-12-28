@@ -37,8 +37,8 @@ function holds(v, e) {
 }
 const logic = (r, s, all) => cut(s)[all ? "every" : "some"]((p) => (p.startsWith("and(") ? logic(r, p.slice(4, -1), true) : p.startsWith("or(") ? logic(r, p.slice(3, -1), false) : holds(read(r, p.slice(0, p.indexOf("."))), p.slice(p.indexOf(".") + 1))));
 
-export function standIn({ people = {} } = {}) {
-  let seq = 0; const db = {}, off = new Set(), seen = [], uuid = () => `00000000-0000-4000-9000-${String(++seq).padStart(12, "0")}`;
+export function standIn({ people = {}, paths = new Map() } = {}) {
+  let seq = 0; const db = {}, off = new Set(), seen = [], /** the private store: path → bytes */ files = new Map(), uuid = () => `00000000-0000-4000-9000-${String(++seq).padStart(12, "0")}`;
   const fresh = (c) => (c.def === null ? null : c.def === "now()" ? new Date().toISOString() : c.def === "gen_random_uuid()" ? uuid() : c.def.startsWith("'") ? (c.type === "jsonb" ? JSON.parse(c.def.slice(1, -1)) : c.type === "text[]" ? [] : c.def.slice(1, -1)) : c.def === "true" || c.def === "false" ? c.def === "true" : Number(c.def));
   const check = (t, body) => { const T = TABLES[t]; if (!T) return; for (const [k, v] of Object.entries(body)) { const c = T.cols[k]; if (!c) throw Object.assign(new Error(`${t}.${k} is in no migration`), { code: "PGRST204" }); if (c.words && !c.words.includes(v)) throw Object.assign(new Error(`${t}.${k} cannot be ${v}`), { code: "23514" }); if (c.type === "uuid" && v !== null && !/^[0-9a-f-]{36}$/i.test(v)) throw Object.assign(new Error(`${t}.${k} is no uuid: ${v}`), { code: "22P02" }); } };
   /** Times come back the way the database writes them. */
@@ -74,10 +74,15 @@ export function standIn({ people = {} } = {}) {
     if (u.host !== "db.test") { seen.push(`OUTSIDE ${u.href}`); return new Response("{}", { status: 503 }); }
     if (u.pathname === "/auth/v1/user") { try { const id = JSON.parse(Buffer.from(String(init.headers.Authorization).slice(7).split(".")[1], "base64url")).sub; return new Response(JSON.stringify({ id, email: `${id.slice(-4)}@test.local`, app_metadata: people[id] ?? {} })); } catch { return new Response("{}", { status: 401 }); } }
     if (u.pathname.startsWith("/auth/v1/admin/users/")) { const id = u.pathname.split("/").pop(); return new Response(JSON.stringify({ id, app_metadata: people[id] ?? {} })); }
+    if (u.pathname.startsWith("/storage/v1/object/")) {
+      const sign = u.pathname.startsWith("/storage/v1/object/sign/"), key = decodeURIComponent(u.pathname.slice(sign ? 24 : 19)), not = () => new Response(JSON.stringify({ error: "not_found" }), { status: 400 });
+      if (sign) return files.has(key) ? new Response(JSON.stringify({ signedURL: `/object/sign/${key}?token=t` })) : not(); if (method === "POST") { files.set(key, Buffer.from(await new Response(init.body).arrayBuffer())); return new Response("{}"); }
+      if (method === "DELETE") return files.delete(key) ? new Response("{}") : not(); return files.has(key) ? new Response(files.get(key)) : not();
+    }
     if (!u.pathname.startsWith("/rest/v1/")) return new Response("[]"); seen.push(`${method} ${decodeURIComponent(u.pathname.slice(9) + u.search)}`);
     try { return rest(u, method, init); } catch (e) { return new Response(JSON.stringify({ code: e.code ?? "XX000", message: e.message }), { status: 400 }); }
   };
-  /** Calls a route the way the app does. */
-  const call = async (route, method, query, who, body) => { const r = await route[method](new Request(`http://app.test/api${query}`, { method, headers: { ...(who ? { Authorization: `Bearer ${token(who)}` } : {}), "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) })); return { status: r.status, d: await r.json().catch(() => null) }; };
-  return { db, off, seen, fetch, call, put: (t, rows) => { db[t] = (db[t] ?? []).concat(rows.map((r) => ({ ...(TABLES[t] ? Object.fromEntries(Object.entries(TABLES[t].cols).map(([k, c]) => [k, fresh(c)])) : {}), ...kept(t, r) }))); } };
+  /** Calls a route the way the app does. `paths`: the real address of a route, for logins whose ticks open only some of them. */
+  const call = async (route, method, query, who, body) => { const r = await route[method](new Request(`http://app.test${paths.get(route) ?? "/api"}${query}`, { method, headers: { ...(who ? { Authorization: `Bearer ${token(who)}` } : {}), "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) })); return { status: r.status, d: await r.json().catch(() => null) }; };
+  return { db, off, seen, files, token, fetch, call, put: (t, rows) => { db[t] = (db[t] ?? []).concat(rows.map((r) => ({ ...(TABLES[t] ? Object.fromEntries(Object.entries(TABLES[t].cols).map(([k, c]) => [k, fresh(c)])) : {}), ...kept(t, r) }))); } };
 }

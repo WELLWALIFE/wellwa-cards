@@ -8,7 +8,8 @@ import { ideasFor, isOpen, nearby, takenBy, moneyFor } from "@/lib/books-bank";
 import { F_COLS, chequesOf, dropFile, loadBank, rulesOf, settle, takeBack, type Bank, type FileRow } from "@/lib/books-bank-server";
 import { banksOf, ctxOf, doneView, doOf, moneyView, openView, reconView, type Do, type Show } from "@/lib/books-bank-view";
 import { isDay } from "@/lib/books-assets";
-import { booksCtx, headOf0, list, nowIso, writeBooks } from "@/lib/books-server";
+import { lockedPaper } from "@/lib/books-locks";
+import { baseOf, booksCtx, byOf, failSay, headOf0, leaveTrace, list, nowIso } from "@/lib/books-server";
 import { isUuid } from "@/lib/jewellery-server";
 import { restAsService } from "@/lib/poster-server";
 
@@ -18,18 +19,18 @@ const txt = (v: unknown, n: number) => String(v ?? "").slice(0, n);
 /** Lines written in one request; those that are only tied to an entry go in one piece and are not counted. */
 const AT_ONCE = 20;
 
-const ctx = async (o: string, k: Bank, account: string) => { const [rules, cheques] = await Promise.all([rulesOf(o), chequesOf(o)]); return ctxOf(k.x.b, k.x.facts, k.x.head.accounts, k.lines, account, rules, cheques); };
+const ctx = async (o: string, k: Bank, account: string) => { const [rules, cheques] = await Promise.all([rulesOf(o), chequesOf(o)]); return ctxOf(k.x.b, k.x.facts, k.x.head.accounts, k.lines, account, rules, cheques, k.x.head.locks.to); };
 
 export async function GET(request: Request) {
   const sp = new URL(request.url).searchParams, c = await booksCtx(request, sp.get("as")); if (!c.ok) return c.res;
-  const { o, today, setup, access } = c, k = await loadBank(o, setup, today); if (k === "off") return NextResponse.json({ ready: false, today }); if (!k) return noLoad();
+  const { o, today, setup } = c, k = await loadBank(o, setup, today); if (k === "off") return NextResponse.json({ ready: false, today }); if (!k) return noLoad();
   const { b, head } = k.x, most = Math.min(400, Math.max(20, Number(sp.get("n")) || 40));
   if (sp.get("view") === "line") {
     const l = k.lines.find((x) => x.id === sp.get("id")); if (!l) return noLine(); const get = new Map(b.entries.map((e) => [e.id, e])), ms = nearby(l, moneyFor(b, l.account, takenBy(k.lines)));
     return NextResponse.json({ ready: true, today, rows: ms.map((m) => moneyView(b, (id) => get.get(id), m)) });
   }
   const banks = banksOf(b, head.accounts, k.lines), acc = (banks.find((x) => x.id === sp.get("acc")) ?? banks.find((x) => x.open) ?? banks.find((x) => x.id === b.setup.main) ?? banks[0])?.id ?? "";
-  const tab = (["done", "check", "files"] as const).find((t) => t === sp.get("tab")) ?? "open", base = { ready: true, today, begin: b.setup.begin, entity: b.setup.entity, saved: head.saved, owner: access.owner, write: writeBooks(access), name: head.prefs.legal || setup.shopName, banks, acc, tab, accounts: [...b.accs.values()] };
+  const tab = (["done", "check", "files"] as const).find((t) => t === sp.get("tab")) ?? "open", base = { ...baseOf(c, head), banks, acc, tab, accounts: [...b.accs.values()] };
   if (!acc) return NextResponse.json(base);
   if (tab === "done") return NextResponse.json({ ...base, done: doneView(b, k.lines, acc, most) });
   if (tab === "check") { const last = banks.find((x) => x.id === acc)?.day ?? "", ask = sp.get("day"), day = isDay(ask) ? ask : last; return NextResponse.json({ ...base, check: last ? reconView(b, k.lines, acc, day) : null, day }); }
@@ -61,10 +62,12 @@ export async function POST(request: Request) {
       for (const l of k.lines) { const i = ideas.get(l.id); if (l.account !== acc || !isOpen(l) || !i?.sure || not.has(l.id) || twin.has(l.id)) continue; const tied = i.k === "same" && !l.lost; if (i.k === "pair") twin.add(i.id); if (tied ? all.length < 600 : write < AT_ONCE) { all.push(doOf(l.id, i)); if (!tied) write++; } else left += i.k === "pair" ? 2 : 1; }
       const r = all.length ? await settle(desk, k, all) : { done: [], failed: [] }; return NextResponse.json({ ok: true, ...r, left });
     }
-    case "undo": { const l = k.lines.find((x) => x.id === body.id); if (!l) return noLine(); if (isOpen(l) && !l.lost) return NextResponse.json({ ok: true }); const why = await takeBack(desk, l); return why ? fail(why.en, why.hi, 409) : NextResponse.json({ ok: true }); }
+    case "undo": { const l = k.lines.find((x) => x.id === body.id); if (!l) return noLine(); if (isOpen(l) && !l.lost) return NextResponse.json({ ok: true }); const why = await takeBack(desk, l, k.x); return why ? fail(why.en, why.hi, 409) : NextResponse.json({ ok: true }); }
     case "opening": {
+      if (head.locks.to) return failSay(lockedPaper(head.setup.begin), 409);
       const own = head.accounts.find((a) => a.kind === "bank" && a.id === body.acc), last = k.lines.filter((l) => l.account === own?.id).at(-1), r = own && last ? reconView(k.x.b, k.lines, own.id, last.day) : null; if (!own || !r || r.bank === null) return fail("There is no balance in the statement to go by.", "Statement में balance नहीं है जिससे मिलाया जाए।"); if (!r.start) return NextResponse.json({ ok: true });
-      const x = await restAsService<{ id: string }[]>(`ms_book_accounts?id=eq.${own.id}&owner_id=eq.${o}&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ opening_paise: (own.opening ?? 0) + r.start, updated_at: nowIso() }) }); return list(x).length ? NextResponse.json({ ok: true }) : noSave();
+      const x = await restAsService<{ id: string }[]>(`ms_book_accounts?id=eq.${own.id}&owner_id=eq.${o}&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ opening_paise: (own.opening ?? 0) + r.start, updated_at: nowIso() }) }); if (!list(x).length) return noSave();
+      await leaveTrace(o, byOf(c), "opening", { note: own.name, data: { was: own.opening ?? 0, now: (own.opening ?? 0) + r.start } }); return NextResponse.json({ ok: true });
     }
   }
   return fail("Nothing to save.", "Save करने को कुछ नहीं है।");

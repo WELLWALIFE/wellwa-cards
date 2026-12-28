@@ -130,6 +130,7 @@ export type Entry = {
   /** the paper it comes from: stays the same for ever */ id: string;
   day: string; /** for the order inside a day */ at: string; kind: EntryKind; src: Src; no: string; who: string; note: string; lines: Line[];
   /** the screen of the paper */ href: string; /** how the money moved, as written */ mode?: string; warn?: Warn[]; /** made by the CA */ ca?: boolean;
+  /** the day on the paper itself, when it was written after that month was locked and so counts on the day it was written */ late?: string;
 };
 /** Payments whose cash or bank account can be put right; an expense's head too. */
 export const MOVABLE = new Set<Src>(["paid", "refund", "advance", "job", "supplier", "expense", "salarypaid", "emi"]);

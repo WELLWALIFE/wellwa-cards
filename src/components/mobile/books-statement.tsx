@@ -66,7 +66,7 @@ function Line({ x, was, open, flip, d, ui, save }: P & { x: FRow; was: boolean; 
 
 /** What a line is made of: its accounts, and what each of them has inside. */
 function Kids({ x, kids, was, d, ui, save }: P & { x: FRow; kids: FKid[]; was: boolean; d: BooksBase & YearBase & FinalView }) {
-  const { T, hi, amp } = ui, [edit, setEdit] = useState(false), [busy, setBusy] = useState(""), [err, setErr] = useState(""), choice = Object.values(d.choices).find((c) => c.some((o) => o.k === x.at)), can = d.write && !!choice && kids.some((k) => k.acc && d.movable.includes(k.acc));
+  const { T, hi, amp } = ui, [edit, setEdit] = useState(false), [busy, setBusy] = useState(""), [err, setErr] = useState(""), choice = Object.values(d.choices).find((c) => c.some((o) => o.k === x.at)), can = (d.write || d.ca) && !!choice && kids.some((k) => k.acc && d.movable.includes(k.acc));
   const put = async (acc: string, to: string) => { setBusy(acc); setErr(""); const e = await save("/reports", { action: "place", acc, to: to || null }); setBusy(""); if (e) setErr(e); };
   const cell = (p: number | null, last: boolean) => <td className={`whitespace-nowrap py-1.5 text-right align-top tabular-nums ${last ? "pl-1.5 pr-3 text-muted" : was ? "px-1.5" : "pl-1.5 pr-3"}`}>{num(p)}</td>;
   return (

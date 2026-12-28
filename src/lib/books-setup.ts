@@ -1,7 +1,7 @@
 // The books (lib/books.ts): what a person types — how the books begin, the balances of that day, accounts, entries by hand — cleaned and
 // checked before it is kept. Pure; every refusal in both languages. Tested in books-setup.test.mjs.
 import { ENTITIES, FIXED, GROUPS, isMoneyAcc, isOwn, nameKey, OWN_ACCS, sideOf, type Acc, type BookAccount, type Entity, type GroupKey, type Say, type VoucherKind, type VoucherLine } from "@/lib/books-accounts";
-import type { BookSetup, OpenLine } from "@/lib/books";
+import type { BookSetup, OpenLine, Past } from "@/lib/books";
 import { cleanAsset, cleanLoan, fyEnd, fyName, fyOf, fyStart, isDay } from "@/lib/books-assets";
 import { inr } from "@/lib/jewellery";
 
@@ -13,12 +13,23 @@ export const cleanPan = (v: unknown) => String(v ?? "").toUpperCase().replace(/[
 export const okTan = (v: string) => /^[A-Z]{4}[0-9]{5}[A-Z]$/.test(v);
 
 /** Kept in ms_books.setup. */
-export type BookPrefs = Pick<BookSetup, "modes" | "main" | "unknown"> & { /** name on the statements, when it is not the shop's */ legal: string; pan: string; tan: string; /** accounts put on another line of the balance sheet or the profit and loss (lib/books-final.ts checks them) */ place: Record<string, string> };
+export type BookPrefs = Pick<BookSetup, "modes" | "main" | "unknown"> & { /** the same for locked months (keepPast) */ past?: Past[]; /** name on the statements, when it is not the shop's */ legal: string; pan: string; tan: string; /** accounts put on another line of the balance sheet or the profit and loss (lib/books-final.ts checks them) */ place: Record<string, string> };
+const WAYS = ["upi", "card", "bank", "cheque"] as const;
+const cleanWays = (v: unknown): Omit<Past, "to"> => {
+  const x = obj(v), m = obj(x.modes), id = (k: unknown) => (typeof k === "string" && /^[A-Za-z0-9-]{1,40}$/.test(k) ? k : ""), modes: Past["modes"] = {};
+  for (const k of WAYS) if (id(m[k])) modes[k] = id(m[k]);
+  return { modes, main: id(x.main), unknown: x.unknown === "bank" ? "bank" : "cash" };
+};
+/** Where bank money goes may change from one day to the next, a locked month may not: what held up to the lock is kept beside the new. */
+export function keepPast(old: BookPrefs, next: BookPrefs, lockedTo: string): Past[] {
+  if (!lockedTo) return [];
+  const same = (a: Omit<Past, "to">, b: Omit<Past, "to">) => a.main === b.main && a.unknown === b.unknown && WAYS.every((k) => (a.modes[k] ?? "") === (b.modes[k] ?? "")), had = old.past ?? [], at = had.find((p) => p.to >= lockedTo) ?? old;
+  const out = [...had.filter((p) => p.to < lockedTo), { to: lockedTo, modes: at.modes, main: at.main, unknown: at.unknown }]; while (out.length && same(out[out.length - 1], next)) out.pop(); return out;
+}
 export function cleanPrefs(v: unknown): BookPrefs {
-  const x = obj(v), m = obj(x.modes), id = (k: unknown) => (typeof k === "string" && /^[A-Za-z0-9-]{1,40}$/.test(k) ? k : ""), modes: BookPrefs["modes"] = {};
-  for (const k of ["upi", "card", "bank", "cheque"] as const) if (id(m[k])) modes[k] = id(m[k]);
+  const x = obj(v), past = (Array.isArray(x.past) ? x.past : []).slice(0, 60).flatMap((p) => { const to = obj(p).to; return isDay(to) ? [{ to, ...cleanWays(p) }] : []; }).sort((a, b) => (a.to < b.to ? -1 : 1));
   const pan = cleanPan(x.pan), tan = cleanPan(x.tan), place = Object.fromEntries(Object.entries(obj(x.place)).filter((e): e is [string, string] => /^[a-z_]{2,20}(:[A-Za-z0-9-]{1,40})?$/.test(e[0]) && typeof e[1] === "string" && /^[a-z_]{2,20}$/.test(e[1])).slice(0, 300));
-  return { modes, main: id(x.main), unknown: x.unknown === "bank" ? "bank" : "cash", legal: txt(x.legal, 120), pan: okPan(pan) ? pan : "", tan: okTan(tan) ? tan : "", place };
+  return { ...cleanWays(x), ...(past.length ? { past } : {}), legal: txt(x.legal, 120), pan: okPan(pan) ? pan : "", tan: okTan(tan) ? tan : "", place };
 }
 export const cleanEntity = (v: unknown): Entity => ENTITIES.find((e) => e.key === v)?.key ?? "prop";
 /** The books begin on a 1 April, or later in the year for a new business; at most five years back, never after today. */

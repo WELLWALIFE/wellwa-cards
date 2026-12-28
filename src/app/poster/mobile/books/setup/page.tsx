@@ -30,6 +30,7 @@ function Setup() {
         <>
           <div role="tablist" className="flex flex-wrap gap-2">{TABS.map(([k, v]) => <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)} className={chipOf(tab === k)}>{v}</button>)}</div>
           {!d.write && <p className="rounded-xl border border-border bg-surface p-3 text-sm">{T("Your login may look at the books, not write in them.", "आपका login हिसाब देख सकता है, लिख नहीं सकता।")}</p>}
+          {d.write && d.locked && <p className="rounded-xl border border-border bg-surface p-3 text-sm">{T(`Locked up to ${dayOf(d.locked, false)}: a change here counts only after that day, and the balances of the first day stay as they are.`, `${dayOf(d.locked, true)} तक lock है: यहाँ का बदलाव उसके बाद से गिना जाएगा, और पहले दिन के balance वैसे ही रहेंगे।`)}</p>}
           <fieldset disabled={!d.write} className="space-y-3">{tab === "start" ? <Start key={JSON.stringify([d.begin, d.opening, d.prefs, d.entity])} d={d} ui={ui} save={save} go={setTab} note={note} setNote={setNote} /> : <Accounts key={tab} kind={tab} d={d} ui={ui} save={save} />}</fieldset>
         </>
       )}

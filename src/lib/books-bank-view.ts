@@ -27,8 +27,8 @@ export function owingOf(b: Books, f: Pick<Facts, "bills" | "purchases">): { cust
     suppliers: make(f.purchases, (p) => ({ party: b.keyOf.s({ name: p.supplier_name, phone: p.supplier_phone, gstin: p.supplier_gstin }), name: p.supplier_name, phone: p.supplier_phone, id: p.id, no: p.bill_no, left: p.total_paise - p.paid_paise })),
   };
 }
-export function ctxOf(b: Books, f: Pick<Facts, "bills" | "purchases">, accounts: BookAccount[], lines: BankLine[], account: string, rules: Rule[], cheques: ChequeIn[]): Ctx {
-  return { money: moneyFor(b, account, takenBy(lines)), rules, cheques, ...owingOf(b, f), loans: accounts.filter((a) => a.kind === "loan" && a.active).map((a) => { const l = a.data as unknown as LoanData; return { key: `loan:${a.id}`, name: `${a.name} ${l.lender ?? ""}`, emi: l.auto ? 0 : l.emi }; }), ok: (acc) => { const a = b.accs.get(acc); return !!a && !a.off; } };
+export function ctxOf(b: Books, f: Pick<Facts, "bills" | "purchases">, accounts: BookAccount[], lines: BankLine[], account: string, rules: Rule[], cheques: ChequeIn[], locked = ""): Ctx {
+  return { locked, money: moneyFor(b, account, takenBy(lines)), rules, cheques, ...owingOf(b, f), loans: accounts.filter((a) => a.kind === "loan" && a.active).map((a) => { const l = a.data as unknown as LoanData; return { key: `loan:${a.id}`, name: `${a.name} ${l.lender ?? ""}`, emi: l.auto ? 0 : l.emi }; }), ok: (acc) => { const a = b.accs.get(acc); return !!a && !a.off; } };
 }
 /** What is left of a loan on the evening before `day`, as plus. */
 export const loanLeft = (b: Books, key: string, day: string) => Math.max(0, -balOf(balancesOn(b, day), key));
@@ -41,7 +41,7 @@ export type IdeaView =
   | { k: "cheque"; id: string; sure: boolean; no: string; name: string; day: string }
   | { k: "pair"; id: string; sure: boolean; day: string; text: string }
   | (Extract<Idea, { k: "new" }> & { /** part of an EMI that is interest */ interest?: number });
-export type OpenView = { id: string; day: string; paise: number; text: string; ref: string; lost?: true; /** a choice by hand is remembered for lines like this */ mem: boolean; idea: IdeaView | null };
+export type OpenView = { id: string; day: string; paise: number; text: string; ref: string; lost?: true; /** a choice by hand is remembered for lines like this */ mem: boolean; /** its month is locked: nothing new can be written from it */ held?: true; idea: IdeaView | null };
 export type DoneView = { id: string; day: string; paise: number; text: string; ref: string; state: "done" | "skip"; is: MoneyView[]; pair?: string; by: string; at: string };
 
 const nameOf = (b: Books) => (acc: string): Say => { const a = accOf(b, acc); return { en: a.en, hi: a.hi }; };
@@ -62,7 +62,7 @@ export function openView(b: Books, all: KeptLine[], account: string, c: Ctx, acc
     const loan = l.paise < 0 && i.acc.startsWith("loan:") ? accounts.find((a) => `loan:${a.id}` === i.acc) : undefined; return loan ? { ...i, interest: loanSplit(loan.data as unknown as LoanData, loanLeft(b, i.acc, l.day), -l.paise).interest } : i;
   };
   const pick = lines.filter((l) => show === "all" || !!ideas.get(l.id)?.sure === (show === "sure"));
-  return { total: lines.length, sure, ask: lines.length - n, rows: pick.slice(0, most).map((l) => ({ id: l.id, day: l.day, paise: l.paise, text: l.text, ref: l.ref, ...(l.lost ? { lost: true as const } : {}), mem: !!ruleWords(saidIn(l.text, l.ref)), idea: view(l) })) };
+  return { total: lines.length, sure, ask: lines.length - n, rows: pick.slice(0, most).map((l) => ({ id: l.id, day: l.day, paise: l.paise, text: l.text, ref: l.ref, ...(l.lost ? { lost: true as const } : {}), ...(c.locked && l.day <= c.locked ? { held: true as const } : {}), mem: !!ruleWords(saidIn(l.text, l.ref)), idea: view(l) })) };
 }
 /** Settled lines, the last ones first. */
 export function doneView(b: Books, all: KeptLine[], account: string, most: number): { total: number; rows: DoneView[] } {

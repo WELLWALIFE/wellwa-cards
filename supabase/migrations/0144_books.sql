@@ -194,6 +194,77 @@ create table if not exists public.ms_book_rules (
   primary key (owner_id, side, words)
 );
 
+-- A month of the books: ticked as checked by the CA, and locked. Months are locked one after the other, from the first one on.
+create table if not exists public.ms_book_months (
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  month text not null check (month ~ '^\d{4}-(0[1-9]|1[0-2])$'),
+  checked_at timestamptz,
+  checked_by_name text not null default '',
+  -- the month's figures in one word (lib/books-months.ts, monthSum): shows whether something changed after the tick
+  checked_sum text not null default '',
+  locked_at timestamptz,
+  locked_by_name text not null default '',
+  -- how every account stood when it was locked: { n, rows: [[account, at the start, debit, credit]] }
+  snap jsonb,
+  updated_at timestamptz not null default now(),
+  primary key (owner_id, month)
+);
+
+-- What was done to the books as a whole: checked, locked, opened again, first balances, accounts, goods counted. Only added to.
+create table if not exists public.ms_book_trace (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  at timestamptz not null default now(),
+  by_id uuid,
+  by_name text not null default '',
+  ca boolean not null default false,
+  what text not null check (length(what) between 1 and 40),
+  month text not null default '',
+  note text not null default '' check (length(note) <= 500),
+  data jsonb not null default '{}'::jsonb
+);
+create index if not exists ms_book_trace_at_idx on public.ms_book_trace (owner_id, at desc);
+
+-- A question on an entry (or on the books as a whole), with its answers. turn = who has to do something now.
+create table if not exists public.ms_book_notes (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  -- the entry's name in the engine (lib/books.ts); '' = about the books as a whole
+  entry text not null default '' check (length(entry) <= 160),
+  title text not null default '',
+  day date,
+  text text not null check (length(text) between 1 and 1000),
+  by_id uuid,
+  by_name text not null default '',
+  ca boolean not null default false,
+  turn text not null default 'owner' check (turn in ('owner', 'ca', 'done')),
+  -- [{ at, by, ca, text }], the oldest first
+  replies jsonb not null default '[]'::jsonb,
+  done_by_name text not null default '',
+  done_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists ms_book_notes_turn_idx on public.ms_book_notes (owner_id, turn, updated_at desc);
+
+-- The photo or PDF of a paper (a supplier's bill, a receipt), put on an entry. The file is in the private store biz-docs.
+create table if not exists public.ms_book_files (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  entry text not null check (length(entry) between 1 and 160),
+  day date,
+  title text not null default '',
+  name text not null default '',
+  path text not null,
+  mime text not null default '',
+  size integer not null default 0,
+  by_id uuid,
+  by_name text not null default '',
+  ca boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists ms_book_files_entry_idx on public.ms_book_files (owner_id, entry);
+
 alter table public.ms_books enable row level security;
 alter table public.ms_book_accounts enable row level security;
 alter table public.ms_book_vouchers enable row level security;
@@ -204,5 +275,9 @@ alter table public.ms_book_years enable row level security;
 alter table public.ms_bank_files enable row level security;
 alter table public.ms_bank_lines enable row level security;
 alter table public.ms_book_rules enable row level security;
+alter table public.ms_book_months enable row level security;
+alter table public.ms_book_trace enable row level security;
+alter table public.ms_book_notes enable row level security;
+alter table public.ms_book_files enable row level security;
 revoke all on public.ms_books, public.ms_book_accounts, public.ms_book_vouchers, public.ms_book_moves, public.ms_book_parties, public.ms_book_cheques, public.ms_book_years,
-  public.ms_bank_files, public.ms_bank_lines, public.ms_book_rules from anon, authenticated;
+  public.ms_bank_files, public.ms_bank_lines, public.ms_book_rules, public.ms_book_months, public.ms_book_trace, public.ms_book_notes, public.ms_book_files from anon, authenticated;

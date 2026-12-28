@@ -1,6 +1,6 @@
 // Staff logins (owner, 24 Dec 2026): the ticks, what each tick opens, and the ready-made designations. Pure (staff.test.mjs) — the screens,
 // the server's check (lib/staff-server.ts, poster-server.ts) and the add form all read this one list. Anything not named here is closed.
-export type StaffTask = "crm" | "crm_all" | "bill" | "stock" | "expense" | "accounts" | "orders" | "jewellery" | "poster" | "website" | "work";
+export type StaffTask = "crm" | "crm_all" | "bill" | "stock" | "expense" | "accounts" | "ca" | "orders" | "jewellery" | "poster" | "website" | "work";
 export type StaffTaskInfo = { key: StaffTask; emoji: string; en: string; hi: string; noteEn: string; noteHi: string; /** shown under this tick, only when it is on */ under?: StaffTask; /** only when the shop has this module */ module?: "orders" | "jewellery" };
 
 export const STAFF_TASKS: StaffTaskInfo[] = [
@@ -10,6 +10,7 @@ export const STAFF_TASKS: StaffTaskInfo[] = [
   { key: "stock", emoji: "📦", en: "Purchase and stock", hi: "ख़रीद और stock", noteEn: "Add items, purchases and stock", noteHi: "Item, ख़रीद और stock चढ़ाना" },
   { key: "expense", emoji: "💸", en: "Expenses", hi: "ख़र्चे", noteEn: "Write the daily expenses", noteHi: "रोज़ के ख़र्चे लिखना" },
   { key: "accounts", emoji: "📈", en: "All accounts and profit", hi: "पूरा हिसाब और मुनाफ़ा", noteEn: "Every bill, udhaar, cost, profit and reports; cancel a bill", noteHi: "सारे बिल, उधार, लागत, मुनाफ़ा और reports; बिल रद्द करना" },
+  { key: "ca", emoji: "📚", en: "The CA's work", hi: "CA का काम", noteEn: "For your CA: sees all accounts, asks you about an entry, locks a month, downloads the year's file; cannot change bills or expenses", noteHi: "आपके CA के लिए: पूरा हिसाब देखना, entry पर सवाल पूछना, महीना lock करना, साल की file लेना; बिल और ख़र्चे नहीं बदल सकते" },
   { key: "orders", emoji: "🧵", en: "Orders and job cards", hi: "Orders और job card", noteEn: "Book orders and move them along", noteHi: "Order बुक करना और आगे बढ़ाना", module: "orders" },
   { key: "jewellery", emoji: "💍", en: "Jewellery counter", hi: "Jewellery का counter", noteEn: "Jewellery bills and orders", noteHi: "Jewellery के बिल और order", module: "jewellery" },
   { key: "poster", emoji: "✨", en: "Posters", hi: "Poster", noteEn: "See, change and share the daily posters; uses your plan and credits", noteHi: "रोज़ के poster देखना, बदलना, भेजना; आपका plan और credits लगेंगे" },
@@ -30,6 +31,7 @@ export const DESIGNATIONS: { en: string; hi: string; tasks: StaffTask[] }[] = [
   { en: "Sales", hi: "Sales", tasks: ["crm", "bill", "work"] },
   { en: "Customer care", hi: "Customer care", tasks: ["crm", "crm_all", "work"] },
   { en: "Accounts", hi: "Accounts", tasks: ["bill", "expense", "accounts", "work"] },
+  { en: "CA", hi: "CA", tasks: ["ca"] },
   { en: "Store and purchase", hi: "Store और ख़रीद", tasks: ["stock", "expense", "work"] },
   { en: "Marketing", hi: "Marketing", tasks: ["poster", "website", "work"] },
   { en: "Technician", hi: "Technician", tasks: ["work"] },
@@ -37,10 +39,10 @@ export const DESIGNATIONS: { en: string; hi: string; tasks: StaffTask[] }[] = [
 ];
 
 /** The Bills & accounts rights (lib/mobile.ts MS_RIGHTS) that go with the ticks. Settings are never a staff login's. */
-export function billRights(tasks: readonly string[]): ("bill" | "stock" | "expense" | "reports" | "cost" | "cancel" | "discount")[] {
+export function billRights(tasks: readonly string[]): ("bill" | "stock" | "expense" | "reports" | "cost" | "cancel" | "discount" | "books")[] {
   const has = (t: string) => tasks.includes(t);
   return [...(has("bill") || has("accounts") ? ["bill" as const] : []), ...(has("stock") ? ["stock" as const] : []), ...(has("expense") || has("accounts") ? ["expense" as const] : []),
-    ...(has("accounts") ? (["reports", "cost", "cancel", "discount"] as const) : [])];
+    ...(has("accounts") ? (["reports", "cost", "cancel", "discount"] as const) : []), ...(has("ca") ? ["books" as const] : [])];
 }
 
 /* ---------------- what a tick opens on the server ---------------- */
@@ -49,7 +51,7 @@ const R = (list: string) => new RegExp(`^/api/(?:${list})(?:/|$)`);
 const RULES: Rule[] = [
   { path: R("staff/me|staff/password|crm/workspace"), any: "all", as: "staff" },
   { path: R("crm/(?:ai|analytics|block|bulk|call|calls|duplicates|fields|followup|inbox|lead|leaderboard|leads|merge|products|quotes|read-all|reports|sales|send|targets|tasks|templates|thread|today|upload)"), any: ["crm"], as: "staff" },
-  { path: R("mobile"), any: ["bill", "stock", "expense", "accounts"], as: "staff" },
+  { path: R("mobile"), any: ["bill", "stock", "expense", "accounts", "ca"], as: "staff" },
   { path: R("jobs(?!/staff)"), any: ["orders"], as: "staff" },
   { path: R("jewellery"), any: ["jewellery"], as: "staff" },
   { path: R("poster/(?:profiles|plan|brand)"), any: ["poster", "website"], as: "owner", methods: ["GET"] },
@@ -77,6 +79,7 @@ export const STAFF_TILES: StaffTile[] = [
   { href: "/poster/mobile/expenses", emoji: "💸", en: "Expenses", hi: "ख़र्चे", any: ["expense", "accounts"] },
   { href: "/poster/mobile/ledger", emoji: "📔", en: "Customer accounts", hi: "ग्राहक का खाता", any: ["accounts"] },
   { href: "/poster/mobile/reports", emoji: "📈", en: "Reports", hi: "Reports", any: ["accounts"] },
+  { href: "/poster/mobile/books", emoji: "📚", en: "Books for the CA", hi: "CA के लिए हिसाब", any: ["ca", "accounts"] },
   { href: "/poster/orders", emoji: "🧵", en: "Orders", hi: "Orders", any: ["orders"] },
   { href: "/poster/jewellery", emoji: "💍", en: "Jewellery", hi: "Jewellery", any: ["jewellery"] },
   { href: "/poster/history", emoji: "✨", en: "Posters", hi: "Poster", any: ["poster"] },
@@ -94,7 +97,7 @@ export function pageOk(path: string, tasks: readonly string[]): boolean {
   const p = path.replace(/\/+$/, "") || "/";
   if (p === "/poster") return true;
   const under = (base: string) => p === base || p.startsWith(`${base}/`);
-  if (under("/poster/mobile")) return p !== "/poster/mobile/settings" && ["bill", "stock", "expense", "accounts"].some((t) => tasks.includes(t));
+  if (under("/poster/mobile")) return p !== "/poster/mobile/settings" && ["bill", "stock", "expense", "accounts", "ca"].some((t) => tasks.includes(t));
   if (tasks.includes("website") && EDITOR_INNER.some(under)) return true;
   return tilesFor(tasks).some((t) => under(t.href));
 }

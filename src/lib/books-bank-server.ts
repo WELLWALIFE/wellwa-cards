@@ -3,13 +3,15 @@ import "server-only";
 // not is written where the app keeps such money (an expense into Expenses, a customer's money on the bills, a supplier's on the purchases),
 // else as an entry of the books. What a line did is kept with it, so it can be taken back as a whole. Proposals: lib/books-bank.ts.
 import { restAsService } from "@/lib/poster-server";
-import { COUNTER, isMoneyAcc, MOVABLE, OWN_ACCS, sideOf, type Acc, type BankData, type Say, type VoucherKind, type VoucherLine } from "@/lib/books";
+import { buildBooks, COUNTER, isMoneyAcc, MOVABLE, OWN_ACCS, sideOf, type Acc, type BankData, type Say, type VoucherKind, type VoucherLine } from "@/lib/books";
 import { addDays, type LoanData } from "@/lib/books-assets";
 import { bankKey, checkLinks, isOpen, loanSplit, moneyFor, ruleWords, saidIn, takenBy, type ChequeIn, type LineData, type LineState, type Link, type Money, type Rule } from "@/lib/books-bank";
 import { whatIsNew, type BankRow, type Statement } from "@/lib/books-bank-read";
 import { loanLeft, plainWords, type Do, type FileView, type KeptLine, type Make } from "@/lib/books-bank-view";
 import { C_COLS, chequeById, clearCheque, giveTo, setCheque, takeFrom, type Cheque, type Desk } from "@/lib/books-dues";
 import { allRows, cancelVoucher, list, loadBooks, nowIso, saveSpend, saveVoucher, setMoves, type By, type Head, type Loaded } from "@/lib/books-server";
+import { lockedPaper } from "@/lib/books-locks";
+import { sameUpTo } from "@/lib/books-months";
 import { cleanWho, isSay, isSpend } from "@/lib/books-setup";
 import { BILL_COLS, type BillRow, type MsSetup } from "@/lib/mobile";
 import { withTotals } from "@/lib/mobile-server";
@@ -92,6 +94,8 @@ class Round {
   private readonly taken: ReturnType<typeof takenBy>; private readonly pools = new Map<string, Map<string, Money>>();
   constructor(readonly d: Desk, readonly bank: Bank) { this.by = { id: d.scope.userId, name: d.access.name, ca: false }; this.byId = new Map(bank.lines.map((l) => [l.id, l])); this.moves = new Map(Object.entries(d.head.moves)); this.taken = takenBy(bank.lines); }
   get b() { return this.bank.x.b; }
+  /** In a locked month nothing is written any more, and no payment gets another account. */
+  shut(day: string): Say | null { const to = this.d.head.locks.to; return to && day <= to ? lockedPaper(day) : null; }
   stamp() { return { done_by_name: this.d.access.name, done_at: nowIso() }; }
   /** What is still free of the books' money, for one bank account. */
   pool(account: string) { let m = this.pools.get(account); if (!m) { m = new Map(moneyFor(this.b, account, this.taken).map((x) => [x.id, x])); this.pools.set(account, m); } return m; }
@@ -116,7 +120,7 @@ async function one(r: Round, item: Do): Promise<Say | null> {
   let l = r.byId.get(item.line); if (!l) return say("This line was not found.", "यह line नहीं मिली।");
   if (!isOpen(l) || r.done.includes(l.id) || r.plain.some((p) => p.l.id === item.line)) return say("This line is settled already.", "यह line पहले ही तय हो चुकी है।");
   // Its entry was cancelled or changed: what the line had written besides it goes first.
-  if (l.lost) { const why = await takeBack(r.d, l); if (why) return why; l = { ...l, state: "open", money: [], data: { tries: (l.data.tries ?? 0) + 1 }, lost: undefined }; r.byId.set(l.id, l); }
+  if (l.lost) { const why = await takeBack(r.d, l, r.bank.x); if (why) return why; l = { ...l, state: "open", money: [], data: { tries: (l.data.tries ?? 0) + 1 }, lost: undefined }; r.byId.set(l.id, l); }
   if (item.skip) return leaveOut(r, l, item.pair); if (item.same) return tie(r, l, item.same, item.rest ?? ""); if (item.cheque) return pass(r, l, item.cheque); return item.make ? write(r, l, item.make, !!item.remember) : PICK;
 }
 
@@ -134,6 +138,7 @@ async function tie(r: Round, l: KeptLine, ids: string[], rest: string): Promise<
   const way = rows.filter((m) => m.how === "way"), here = rows.filter((m) => m.how !== "way"), sum = rows.reduce((a, m) => a + m.p, 0), part = rest === "more" && sum !== l.paise, gap = part ? 0 : l.paise - sum;
   if (part && (way.length > 0 || Math.abs(sum) < Math.abs(l.paise) || rows.some((m) => m.p > 0 !== l.paise > 0))) return say("These come to less than the line. Choose where the difference belongs.", "ये मिलाकर line से कम हैं। चुनें कि फ़र्क़ किस बात का है।");
   const to = gap ? r.b.accs.get(rest) : undefined; if (gap && (!to || to.off || to.key === key || sideOf(to.key) || OWN_ACCS.includes(to.key))) return PICK_REST;
+  const other = here.find((m) => m.on !== key && r.shut(m.day)), stop = other ? r.shut(other.day) : way.length || to ? r.shut(l.day) : null; if (stop) return stop;
   const money = part ? partOf(rows, l.paise) : here.map((m) => ({ id: m.id, p: m.p }));
   // From now on the payment stands on this bank, whatever is set up later for its mode: the bank has shown it.
   const moved = Object.fromEntries(here.filter((m) => MOVABLE.has(m.src) && r.moves.get(m.id) !== key).map((m) => [m.id, r.moves.get(m.id) ?? null]));
@@ -164,6 +169,7 @@ async function tieAll(r: Round): Promise<Result["failed"]> {
 
 /** A cheque that was written down with its date: the bank has passed it. */
 async function pass(r: Round, l: KeptLine, id: string): Promise<Say | null> {
+  const stop = r.shut(l.day); if (stop) return stop;
   const q = await chequeById(r.d.o, id); if (!q || (q.side === "in" ? q.paise : -q.paise) !== l.paise || !(await r.claim(l))) return CHANGED;
   const x = await clearCheque(r.d, q, l.day, bankKey(l.account)); if (!x || isSay(x)) { await r.free(l, false); return x ?? NOT_SAVED; }
   return r.finish(l, x.parts.map((m) => ({ id: m.id, p: m.paise * Math.sign(l.paise) })), { made: x.ids, cheque: q.id });
@@ -172,6 +178,7 @@ async function pass(r: Round, l: KeptLine, id: string): Promise<Say | null> {
 /** Not in the books yet: written where the app keeps such money. */
 async function write(r: Round, l: KeptLine, m: Make, remember: boolean): Promise<Say | null> {
   const key = bankKey(l.account), amount = Math.abs(l.paise), a = r.b.accs.get(m.acc); if (!a || a.off || a.key === key || OWN_ACCS.includes(a.key) || ["online", "emi", "stock"].includes(a.key)) return PICK;
+  const stop = r.shut(l.day); if (stop) return stop;
   const side = sideOf(a.key), who = side ? cleanWho({ party: m.party, name: m.name, phone: m.phone }) : null; if (side && (!who || who.party === COUNTER)) return say("Choose the person.", "व्यक्ति चुनें।");
   if (!(await r.claim(l))) return CHANGED;
   const x = await put(r, l, m, a, who ? { ...who, phone: m.phone.replace(/\D/g, "").slice(-10) } : null), parts = !x || isSay(x) ? [] : x, got = parts.reduce((s, p) => s + p.paise, 0);
@@ -192,8 +199,15 @@ async function put(r: Round, l: KeptLine, m: Make, a: Acc, who: { party: string;
 
 /* ---------------- taking a line back ---------------- */
 
+/** Would taking it back change a locked month: something it wrote stands there, or a payment of that month would get another account? */
+function heldBack(l: KeptLine, { b, facts, head }: Loaded): Say | null {
+  const to = head.locks.to; if (!to) return null; const shut = new Map(b.entries.flatMap((e) => (e.day <= to ? [[e.id, e.day] as const] : []))), own = (l.data.made ?? []).find((id) => shut.has(id)); if (own) return lockedPaper(shut.get(own) as string);
+  const back = Object.entries(l.data.moved ?? {}), one = back.find(([id]) => shut.has(id)); if (!one) return null;
+  const moved = { ...facts.moved }; for (const [id, acc] of back) if (acc) moved[id] = acc; else delete moved[id]; return sameUpTo(b, buildBooks({ ...facts, moved }), to) ? null : lockedPaper(shut.get(one[0]) as string);
+}
 /** Everything the line wrote is undone and it is open again; null = done. Looks first whether every part can be undone. */
-export async function takeBack(d: Pick<Desk, "o" | "access" | "setup">, l: KeptLine): Promise<Say | null> {
+export async function takeBack(d: Pick<Desk, "o" | "access" | "setup">, l: KeptLine, x: Loaded): Promise<Say | null> {
+  const held = heldBack(l, x); if (held) return held;
   const { o, access } = d, made = l.data.made ?? [], why = "Taken back on the bank page", bills: { b: BillRow; money: string }[] = [], papers: PaperRow[] = [];
   for (const id of made) {
     const m = /^(bill|paper):([0-9a-f-]{36})(?::(\d+))?$/.exec(id); if (!m) continue;

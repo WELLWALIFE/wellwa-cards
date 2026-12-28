@@ -133,7 +133,7 @@ export type Idea =
   | { k: "new"; acc: string; party: string; name: string; phone: string; sure: boolean; from: "rule" | "words" | "due" | "loan"; /** the open bill or purchase of just this amount */ bill?: { id: string; no: string } };
 export type ChequeIn = { id: string; side: "in" | "out"; paise: number; no: string; day: string; name: string; account: string | null };
 export type Owing = { party: string; name: string; phone: string; /** everything open */ total: number; bills: { id: string; no: string; left: number }[] };
-export type Ctx = { money: Money[]; rules: Rule[]; cheques: ChequeIn[]; customers: Owing[]; suppliers: Owing[]; loans: { key: string; name: string; emi: number }[]; /** accounts that can be written on */ ok: (acc: string) => boolean };
+export type Ctx = { /** the last locked day of the books, "" = none */ locked?: string; money: Money[]; rules: Rule[]; cheques: ChequeIn[]; customers: Owing[]; suppliers: Owing[]; loans: { key: string; name: string; emi: number }[]; /** accounts that can be written on */ ok: (acc: string) => boolean };
 
 const SETTLES = /settl|merchant|\bpos\b|\bedc\b|\bmpos\b|pine ?labs|mswipe|ezetap|bharat ?pe|phonepe|paytm|one ?97|razorpay|cashfree|payu\b|mosambee|innoviti|worldline|bijlipay|instamojo|card sale/i;
 const BACK = /\b(rev|reversal|reversed|refund|rtn|return|returned|reject|rejected|failed)\b/i;
@@ -209,7 +209,14 @@ export function ideasFor(lines: BankLine[], c: Ctx): Map<string, Idea> {
     if (owing[0] && (owing[0].x > 30 || (amount % 500_00 !== 0 && !owing[1])) && !(owing[1] && owing[1].x === owing[0].x)) { make(l.paise > 0 ? "customers" : "suppliers", false, "due", owing[0].o); continue; }
     if (g && c.ok(g.acc)) make(g.acc, false, "words");
   }
+  // What would change a locked month is not among the clear ones.
+  if (c.locked) { const day = new Map(open.map((l) => [l.id, l.day])), by = new Map(c.money.map((m) => [m.id, m])); for (const [id, i] of out) if (i.sure && isHeld(c.locked, day.get(id) ?? "", i, by)) out.set(id, { ...i, sure: false }); }
   return out;
+}
+/** Would it change a locked month? A line of such a month may still be tied to a payment that stands on this bank already: that changes nothing. */
+export function isHeld(locked: string, day: string, i: Idea, money: Map<string, Money>): boolean {
+  if (!locked || i.k === "pair") return false; if (i.k !== "same") return day <= locked; const ms = i.ids.map((id) => money.get(id)).filter((m): m is Money => !!m);
+  return (day <= locked && (i.gap !== 0 || ms.some((m) => m.how === "way"))) || ms.some((m) => m.day <= locked && (m.how === "other" || m.how === "guess"));
 }
 
 /** An EMI the owner pays by hand: a month's interest on what is left, the rest lowers the loan. When the EMIs come by themselves, anything else that goes to the loan is a part payment. */

@@ -64,10 +64,11 @@ function OneLine({ l, p, settled, people, needPeople }: { l: OpenView; p: LinePr
     <li className={`${tile} space-y-2`}>
       <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-[13px] font-semibold">{dayOf(l.day, hi)}</p><Said text={l.text} r={l.ref} /></div><Amount p={l.paise} /></div>
       {l.lost && <p className="text-[12px] font-semibold text-amber-800">{T("The entry it was tied to has been cancelled or changed.", "जिस entry से यह जुड़ी थी, वह रद्द हो गई या बदल गई।")}</p>}
+      {l.held && <p className="text-[12px] font-semibold text-amber-800">{T("This month is locked. Tie the line to an entry that is there already, or have the month opened again.", "यह महीना lock है। Line को पहले से लिखी entry से जोड़ें, या महीना दोबारा खुलवाएँ।")}</p>}
       {i && <div className="rounded-xl bg-bg px-3 py-2 text-sm"><IdeaWords i={i} paise={l.paise} ui={ui} accounts={accounts} /></div>}
       {err && <p role="alert" className="text-[13px] font-semibold text-danger">{err}</p>}
       {write && !other && <div className="flex flex-wrap gap-2">
-        {i && <button type="button" disabled={busy} onClick={yes} className={i.sure ? mainBtn : `${plainBtn} min-h-11 border-brand text-brand-ink`}>{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" aria-hidden />} {i.k === "new" ? T("Yes, write it", "हाँ, लिखें") : T("Yes, that is it", "हाँ, यही है")}</button>}
+        {i && !l.held && <button type="button" disabled={busy} onClick={yes} className={i.sure ? mainBtn : `${plainBtn} min-h-11 border-brand text-brand-ink`}>{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" aria-hidden />} {i.k === "new" ? T("Yes, write it", "हाँ, लिखें") : T("Yes, that is it", "हाँ, यही है")}</button>}
         <button type="button" disabled={busy} onClick={() => { setOther(true); needPeople(); }} className={`${plainBtn} min-h-11`}>{i ? T("Something else", "कुछ और है") : T("Say what it is", "बताएँ यह क्या है")}</button>
       </div>}
       {other && <ByHand l={l} p={p} people={people} busy={busy} go={go} close={() => setOther(false)} />}

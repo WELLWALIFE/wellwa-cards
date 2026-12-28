@@ -36,6 +36,7 @@ a difference to be put right.
 - `/poster/mobile/books/bank` **Bank** (step 2, below).
 - `/poster/mobile/books/reports` **Reports** (step 3, below).
 - `/poster/mobile/books/dues` suppliers with open bills and days of credit, cheques with a date, salaries and loans.
+- `/poster/mobile/books/ca` **CA** (step 4, below).
 - `/poster/mobile/books/setup` the first day, bank accounts, loans, machines, partners, own accounts, PAN and TAN.
 
 ### Bank
@@ -91,14 +92,41 @@ both lists by age; under both statements are empty places for the signatures of 
 hundreds (thousands or lakhs can be chosen), for others in whole rupees; Excel has every amount to the paisa. Rounded figures still add up: the
 rest goes to the largest lines, never into the profit or the opening capital.
 
-Who may open them: the owner; a person of the shop with the rights "reports" and "cost price" may look; with "expenses" also write.
+### CA
+
+The owner gives the CA a login on the page "Add staff" (`/poster/staff`) with the one tick "The CA's work" (the button here opens that form with the tick set),
+or the CA joins with the shop's code and gets the right "Books". Such a login sees all of the books and the papers behind them, and nothing else
+of the shop: no billing, no price list, no messages. It writes only three things: questions, journal entries marked "CA", ticks and locks.
+
+- **Questions**: on an entry (at its foot) or in general. Who has to answer next stands on the card; "Settled" closes it; a question of the CA is closed by
+  the CA. The owner sees the number of open ones in the one line of Bills & accounts and on the Overview of the books.
+- **Months**: for each month what is still to be put right, open bank lines, open questions, the state of its GST return, who ticked it and whether something
+  changed since then. Locking a month locks all months before it; the last month of a year locks the year. Only months that are over can be locked, by the
+  owner or by the CA; the page says what is still open, and locks all the same when told to.
+- **After a lock** nothing of those months can be changed any more, on any page of the shop: bills, returns, payments, purchases, expenses, vouchers, repair jobs, salary slips, bank
+  lines, settings of the books and the GST figures typed by hand. A paper written later with a date of a locked month keeps its date and counts on the day it was
+  written; the entry says so. What a setting would change (an own account, the way "card" goes to a bank) counts from the first open day only. Opening a month
+  again needs a reason; it stays in the history.
+- **A month with a filed GST return** was closed for GST before, and stays so. It is not locked for the books by that alone (salary, rent and the bank come later than the
+  return); the page says that it is filed and can be locked now. A lock closes it for GST too.
+- **File of the year**: one ZIP, written while it is sent: final accounts, every account, cash and bank books, day book, customers and suppliers one by one,
+  lists by age, goods, machines, GST month by month, bank lines with what each one is, registers of sales, purchases, expenses and salaries, the files for Tally,
+  months with their ticks, questions, history, the photos added to purchases and expenses, and the documents kept in the app. What could not be put in is
+  named in `NOT IN HERE.txt`.
+- **What was changed**: ticks, locks, opened months, accounts and first-day balances that were changed, by whom and when.
+
+Photos: on a past purchase, on an expense and on every entry a photo or PDF can be kept (8 MB each, 12 on one entry); they are in the private store and open
+for five minutes at a time.
+
+Who may open them: the owner; a CA login; a person of the shop with the rights "reports" and "cost price" may look; with "expenses" also write.
 
 ## Code
 
 `src/lib/books.ts` (engine) with `books-accounts.ts` (accounts), `books-assets.ts` (loans, depreciation, years), `books-stock.ts` (stock on a day),
 `books-statements.ts`, `books-final.ts` (balance sheet and profit and loss in the official layouts), `books-ages.ts` (dues by age),
 `books-report.ts` (every list as one table: the screen, the PDF and Excel are drawn from it), `books-print.ts` (PDF and Excel), `books-tally.ts`,
-`books-file-server.ts`, `books-setup.ts` (what may be saved), `sheet-read.ts` (CSV, XLS, XLSX and what banks call Excel), `books-bank-read.ts` (a
+`books-file-server.ts`, `books-locks.ts`, `books-months.ts`, `books-ca.ts` (locks, what a month looks like, questions and history), `books-lock-server.ts` (the guard
+that the other pages of the shop ask), `books-ca-server.ts`, `books-paper-server.ts` (photos), `books-pack.ts`, `books-pack-server.ts`, `zip-stream.ts` (the file of the year), `books-setup.ts` (what may be saved), `sheet-read.ts` (CSV, XLS, XLSX and what banks call Excel), `books-bank-read.ts` (a
 statement's columns and lines), `books-bank.ts` (proposals, reconciliation), `books-bank-view.ts`, `books-bank-server.ts`, `books-view.ts` and `books-words.ts` (as the screens show it), `books-law.ts` (**every
 rate, limit, form number and date of law, with its source**), `books-server.ts` and `books-money.ts` (database), `src/app/api/mobile/books/`.
 Tests: `src/lib/books*.test.mjs` on a made-up shop (`books-sample.mjs`) and a database in memory made from the migrations (`books-db.mjs`).
@@ -118,6 +146,9 @@ Statements: on made-up businesses of all five kinds and in every unit both sides
 this year's start is last year's end, and the profit in the capital is the one at the foot of the profit and loss. The Excel files were read back;
 the PDFs of a proprietor and a company were printed with Chrome and read page by page.
 
+CA: with both kinds of login; a locked month was tried from every page that can change it; three answers to one question at the same moment all stay; the same in a
+real Postgres. The ZIP was opened with two programs (Windows' own among them), its sums compared with the books and with the GST page.
+
 **Not** tested: with a real shop's data or on the live site; the migration on the real database; **a real bank's own statement file** (none was
 at hand: the layouts are made after what banks are known to give).
 
@@ -128,5 +159,7 @@ in a new, empty company first.
 The owner's CA has to look at: the line each account stands on, depreciation (the rate or the years chosen for each machine), the goods' value on 31 March,
 money taken out of a company, provisions that the app cannot know (gratuity, deferred tax, doubtful debts), and note 1.
 
-Known limits: money given back on a repair job empties the job's list of payments, so that advance also leaves the books on the day it came.
+Known limits: the closing stock counts in the profit at the end of a year, not month by month. The value of the goods that a lock of March keeps stays as typed after the month
+is opened again (it can be set back to the item list under Reports). A photo can be added in a locked month, not removed. The bills themselves are not in the ZIP as PDF, only
+their links. Money given back on a repair job empties the job's list of payments, so that advance also leaves the books on the day it came.
 A payment to a supplier written with one tap on a purchase has no way of payment: the page asks for it.

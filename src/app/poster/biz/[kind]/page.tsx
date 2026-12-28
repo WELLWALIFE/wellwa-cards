@@ -97,10 +97,10 @@ export default function BizKind() {
   async function save(v: Record<string, string>) {
     setBusy("form"); setNote(null);
     try {
-      const r = edit?.id ? await api<{ record?: BizRecord; error?: string }>("/api/biz", { method: "PATCH", json: { id: edit.id, record: v } })
-        : await api<{ record?: BizRecord; error?: string }>("/api/biz", { method: "POST", json: { kind, record: v } });
+      const r = edit?.id ? await api<{ record?: BizRecord; error?: string; hi?: string }>("/api/biz", { method: "PATCH", json: { id: edit.id, record: v } })
+        : await api<{ record?: BizRecord; error?: string; hi?: string }>("/api/biz", { method: "POST", json: { kind, record: v } });
       if (r.ok && r.data.record) { const rec = r.data.record; setD((x) => (x ? { ...x, records: edit?.id ? x.records.map((o) => (o.id === rec.id ? rec : o)) : [rec, ...x.records] } : x)); setEdit(null); setNote({ ok: true, t: T("✅ Saved.", "✅ Save हो गया।") }); }
-      else setNote({ ok: false, t: r.data?.error || T("Could not save.", "Save नहीं हुआ।") });
+      else setNote({ ok: false, t: (hi && r.data?.hi) || r.data?.error || T("Could not save.", "Save नहीं हुआ।") });
     } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
     setBusy("");
   }
@@ -134,7 +134,8 @@ export default function BizKind() {
   async function mark(r: BizRecord, status: string, parent?: string) {
     setBusy(r.id);
     try {
-      const x = await api<{ record?: BizRecord }>("/api/biz", { method: "PATCH", json: { id: r.id, status } });
+      const x = await api<{ record?: BizRecord; error?: string; hi?: string }>("/api/biz", { method: "PATCH", json: { id: r.id, status } });
+      if (!x.ok) setNote({ ok: false, t: (hi && x.data?.hi) || x.data?.error || T("Could not save.", "Save नहीं हुआ।") });
       if (x.ok && x.data.record) { const rec = x.data.record; if (parent) setKids((k) => ({ ...k, [parent]: (k[parent] ?? []).map((o) => (o.id === rec.id ? rec : o)) })); else setD((y) => (y ? { ...y, records: y.records.map((o) => (o.id === rec.id ? rec : o)) } : y)); }
     } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
     setBusy("");
@@ -143,7 +144,8 @@ export default function BizKind() {
     if (!(await confirmSheet({ title: T("Remove this for good?", "इसे हमेशा के लिए हटाएँ?"), body: T("It cannot be brought back.", "यह वापस नहीं आएगा।"), ok: T("Remove", "हटाएँ"), danger: true, hi }))) return;
     setBusy(r.id);
     try {
-      const x = await api<{ ok?: boolean }>(`/api/biz?id=${r.id}`, { method: "DELETE" });
+      const x = await api<{ ok?: boolean; error?: string; hi?: string }>(`/api/biz?id=${r.id}`, { method: "DELETE" });
+      if (!x.ok) setNote({ ok: false, t: (hi && x.data?.hi) || x.data?.error || T("Could not remove.", "हटा नहीं पाए।") });
       if (x.ok) { if (parent) setKids((k) => ({ ...k, [parent]: (k[parent] ?? []).filter((o) => o.id !== r.id) })); else setD((y) => (y ? { ...y, records: y.records.filter((o) => o.id !== r.id) } : y)); }
     } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
     setBusy("");
