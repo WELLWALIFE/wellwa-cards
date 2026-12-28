@@ -24,6 +24,31 @@ CTL="/tmp/shubhora-deploy-$$"
 SSH="ssh -i $KEY -o IdentitiesOnly=yes -o ConnectTimeout=60 -o ServerAliveInterval=30 -o ServerAliveCountMax=10 -o ControlMaster=auto -o ControlPath=$CTL -o ControlPersist=600"
 trap 'ssh -o ControlPath="$CTL" -O exit "$SERVER" >/dev/null 2>&1 || true' EXIT
 
+# The build writes the settings of .env.local into the pages: without that file every page opens and nothing on it works (CLAUDE.md).
+[ -s .env.local ] || { echo "✗ .env.local is not in this folder: the owner puts it here. Nothing was deployed."; exit 1; }
+
+# Where the release is built (28 Dec 2026). On the Windows drive (/mnt/c) the build took 11 to 40 minutes, because every file is fetched
+# through WSL's bridge to Windows; on WSL's own disk it takes about four. So the project is copied first, into a folder that only the
+# deploy uses, and everything below happens in that copy: the gallery check, the build and both uploads. What somebody changes in the
+# project meanwhile waits for the next deploy (26 Dec 2026: half-done files of another window went live in the middle of one).
+# On a Mac, or when the project lies on a Linux disk anyway, all of it happens in the folder itself, as before.
+#   COMMITTED=1 bash deploy.sh   only what is committed goes live; files somebody is still working on stay out, and stay untouched.
+case "$PWD" in /mnt/*)
+  COPY="$HOME/wellwa-release"
+  exec 9>"$COPY.lock"; flock -n 9 || { echo "✗ another deploy is running: nothing was done"; exit 1; }
+  echo "→ copying the project to WSL's own disk…"
+  MIRROR_SRC="$PWD" MIRROR_DST="$COPY" bash scripts/bench/mirror.sh
+  if [ -n "${COMMITTED:-}" ]; then
+    git diff --name-only --no-renames -z HEAD | while IFS= read -r -d '' f; do
+      echo "   as it was committed: $f"
+      if git cat-file -e "HEAD:$f" 2>/dev/null; then mkdir -p "$COPY/$(dirname "$f")" && git show "HEAD:$f" > "$COPY/$f"; else rm -f "$COPY/$f"; fi
+    done
+    git ls-files --others --exclude-standard -z | while IFS= read -r -d '' f; do echo "   left out, not committed: $f"; rm -f "$COPY/$f"; done
+  fi
+  cd "$COPY"
+  rm -rf .next/dev ;;
+esac
+
 # The gallery (owner, 21 Dec 2026: "aisa karo ki dobara miss na ho, hide na ho"): every website design, the phone card and the editors
 # must keep THE gallery — search, state / year chips, albums, YouTube videos. A design that draws a gallery of its own stops the deploy.
 echo "→ gallery check (search, albums and videos on every design)…"
@@ -31,6 +56,7 @@ node --test src/lib/gallery-programs.test.mjs > /tmp/shubhora-gallery-check.log 
 echo "→ building production release locally…"
 # NEXT_PUBLIC_DEPLOY_ID: this release's stamp — a browser tab left open from an older release sees it differ (api/health) and offers the refresh.
 NEXT_PUBLIC_DEPLOY_ID="$(date +%s)" NEXT_PUBLIC_SITE_URL="$SITE_URL" npm run build
+grep -rqE 'https://[a-z0-9]+\.supabase\.co' .next/static || { echo "✗ the address of the database is not in the build: is .env.local complete? Nothing was deployed."; exit 1; }
 
 # Open the shared connection on its own, right before the uploads (owner moved to Windows/WSL, 27 Nov 2026): with the newer OpenSSH there, a
 # master started by rsync's own ssh cut rsync off ("connection unexpectedly closed … code 255"). Every ssh / rsync below
@@ -74,6 +100,7 @@ up -az --chmod=D755,F644 --partial --timeout=120 -e "$SSH" \
   --exclude /.git \
   --exclude /.claude \
   --exclude '*.tsbuildinfo' \
+  --exclude /.lock-installed \
   --exclude bridge/auth \
   --exclude bridge/tenants \
   --exclude bridge/config.json \
