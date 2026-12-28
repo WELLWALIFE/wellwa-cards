@@ -3,20 +3,21 @@ import "server-only";
 // reads). Posts are records of the "blog" tool (lib/biz.ts, table biz_records); only the ones marked "live" are public.
 import { headers } from "next/headers";
 import { restAsService } from "@/lib/poster-server";
+import { SITE_URL } from "@/lib/site-url";
 import { shopOpen } from "@/lib/mobile-server";
+import { publicCard } from "@/lib/public-name";
 import type { BizRecord } from "@/lib/biz";
 
 /** The visit came to the business's own domain (proxy.ts marks it). */
 export const blogOwn = async () => (await headers()).get("x-blog-own") === "1";
-export type BlogSite = { username: string; ownerId: string; biz: string; hi: boolean; /** where the blog lives for this visitor */ base: string; home: string };
+export type BlogSite = { username: string; ownerId: string; biz: string; hi: boolean; /** where the blog lives for this visitor */ base: string; home: string; /** the business's own picture for a shared link */ pic: string };
 export async function blogSite(raw: string): Promise<BlogSite | null> {
-  const username = decodeURIComponent(raw).toLowerCase();
-  if (!/^[a-z0-9._-]{2,40}$/.test(username)) return null;
-  const card = (await restAsService<{ owner_id: string; active: boolean; data: { company?: string; name?: string; language?: string } | null }[]>(`cards?username=eq.${encodeURIComponent(username)}&select=owner_id,active,data&limit=1`)).data?.[0];
-  if (!card?.active || !(await shopOpen(card.owner_id))) return null;
+  const card = await publicCard(raw);
+  if (!card || !(await shopOpen(card.owner_id))) return null;
+  const { username } = card;
   // On the business's own domain the proxy sends /blog here and marks it, so links stay on that domain.
   const own = await blogOwn();
-  return { username, ownerId: card.owner_id, biz: (card.data?.company || card.data?.name || "").trim(), hi: card.data?.language !== "en", base: own ? "/blog" : `/blog/${username}`, home: own ? "/" : `/c/${username}` };
+  return { username, ownerId: card.owner_id, biz: (card.data?.company || card.data?.name || "").trim(), hi: card.data?.language !== "en", base: own ? "/blog" : `/blog/${username}`, home: own ? "/" : `/c/${username}`, pic: `${SITE_URL}/c/${username}/opengraph-image` };
 }
 const COLS = "id,title,day,data,created_at,updated_at";
 export type BlogPost = Pick<BizRecord, "id" | "title" | "day" | "data" | "created_at" | "updated_at">;

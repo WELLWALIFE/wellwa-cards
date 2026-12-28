@@ -6,11 +6,14 @@
 //     While it shows, the page moves down by its height (--help-banner, which the shell and every sticky bar already read).
 //   · A failed request is checked once before anything is said (a request cut off by leaving a page is not "no internet").
 //   · Hidden inside another screen (data-chrome) and on the two billing screens that have their own strip.
+// The same bar says that the login was ended on another phone, with the way back in (28 Dec 2026, lib/login-check.ts).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { RotateCw, Wifi, WifiOff } from "lucide-react";
+import { LogIn, RotateCw, Wifi, WifiOff } from "lucide-react";
 import { useT } from "@/lib/poster-i18n";
 import { isEmbedded } from "@/components/poster/embed-mode";
+import { LOGGED_OUT_EVENT } from "@/lib/login-check";
+import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { BACK_ONLINE_MS, OFFLINE_EVENT, nextNet, ownOfflineStrip, probeDelay, type NetEvent, type NetState } from "@/lib/net-status";
 
 /** Does the server answer? A tiny file, never from a cache, never through the service worker (it leaves HEAD alone). */
@@ -31,6 +34,14 @@ export function OfflineNotice() {
   const { lang } = useT(); const hi = lang !== "en";
   const path = usePathname() || "";
   const [net, setNet] = useState<NetState>("ok");
+  const [out, setOut] = useState(false);
+  useEffect(() => {
+    if (isEmbedded()) return;
+    const ended = () => setOut(true);
+    window.addEventListener(LOGGED_OUT_EVENT, ended);
+    const { data } = getBrowserSupabase()?.auth.onAuthStateChange((_e, s) => { if (s) setOut(false); }) ?? { data: null };   // logged in again in another tab
+    return () => { window.removeEventListener(LOGGED_OUT_EVENT, ended); data?.subscription.unsubscribe(); };
+  }, []);
   const state = useRef<NetState>("ok");
   const box = useRef<HTMLDivElement>(null);
   const go = useCallback((ev: NetEvent) => { state.current = nextNet(state.current, ev); setNet(state.current); }, []);
@@ -72,7 +83,7 @@ export function OfflineNotice() {
     return () => { if (t) clearTimeout(t); document.removeEventListener("visibilitychange", run); };
   }, [net, go]);
 
-  const show = net !== "ok" && !ownOfflineStrip(path);
+  const show = out || (net !== "ok" && !ownOfflineStrip(path));
   // The page steps down by the bar's height, so the bar covers nothing (the shell's padding and every sticky bar read --help-banner).
   useEffect(() => {
     const el = box.current;
@@ -86,19 +97,21 @@ export function OfflineNotice() {
   }, [show]);
 
   if (!show) return null;
-  const down = net === "down";
+  const down = out || net === "down";
   return (
     <div data-chrome className="pointer-events-none absolute inset-0 z-30 print:hidden">
       <style>{CSS}</style>
       <div className="net-bar-in sticky px-3">
         <div ref={box} role="status" aria-live="polite"
           className={`pointer-events-auto mx-auto flex w-full max-w-md items-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold leading-snug shadow-float ${down ? "bg-[#12144a] text-white" : "bg-good text-white"}`}>
-          {down ? <WifiOff className="h-4 w-4 shrink-0 text-[#ffd54a]" /> : <Wifi className="h-4 w-4 shrink-0" />}
+          {out ? <LogIn className="h-4 w-4 shrink-0 text-[#ffd54a]" /> : down ? <WifiOff className="h-4 w-4 shrink-0 text-[#ffd54a]" /> : <Wifi className="h-4 w-4 shrink-0" />}
           <span className="min-w-0 flex-1">
-            {down
+            {out ? (hi ? "आप logout हो गए हैं। फिर से login करें।" : "You have been logged out. Please log in again.")
+              : down
               ? (hi ? "Internet नहीं है। आपने जो लिखा है वो सुरक्षित है; network आने पर फिर से कोशिश करें।" : "No internet. What you typed is safe; try again when the network is back.")
               : (hi ? "Internet वापस आ गया।" : "Back online.")}
           </span>
+          {out && <button type="button" onClick={() => window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`)} className="inline-flex shrink-0 items-center rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-ink">{hi ? "Login करें" : "Log in"}</button>}
           {!down && <button type="button" onClick={() => window.location.reload()} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-ink"><RotateCw className="h-3.5 w-3.5" /> {hi ? "Reload करें" : "Reload"}</button>}
         </div>
       </div>

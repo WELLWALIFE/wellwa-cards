@@ -9,6 +9,7 @@ import { restAsService } from "@/lib/poster-server";
 import { addonOn } from "@/lib/addons-server";
 import { jwSetup, publicCatalogFor } from "@/lib/jewellery-server";
 import { shopName } from "@/lib/jobs-server";
+import { sharePreview } from "@/lib/share-preview";
 import { PieceCard, waNumber } from "@/components/jewellery/catalogue";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,9 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
   const { username } = await params;
   const card = await fetchCloudCard(username).catch(() => null);
   const name = card?.company || card?.name || username;
-  return { title: `${name} — Jewellery collection`, description: `Gold and silver jewellery at ${name}: weights, purity, HUID and today's prices. Ask on WhatsApp.` };
+  const title = `${name} — Jewellery collection`, description = `Gold and silver jewellery at ${name}: weights, purity, HUID and today's prices. Ask on WhatsApp.`;
+  const { openGraph, twitter } = sharePreview(title, description, name, card ? username : "");
+  return { title, description, openGraph, twitter };
 }
 
 export default async function Collection({ params, searchParams }: P) {

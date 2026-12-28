@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { restAsService } from "@/lib/poster-server";
 import { businessOf, googleReviewUrl, hindiCard, type OwnerCard } from "@/lib/customer-send";
 import { cardHome } from "@/lib/site-url";
+import { NO_PAPER, sharePreview } from "@/lib/share-preview";
 import { ReviewHelper } from "@/components/review-helper";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,9 @@ async function cardBy(username: string): Promise<Row | null> {
 
 export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
   const c = await cardBy((await params).username);
-  return { title: c ? `Review ${businessOf(c)}` : "Review", robots: { index: false, follow: false } };
+  if (!c) return NO_PAPER;
+  const biz = businessOf(c);
+  return sharePreview(`Review ${biz}`, hindiCard(c) ? "एक मिनट में अपना अनुभव बताएँ।" : "Tell them how it was, in one minute.", biz, c.username);
 }
 
 export default async function ReviewPage({ params }: { params: Promise<{ username: string }> }) {

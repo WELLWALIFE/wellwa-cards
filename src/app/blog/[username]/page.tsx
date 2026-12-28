@@ -21,7 +21,8 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
   if (await staysCard(username)) return cardMetadata(username, "blog");
   const site = await blogSite(username);
   if (!site) return { title: "Blog", robots: { index: false } };
-  return { title: `Blog — ${site.biz || site.username}`, description: site.hi ? `${site.biz} के लेख, सुझाव और जानकारी।` : `Articles, tips and news from ${site.biz}.` };
+  const title = `Blog — ${site.biz || site.username}`, description = site.hi ? `${site.biz} के लेख, सुझाव और जानकारी।` : `Articles, tips and news from ${site.biz}.`;
+  return { title, description, openGraph: { title, description, type: "website", siteName: site.biz || "Shubhora", images: [site.pic] } };
 }
 
 export default async function BlogList({ params, searchParams }: P) {

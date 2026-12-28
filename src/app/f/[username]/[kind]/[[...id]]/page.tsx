@@ -1,45 +1,65 @@
-// The customer's page of a "More tools" record or form: /f/<username>/ticket (a complaint), /f/<username>/event/<id>,
-// /f/<username>/survey/<id>, /f/<username>/course/<id>, /f/<username>/job/<id>. No login. Shows what the owner marked to show and
-// the public boxes of that tool; the form posts to api/f. Never indexed.
+// The customer's page of a "More tools" record or form: /f/<name>/ticket (a complaint), /f/<name>/event/<id>, /f/<name>/survey/<id>,
+// /f/<name>/course/<id>, /f/<name>/job/<id>. No login. Shows what the owner marked to show and the public boxes of that tool; the form posts to
+// api/f. Never indexed. The link is made to be sent on WhatsApp, so its preview there says what it is and whose (it said "Shubhora — Software
+// that runs your business online" until 28 Dec 2026).
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { restAsService } from "@/lib/poster-server";
 import { shopOpen } from "@/lib/mobile-server";
-import { BIZ, calendarLink, questionsOf, type BizRecord } from "@/lib/biz";
+import { publicCard } from "@/lib/public-name";
+import { NO_PAPER, sharePreview } from "@/lib/share-preview";
+import { BIZ, asks, calendarLink, questionsOf, type BizRecord } from "@/lib/biz";
+import { cut } from "@/lib/cut";
 import { BizPublicForm } from "@/components/biz/public-form";
 
-export const metadata: Metadata = { title: "Form", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
+type P = { params: Promise<{ username: string; kind: string; id?: string[] }>; searchParams: Promise<{ by?: string | string[] }> };
 
 const nice = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
 
-export default async function BizPublic({ params, searchParams }: { params: Promise<{ username: string; kind: string; id?: string[] }>; searchParams: Promise<{ by?: string | string[] }> }) {
-  const p = await params;
-  const byRaw = (await searchParams).by; const by = typeof byRaw === "string" && /^[0-9a-f-]{36}$/i.test(byRaw) ? byRaw : "";
-  const username = decodeURIComponent(p.username).toLowerCase();
-  const top = BIZ[p.kind];
-  if (!top || (!top.ownPublic && !top.child) || !/^[a-z0-9._-]{2,40}$/.test(username)) notFound();
-  const card = (await restAsService<{ owner_id: string; active: boolean; data: { company?: string; name?: string; language?: string } | null }[]>(`cards?username=eq.${encodeURIComponent(username)}&select=owner_id,active,data&limit=1`)).data?.[0];
-  if (!card?.active || !(await shopOpen(card.owner_id))) notFound();
+/** What the link is about: the business, the tool, its record, and the lines the owner shows. null = not found. */
+const look = cache(async (name: string, kind: string, id: string) => {
+  const top = BIZ[kind];
+  if (!top || (!top.ownPublic && !top.child)) return null;
+  const card = await publicCard(name);
+  if (!card || !(await shopOpen(card.owner_id))) return null;
   const hi = card.data?.language !== "en";
-  const biz = (card.data?.company || card.data?.name || "").trim();
   let rec: BizRecord | null = null;
   if (top.child) {
-    const id = p.id?.[0] ?? "";
-    if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
     rec = (await restAsService<BizRecord[]>(`biz_records?id=eq.${id}&owner_id=eq.${card.owner_id}&kind=eq.${top.kind}&select=*&limit=1`)).data?.[0] ?? null;
-    if (!rec) notFound();
+    if (!rec) return null;
   }
-  const app = top.child ? BIZ[top.child] : top;
-  // A referral link: who sent it (their name only), when that person is of this same offer.
-  const sender = by && rec && top.kind === "refer" ? (await restAsService<{ person: string }[]>(`biz_records?id=eq.${by}&owner_id=eq.${card.owner_id}&kind=eq.refer_join&parent_id=eq.${rec.id}&select=person&limit=1`)).data?.[0]?.person ?? "" : "";
-  const open = !rec || rec.status === top.statuses[0][0];
   const shown = rec ? top.fields.filter((f) => f.show).map((f) => {
     const v = f.col === "amount" ? rec!.amount_paise : f.col === "day" ? rec!.day : rec!.data?.[f.key];
     if (v === null || v === undefined || v === "") return null;
     const text = f.type === "money" ? (Number(v) > 0 ? `₹${(Number(v) / 100).toLocaleString("en-IN")}` : hi ? "मुफ़्त" : "Free") : f.type === "date" ? nice(String(v)) : String(v);
     return { label: (hi ? f.hi : f.en).replace(/\s*₹.*$/, ""), text, long: f.type === "long" };
   }).filter((x): x is { label: string; text: string; long: boolean } => !!x) : [];
+  return { card, top, rec, hi, shown, biz: (card.data?.company || card.data?.name || "").trim() };
+});
+
+export async function generateMetadata({ params }: P): Promise<Metadata> {
+  const p = await params;
+  const x = await look(p.username, p.kind, p.id?.[0] ?? "");
+  if (!x) return NO_PAPER;
+  const does = asks(x.top, x.hi);
+  const title = [x.rec?.title || does, x.biz].filter(Boolean).join(" — ");
+  const description = cut([x.rec ? does : "", ...x.shown.map((s) => (s.long ? s.text : `${s.label}: ${s.text}`))].filter(Boolean).join(" · ").replace(/\s+/g, " ") || x.biz || title, 180);
+  return sharePreview(title, description, x.biz, x.card.username);
+}
+
+export default async function BizPublic({ params, searchParams }: P) {
+  const p = await params;
+  const byRaw = (await searchParams).by; const by = typeof byRaw === "string" && /^[0-9a-f-]{36}$/i.test(byRaw) ? byRaw : "";
+  const x = await look(p.username, p.kind, p.id?.[0] ?? "");
+  if (!x) notFound();
+  const { card, top, rec, hi, shown, biz } = x;
+  const app = top.child ? BIZ[top.child] : top;
+  // A referral link: who sent it (their name only), when that person is of this same offer.
+  const sender = by && rec && top.kind === "refer" ? (await restAsService<{ person: string }[]>(`biz_records?id=eq.${by}&owner_id=eq.${card.owner_id}&kind=eq.refer_join&parent_id=eq.${rec.id}&select=person&limit=1`)).data?.[0]?.person ?? "" : "";
+  const open = !rec || rec.status === top.statuses[0][0];
   return (
     <main className="min-h-screen bg-neutral-100 px-3 py-6">
       <div className="mx-auto max-w-[520px] space-y-3">
@@ -57,7 +77,7 @@ export default async function BizPublic({ params, searchParams }: { params: Prom
         </div>
         <div className="rounded-2xl bg-white p-5 shadow">
           {open
-            ? <BizPublicForm username={username} kind={top.kind} id={rec?.id} by={sender ? by : undefined} fields={app.fields.filter((f) => f.pub)} questions={top.kind === "survey" && rec ? questionsOf(rec) : undefined} button={(hi ? top.pubHi : top.pubEn) ?? "Send"} hi={hi} />
+            ? <BizPublicForm username={card.username} kind={top.kind} id={rec?.id} by={sender ? by : undefined} fields={app.fields.filter((f) => f.pub)} questions={top.kind === "survey" && rec ? questionsOf(rec) : undefined} button={(hi ? top.pubHi : top.pubEn) ?? "Send"} hi={hi} />
             : <p className="py-4 text-center font-semibold text-neutral-600">{hi ? "ये अब बंद है। कृपया सीधे संपर्क करें।" : "This is closed now. Please contact us directly."}</p>}
         </div>
         <p className="text-center text-[11px] text-neutral-400">Made with Shubhora · shubhora.com</p>

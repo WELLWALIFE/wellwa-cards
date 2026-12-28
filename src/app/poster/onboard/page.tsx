@@ -51,6 +51,7 @@ import { KindStep } from "@/components/poster/kind-step";
 import { notTrade, ownName, reachOf, roleOf, whoOf, type Reach, type Role } from "@/lib/who-kind";
 import { ONBOARD_SCREENS, SETUP_HOME, SETUP_SCREENS, type ScreenKey } from "@/lib/setup-steps";
 import { canGoBackInApp, goBack } from "@/lib/nav-back";
+import { forLogin } from "@/lib/cut";
 import { tradeQuestionsFor } from "@/lib/trade-questions";
 import { isEmbedded, toParent } from "@/components/poster/embed-mode";
 import { Help, type HelpKey } from "@/components/poster/field-help";
@@ -710,7 +711,7 @@ function Onboard() {
    *  last Save writes the full, checked version again. */
   function bizMeta(): Business & { aboutMade?: AboutMade } {
     return { name: (biz.name ?? "").trim(), role: biz.role, reach: biz.reach ?? "local", category: biz.category || "", trade: (biz.trade ?? "").trim().slice(0, 40), gstin: (biz.gstin ?? "").trim().toUpperCase(),
-      address: (biz.address ?? "").trim(), city: (biz.city ?? "").trim(), about: (biz.about ?? "").trim(), website: ownSiteUrl(), map: (biz.map ?? "").trim(), linkBy: (biz.name ?? "").trim() ? linkBy() : "name",
+      address: (biz.address ?? "").trim(), city: (biz.city ?? "").trim(), about: forLogin((biz.about ?? "").trim()), website: ownSiteUrl(), map: (biz.map ?? "").trim(), linkBy: (biz.name ?? "").trim() ? linkBy() : "name",
       ...(biz.nameFromSite !== undefined ? { nameFromSite: biz.nameFromSite } : {}), ...(biz.categoryFromSite !== undefined ? { categoryFromSite: biz.categoryFromSite } : {}), ...(biz.aboutFromSite !== undefined ? { aboutFromSite: biz.aboutFromSite } : {}), ...madeMeta() };
   }
   /** The mark that the About is the AI's own, kept on the account only while the text is still exactly what the AI wrote. */
@@ -1446,7 +1447,7 @@ function Onboard() {
         ...(digits.length === 10 ? { phone: `+91${digits}` } : {}),
         ...(you.photo ? { photo_url: you.photo } : {}),
         ...emailMeta(),
-        ...(biz.category || bizName || city || site.kind ? { business: { name: bizName, role: biz.role, reach: biz.reach ?? "local", category: biz.category || "", trade: (biz.trade ?? "").trim().slice(0, 40), city, address: (biz.address ?? "").trim(), about: (biz.about ?? "").trim(), website: ownSiteUrl(), map: (biz.map ?? "").trim(), gstin: (biz.gstin ?? "").trim().toUpperCase(), linkBy: bizName ? linkBy() : "name", ...madeMeta() } } : {}),
+        ...(biz.category || bizName || city || site.kind ? { business: { name: bizName, role: biz.role, reach: biz.reach ?? "local", category: biz.category || "", trade: (biz.trade ?? "").trim().slice(0, 40), city, address: (biz.address ?? "").trim(), about: forLogin((biz.about ?? "").trim()), website: ownSiteUrl(), map: (biz.map ?? "").trim(), gstin: (biz.gstin ?? "").trim().toUpperCase(), linkBy: bizName ? linkBy() : "name", ...madeMeta() } } : {}),
         setup_skipped_at: new Date().toISOString(),
         // Both is the default answer to "What is your card for?" (owner's call, 4 Oct 2026), skipped or not — for a partner, who is asked.
         // Not a partner: own business only, written only when the server says it has no partner panel (never guessed).
@@ -1684,7 +1685,7 @@ function Onboard() {
         ...(back ? {} : { setup_pos: to.startsWith("/poster/card/build") ? "make" : "products" }),
         business: {
           name: bizName, role: biz.role, reach: biz.role === "personal" ? "local" : (biz.reach ?? "local"), category: biz.category || "", trade: (biz.trade ?? "").trim().slice(0, 40), gstin: gst, address: (biz.address ?? "").trim(),
-          city, about: (biz.about ?? "").trim(), website: ownSiteUrl(), map: (biz.map ?? "").trim(),
+          city, about: forLogin((biz.about ?? "").trim()), website: ownSiteUrl(), map: (biz.map ?? "").trim(),
           linkBy: bizName ? linkBy() : "name",
           ...madeMeta(),
           // The site's name was shown and kept → the build may keep taking the name from the site; shown and

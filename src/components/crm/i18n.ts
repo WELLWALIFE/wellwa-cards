@@ -61,7 +61,7 @@ const STR = {
     calendarEmpty: "Nothing on this day.", bookings: "Bookings", tasks: "Tasks",
     stCalling: "Calling", stAskOutcome: "After a call, ask me what happened", stRetry: "No answer → remind me to call again after (minutes)", stMissedWa: "No answer → send this WhatsApp", stTarget: "Daily call target (0 = off)",
     stTeam: "Team inbox", stTemplates: "Quick replies", stBot: "Menu bot", stIntegrations: "Integrations", stImport: "Import leads", stExport: "Export CSV", stJoin: "Join a team", stAutomations: "Automations", stAutoSoon: "More automations (task on new lead, birthday wish, daily summary) come in the next update.",
-    saved: "Saved", failed: "Could not save. Please try again.", offline: "No internet.",
+    saved: "Saved", failed: "That did not work. Please try again.", offline: "No internet.",   // also when a list does not load: never "could not save"
     addLead: "Add customer", waNotLinked: "WhatsApp is not linked: link it under Connections → WhatsApp.", openWa: "Open in WhatsApp app",
     ago: { now: "now", yesterday: "Yesterday" }, overdueTag: "overdue", todayTag: "today",
     scoreHint: "AI score", won: "Won", convertedHint: "Marking Won sends the review-ask message (switch it off in settings).",

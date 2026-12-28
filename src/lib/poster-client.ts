@@ -2,6 +2,7 @@
 // Client helpers for the Shubhora app: auth headers, API calls, sharing,
 // and the persona/copy tables (Hindi first, Hinglish where it reads better).
 import { getBrowserSupabase } from "@/lib/supabase/browser";
+import { asksForLogin, newKey } from "@/lib/login-check";
 import { OFFLINE_EVENT, isCallerAbort } from "@/lib/net-status";
 
 export type Persona = "business" | "personal" | "home" | "community" | "student" | "professional";
@@ -66,9 +67,9 @@ export async function api<T>(path: string, init?: RequestInit & { json?: unknown
   }
   const run = (async (): Promise<ApiAnswer> => {
     const headers = await authHeaders();
-    const r = await fetch(path, {
+    const send = (h: Record<string, string>) => fetch(path, {
       ...init,
-      headers: { ...headers, ...(init?.headers ?? {}) },
+      headers: { ...h, ...(init?.headers ?? {}) },
       body: init?.json !== undefined ? JSON.stringify(init.json) : init?.body,
       cache: "no-store",
     }).catch((e: unknown) => {
@@ -77,7 +78,12 @@ export async function api<T>(path: string, init?: RequestInit & { json?: unknown
       if (typeof window !== "undefined" && !isCallerAbort(e, init?.signal)) { try { window.dispatchEvent(new CustomEvent(OFFLINE_EVENT)); } catch { /* an old browser: no bar */ } }
       throw e;
     });
-    const data = (await r.json().catch(() => ({}))) as T;
+    const read = async (x: Response) => (await x.json().catch(() => ({}))) as T;
+    let r = await send(headers), data = await read(r);
+    if (r.status === 401 && headers.authorization && asksForLogin((data as { error?: unknown } | null)?.error)) {
+      const key = await newKey(getBrowserSupabase()?.auth, headers.authorization.slice(7));
+      if (key) { r = await send({ ...headers, authorization: `Bearer ${key}` }); data = await read(r); }
+    }
     const v = { ok: r.ok, status: r.status, data };
     if (isGet && r.ok) apiRecent.set(path, { at: Date.now(), v });
     return v;

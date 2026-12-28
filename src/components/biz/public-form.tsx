@@ -19,7 +19,7 @@ export function BizPublicForm({ username, kind, id, by, fields, questions, butto
     e.preventDefault(); setBusy(true); setErr("");
     const values = { ...v, ...(questions ? { answers: questions.map((q, i) => `${q}\n→ ${ans[i] ?? ""}`).join("\n\n") } : {}) };
     try {
-      const r = await fetch("/api/f", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, kind, id, by, values, website: trap }) });
+      const r = await fetch("/api/f", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, kind, id, by, values, website: trap, hi }) });
       const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string; id?: string };
       if (r.ok && j.ok) { if (j.id && id) setMine(`${location.origin}/f/${username}/${kind}/${id}?by=${j.id}`); setDone(true); } else setErr(j.error || T("Could not send. Please try again.", "नहीं गया। दोबारा कोशिश करें।"));
     } catch { setErr(T("No internet. Please try again.", "इंटरनेट नहीं है। दोबारा कोशिश करें।")); }
@@ -48,7 +48,9 @@ export function BizPublicForm({ username, kind, id, by, fields, questions, butto
         <label key={f.key} className="block text-sm font-semibold text-neutral-700">{hi ? f.hi : f.en}{!f.req && <span className="font-normal text-neutral-400"> ({T("optional", "ज़रूरी नहीं")})</span>}
           {f.type === "long"
             ? <textarea rows={3} required={f.req} className={inp} value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
-            : <input required={f.req} className={inp} inputMode={f.type === "phone" || f.type === "number" ? "numeric" : undefined} maxLength={f.type === "phone" ? 14 : 200} placeholder={f.ph} value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />}
+            : f.type === "select"
+            ? <select required={f.req} className={inp} value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })}><option value="">—</option>{(f.opts ?? []).map((o) => <option key={o[0]} value={o[0]}>{hi ? o[2] : o[1]}</option>)}</select>
+            : <input type={f.type === "date" ? "date" : "text"} required={f.req} className={inp} inputMode={f.type === "phone" || f.type === "number" ? "numeric" : undefined} maxLength={f.type === "phone" ? 14 : 200} placeholder={f.ph} value={v[f.key] ?? ""} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />}
         </label>
       ))}
       <input tabIndex={-1} autoComplete="off" aria-hidden className="hidden" value={trap} onChange={(e) => setTrap(e.target.value)} />

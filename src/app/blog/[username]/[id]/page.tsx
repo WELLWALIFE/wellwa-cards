@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
   const post = site ? await blogPost(site.ownerId, id) : null;
   if (!site || !post) return { title: "Blog", robots: { index: false } };
   const description = blogSummary(String(post.data?.body ?? ""), 160);
-  return { title: `${post.title} — ${site.biz || site.username}`, description, openGraph: { title: post.title, description, type: "article", ...(post.data?.photo ? { images: [String(post.data.photo)] } : {}) } };
+  return { title: `${post.title} — ${site.biz || site.username}`, description, openGraph: { title: post.title, description, type: "article", siteName: site.biz || "Shubhora", images: [post.data?.photo ? String(post.data.photo) : site.pic] } };
 }
 
 export default async function BlogPostPage({ params }: P) {

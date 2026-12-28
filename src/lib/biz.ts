@@ -185,6 +185,8 @@ export const BIZ_APPS: BizApp[] = [
       F("day", "Next service on", "अगली service कब", "date", { col: "day" }), F("person", "Mechanic / used by", "मिस्त्री / कौन चलाता है", "text", { col: "person" }), PHONE(), F("note", "Service history", "Service का record", "long")] },
 ];
 export const BIZ: Record<string, BizApp> = Object.fromEntries(BIZ_APPS.map((a) => [a.kind, a]));
+/** What a public link asks of the person who gets it: "Apply for this job". (A feedback form's own button only says "Send".) */
+export const asks = (app: BizApp, hi: boolean): string => (app.kind === "survey" ? (hi ? "अपनी राय बताएँ" : "Tell us what you think") : (hi ? app.pubHi : app.pubEn) ?? "");
 export const BIZ_GROUPS: { key: BizApp["group"]; en: string; hi: string }[] = [
   { key: "customers", en: "For your customers", hi: "ग्राहकों के लिए" }, { key: "team", en: "For your team", hi: "Team के लिए" }, { key: "office", en: "For your office", hi: "दफ़्तर के लिए" },
 ];
@@ -199,22 +201,35 @@ export function bizPhone(v: unknown): string {
   return d.length === 10 && /^[6-9]/.test(d) ? `+91${d}` : "";
 }
 
+/** A box's name without its explanation: "Questions (one on each line). End a line with…" → "Questions". */
+const bare = (s: string) => s.replace(/\s*\([\s\S]*$/, "").trim() || s;
+/** What stands in a link box → a link that opens; "" when it is none. Nobody has to type the https:// of "drive.google.com/x". */
+const asLink = (v: string) => (/^https?:\/\/\S+$/i.test(v) ? v : /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(\/\S*)?$/i.test(v) ? `https://${v}` : "").slice(0, 500);
+/** May a kept value be opened? Only a real web link: what a visitor typed into a public form never becomes any other kind of link. */
+export const opens = (v: string) => /^https?:\/\/\S+$/i.test(v);
+
 /** What was typed (every value a string, money in rupees) → the record to keep, or what is wrong in plain words.
  *  pub: a customer's form — only the fields marked `pub` are read, and the status is the tool's first one. */
-export function cleanRecord(app: BizApp, v: unknown, opts: { pub?: boolean } = {}): { ok: true; rec: BizInput } | { ok: false; error: string } {
+export function cleanRecord(app: BizApp, v: unknown, opts: { pub?: boolean } = {}): { ok: true; rec: BizInput } | { ok: false; error: string; /** the same in Hindi */ hi: string } {
+  const bad = (error: string, hi: string) => ({ ok: false as const, error, hi });
   const x = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const rec: BizInput = { title: "", person: "", phone: "", amount_paise: 0, day: null, status: app.statuses[0][0], data: {} };
   for (const f of app.fields) {
     if (opts.pub && !f.pub) continue;
     const raw = String(x[f.key] ?? "").trim();
-    if (!raw) { if (f.req) return { ok: false, error: `Fill "${f.en}".` }; continue; }
+    const en = bare(f.en), hi = bare(f.hi);
+    if (!raw) { if (f.req) return bad(`Fill "${en}".`, `«${hi}» भरें।`); continue; }
     let val: string | number;
-    if (f.type === "phone") { val = bizPhone(raw); if (!val) return { ok: false, error: "Type a 10-digit mobile number." }; }
-    else if (f.type === "money") { const n = Math.round(Number(raw.replace(/[₹,\s]/g, "")) * 100); if (!Number.isFinite(n) || n < 0 || n > 1e12) return { ok: false, error: `"${f.en}" is not an amount.` }; val = n; }
-    else if (f.type === "number") { const n = Math.round(Number(raw)); if (!Number.isFinite(n) || n < 0 || n > 1e6) return { ok: false, error: `"${f.en}" is not a number.` }; val = n; }
-    else if (f.type === "date") { if (!isDay(raw)) return { ok: false, error: `"${f.en}" is not a date.` }; val = raw; }
+    if (f.type === "phone") { val = bizPhone(raw); if (!val) return bad("Type a 10-digit mobile number.", "10 अंकों का मोबाइल नंबर लिखें।"); }
+    else if (f.type === "money") { const n = Math.round(Number(raw.replace(/[₹,\s]/g, "")) * 100); if (!Number.isFinite(n) || n < 0 || n > 1e12) return bad(`"${en}" is not an amount.`, `«${hi}» में सिर्फ़ रक़म लिखें, जैसे 500।`); val = n; }
+    else if (f.type === "number") { const n = Math.round(Number(raw)); if (!Number.isFinite(n) || n < 0 || n > 1e6) return bad(`"${en}" is not a number.`, `«${hi}» में सिर्फ़ गिनती लिखें, जैसे 2।`); val = n; }
+    else if (f.type === "date") { if (!isDay(raw)) return bad(`"${en}" is not a date.`, `«${hi}» में तारीख़ चुनें।`); val = raw; }
     else if (f.type === "select") { if (!f.opts?.some((o) => o[0] === raw)) continue; val = raw; }
-    else if (f.type === "link") { if (!/^https?:\/\/\S+$/i.test(raw)) return { ok: false, error: `"${f.en}" must start with https://` }; val = raw.slice(0, 500); }
+    else if (f.type === "link") {
+      val = asLink(raw);
+      // A customer or an applicant who writes "I will send it on WhatsApp" there is not sent away for it: the words are kept as words.
+      if (!val) { if (!opts.pub) return bad(`"${en}" must be a link, like https://…`, `«${hi}» में link डालें, जैसे https://…`); val = one(raw, 200); }
+    }
     else if (f.type === "long") val = String(x[f.key] ?? "").replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, f.max ?? 3000);
     else val = one(raw, 200);
     if (f.col === "title") rec.title = String(val);
@@ -225,7 +240,8 @@ export function cleanRecord(app: BizApp, v: unknown, opts: { pub?: boolean } = {
     else rec.data[f.key] = val;
   }
   if (!opts.pub && app.statuses.some((s) => s[0] === x.status)) rec.status = String(x.status);
-  if (!rec.title && !rec.person) return { ok: false, error: "Fill the first box." };
+  // A tool whose first box may stay empty has another box that must be filled (a feedback form: the answers), and that one was asked for above.
+  if (!rec.title && !rec.person && !app.fields.some((f) => f.req)) return bad("Fill the first box.", "पहला खाना भरें।");
   return { ok: true, rec };
 }
 
@@ -362,13 +378,18 @@ export function listCsv(app: BizApp, rows: BizRecord[]): string {
   const body = rows.map((r) => { const v = formOf(app, r); return [...app.fields.map((f) => (f.type === "select" ? f.opts?.find((o) => o[0] === v[f.key])?.[1] ?? v[f.key] ?? "" : v[f.key] ?? "")), app.statuses.find((x) => x[0] === r.status)?.[1] ?? r.status, r.created_at.slice(0, 10)]; });
   return [head, ...body].map((row) => row.map((c) => cell(String(c))).join(",")).join("\r\n");
 }
-/** The words that go with a WhatsApp tap on a record ("" = just open the chat). */
-export function waWords(app: BizApp, r: Pick<BizRecord, "title" | "status" | "data" | "day">, hi: boolean): string {
+/** The words that go with a WhatsApp tap on a record ("" = just open the chat). `of`: the name of the record it stands under (the job). */
+export function waWords(app: BizApp, r: Pick<BizRecord, "title" | "status" | "data" | "day"> & { person?: string }, hi: boolean, of = ""): string {
   const st = app.statuses.find((x) => x[0] === r.status); const status = st ? (hi ? st[2] : st[1]) : "";
   if (app.kind === "salary") { const net = `₹${Math.round(salaryNet(r.data as Record<string, string | number>) / 100).toLocaleString("en-IN")}`; return hi ? `Salary slip — ${r.title}: देने की रक़म ${net}` : `Salary slip — ${r.title}: amount to pay ${net}`; }
   if (app.kind === "ticket") return hi ? `आपकी शिकायत «${r.title}» — अभी: ${status}` : `Your complaint "${r.title}" — now: ${status}`;
   if (app.kind === "rental") { const u = String(r.data?.until ?? ""); return hi ? `याद दिला दें: «${r.title}»${u ? ` ${u} तक` : ""} वापस करना है।` : `A reminder: "${r.title}" is due back${u ? ` by ${u}` : ""}.`; }
   if (app.kind === "shift") return hi ? `आपकी duty: ${r.day ?? ""} ${String(r.data?.time ?? "")}`.trim() : `Your duty: ${r.day ?? ""} ${String(r.data?.time ?? "")}`.trim();
+  if (app.kind === "candidate" && of) {
+    const on = r.status === "interview" && r.day ? new Date(`${r.day}T12:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "";
+    return hi ? `नमस्ते${r.person ? ` ${r.person} जी` : ""}, आपने «${of}» के लिए apply किया था।${on ? ` आपका interview ${on} को है।` : ""}`
+      : `Hello${r.person ? ` ${r.person}` : ""}, you applied for "${of}".${on ? ` Your interview is on ${on}.` : ""}`;
+  }
   return "";
 }
 /** A salary slip marked "Paid" is an expense of the shop (owner, 23 Dec 2026: "baaki badi kamiyan bhi bana do" — the profit report

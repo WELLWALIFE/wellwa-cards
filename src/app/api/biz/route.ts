@@ -1,5 +1,5 @@
 // "More tools" (lib/biz.ts) — the owner's records of one tool (bearer):
-//   GET    ?kind=&parent=       → { records, counts (answers per record), username }
+//   GET    ?kind=&parent=       → { records, counts (answers per record), username (the card's address: what the public links carry) }
 //   POST   { kind, record, parent? }  → { record }
 //   PATCH  { id, record } or { id, status } → { record }
 //   DELETE ?id=                 → { ok }   (its answers go with it)
@@ -8,7 +8,8 @@ import { NextResponse } from "next/server";
 import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 import { restAsService, userFromRequest } from "@/lib/poster-server";
 import { shopOpen } from "@/lib/mobile-server";
-import { SOON_KINDS, comingUp, BIZ, cleanRecord, mergePeople, salaryExpense, type BizRecord } from "@/lib/biz";
+import { publicNameOf } from "@/lib/public-name";
+import { SOON_KINDS, comingUp, BIZ, cleanRecord, mergePeople, salaryExpense, salaryNet, type BizRecord } from "@/lib/biz";
 import { istDay, linkCustomerPhone } from "@/lib/jewellery-server";
 
 const COLS = "id,owner_id,kind,parent_id,title,person,phone,amount_paise,day,status,data,created_at,updated_at";
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
     const kids = (await restAsService<{ parent_id: string | null }[]>(`biz_records?owner_id=eq.${o}&kind=eq.${app.child}&select=parent_id&limit=5000`)).data ?? [];
     for (const k of kids) if (k.parent_id) counts[k.parent_id] = (counts[k.parent_id] ?? 0) + 1;
   }
-  const username = (await restAsService<{ username: string | null }[]>(`profiles?id=eq.${o}&select=username&limit=1`)).data?.[0]?.username ?? "";
+  const username = await publicNameOf(o);
   // The staff tool also gives the people of the other staff lists (team logins), so a name box anywhere can offer everyone.
   const people = app.kind === "staff"
     ? mergePeople((r.data ?? []).map((x) => ({ name: x.person || x.title, phone: x.phone })), (await restAsService<{ name: string; phone: string }[]>(`crm_agents?owner_id=eq.${o}&active=is.true&select=name,phone&limit=200`).catch(() => ({ data: null }))).data ?? [])
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
   const app = BIZ[b?.kind ?? ""];
   if (!app) return NextResponse.json({ error: "Unknown tool." }, { status: 400 });
   const c = cleanRecord(app, b?.record);
-  if (!c.ok) return NextResponse.json({ error: c.error }, { status: 400 });
+  if (!c.ok) return NextResponse.json({ error: c.error, hi: c.hi }, { status: 400 });
   const o = g.me.id;
   if (isId(b?.parent) && !(await restAsService<{ id: string }[]>(`biz_records?id=eq.${b.parent}&owner_id=eq.${o}&select=id&limit=1`)).data?.[0]) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const r = await restAsService<BizRecord[]>(`biz_records?select=${COLS}`, { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...c.rec, owner_id: o, kind: app.kind, parent_id: isId(b?.parent) ? b.parent : null }) });
@@ -75,9 +76,11 @@ export async function PATCH(request: Request) {
   if (!old || !app) return NextResponse.json({ error: "Not found." }, { status: 404 });
   let patch: Record<string, unknown>;
   if (b.record) {
-    const c = cleanRecord(app, b.record); if (!c.ok) return NextResponse.json({ error: c.error }, { status: 400 });
-    // A document's own file (api/biz/paper) is not a field of the form: it stays with the record when the form is saved again.
-    patch = old.kind === "doc" && old.data?.file ? { ...c.rec, data: { ...c.rec.data, file: old.data.file, ...(old.data.fileName ? { fileName: old.data.fileName } : {}) } } : c.rec;
+    const c = cleanRecord(app, b.record); if (!c.ok) return NextResponse.json({ error: c.error, hi: c.hi }, { status: 400 });
+    // What the form does not show stays with the record when it is saved again: a document's own file (api/biz/paper), the expense a paid salary
+    // slip wrote (without it "To pay" and "Paid" once more made a second expense), who brought a person to a referral offer.
+    const boxes = new Set(app.fields.map((f) => f.key));
+    patch = { ...c.rec, data: { ...Object.fromEntries(Object.entries(old.data ?? {}).filter(([k]) => !boxes.has(k))), ...c.rec.data } };
   }
   else if (app.statuses.some((s) => s[0] === b.status)) patch = { status: b.status };
   else return NextResponse.json({ error: "Nothing to save." }, { status: 400 });
@@ -100,6 +103,10 @@ export async function PATCH(request: Request) {
       const { expenseId: _gone, ...rest } = rec.data as Record<string, unknown>; void _gone;
       await keep(rest);
     }
+  } else if (rec.kind === "salary" && rec.status === "paid" && isId(rec.data?.expenseId) && salaryNet(rec.data) !== salaryNet(old.data)) {
+    // A paid slip whose amount was put right: its expense says the same amount.
+    const row = salaryExpense(rec, istDay());
+    if (row) await restAsService(`ms_expenses?id=eq.${rec.data.expenseId}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ amount_paise: row.amount_paise, note: row.note }) }).catch(() => undefined);
   }
   return NextResponse.json({ record: rec });
 }

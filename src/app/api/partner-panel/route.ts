@@ -2,12 +2,13 @@
 //   GET /api/partner-panel            → the panel's home
 //   GET /api/partner-panel?next=/team → that page of the panel (the panel sends people here too, when it finds no
 //                                        session of its own: it comes back to the same page after the app signs them in)
+//   DELETE /api/partner-panel         → this browser forgets the panel's login (lib/logout.ts, when the panel itself did not answer)
 // The panel decides who the person is by their account id and answers with a one-time address. An account without a
 // partner ID yet gets one here on the spot (every Shubhora account is a partner account). Nothing here ever sends
 // anyone to the panel's own login form — that would loop.
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/api-security";
+import { requireUser, sameOrigin } from "@/lib/api-security";
 import { registerPartner } from "@/lib/partner-link";
 import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 
@@ -22,6 +23,14 @@ async function oneTimeLink(userId: string, next: string): Promise<{ url?: string
   const r = await fetch(LINK_IN(), { method: "POST", headers: { "content-type": "application/json", "x-link-signature": sig }, body: raw, cache: "no-store", signal: AbortSignal.timeout(8000) });
   const j = (await r.json().catch(() => ({}))) as { url?: string };
   return { url: r.ok && j.url && j.url.startsWith(PANEL) ? j.url : undefined, status: r.status };
+}
+
+/** The panel's login is a cookie on this same site, kept under the panel's path; its name is in the panel's server/auth/session.ts. */
+export async function DELETE(request: Request) {
+  if (!sameOrigin(request)) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
+  const res = new NextResponse(null, { status: 204 });
+  res.cookies.set({ name: "sp_m", value: "", path: new URL(PANEL).pathname, maxAge: 0, httpOnly: true, sameSite: "lax", secure: true });
+  return res;
 }
 
 export async function GET(request: Request) {

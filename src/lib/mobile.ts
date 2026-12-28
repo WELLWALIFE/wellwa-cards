@@ -379,6 +379,8 @@ export function cleanLine(v: unknown): BillLine {
 }
 
 export type BillKind = "sale" | "estimate" | "return";
+/** What stands on top of the printed bill. */
+export const billTitle = (b: { kind: BillKind; gst_on: boolean }) => (b.kind === "estimate" ? "Estimate" : b.kind === "return" ? (b.gst_on ? "Credit Note" : "Return") : b.gst_on ? "Tax Invoice" : "Bill");
 export type BillStatus = "open" | "paid" | "cancelled" | "converted";
 export type BillRow = {
   id: string; owner_id: string; kind: BillKind; number: number; fin_year: string; code: string; status: BillStatus;

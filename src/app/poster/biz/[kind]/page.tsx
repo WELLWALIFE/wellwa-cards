@@ -9,7 +9,7 @@ import { ArrowLeft, Camera, ChevronDown, FileText, Link2, LoaderCircle, MessageC
 import { api, authHeaders, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
-import { BIZ, copyWeek, formOf, leaveSummary, questionsOf, surveySummary, listCsv, listTotals, salaryNet, slipsToMake, timesheetWorth, waWords, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
+import { BIZ, asks, copyWeek, formOf, leaveSummary, opens, questionsOf, surveySummary, listCsv, listTotals, salaryNet, slipsToMake, timesheetWorth, waWords, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
 
 type Ans = { records: BizRecord[]; counts: Record<string, number>; username: string; ready?: boolean; error?: string; code?: string };
 const inr = (p: number) => `₹${Math.round(p / 100).toLocaleString("en-IN")}`;
@@ -66,7 +66,7 @@ export default function BizKind() {
   const T = (en: string, h: string) => (hi ? h : en);
   const [d, setD] = useState<Ans | null>(null);
   const [err, setErr] = useState("");
-  const [edit, setEdit] = useState<{ id: string; start: Record<string, string> } | null>(null);
+  const [edit, setEdit] = useState<{ id: string; start: Record<string, string>; /** an answer (an applicant, a name for the event) of this record */ under?: string } | null>(null);
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
   const [q, setQ] = useState("");
@@ -96,11 +96,16 @@ export default function BizKind() {
 
   async function save(v: Record<string, string>) {
     setBusy("form"); setNote(null);
+    const under = edit?.under, put = (l: BizRecord[], rec: BizRecord) => (edit?.id ? l.map((o) => (o.id === rec.id ? rec : o)) : [rec, ...l]);
     try {
-      const r = edit?.id ? await api<{ record?: BizRecord; error?: string }>("/api/biz", { method: "PATCH", json: { id: edit.id, record: v } })
-        : await api<{ record?: BizRecord; error?: string }>("/api/biz", { method: "POST", json: { kind, record: v } });
-      if (r.ok && r.data.record) { const rec = r.data.record; setD((x) => (x ? { ...x, records: edit?.id ? x.records.map((o) => (o.id === rec.id ? rec : o)) : [rec, ...x.records] } : x)); setEdit(null); setNote({ ok: true, t: T("✅ Saved.", "✅ Save हो गया।") }); }
-      else setNote({ ok: false, t: r.data?.error || T("Could not save.", "Save नहीं हुआ।") });
+      type Saved = { record?: BizRecord; error?: string; hi?: string };
+      const r = edit?.id ? await api<Saved>("/api/biz", { method: "PATCH", json: { id: edit.id, record: v } })
+        : await api<Saved>("/api/biz", { method: "POST", json: under && child ? { kind: child.kind, parent: under, record: v } : { kind, record: v } });
+      if (r.ok && r.data.record) {
+        const rec = r.data.record;
+        if (under) setKids((k) => ({ ...k, [under]: put(k[under] ?? [], rec) })); else setD((x) => (x ? { ...x, records: put(x.records, rec) } : x));
+        setEdit(null); setNote({ ok: true, t: T("✅ Saved.", "✅ Save हो गया।") });
+      } else setNote({ ok: false, t: (hi && r.data?.hi) || r.data?.error || T("Could not save.", "Save नहीं हुआ।") });
     } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
     setBusy("");
   }
@@ -154,7 +159,9 @@ export default function BizKind() {
     if (!kids[id] && child) { const r = await api<Ans>(`/api/biz?kind=${child.kind}&parent=${id}`, { fresh: true }).catch(() => null); if (r?.ok) setKids((k) => ({ ...k, [id]: r.data.records })); }
   }
   const linkOf = (r?: BizRecord) => (d?.username ? `${location.origin}/f/${d.username}/${kind}${r ? `/${r.id}` : ""}` : "");
-  const copy = (url: string) => { void navigator.clipboard?.writeText(url).catch(() => {}); setNote({ ok: true, t: T("✅ Link copied. Send it to your customers.", "✅ लिंक कॉपी हो गया। ग्राहकों को भेजें।") }); };
+  const copy = (url: string) => { void navigator.clipboard?.writeText(url).catch(() => {}); setNote({ ok: true, t: app.group === "team" ? T("✅ Link copied. Now send it.", "✅ लिंक कॉपी हो गया। अब भेजें।") : T("✅ Link copied. Send it to your customers.", "✅ लिंक कॉपी हो गया। ग्राहकों को भेजें।") }); };
+  /** The link straight into WhatsApp, with what it is about above it. */
+  const send = (about: string, url: string) => <a href={`https://wa.me/?text=${encodeURIComponent([about, url].filter(Boolean).join("\n"))}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full border border-[#25D366] px-3 py-1.5 text-[#128C7E]"><MessageCircle className="h-3.5 w-3.5" /> {T("Send on WhatsApp", "WhatsApp पर भेजें")}</a>;
   const wa = (phone: string, words = "") => `https://wa.me/${phone.replace(/\D/g, "").replace(/^(\d{10})$/, "91$1")}${words ? `?text=${encodeURIComponent(words)}` : ""}`;
   // The list of the picked month (a record's own date, else the day it was added), its totals, and a file of it.
   const shown = mon ? list.filter((r) => (r.day || r.created_at).startsWith(mon)) : list;
@@ -185,6 +192,10 @@ export default function BizKind() {
     return { f, text };
   });
 
+  const said = note && <p className={`text-sm font-semibold print:hidden ${note.ok ? "text-good" : "text-danger"}`}>{note.t}</p>;
+  /** A value on the screen: a real web link opens, everything else is words (an applicant may write anything into a link box). */
+  const seen = (f: BizField, text: string) => (f.type === "link" && opens(text) ? <a href={text} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-ink underline">{T("Open", "खोलें")}</a> : text);
+
   if (err) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
 
@@ -201,15 +212,15 @@ export default function BizKind() {
         ? <div className="rounded-xl border border-border bg-white p-3 text-center print:hidden"><img src={qr} alt="QR" className="mx-auto h-48 w-48" /><p className="mt-1 text-[12px] font-semibold text-neutral-700">{T("Print this and keep it on each table. The guest scans it, writes the table number and the order, and it comes here.", "इसे छापकर हर table पर रखें। मेहमान scan करके table नंबर और order लिखता है, और वो यहाँ आ जाता है।")}</p><a href={qr} download="table-order-qr.png" className="mt-1 inline-block text-[12px] font-bold text-brand-ink">{T("Download the QR", "QR download करें")}</a></div>
         : <button type="button" onClick={() => void import("qrcode").then((m) => m.default.toDataURL(linkOf(), { width: 560, margin: 1 })).then(setQr).catch(() => {})} className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold print:hidden">▦ {T("Show the QR for tables", "Table के लिए QR दिखाएँ")}</button>)}
       {app.ownPublic && (d.username
-        ? <button type="button" onClick={() => copy(linkOf())} className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink print:hidden"><Link2 className="h-4 w-4" /> {app.group === "team" ? T("Copy the link for your staff", "Staff के लिए लिंक कॉपी करें") : T("Copy the link for customers", "ग्राहकों के लिए लिंक कॉपी करें")}</button>
+        ? <><button type="button" onClick={() => copy(linkOf())} className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink print:hidden"><Link2 className="h-4 w-4" /> {app.group === "team" ? T("Copy the link for your staff", "Staff के लिए लिंक कॉपी करें") : T("Copy the link for customers", "ग्राहकों के लिए लिंक कॉपी करें")}</button> <span className="align-middle text-xs font-semibold print:hidden">{send(asks(app, hi), linkOf())}</span></>
         : <p className="text-[12px] text-muted">{T("Make your digital card first; then customers get a link to write to you.", "पहले अपना digital card बनाएँ; तब ग्राहकों को लिखने का लिंक मिलेगा।")}</p>)}
 
-      {!edit && <button type="button" onClick={() => { setEdit({ id: "", start: formOf(app, null) }); setNote(null); }} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white print:hidden"><Plus className="h-4 w-4" /> {T(`Add ${app.oneEn}`, `${app.oneHi} जोड़ें`)}</button>}
+      {(!edit || edit.under) && <button type="button" onClick={() => { setEdit({ id: "", start: formOf(app, null) }); setNote(null); }} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white print:hidden"><Plus className="h-4 w-4" /> {T(`Add ${app.oneEn}`, `${app.oneHi} जोड़ें`)}</button>}
       {!edit && kind === "doc" && <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink print:hidden ${busy === "paper" ? "pointer-events-none opacity-60" : ""}`}>
         {busy === "paper" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />} {busy === "paper" ? T("Reading the paper…", "काग़ज़ पढ़ रहा हूँ…") : T("Add from a photo or PDF", "फ़ोटो या PDF से जोड़ें")}
         <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" disabled={busy === "paper"} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void addPaper(f); }} />
       </label>}
-      {edit && <Form key={edit.id || "new"} app={app} start={edit.start} hi={hi} busy={busy === "form"} onSave={(v) => void save(v)} onCancel={() => setEdit(null)} />}
+      {edit && !edit.under && <Form key={edit.id || "new"} app={app} start={edit.start} hi={hi} busy={busy === "form"} onSave={(v) => void save(v)} onCancel={() => setEdit(null)} />}
       {kind === "leave" && d.records.length > 0 && (() => { const L = leaveSummary(d.records, team, today); return (L.off.length > 0 || L.rows.length > 0) && (
         <div className="space-y-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-[13px] print:hidden">
           <p><b>{T("Off today", "आज छुट्टी पर")}:</b> {L.off.length ? L.off.join(", ") : T("nobody", "कोई नहीं")}</p>
@@ -218,7 +229,7 @@ export default function BizKind() {
       ); })()}
       {!edit && kind === "salary" && <button type="button" disabled={busy === "many"} onClick={() => void monthSlips()} className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink disabled:opacity-50 print:hidden">💵 {T("Make this month's slips for all staff", "इस महीने की slip सारे staff के लिए बनाएँ")}</button>}
       {!edit && kind === "shift" && d.records.length > 0 && <button type="button" disabled={busy === "many"} onClick={() => void addMany("shift", copyWeek(d.records, today), (n) => T(`✅ ${n} duties copied from last week.`, `✅ पिछले हफ़्ते की ${n} duty copy हो गईं।`))} className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink disabled:opacity-50 print:hidden">🗓️ {T("Copy last week's duties to this week", "पिछले हफ़्ते की duty इस हफ़्ते में copy करें")}</button>}
-      {note && <p className={`text-sm font-semibold print:hidden ${note.ok ? "text-good" : "text-danger"}`}>{note.t}</p>}
+      {note && !edit?.under && said}
 
       {d.records.length > 4 && (
         <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -247,7 +258,7 @@ export default function BizKind() {
             </div>
             {app.statuses.length > 1 && stat(app, r)}
           </div>
-          {extra(app, r).map(({ f, text }) => <p key={f.key} className={`mt-1 text-[13px] ${f.type === "long" ? "whitespace-pre-line" : ""}`}><span className="text-muted">{hi ? f.hi : f.en}: </span>{f.type === "link" ? <a href={text} target="_blank" rel="noreferrer" className="font-semibold text-brand-ink underline">{T("Open", "खोलें")}</a> : text}</p>)}
+          {extra(app, r).map(({ f, text }) => <p key={f.key} className={`mt-1 text-[13px] ${f.type === "long" ? "whitespace-pre-line" : ""}`}><span className="text-muted">{hi ? f.hi : f.en}: </span>{seen(f, text)}</p>)}
           <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
             <button type="button" onClick={() => { setEdit({ id: r.id, start: formOf(app, r) }); setNote(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Pencil className="h-3.5 w-3.5" /> {T("Change", "बदलें")}</button>
             {kind === "doc" && (r.data?.file
@@ -256,6 +267,7 @@ export default function BizKind() {
             {r.phone && <a href={wa(r.phone, waWords(app, r, hi))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full border border-[#25D366] px-3 py-1.5 text-[#128C7E]"><MessageCircle className="h-3.5 w-3.5" /> WhatsApp</a>}
             {kind === "blog" && d.username && r.status === "live" && <button type="button" onClick={() => copy(`${location.origin}/blog/${d.username}/${r.id}`)} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><Link2 className="h-3.5 w-3.5" /> {T("Copy link", "लिंक कॉपी")}</button>}
             {child && d.username && <button type="button" onClick={() => copy(linkOf(r))} className="inline-flex items-center gap-1 rounded-full border border-brand/40 bg-brand-soft px-3 py-1.5 text-brand-ink"><Link2 className="h-3.5 w-3.5" /> {T("Copy link", "लिंक कॉपी")}</button>}
+            {child && d.username && r.status === app.statuses[0][0] && send(`${r.title} — ${asks(app, hi)}`, linkOf(r))}
             {child && <button type="button" onClick={() => void showKids(r.id)} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5">{hi ? child.hi : child.en} ({kids[r.id]?.length ?? d.counts[r.id] ?? 0}) <ChevronDown className={`h-3.5 w-3.5 ${open === r.id ? "rotate-180" : ""}`} /></button>}
             {child && open === r.id && (kids[r.id]?.length ?? 0) > 0 && <button type="button" onClick={() => saveFile(`${child.kind}-${r.title.replace(/[^A-Za-z0-9]+/g, "-").slice(0, 30)}.csv`, listCsv(child, kids[r.id]))} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5">{T("Download names (CSV)", "नाम download (CSV)")}</button>}
             {child && open === r.id && (kids[r.id]?.length ?? 0) > 0 && <button type="button" onClick={() => { void navigator.clipboard?.writeText(kids[r.id].map((k) => k.phone.replace(/^\+91/, "")).filter(Boolean).join(", ")).catch(() => {}); setNote({ ok: true, t: T("✅ Mobile numbers copied.", "✅ मोबाइल नंबर कॉपी हो गए।") }); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5">{T("Copy numbers", "नंबर कॉपी")}</button>}
@@ -270,16 +282,22 @@ export default function BizKind() {
           ))}
           {child && open === r.id && (
             <div className="mt-2 space-y-1.5 border-t border-border pt-2">
+              {edit?.under === r.id ? <>{said}<Form key={edit.id || "new"} app={child} start={edit.start} hi={hi} busy={busy === "form"} onSave={(v) => void save(v)} onCancel={() => { setEdit(null); setNote(null); }} /></>
+                : child.kind !== "survey_ans" && kids[r.id] && <button type="button" onClick={() => { setEdit({ id: "", under: r.id, start: formOf(child, null) }); setNote(null); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs font-semibold"><Plus className="h-3.5 w-3.5" /> {T("Add by hand", "खुद जोड़ें")}</button>}
               {!kids[r.id] ? <LoaderCircle className="h-4 w-4 animate-spin text-muted" /> : !kids[r.id].length ? <p className="text-[12px] text-muted">{T("Nobody yet. Share the link.", "अभी कोई नहीं। लिंक भेजें।")}</p> : kids[r.id].map((k) => (
                 <div key={k.id} className="rounded-xl bg-bg p-2">
                   <div className="flex items-start justify-between gap-2">
-                    <p className="min-w-0 text-[13px] font-semibold">{k.person || T("No name", "नाम नहीं")} {k.phone && <a href={wa(k.phone)} target="_blank" rel="noreferrer" className="font-normal text-[#128C7E] underline">{k.phone.replace(/^\+91/, "")}</a>}</p>
+                    <p className="min-w-0 text-[13px] font-semibold">{k.person || T("No name", "नाम नहीं")} {k.phone && <a href={wa(k.phone, waWords(child, k, hi, r.title))} target="_blank" rel="noreferrer" className="font-normal text-[#128C7E] underline">{k.phone.replace(/^\+91/, "")}</a>}</p>
                     {child.kind === "refer_join" && kids[r.id].filter((o) => o.data?.by === k.id).length > 0 && <span className="shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-bold text-green-800">{T("brought", "लाए")} {kids[r.id].filter((o) => o.data?.by === k.id).length}</span>}
                     {child.kind === "candidate" && k.status === "joined" && <button type="button" disabled={busy === "many"} onClick={() => void addMany("staff", [{ person: k.person, phone: k.phone.replace(/^\+91/, ""), title: r.title }], () => T(`✅ ${k.person} is in Staff records now.`, `✅ ${k.person} अब Staff का record में हैं।`))} className="shrink-0 rounded-full border border-brand/40 bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand-ink">{T("Add to staff", "Staff में जोड़ें")}</button>}
                     {stat(child, k, r.id)}
                   </div>
-                  {extra(child, k).map(({ f, text }) => <p key={f.key} className={`text-[12px] ${f.type === "long" ? "whitespace-pre-line" : ""}`}><span className="text-muted">{hi ? f.hi : f.en}: </span>{text}</p>)}
-                  <button type="button" onClick={() => void remove(k, r.id)} className="mt-1 text-[11px] font-semibold text-danger">{T("Remove", "हटाएँ")}</button>
+                  {k.day && child.fields.filter((f) => f.col === "day").map((f) => <p key={f.key} className="text-[12px]"><span className="text-muted">{hi ? f.hi : f.en}: </span>{nice(k.day!)}</p>)}
+                  {extra(child, k).map(({ f, text }) => <p key={f.key} className={`text-[12px] ${f.type === "long" ? "whitespace-pre-line" : ""}`}><span className="text-muted">{hi ? f.hi : f.en}: </span>{seen(f, text)}</p>)}
+                  <p className="mt-1 flex gap-4 text-[11px] font-semibold">
+                    {child.kind !== "survey_ans" && <button type="button" onClick={() => { setEdit({ id: k.id, under: r.id, start: formOf(child, k) }); setNote(null); }} className="text-brand-ink">{T("Change", "बदलें")}</button>}
+                    <button type="button" onClick={() => void remove(k, r.id)} className="text-danger">{T("Remove", "हटाएँ")}</button>
+                  </p>
                 </div>
               ))}
             </div>

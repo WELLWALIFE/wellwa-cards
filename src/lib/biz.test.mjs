@@ -22,11 +22,30 @@ test("a complaint: columns and data are filled, money and phone are made clean",
   assert.equal(r.ok, true);
   assert.deepEqual([r.rec.person, r.rec.phone, r.rec.title, r.rec.status, r.rec.data.priority, r.rec.data.detail], ["Ravi Kumar", "+919876543210", "AC not cooling", "working", "urgent", "Since\n\nMonday"]);
 });
-test("a needed box left empty, a wrong mobile, a wrong date and a link without https are refused in plain words", () => {
+test("a needed box left empty, a wrong mobile, a wrong date and words in a link box are refused in plain words, in both languages", () => {
   assert.match(B.cleanRecord(B.BIZ.ticket, { person: "A", phone: "9876543210" }).error, /Problem/);
   assert.match(B.cleanRecord(B.BIZ.ticket, { person: "A", phone: "12345", title: "x" }).error, /10-digit/);
   assert.match(B.cleanRecord(B.BIZ.event, { title: "Camp", day: "23-12-2026" }).error, /date/);
-  assert.match(B.cleanRecord(B.BIZ.doc, { title: "Licence", link: "drive.google.com/x" }).error, /https/);
+  assert.match(B.cleanRecord(B.BIZ.doc, { title: "Licence", link: "in the cupboard" }).error, /https/);
+  assert.equal(B.cleanRecord(B.BIZ.doc, { title: "Licence", link: "drive.google.com/x" }).rec.data.link, "https://drive.google.com/x");
+  for (const app of B.BIZ_APPS) for (const f of app.fields.filter((x) => x.req)) {
+    const all = Object.fromEntries(app.fields.map((x) => [x.key, x.type === "date" ? "2026-12-28" : x.type === "phone" ? "9876543210" : x.type === "select" ? x.opts[0][0] : x.type === "link" ? "https://a.in/x" : "5"]));
+    const r = B.cleanRecord(app, { ...all, [f.key]: "" });
+    assert.equal(r.ok, false, `${app.kind}.${f.key}`); assert.match(r.hi, /[ऀ-ॿ]/); assert.ok(r.error.length < 60 && r.hi.length < 60, `too long: ${r.error}`);
+  }
+});
+test("the public forms (28 Dec 2026): an answer without a name, a resume that is not a link, a link box that can never run anything", () => {
+  assert.equal(B.cleanRecord(B.BIZ.survey_ans, { answers: "Good" }, { pub: true }).ok, true);
+  const cv = (resume) => B.cleanRecord(B.BIZ.candidate, { person: "Ravi", phone: "9876543210", resume }, { pub: true }).rec.data.resume;
+  assert.equal(cv("I will send it on WhatsApp"), "I will send it on WhatsApp"); assert.equal(cv("ravi@gmail.com"), "ravi@gmail.com"); assert.equal(cv("drive.google.com/r"), "https://drive.google.com/r");
+  for (const bad of ["javascript:alert(1)", " JavaScript:alert(1)", "data:text/html,x", "https://a.in/x y"]) assert.equal(B.opens(cv(bad)), false, bad);
+  assert.equal(B.opens(cv("https://drive.google.com/r")), true);
+});
+test("WhatsApp to an applicant opens with the job's name, and with the day of the interview once it is set", () => {
+  const k = { title: "", person: "Ravi", status: "new", day: null, data: {} };
+  assert.equal(B.waWords(B.BIZ.candidate, k, false, "Shop helper"), 'Hello Ravi, you applied for "Shop helper".');
+  assert.match(B.waWords(B.BIZ.candidate, { ...k, status: "interview", day: "2026-12-30" }, true, "Shop helper"), /«Shop helper».*interview 30 Dec 2026 को/);
+  assert.equal(B.waWords(B.BIZ.event_reg, k, false, "Camp"), "", "the others just open the chat");
 });
 test("a customer's form reads only the public boxes and cannot set the status", () => {
   const r = B.cleanRecord(B.BIZ.ticket, { person: "A", phone: "9876543210", title: "Leak", staff: "Hacker", status: "done", fix: "x" }, { pub: true });

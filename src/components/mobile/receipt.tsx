@@ -1,7 +1,7 @@
 // The printable mobile-shop bill: a 58 / 80 mm thermal slip or an A5 / A4 sheet (Settings → paper). The same component draws the
 // shop's copy and the customer's link (/mb). Cost and profit are never drawn.
 import { inr, inWords } from "@/lib/jewellery";
-import { billInputOf, billTotals, lineAmounts, pointsEarned, validUpi, type BillRow, type MsSetup } from "@/lib/mobile";
+import { billInputOf, billTitle, billTotals, lineAmounts, pointsEarned, validUpi, type BillRow, type MsSetup } from "@/lib/mobile";
 import { GovNumbers } from "@/components/mobile/gov-print";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { GovNum } from "@/lib/gst-files";
@@ -34,7 +34,7 @@ function Slip({ bill, setup, shop, qr, gov }: { bill: BillRow; setup: MsSetup; s
         <h1 style={{ fontSize: slip ? 15 : 20 }} className="font-bold leading-tight">{setup.shopName || shop}</h1>
         {setup.address && <p className="whitespace-pre-line">{setup.address}</p>}
         <p>{[setup.phone && `Ph: ${setup.phone}`, bill.gst_on && setup.gstin && `GSTIN: ${setup.gstin}`].filter(Boolean).join(" · ")}</p>
-        <p className="mt-1 border-y border-dashed border-black py-0.5 font-bold uppercase">{est ? "Estimate" : ret ? (bill.gst_on ? "Credit Note" : "Return") : bill.gst_on ? "Tax Invoice" : "Bill"}</p>
+        <p className="mt-1 border-y border-dashed border-black py-0.5 font-bold uppercase">{billTitle(bill)}</p>
       </header>
       <div className="mt-1 flex justify-between gap-2"><span><b>{bill.code}</b></span><span>{day(bill.created_at)}</span></div>
       {(bill.customer_name || bill.customer_phone) && <p>{[bill.customer_name, bill.customer_phone, bill.customer_gstin && `GSTIN ${bill.customer_gstin}`].filter(Boolean).join(" · ")}</p>}
@@ -94,7 +94,7 @@ export const stateName = (c: string) => (STATES[c] ? `${STATES[c]} (${c})` : c);
 function Sheet({ bill, setup, shop, qr, look, gov }: { bill: BillRow; setup: MsSetup; shop: string; qr: boolean; look: "tax" | "modern" | "letter"; gov: GovNum | null }) {
   const t = billTotals(billInputOf(bill), { gstOn: bill.gst_on, stateCode: setup.stateCode });
   const gst = bill.gst_on, est = bill.kind === "estimate", ret = bill.kind === "return";
-  const title = est ? "Estimate" : ret ? (gst ? "Credit Note" : "Return") : gst ? "Tax Invoice" : "Bill";
+  const title = billTitle(bill);
   const name = setup.shopName || shop;
   const pos = bill.customer_state || setup.stateCode;
   const grid = look === "tax";

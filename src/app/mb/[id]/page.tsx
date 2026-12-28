@@ -1,13 +1,15 @@
 // The customer's own copy of a mobile-shop bill or estimate (the WhatsApp link): /mb/<id>?t=<token>. No login; the token in the
 // link is the key, and a wrong one shows nothing. Cost and profit are stripped before it is drawn. Never indexed.
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { restAsService } from "@/lib/poster-server";
-import { BILL_COLS, publicBill, type BillRow } from "@/lib/mobile";
+import { BILL_COLS, billTitle, publicBill, type BillRow } from "@/lib/mobile";
 import { msSetup, shopOf } from "@/lib/mobile-server";
 import { Receipt } from "@/components/mobile/receipt";
 import { PaperSheet } from "@/components/mobile/paper-sheet";
-import { PAPER_COLS, type PaperRow } from "@/lib/papers";
+import { PAPERS, PAPER_COLS, type PaperRow } from "@/lib/papers";
+import { NO_PAPER, paperPreview } from "@/lib/share-preview";
 import { PrintButton } from "@/components/jewellery/print-button";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import { validUpi } from "@/lib/mobile";
@@ -17,18 +19,30 @@ import { billNumbers } from "@/lib/gst-server";
 import { PayOnline } from "@/components/mobile/pay-online";
 import { AcceptEstimate } from "@/components/mobile/accept-estimate";
 
-export const metadata: Metadata = { title: "Bill", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
+type P = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; paid?: string }> };
 
-export default async function CustomerBill({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; paid?: string }> }) {
-  const { id } = await params;
-  const { t, paid } = await searchParams;
-  if (!/^[0-9a-f-]{36}$/i.test(id) || !t || !/^[0-9a-f]{16,40}$/i.test(t)) notFound();
+/** The bill of this link; not a bill: a challan, proforma, order, receipt … (lib/papers.ts), sent with the same kind of link. */
+const find = cache(async (id: string, t?: string): Promise<{ row?: BillRow; paper?: PaperRow }> => {
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !t || !/^[0-9a-f]{16,40}$/i.test(t)) return {};
   const r = await restAsService<BillRow[]>(`ms_bills?id=eq.${id}&token=eq.${t}&select=${BILL_COLS}&limit=1`);
-  const row = Array.isArray(r.data) ? r.data[0] : null;
-  // Not a bill: a challan, proforma, order, receipt … (lib/papers.ts) is sent with the same kind of link.
+  if (Array.isArray(r.data) && r.data[0]) return { row: r.data[0] };
+  const p = await restAsService<PaperRow[]>(`ms_papers?id=eq.${id}&token=eq.${t}&select=${PAPER_COLS}&limit=1`);
+  return Array.isArray(p.data) && p.data[0] ? { paper: p.data[0] } : {};
+});
+
+export async function generateMetadata({ params, searchParams }: P): Promise<Metadata> {
+  const { row, paper } = await find((await params).id, (await searchParams).t), it = row ?? paper;
+  if (!it) return NO_PAPER;
+  const what = row ? billTitle(row) : PAPERS.find((x) => x.key === it.kind)?.title ?? "Bill";
+  return paperPreview(it.owner_id, `${what} ${it.code}`, await shopOf(it.owner_id, await msSetup(it.owner_id)));
+}
+
+export default async function CustomerBill({ params, searchParams }: P) {
+  const { id } = await params;
+  const { t = "", paid } = await searchParams;
+  const { row, paper } = await find(id, t);
   if (!row) {
-    const p = await restAsService<PaperRow[]>(`ms_papers?id=eq.${id}&token=eq.${t}&select=${PAPER_COLS}&limit=1`), paper = Array.isArray(p.data) ? p.data[0] : null;
     if (!paper) notFound();
     const s = await msSetup(paper.owner_id);
     return (

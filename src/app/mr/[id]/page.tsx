@@ -1,5 +1,6 @@
 // The customer's page for a repair job (the WhatsApp link): /mr/<id>?t=<token> — where the phone stands, the estimate, the
 // advance. No login; the token is the key. The lock code, shop notes and costs are stripped before anything is drawn. Not indexed.
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { restAsService } from "@/lib/poster-server";
@@ -7,16 +8,27 @@ import { inr } from "@/lib/jewellery";
 import { JOB_COLS, JOB_STATUSES, canAnswerEstimate, conditionText, estimateAnswer, jobOpen, jobTotals, problemText, publicJob, type JobRow } from "@/lib/mobile-repair";
 import { EstimateAnswer } from "@/components/mobile/estimate-answer";
 import { msSetup, shopOf } from "@/lib/mobile-server";
+import { NO_PAPER, paperPreview } from "@/lib/share-preview";
 
-export const metadata: Metadata = { title: "Repair status", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
+type P = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string }> };
 
-export default async function CustomerJob({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string }> }) {
-  const { id } = await params;
-  const { t } = await searchParams;
-  if (!/^[0-9a-f-]{36}$/i.test(id) || !t || !/^[0-9a-f]{16,40}$/i.test(t)) notFound();
+const find = cache(async (id: string, t?: string): Promise<JobRow | null> => {
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !t || !/^[0-9a-f]{16,40}$/i.test(t)) return null;
   const r = await restAsService<JobRow[]>(`ms_jobs?id=eq.${id}&token=eq.${t}&select=${JOB_COLS}&limit=1`);
-  const row = Array.isArray(r.data) ? r.data[0] : null;
+  return Array.isArray(r.data) ? r.data[0] ?? null : null;
+});
+
+export async function generateMetadata({ params, searchParams }: P): Promise<Metadata> {
+  const row = await find((await params).id, (await searchParams).t);
+  if (!row) return NO_PAPER;
+  return paperPreview(row.owner_id, `Repair ${row.code}`, await shopOf(row.owner_id, await msSetup(row.owner_id)), { en: "See how far the repair is.", hi: "देखें, repair कहाँ तक पहुँचा।" });
+}
+
+export default async function CustomerJob({ params, searchParams }: P) {
+  const { id } = await params;
+  const { t = "" } = await searchParams;
+  const row = await find(id, t);
   if (!row) notFound();
   const job = publicJob(row);
   const setup = await msSetup(row.owner_id);

@@ -1,5 +1,6 @@
 // The customer's page for a quotation (the link in the WhatsApp message): /q/<id>?k=<key> — what was quoted, the total, the PDF,
 // and "Accept" / "No, thank you". No login; the key is a signature of the id (lib/quote-link.ts). Not indexed.
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { restAsService } from "@/lib/poster-server";
@@ -7,16 +8,28 @@ import { QUOTE_COLS, type QuoteRow } from "@/lib/crm-pro3";
 import { istToday, quoteKeyOk } from "@/lib/quote-link";
 import { quoteAnswerOf, quoteOpen } from "@/lib/crm-forecast";
 import { QuoteAnswer } from "@/components/crm/quote-answer";
+import { shopName } from "@/lib/jobs-server";
+import { NO_PAPER, paperPreview } from "@/lib/share-preview";
 
-export const metadata: Metadata = { title: "Quotation", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 const rs = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
+type P = { params: Promise<{ id: string }>; searchParams: Promise<{ k?: string }> };
 
-export default async function CustomerQuote({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ k?: string }> }) {
+const find = cache(async (id: string, k?: string): Promise<QuoteRow | null> => {
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !k || !quoteKeyOk(id, k)) return null;
+  return (await restAsService<QuoteRow[]>(`crm_quotes?id=eq.${id}&select=${QUOTE_COLS}&limit=1`)).data?.[0] ?? null;
+});
+
+export async function generateMetadata({ params, searchParams }: P): Promise<Metadata> {
+  const q = await find((await params).id, (await searchParams).k);
+  if (!q) return NO_PAPER;
+  return paperPreview(q.owner_id, `Quotation ${q.number}`, await shopName(q.owner_id), { en: "See it and say yes or no.", hi: "देखें और हाँ या ना बताएँ।" });
+}
+
+export default async function CustomerQuote({ params, searchParams }: P) {
   const { id } = await params;
-  const { k } = await searchParams;
-  if (!/^[0-9a-f-]{36}$/i.test(id) || !k || !quoteKeyOk(id, k)) notFound();
-  const q = (await restAsService<QuoteRow[]>(`crm_quotes?id=eq.${id}&select=${QUOTE_COLS}&limit=1`)).data?.[0];
+  const { k = "" } = await searchParams;
+  const q = await find(id, k);
   if (!q) notFound();
   const [card, events] = await Promise.all([
     restAsService<{ data: { company?: string; name?: string } | null }[]>(`cards?owner_id=eq.${q.owner_id}&select=data&limit=1`),
