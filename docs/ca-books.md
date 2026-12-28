@@ -52,12 +52,18 @@ The owner downloads the account statement from the bank's site as Excel or CSV a
 by what stands under them (no list of banks); it checks every printed balance against the one before it and says which days are missing. When the
 headings are not known, the owner says once which column is what. A PDF or a photo is refused with the reason: one wrong digit would go into
 the books unseen. The file itself is not kept, only its lines. A line that is here already is never added again, however the files overlap.
+An Excel set to America that had the file open turns day and month round (1 December becomes 12 January, 13 December stays a text): where the
+texts beside the dates prove it, it is put right and said; where all dates only stand on the same day of different months, it is said. A minus in
+the column of withdrawals is money that came back, unless the bank prints all of them so.
 
 - **To settle**: each line with what it most likely is: a payment that is in the books already (by amount, day, reference and name; several
   payments that came as one sum, a card machine's sum less its charges), a cheque that was written down, money that went out and came back, or
   something new (bank charges, interest, cash, an EMI split into interest and loan, an open bill, or "like the last time"). One tap confirms one
   line, one tap all clear ones. "Something else": a new entry, a payment of the books, or leave it out. A choice by hand is remembered for the
   next line of that kind (by the UPI address, else the words of the bank).
+- **Clear** is only what a bank itself writes: words of its own charges (`FEES` in `books-bank.ts`) with no other word beside them, up to ₹2,000, and
+  nothing that was sent to or by somebody. "Labour charges" in a UPI payment, a cash withdrawal with its charge in one sum and the like are asked.
+- **A loan paid by hand**: a month's interest is taken once for each loan and calendar month, also when a little is paid every day; the rest lowers the loan.
 - What is confirmed is **written where the app keeps such money**: a customer's payment on the bill, a supplier's on the purchase, an expense into
   Expenses, the rest as an entry. A line whose entry is cancelled later stands under To settle again.
 - **Done**: what each line is; "Take back" undoes exactly what the line wrote.
