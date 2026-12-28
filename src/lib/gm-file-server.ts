@@ -38,6 +38,7 @@ export async function fileFacts(me: { id: string; token?: string }): Promise<Fil
     count(`biz_records?owner_id=eq.${id}&kind=eq.doc&select=id`),
     soft(rest<{ title: string; day: string | null }[]>(`biz_records?owner_id=eq.${id}&kind=eq.doc&day=lte.${soon}&select=title,day&order=day.asc&limit=10`)),
   ]);
+  if (!inputs) throw new Error("the owner's details could not be read");   // never a file that says "nothing is known yet"
   const s = inputs.setup, f = inputs.facts;
   const cards = cardRows?.ok && Array.isArray(cardRows.data) ? cardRows.data : null;
   const live = cards?.find((c) => c.active !== false && !!c.data?.site?.enabled && !isThinCard({ ...c.data, id: c.id } as Card)) ?? null;

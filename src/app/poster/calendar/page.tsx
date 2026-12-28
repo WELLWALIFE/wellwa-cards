@@ -96,13 +96,15 @@ export default function CalendarPage() {
   useEffect(() => { (async () => {
     // replace, not push: Back from the login / set-up screen must not land here and bounce straight back to it.
     if (!(await isLoggedIn())) { router.replace("/login?next=/poster/calendar"); return; }
-    const r = await api<{ profiles: Profile[] }>("/api/poster/profiles"); const list = r.data.profiles ?? [];
+    const r = await api<{ profiles: Profile[] }>("/api/poster/profiles").catch(() => null);
+    if (!r?.ok) { setLoadErr(hi ? "Plan नहीं खुल पाया। फिर से कोशिश करें।" : "Could not open the plan. Please try again."); return; }
+    const list = r.data.profiles ?? [];
     const p = list.find((x) => x.id === currentProfileId()) ?? list.find((x) => x.is_default) ?? list[0];
     if (!p) { router.replace("/poster/onboard"); return; }
     setProfile(p); load(p, month);
     api<{ brand?: BrandSnapshot }>(`/api/poster/brand?profile=${p.id}`).then((b) => { if (b.ok && b.data.brand) setBrand(b.data.brand); }).catch(() => {});
     try { if (new URLSearchParams(window.location.search).get("plan") === "1") setPlanOpen(true); } catch { /* */ }
-  })(); }, [router, load, month]);
+  })(); }, [router, load, month, hi]);
 
   const byDate = useMemo(() => Object.fromEntries((data?.entries ?? []).map((e) => [e.for_date, e])) as Record<string, Entry>, [data]);
   const posterOf = useMemo(() => Object.fromEntries((data?.posters ?? []).map((p) => [p.for_date, p.url])) as Record<string, string>, [data]);

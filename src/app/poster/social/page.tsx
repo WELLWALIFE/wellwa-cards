@@ -101,6 +101,7 @@ function SocialTabInner() {
     setBusy("post"); say("", "");
     try {
       const pr = await api<{ profiles: Profile[] }>("/api/poster/profiles");
+      if (!pr.ok) { say("post", t.error); return; }
       const plist = pr.data.profiles ?? []; const p = plist.find((x) => x.id === currentProfileId()) ?? plist.find((x) => x.is_default) ?? plist[0];
       if (!p) { router.push("/poster/onboard"); return; }
       const td = await api<{ poster?: Poster; theme?: { hi: string } }>(`/api/poster/today?profile=${p.id}`);

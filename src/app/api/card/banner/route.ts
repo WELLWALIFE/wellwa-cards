@@ -12,7 +12,7 @@ import { claim, currentJob, jobView, startJob, touch, type CardJob } from "@/lib
 import { notify } from "@/lib/notify";
 import { restAsService, userFromRequest, posterQuota } from "@/lib/poster-server";
 import { myCard } from "@/lib/site-server";
-import { loadCardInputs, saveFacts } from "@/lib/card-inputs";
+import { DETAILS_NOT_READ, changeFacts, loadCardInputs } from "@/lib/card-inputs";
 import { referenceImages, IMG_MODEL } from "@/lib/media/ai-image";
 import { logImages } from "@/lib/ai-usage";
 import { bannerFocus } from "@/lib/media/photo-focus";
@@ -65,6 +65,8 @@ export async function POST(request: Request) {
   if (running?.state === "running") return NextResponse.json({ ...jobView(running), joined: true }, { status: 202 });
 
   const inputs = await loadCardInputs(me);
+  // Without them nobody knows whether the owner has a banner of their own: nothing is painted and nothing charged.
+  if (!inputs) return NextResponse.json({ error: DETAILS_NOT_READ }, { status: 503 });
   const { setup, facts } = inputs;
   const data = row.data as Card;
   const again = b.again === true;
@@ -116,7 +118,8 @@ export async function POST(request: Request) {
     const next: Card = { ...cur, coverUrl: banner, site, pages };
     const r = await restAsService(`cards?id=eq.${row.id}&owner_id=eq.${me.id}`, { method: "PATCH", body: JSON.stringify({ data: next }) });
     if (!r.ok) { await refund?.().catch(() => undefined); return { status: 500, body: { error: "The banner was made but could not be put on your website. Please try again." } }; }
-    if (inputs.profileId) await saveFacts(me.id, inputs.profileId, { ...facts, bannerUrl: banner, photos: [...facts.photos, ...gallery].slice(0, MAX_GALLERY_PHOTOS) }).catch(() => undefined);
+    // Into the details as they stand now: painting took a minute or more.
+    await changeFacts(me.id, (now) => ({ ...now, bannerUrl: banner, photos: [...now.photos, ...gallery].slice(0, MAX_GALLERY_PHOTOS) })).catch(() => undefined);
     return { status: 200, body: { ok: true, banner, gallery, prev, cardId: row.id, username: cur.username } };
   }, async (j: CardJob) => {
     if (Date.now() - j.seenAt < 20_000) return;

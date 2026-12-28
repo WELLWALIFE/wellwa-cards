@@ -8,7 +8,7 @@
 // The account is stamped data_cleared_at so the owner's phone drops its own copies of the old answers.
 import { SUPA_URL } from "@/lib/admin-guard";
 import { forgetJob } from "@/lib/card-jobs";
-import { loadSavedFacts, saveFacts } from "@/lib/card-inputs";
+import { changeFacts } from "@/lib/card-inputs";
 
 // [table, owner column] — in an order where nothing is still pointed at when it goes (cards cascade their own rows).
 const TABLES: [string, string][] = [
@@ -124,14 +124,16 @@ export async function freshStartMember(id: string, h: Record<string, string>, us
     else if (r.status !== 404) cleared.poster_products = `failed ${r.status}`;
   }
   try {
-    const saved = await loadSavedFacts(id);
-    const f = saved.facts;
-    const pictures = f.photos.length + (f.bannerUrl ? 1 : 0);
-    if (saved.profileId && (f.style || f.primaryCardId || pictures || f.hidden.length)) {
+    let reset = false, pictures = 0;
+    const r = await changeFacts(id, (f) => {
+      pictures = f.photos.length + (f.bannerUrl ? 1 : 0); reset = !!(f.style || f.primaryCardId || pictures || f.hidden.length);
+      if (!reset) return f;
       const { style: _s, ...rest } = f; void _s;
-      if (await saveFacts(id, saved.profileId, { ...rest, primaryCardId: "", photos: [], bannerUrl: "", hidden: [] })) { cleared.design = "reset"; if (pictures) cleared.photos = pictures; }
-      else cleared.design = "failed";
-    }
+      return { ...rest, primaryCardId: "", photos: [], bannerUrl: "", hidden: [] };
+    });
+    // Without a profile there is nothing to take off; not read or not written is a failure, and the panel says so.
+    if (!r.ok) { if (r.why !== "no-profile") cleared.design = "failed"; }
+    else if (reset) { cleared.design = "reset"; if (pictures) cleared.photos = pictures; }
   } catch { cleared.design = "failed"; }
   // The firm's name and its trade go too (owner, 9 Dec 2026: "firm ka name aur category bhi hatani chahiye, fresh karne par"): the owner
   // types / picks them again on "Your business". The address, city, map, about and the rest of the business stay.

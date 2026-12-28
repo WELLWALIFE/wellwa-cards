@@ -59,6 +59,7 @@ export default function BrandSetupPage() {
     if (!(await isLoggedIn())) { router.replace("/login?next=/poster/brand/setup"); return; }
     try {
       const r = await api<{ profiles: Profile[] }>("/api/poster/profiles");
+      if (!r.ok) { setLoadErr(hi ? "Brand नहीं खुल पाया।" : "Could not open the brand."); return; }
       const list = r.data.profiles ?? [];
       const p = list.find((x) => x.id === currentProfileId()) ?? list.find((x) => x.is_default) ?? list[0];
       if (!p) { router.replace("/poster/onboard"); return; }
@@ -100,7 +101,7 @@ export default function BrandSetupPage() {
   async function save(thenPlan: boolean) {
     if (!b || !profile) return;
     if (!b.name.trim()) { setSaveMsg(hi ? "Business का नाम लिखें।" : "Write the business name."); return; }
-    setSaving(true); setSaveMsg("");
+    setSaving(true); setSaveMsg(""); setSaved(false);
     try {
       const r = await api<{ brand?: BrandSnapshot; error?: string }>("/api/poster/brand", { method: "POST", json: {
         profile: profile.id, name: b.name, tagline: b.tagline, city: b.city, category: b.category, lang: b.lang, logo_url: b.logo_url,

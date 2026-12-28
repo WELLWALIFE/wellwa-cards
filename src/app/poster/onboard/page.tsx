@@ -423,6 +423,8 @@ function Onboard() {
         api<FactsResponse>("/api/card/facts").catch(() => null),
         fetchMyCardsStrict().catch(() => []),
       ]);
+      // Not read is not "nothing there" (28 Dec 2026): the walk made a second profile, or sent its empty boxes over what is saved.
+      if (!prof.ok || !fr?.ok) { setLoadErr("read"); setLoading(false); return; }
       const meta = (data.user?.user_metadata ?? {}) as { display_name?: string; full_name?: string; phone?: string; photo_url?: string; contact_email?: string; business?: Business; whatsapp?: string; home_city?: string; you_done_at?: string; also_shubhora?: boolean | null; primaryCardId?: string; associate_id?: string };
       setUid(data.user?.id ?? "");
       // A Fresh start not walked yet (lib/fresh-start.ts, owner 9 Dec 2026: "firm ka name aur category bhi hatani chahiye"): the firm's name
@@ -1913,7 +1915,7 @@ function Onboard() {
   if (loading) return <div className="py-24 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   if (loadErr) return (
     <div className="py-24 grid place-items-center">
-      <button type="button" onClick={load} className="rounded-2xl border border-border px-5 py-3.5 text-sm font-semibold">{T("No internet — tap to try again", "Internet नहीं है — दोबारा try करने के लिए दबाएँ")}</button>
+      <button type="button" onClick={load} className="rounded-2xl border border-border px-5 py-3.5 text-sm font-semibold">{loadErr === "read" ? T("Your details could not be read just now — tap to try again", "आपकी जानकारी अभी नहीं पढ़ पाए — दोबारा try करने के लिए दबाएँ") : T("No internet — tap to try again", "Internet नहीं है — दोबारा try करने के लिए दबाएँ")}</button>
     </div>
   );
 

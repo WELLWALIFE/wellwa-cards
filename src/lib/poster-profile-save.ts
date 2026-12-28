@@ -82,7 +82,10 @@ export async function saveProfile(me: { id: string; token: string }, b: Record<s
   if (!row.name) return { ok: false, error: "Name is required." };
   const id = typeof b.id === "string" && /^[0-9a-f-]{36}$/i.test(b.id) ? b.id : null;
   // As it stood before this save (read before the default is moved): the business details follow what changed.
-  const was = id ? (await restAsUser<(PosterProfile & { layout: Record<string, unknown> | null })[]>(me.token, `poster_profiles?id=eq.${id}&user_id=eq.${me.id}&select=*`)).data?.[0] ?? null : null;
+  const stood = id ? await restAsUser<(PosterProfile & { layout: Record<string, unknown> | null })[]>(me.token, `poster_profiles?id=eq.${id}&user_id=eq.${me.id}&select=*`).catch(() => null) : null;
+  // Not read is not "gone": the brand's own choices (below) would be written away.
+  if (id && !stood?.ok) return { ok: false, error: "Could not save the profile." };
+  const was = stood?.data?.[0] ?? null;
   // Only one default per user.
   if (row.is_default) await restAsUser(me.token, `poster_profiles?user_id=eq.${me.id}`, { method: "PATCH", body: JSON.stringify({ is_default: false }) });
   // The brand's own choices (tone, who buys, colours — /poster/brand/setup) are kept when a screen saves the profile from an older

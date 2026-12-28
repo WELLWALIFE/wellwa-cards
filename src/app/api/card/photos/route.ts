@@ -20,11 +20,11 @@ import { albumIdeas } from "@/lib/album-ideas";
 import { rateLimited } from "@/lib/api-security";
 import { restAsService, userFromRequest } from "@/lib/poster-server";
 import { myCard } from "@/lib/site-server";
-import { loadCardInputs, saveFacts } from "@/lib/card-inputs";
+import { DETAILS_NOT_READ, changeFacts, loadCardInputs } from "@/lib/card-inputs";
 import { slotImage, IMG_MODEL } from "@/lib/media/ai-image";
 import { logImages } from "@/lib/ai-usage";
 import { bannerFocus } from "@/lib/media/photo-focus";
-import { MAX_GALLERY_PHOTOS, MAX_GALLERY_VIDEOS } from "@/lib/card-facts";
+import { MAX_GALLERY_PHOTOS, MAX_GALLERY_VIDEOS, type CardFacts } from "@/lib/card-facts";
 import { albumName, cleanAlbum, galleryInput, galleryOldFirst, sameAlbum } from "@/lib/gallery-programs";
 import { SITE_PALETTES } from "@/lib/site-style";
 import { SITE_BANNER_SIZE } from "@/lib/site-banner";
@@ -272,7 +272,6 @@ export async function POST(request: Request) {
   let refund: null | (() => Promise<unknown>) = null;   // set once the credit is taken; the catch below gives it back
   try {
 
-  const inputs = await loadCardInputs(me);
   let next: Card | null = null;
   let newUrl = "";
 
@@ -327,6 +326,8 @@ export async function POST(request: Request) {
     if (!slot && galleryCount >= MAX_GALLERY_PHOTOS) return NextResponse.json({ error: `The gallery holds ${MAX_GALLERY_PHOTOS} photos.` }, { status: 400 });
     if (slot && !isBanner(slot) && !urlOf(card, slot)) return NextResponse.json({ error: "That picture is not on the website." }, { status: 400 });
     if (slot && slotsOf(card).find((x) => x.id === slot)?.video) return NextResponse.json({ error: "A video cannot be made by AI. Remove it and add a photo." }, { status: 400 });
+    const inputs = await loadCardInputs(me);
+    if (!inputs) return NextResponse.json({ error: DETAILS_NOT_READ }, { status: 503 });
     // One credit a picture (owner's call, 4 Oct 2026), taken before anything runs and given back when nothing comes out.
     const ref = `photo-${me.id.slice(0, 8)}-${randomUUID()}`;
     const spend = await restAsService("rpc/spend_credits", { method: "POST", body: JSON.stringify({ p_user: me.id, p_amount: 1, p_reason: "site-photo-ai", p_ref: ref }) });
@@ -354,15 +355,14 @@ export async function POST(request: Request) {
 
   // The facts keep what the website shows, so the next build starts from it.
   // The card's own banner is not a website fact (a rebuild keeps an owner's own card cover by itself, lib/card-facts.ts).
-  if (inputs.profileId && action !== "group" && action !== "video" && action !== "album" && action !== "album-remove" && action !== "order" && action !== "cover" && slot !== "cardbanner" && !(slideNo(slot) > 0)) {
-    const f = inputs.facts;
+  if (action !== "group" && action !== "video" && action !== "album" && action !== "album-remove" && action !== "order" && action !== "cover" && slot !== "cardbanner" && !(slideNo(slot) > 0)) {
     const old = slot ? urlOf(card, slot) : "";
-    const facts = slot === "banner" || slot === "sitebanner" || slot === "slide:0"
+    const put = (f: CardFacts): CardFacts => slot === "banner" || slot === "sitebanner" || slot === "slide:0"
       ? { ...f, bannerUrl: newUrl || f.bannerUrl }
       : action === "remove" ? { ...f, photos: f.photos.filter((u) => u !== old) }
       : action === "replace" || (action === "ai" && slot) ? { ...f, photos: f.photos.includes(old) ? f.photos.map((u) => (u === old ? newUrl : u)) : [...f.photos, newUrl].slice(0, MAX_GALLERY_PHOTOS) }
       : { ...f, photos: [...f.photos, newUrl].slice(0, MAX_GALLERY_PHOTOS) };
-    if (slot.startsWith("about:")) { /* the About picture is not a fact */ } else await saveFacts(me.id, inputs.profileId, facts).catch(() => undefined);
+    if (slot.startsWith("about:")) { /* the About picture is not a fact */ } else await changeFacts(me.id, put).catch(() => undefined);
   }
   return NextResponse.json({ ok: true, url: newUrl, slots: slotsOf(next, scope), albums: albumsOf(next), oldFirst: oldFirstOf(next) });
   } catch {

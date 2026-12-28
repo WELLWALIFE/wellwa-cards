@@ -14,9 +14,11 @@ import type { Card } from "@/lib/types";
 export type TemplatePreview = { card: TemplateCard; /** Which design of the trade this is, and how many there are ("See another design"). */ template: { key: string; n: number; of: number } };
 
 /** The preview of this account in the n-th of the designs shown before the payment (0 = the first; it goes round): the first three of the
- *  twelve of its work (lib/card-designs.ts), so the number is the same one they find after the payment. Null = the set-up is not filled. */
+ *  twelve of its work (lib/card-designs.ts), so the number is the same one they find after the payment. Null = the set-up is not filled,
+ *  or could not be read. */
 export async function templatePreview(me: { id: string; token: string; email?: string }, n = 0): Promise<TemplatePreview | null> {
   const inputs = await loadCardInputs(me);
+  if (!inputs) return null;
   const { setup, facts } = inputs;
   if (!setup.business && !setup.person) return null;
   const tpl = fullTemplate(setup.category);

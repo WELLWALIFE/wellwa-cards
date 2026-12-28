@@ -10,6 +10,7 @@ import { serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
 import { categoryOf } from "@/lib/poster-categories";
 import { logoColor } from "@/lib/media/logo-color";
 import { loadSavedFacts } from "@/lib/card-inputs";
+import type { CardFacts } from "@/lib/card-facts";
 import { FOCUS, DEFAULT_FOCUS, TONES, HEX6, clampStr, cleanBrief, cleanTags, type BrandSnapshot, type DayBrief, type DayKind } from "@/lib/brand-plan";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -20,6 +21,8 @@ type ProfileRow = { id: string; user_id: string; name: string; tagline: string |
 const LANG_NAME: Record<string, string> = { hi: "Hindi (Devanagari script)", en: "English", hinglish: "Hinglish (Hindi written in Roman letters, simple words)", mr: "Marathi", gu: "Gujarati", pa: "Punjabi (Gurmukhi)", bn: "Bengali", ta: "Tamil", te: "Telugu", kn: "Kannada", ml: "Malayalam", or: "Odia" };
 export const langName = (l: string) => LANG_NAME[l] ?? LANG_NAME.hi;
 
+/** The photos the brand screen shows: the website's banner and its first photos, twelve in all, each once. */
+export const brandPhotos = (f: Pick<CardFacts, "bannerUrl" | "photos">): string[] => [...new Set([f.bannerUrl, ...f.photos])].filter(Boolean).slice(0, 12);
 /** What the plan and the captions know about the business: the profile + the account's business + the card's photos. */
 export async function brandSnapshot(userId: string, profileId: string): Promise<BrandSnapshot | null> {
   const p = (await restAsService<ProfileRow[]>(`poster_profiles?id=eq.${profileId}&user_id=eq.${userId}&select=id,user_id,name,tagline,logo_url,lang,city,category,layout`)).data?.[0];
@@ -30,14 +33,13 @@ export async function brandSnapshot(userId: string, profileId: string): Promise<
     const r = await fetch(`${SUPA_URL}/auth/v1/admin/users/${userId}`, { headers: serviceHeaders(), cache: "no-store" });
     if (r.ok) biz = ((await r.json())?.user_metadata?.business ?? {}) as typeof biz;
   } catch { /* the account's business is a nicety here */ }
-  let photos: string[] = [];
-  try { const f = await loadSavedFacts(userId); photos = [...(f.facts.bannerUrl ? [f.facts.bannerUrl] : []), ...(Array.isArray(f.facts.photos) ? f.facts.photos : [])].filter(Boolean).slice(0, 12); } catch { /* none */ }
+  const saved = await loadSavedFacts(userId);
   const usps = (Array.isArray(L.usps) ? L.usps : []).map((u) => (typeof u === "string" ? u : "")).filter(Boolean);
   return {
     profileId: p.id, name: p.name, tagline: p.tagline ?? "", logo_url: p.logo_url ?? "", lang: p.lang || "hi", category: p.category || biz.category || "", city: p.city || biz.city || "",
     accent: HEX6.test(String(L.accent ?? "")) ? String(L.accent) : "", palette: (Array.isArray(L.palette) ? L.palette : []).map(String).filter((h) => HEX6.test(h)).slice(0, 3),
     tone: (Array.isArray(L.tone) ? L.tone : []).map(String).filter((t) => TONES.some((x) => x.key === t)).slice(0, 3), audience: clampStr(L.audience, 120), usps,
-    website: String(biz.website ?? ""), about: clampStr(biz.about, 400), photos,
+    website: String(biz.website ?? ""), about: clampStr(biz.about, 400), photos: saved ? brandPhotos(saved.facts) : [], ...(saved ? {} : { photosUnread: true as const }),
   };
 }
 
