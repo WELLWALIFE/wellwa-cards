@@ -86,7 +86,7 @@ export type Facts = {
   /** value of the goods at the end of a day (lib/books-stock.ts, or the figure the owner confirmed) */ stockAt?: (day: string) => number;
 };
 export type Books = {
-  setup: BookSetup; today: string; entries: Entry[]; /** on the morning of `begin`; adds up to zero */ opening: Line[];
+  setup: BookSetup; today: string; entries: Entry[]; /** on the morning of `begin`; adds up to zero */ opening: Line[]; /** papers of before the first day: what people owed from them is in `opening` */ before: Entry[];
   accs: Map<string, Acc>; parties: Record<PartySide, Map<string, Party>>; /** the person a paper belongs to, as the books found it from all papers together */ keyOf: Record<PartySide, PartyBook["keyOf"]>; partners: { key: string; share: number }[]; stockAt: (day: string) => number;
 };
 
@@ -299,7 +299,7 @@ export function buildBooks(f: Facts): Books {
   put(isOwn(s.entity) ? "capital" : "open_diff", -left);
   const opening = [...open].filter(([, p]) => p !== 0).map(([k, p]) => { const [a, party] = k.split("\n"); return L(a, p, party || undefined); });
   const partners = f.accounts.filter((a) => a.kind === "partner").map((a) => ({ key: `partner:${a.id}`, share: Math.max(0, Number((a.data as unknown as PartnerData).share) || 0) }));
-  return { setup: s, today, entries: out.filter((e) => e.day >= s.begin).sort(byDay), opening, accs, parties: { c: buyers.all, s: sellers.all, e: workers.all }, keyOf: { c: buyers.keyOf, s: sellers.keyOf, e: workers.keyOf }, partners, stockAt };
+  return { setup: s, today, entries: out.filter((e) => e.day >= s.begin).sort(byDay), opening, before: out.filter((e) => e.day < s.begin).sort(byDay), accs, parties: { c: buyers.all, s: sellers.all, e: workers.all }, keyOf: { c: buyers.keyOf, s: sellers.keyOf, e: workers.keyOf }, partners, stockAt };
 }
 
 /** The financial year of a day, as far as the books go back. */

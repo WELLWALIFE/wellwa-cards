@@ -1,13 +1,14 @@
-// The books (lib/books.ts) as statements: profit and loss, balance sheet, and why the profit here is not the one of the profit report.
-// Pure. Money in paise; every balance sheet adds up because the books do. Tested in books.test.mjs.
-import { accOf, balancesOn, balOf, between, fyRangeOf, GROUPS, isFirm, isOwn, isPl, partyName, profitIn, putLine, shareOut, sideOf, stockLines, type Acc, type Bal, type Books, type Facts, type GroupKey, type Say } from "@/lib/books";
+// What the statements of the books are made of: the profit and loss of any days, how everything stands in the evening of a day, where the
+// capital came from, and why the profit here is not the one of the profit report. The balance sheet itself, in the layout of the law, is
+// lib/books-final.ts. Pure. Money in paise. Tested in books.test.mjs.
+import { accOf, balancesOn, balOf, between, isFirm, isOwn, isPl, putLine, shareOut, stockLines, type Acc, type Bal, type Books, type Facts, type GroupKey, type Say } from "@/lib/books";
 import { addDays, fyOf, fyStart } from "@/lib/books-assets";
 import type { StockBook } from "@/lib/books-stock";
 import { istDate } from "@/lib/jewellery-reports";
 import { billInputOf, billTotals } from "@/lib/mobile";
 
 /** One line of a statement. `acc` (and `party`) open its page. */
-export type Row = Say & { p: number; acc?: string; party?: string; /** lines inside it */ sub?: Row[] };
+export type Row = Say & { p: number; acc?: string; party?: string; /** lines inside it */ sub?: Row[]; /** what a line of the capital is: the same in every year */ k?: string };
 const row = (a: Acc, p: number): Row => ({ en: a.en, hi: a.hi, p, acc: a.key });
 const sum = (rows: Row[]) => rows.reduce((a, r) => a + r.p, 0);
 const word = (en: string, hi: string, p: number, sub?: Row[]): Row => ({ en, hi, p, ...(sub?.length ? { sub } : {}) });
@@ -35,10 +36,8 @@ export function profitLoss(b: Books, from0: string, to: string): ProfitLoss {
   return { from, to, open, close, sales, purchases, direct, gross, income, costs, net, tax, after: net - tax };
 }
 
-/* ---------------- balance sheet ---------------- */
+/* ---------------- how it stands on a day ---------------- */
 
-export type Part = Say & { key: string; rows: Row[]; p: number };
-export type Sheet = { day: string; from: string; /** what the business owes, and to whom it belongs */ owes: Part[]; /** what it has */ has: Part[]; total: number; /** always 0: the books balance */ diff: number; profit: number };
 /** How everything stands in the evening of a day, the goods counted in and the year's profit still in its own accounts. */
 export function standingOn(b: Books, day: string): Bal {
   const start = fyStart(fyOf(day)), out = balancesOn(b, start < b.setup.begin ? b.setup.begin : start);
@@ -46,17 +45,11 @@ export function standingOn(b: Books, day: string): Bal {
   for (const l of stockLines(b, out, day)) putLine(out, l);
   return out;
 }
-/** A person's page can stand on either side: a customer who paid in advance is somebody the shop owes. */
-export function split(b: Books, bal: Bal, key: string): { has: Row[]; owes: Row[] } {
-  const has: Row[] = [], owes: Row[] = [];
-  for (const [party, v] of bal.get(key) ?? []) { if (!v) continue; const r: Row = { en: partyName(b, key, party, false), hi: partyName(b, key, party, true), p: Math.abs(v), acc: key, party }; (v > 0 ? has : owes).push(r); }
-  const big = (x: Row, y: Row) => y.p - x.p; return { has: has.sort(big), owes: owes.sort(big) };
-}
 /** Where the capital came from: what it was, what was put in, the profit, what was taken out. */
 export function capitalRows(b: Books, day: string, profit: number): Row[] {
   const start = fyStart(fyOf(day)), from = start < b.setup.begin ? b.setup.begin : start, open = balancesOn(b, from), list = between(b, from, day);
   const moves = (key: string) => { let put = 0, took = 0, work = 0; for (const e of list) for (const l of e.lines) if (l.acc === key) { if (l.p > 0) took += l.p; else if (e.lines.some((x) => x.acc === "partner_salary" || x.acc === "partner_interest")) work -= l.p; else put -= l.p; } return { put, took, work }; };
-  const four = (was: number, put: number, gain: number, took: number, work = 0): Row[] => [word("At the start", "शुरू में", was), word("Money put in", "जो पैसा लगाया", put), word("Salary and interest", "तनख़्वाह और ब्याज", work), word(gain < 0 ? "Loss of the year" : "Profit of the year", gain < 0 ? "इस साल का नुक़सान" : "इस साल का मुनाफ़ा", gain), word("Taken out", "जो निकाला", -took)].filter((r, i) => r.p || i === 0);
+  const four = (was: number, put: number, gain: number, took: number, work = 0): Row[] => ([["start", word("At the start", "शुरू में", was)], ["put", word("Money put in", "जो पैसा लगाया", put)], ["work", word("Salary and interest", "तनख़्वाह और ब्याज", work)], ["gain", word(gain < 0 ? "Loss of the year" : "Profit of the year", gain < 0 ? "इस साल का नुक़सान" : "इस साल का मुनाफ़ा", gain)], ["took", word("Taken out", "जो निकाला", -took)]] as [string, Row][]).map(([k, r]) => ({ ...r, k })).filter((r) => r.p || r.k === "start");
   if (isOwn(b.setup.entity)) {
     const m = moves("capital"), d = moves("drawings"), sub = four(-balOf(open, "capital") - balOf(open, "drawings"), m.put, profit, m.took + d.took - d.put); return [{ ...word("Owner's capital", "मालिक की पूँजी", sum(sub), sub), acc: "capital" }];
   }
@@ -65,26 +58,6 @@ export function capitalRows(b: Books, day: string, profit: number): Row[] {
   const rest = parts.length ? 0 : profit;
   for (const k of ["capital", "share_capital", "premium", "reserves", "drawings"]) { const m = moves(k), was = -balOf(open, k), gain = k === "reserves" ? rest : 0; if (was || m.put || m.took || gain) { const a = accOf(b, k), sub = four(was, m.put, gain, m.took); out.push({ en: a.en, hi: a.hi, p: sum(sub), ...(k === "reserves" ? { sub } : {}), acc: k }); } }
   return out;
-}
-export function balanceSheet(b: Books, day: string): Sheet {
-  const bal = standingOn(b, day), profit = profitIn(b, bal), owes: Part[] = [], has: Part[] = [];
-  const part = (to: Part[], key: string, en: string, hi: string, rows: Row[]) => { const r = rows.filter((x) => x.p || x.sub?.length); if (r.length) to.push({ key, en, hi, rows: r, p: sum(r) }); };
-  const one = (g: GroupKey) => [...b.accs.values()].filter((a) => a.g === g && !sideOf(a.key) && balOf(bal, a.key)).map((a) => ({ a, v: balOf(bal, a.key) }));
-  const plus = (g: GroupKey) => one(g).filter((x) => x.v > 0).map((x) => row(x.a, x.v)), minus = (g: GroupKey) => one(g).filter((x) => x.v < 0).map((x) => row(x.a, -x.v));
-  const cust = split(b, bal, "customers"), sup = split(b, bal, "suppliers"), pay = split(b, bal, "salary_pay"), adv = split(b, bal, "staff_adv"), gst = one("gst").reduce((a, x) => a + x.v, 0), gstRows = one("gst").map((x) => row(x.a, x.v)), sus = one("suspense");
-  part(owes, "capital", "Capital", "पूँजी", capitalRows(b, day, profit));
-  part(owes, "loans", "Loans taken", "लिए हुए loan", [...minus("loans"), ...one("bank").filter((x) => x.v < 0).map((x) => ({ ...row(x.a, -x.v), en: `${x.a.en} (overdrawn)`, hi: `${x.a.hi} (bank का उधार)` }))]);
-  part(owes, "creditors", "Suppliers to pay", "सप्लायर को देना", sup.owes);
-  part(owes, "advances", "Advance from customers", "ग्राहकों का advance", cust.owes);
-  part(owes, "payables", "Other money to pay", "बाक़ी देना", [...(pay.owes.length ? [{ ...word("Salary to pay", "देने की salary", sum(pay.owes), pay.owes), acc: "salary_pay" }] : []), ...adv.owes, ...minus("payables"), ...minus("duties"), ...minus("provisions"), ...minus("other_assets"), ...minus("given"), ...minus("tax_assets"), ...minus("deposits"), ...minus("invest"), ...minus("fixed"), ...(gst < 0 ? [word("GST to pay", "देना है GST", -gst, gstRows.map((r) => ({ ...r, p: -r.p })))] : []), ...sus.filter((x) => x.v < 0).map((x) => row(x.a, -x.v))]);
-  part(has, "fixed", "Machines, furniture, vehicles", "मशीन, furniture, गाड़ी", plus("fixed"));
-  part(has, "invest", "Investments and deposits", "निवेश और deposit", [...plus("invest"), ...plus("deposits")]);
-  part(has, "stock", "Stock of goods", "माल का stock", one("stock").map((x) => row(x.a, x.v)));
-  part(has, "debtors", "Customers who owe", "ग्राहकों से लेना", cust.has);
-  part(has, "cash", "Cash and bank", "नक़द और bank", [...one("cash").map((x) => row(x.a, x.v)), ...plus("bank")]);
-  part(has, "other", "Other money to come", "बाक़ी आने वाला पैसा", [...(sup.has.length ? [{ ...word("Advance to suppliers", "सप्लायर को दिया advance", sum(sup.has), sup.has), acc: "suppliers" }] : []), ...(adv.has.length ? [{ ...word("Advance to staff", "Staff को advance", sum(adv.has), adv.has), acc: "staff_adv" }] : []), ...pay.has, ...plus("given"), ...plus("other_assets"), ...plus("tax_assets"), ...plus("payables"), ...plus("duties"), ...plus("provisions"), ...plus("loans"), ...(gst > 0 ? [word("GST credit left", "बचा हुआ GST credit", gst, gstRows)] : []), ...sus.filter((x) => x.v > 0).map((x) => row(x.a, x.v))]);
-  const total = has.reduce((a, x) => a + x.p, 0);
-  return { day, from: fyRangeOf(b, day).from, owes, has, total, diff: total - owes.reduce((a, x) => a + x.p, 0), profit };
 }
 
 /* ---------------- why this profit is not the one of the profit report ---------------- */
@@ -116,4 +89,3 @@ export function explainProfit(b: Books, f: Pick<Facts, "bills" | "expenses" | "s
   for (const [k, p] of rest) { const a = accOf(b, k); why(`acc:${k}`, `${a.en}: not in the profit report`, `${a.hi}: profit report में नहीं है`, p); }
   return { report: taxable - cost - spent, books: pl.net, lines };
 }
-export const groupWord = (g: GroupKey): Say => GROUPS[g];

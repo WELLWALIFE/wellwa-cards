@@ -40,15 +40,15 @@ test("every entry, the opening and every trial balance sum to zero", () => {
   }
 });
 
-test("the balance sheet agrees on every month's end, and the new year opens as the old one closed", () => {
+test("on every month's end what there is and what is owed differ by the profit, and the new year opens as the old one closed", () => {
   for (const { seed, shop, b } of SHOPS) for (const m of months(shop.days.begin, shop.days.to)) {
-    const day = G.monthRange(m).to > shop.days.to ? shop.days.to : G.monthRange(m).to, s = S.balanceSheet(b, day), pl = S.profitLoss(b, A.fyStart(A.fyOf(day)), day);
-    assert.equal(s.diff, 0, `${seed} ${day}`); assert.equal(s.profit, pl.after, `${seed} ${day}`);
-    for (const part of [...s.owes, ...s.has]) for (const r of part.rows) if (r.sub) assert.equal(sumOf(r.sub.map((x) => x.p)), r.p, `${seed} ${day} ${r.en}`);
+    const day = G.monthRange(m).to > shop.days.to ? shop.days.to : G.monthRange(m).to, s = S.standingOn(b, day), pl = S.profitLoss(b, A.fyStart(A.fyOf(day)), day), rows = S.capitalRows(b, day, pl.after); let real = 0, own = 0;
+    for (const [k, v] of s) { const g = B.accOf(b, k).g; for (const x of v.values()) { if (!B.isPl(g)) real += x; if (["capital", "reserves"].includes(g)) own -= x; } }
+    assert.equal(real, pl.after, `${seed} ${day}`); assert.equal(B.profitIn(b, s), pl.after, `${seed} ${day}`); assert.equal(sumOf(rows.map((r) => r.p)), own + pl.after, `${seed} ${day} capital`);
+    for (const r of rows) if (r.sub) assert.equal(sumOf(r.sub.map((x) => x.p)), r.p, `${seed} ${day} ${r.en}`);
     if (day.endsWith("-03-31") && day < shop.days.to) {
-      const next = B.balancesOn(b, A.addDays(day, 1)), has = s.has.find((x) => x.key === "stock")?.p ?? 0; assert.equal(B.balOf(next, "stock"), has);
-      const own = sumOf(s.owes.filter((x) => x.key === "capital").map((x) => x.p)); let now = 0; for (const [k, v] of next) if (["capital", "reserves"].includes(B.accOf(b, k).g)) for (const x of v.values()) now -= x;
-      assert.equal(now, own, `${seed} capital after ${day}`);
+      const next = B.balancesOn(b, A.addDays(day, 1)); assert.equal(B.balOf(next, "stock"), B.balOf(s, "stock")); assert.equal(B.balOf(s, "stock"), b.stockAt(day)); let now = 0; for (const [k, v] of next) if (["capital", "reserves"].includes(B.accOf(b, k).g)) for (const x of v.values()) now -= x;
+      assert.equal(now, sumOf(rows.map((r) => r.p)), `${seed} capital after ${day}`);
     }
   }
 });
@@ -182,6 +182,6 @@ test("a ledger runs from its opening to its close; a person's page is part of it
 
 test("nothing typed, nothing there: quiet empty books", () => {
   const b = B.buildBooks({ setup: B.newSetup("2026-12-28"), stateCode: "", today: "2026-12-28", bills: [], purchases: [], papers: [], expenses: [], jobs: [], slips: [], items: [], accounts: [], vouchers: [], opening: [], moved: {} });
-  assert.equal(b.setup.begin, "2026-04-01"); assert.deepEqual(b.entries, []); assert.deepEqual(b.opening, []); const s = S.balanceSheet(b, "2026-12-28"); assert.equal(s.total, 0); assert.equal(s.diff, 0); assert.equal(S.profitLoss(b, "2026-04-01", "2026-12-28").net, 0); assert.deepEqual(B.trialOf(b, "2026-12-01", "2026-12-31"), []);
+  assert.equal(b.setup.begin, "2026-04-01"); assert.deepEqual(b.entries, []); assert.deepEqual(b.opening, []); assert.equal([...S.standingOn(b, "2026-12-28").values()].flatMap((m) => [...m.values()]).some(Boolean), false); assert.equal(S.profitLoss(b, "2026-04-01", "2026-12-28").net, 0); assert.deepEqual(B.trialOf(b, "2026-12-01", "2026-12-31"), []);
   assert.deepEqual(B.shareOut(100, [1, 1, 1]), [33, 33, 34]); assert.deepEqual(B.shareOut(-100, [6000, 4000]), [-60, -40]); assert.equal(istDate("2026-03-31T19:00:00Z"), "2026-04-01");
 });

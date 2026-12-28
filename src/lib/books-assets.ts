@@ -81,6 +81,7 @@ export type LoanData = {
   emi: number; /** first EMI */ first: string;
   /** what the EMI is paid from, and where the loan's money went (an account of the books; empty = before the books begin) */ from: string; into?: string;
   /** the bank cuts the EMI by itself: the entries come on their days without anybody typing */ auto: boolean; secured: boolean;
+  /** a loan without EMI that need not be paid back within a year */ term?: "long";
 };
 /** The same day in the next months; the 31st becomes the last day of a short month. */
 export function addMonthsTo(day: string, n: number): string {
@@ -115,5 +116,5 @@ export function cleanLoan(v: unknown): LoanData | null {
   const acc = (k: unknown) => (typeof k === "string" && /^[a-z_]+(:[A-Za-z0-9-]{1,40})?$/.test(k) ? k : "");
   const principal = n(x.principal, 1e13); if (!isDay(x.day) || !principal) return null;
   const first = isDay(x.first) ? x.first : addMonthsTo(x.day, 1);
-  return { lender: String(x.lender ?? "").replace(/\s+/g, " ").trim().slice(0, 80), day: x.day, principal, bp: n(x.bp, 10000), emi: n(x.emi, 1e12), first, from: acc(x.from) || "cash", ...(acc(x.into) ? { into: acc(x.into) } : {}), auto: x.auto === true, secured: x.secured === true };
+  return { lender: String(x.lender ?? "").replace(/\s+/g, " ").trim().slice(0, 80), day: x.day, principal, bp: n(x.bp, 10000), emi: n(x.emi, 1e12), first, from: acc(x.from) || "cash", ...(acc(x.into) ? { into: acc(x.into) } : {}), auto: x.auto === true, secured: x.secured === true, ...(x.term === "long" ? { term: "long" as const } : {}) };
 }

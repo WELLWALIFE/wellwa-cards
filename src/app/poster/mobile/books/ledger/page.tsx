@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { BOOKS, BooksShell, drCr, EntryRow, LineLink, listBox, nameIn, PeriodBar, S, thisYear, useBooks, type BooksBase, type Span, type Ui } from "@/components/mobile/books-parts";
+import { FileButtons } from "@/components/mobile/books-files";
 import { dayOf, mainBtn, money, small, tile } from "@/components/mobile/gst-parts";
 import { GROUPS, isPl, type GroupKey } from "@/lib/books-accounts";
 import { isDay } from "@/lib/books-assets";
@@ -23,10 +24,11 @@ function Ledger() {
   const keep = now ? `&from=${now.from}&to=${now.to}` : "", f = find.trim().toLowerCase(), shown = (s: string) => !f || s.toLowerCase().includes(f);
   const title = view === "ledger" ? { en: name ?? "Account", hi: name ?? "खाता" } : view === "day" ? { en: "Day book", hi: "Day book" } : view === "fix" ? { en: "To put right", hi: "ठीक करना है" } : { en: "All accounts", hi: "सारे खाते" };
   return (
-    <BooksShell at="home" title={title} help="booksLedger" x={x}>
+    <BooksShell at={view === "day" || view === "trial" ? "reports" : "home"} title={title} help="booksLedger" x={x}>
       {d && now && (
         <>
           <PeriodBar today={d.today} begin={d.begin} span={now} set={setSpan} ui={ui} />
+          {view !== "fix" && <FileButtons ui={ui} query={`what=${view}${acc ? `&acc=${encodeURIComponent(acc)}` : ""}${party !== null ? `&party=${encodeURIComponent(party)}` : ""}${keep}`} />}
           {l && (
             <>
               {l.who && <Link href={`${BOOKS}/ledger?acc=${encodeURIComponent(l.acc)}${keep}${amp}`} className="inline-flex min-h-10 items-center text-sm font-semibold text-brand-ink underline">{T("All of", "सारे")}: {S(l.name, hi)}</Link>}

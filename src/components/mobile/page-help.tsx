@@ -87,6 +87,12 @@ const HELP: Record<string, Help> = {
     ["The same statement twice does no harm: lines that are here already are not added again.", "वही statement दो बार जोड़ने से कुछ नहीं बिगड़ता: जो lines पहले से हैं, वे दोबारा नहीं जुड़तीं।"],
     ["“Compare” shows every reason why the bank and your books differ.", "“मिलान” में दिखता है कि bank और हिसाब में फ़र्क़ किस-किस वजह से है।"],
   ] },
+  booksReports: { en: "Statements and files for your CA", hi: "CA के लिए reports और files", steps: [
+    ["Profit and loss and the balance sheet stand in the layout your CA works with, last year beside this year.", "मुनाफ़ा-नुक़सान और balance sheet उसी तरीक़े में हैं जिसमें CA काम करता है, इस साल के साथ पिछला साल।"],
+    ["Tap a line to see the accounts it is made of. Tap an account to see its entries.", "Line दबाएँ तो दिखेगा कि वह किन खातों से बनी है। खाता दबाएँ तो उसकी entry खुलेंगी।"],
+    ["After 31 March count the goods in the shop and write their value under “Goods in the shop”.", "31 मार्च के बाद दुकान का माल गिनें और उसकी क़ीमत “दुकान का माल” में लिखें।"],
+    ["PDF and Excel are in English, so that your CA, the bank and the tax office can read them.", "PDF और Excel English में हैं, ताकि CA, bank और tax office पढ़ सकें।"],
+  ] },
   booksDues: { en: "Still to pay", hi: "देना बाक़ी", steps: [
     ["Tap a supplier to see the open bills. Write the payment there and the oldest bill is paid first.", "सप्लायर दबाएँ तो बाक़ी बिल दिखेंगे। Payment वहीं लिखें, पुराना बिल पहले चुकेगा।"],
     ["Write the days of credit once: the page then says by when to pay.", "उधार के दिन एक बार लिखें: फिर page बताएगा कि कब तक देना है।"],

@@ -34,6 +34,7 @@ a difference to be put right.
 - `/poster/mobile/books/entry` one entry with its two sides; its bank account or its head can be put right. New: money in, money out, cash ↔ bank,
   journal. A customer's money is written on the open bills, a supplier's on the purchases, an expense into Expenses.
 - `/poster/mobile/books/bank` **Bank** (step 2, below).
+- `/poster/mobile/books/reports` **Reports** (step 3, below).
 - `/poster/mobile/books/dues` suppliers with open bills and days of credit, cheques with a date, salaries and loans.
 - `/poster/mobile/books/setup` the first day, bank accounts, loans, machines, partners, own accounts, PAN and TAN.
 
@@ -59,12 +60,45 @@ the books unseen. The file itself is not kept, only its lines. A line that is he
 Not done on purpose: GST inside bank charges is not taken as credit (it needs the bank's GST invoice); a salary paid by bank is first marked as
 paid on the slip, then the line finds it.
 
+### Reports
+
+One list; `?r=` opens one report, for a year (1 April to 31 March) and up to a day of it.
+
+- **Profit and loss** and **Balance sheet**, last year beside this year, in whole rupees. A company has every line of Schedule III, Division I of the
+  Companies Act (empty lines only when asked for on the screen, always in the PDF); one owner, HUF, firm and LLP have the formats of the ICAI's
+  guidance notes, with only the lines that carry a figure. A line opens into its accounts, an account into its entries. An account that belongs on
+  another line can be put there; this is kept, for the PDF and Excel too. "Not final yet" says what stops the figures from being the last ones: the
+  year still runs, money not sorted, opening balances that do not agree, cash below zero, a partner without a share.
+- **Why this is not the profit of the profit report**: every reason with its amount, to the paisa.
+- **Last year's figures** are asked once, for the year before the books in the app, to stand beside the first year.
+- **Cash book, bank book, any account, day book, trial balance** are the pages of `/ledger`; each has PDF and Excel for the days chosen there.
+- **Customers and suppliers by age** (from the bill's date; money without a bill's name goes to the oldest bill), **goods at cost**, **machines and
+  depreciation**. After 31 March the value of the goods can be written as they were counted: balance sheet, profit and the next year then use it.
+- **Files for Tally**: 1. the accounts with the opening balances of the year, 2. the entries of the chosen days, every customer and supplier as an
+  account of its own. The older file with sales only (Reports of the shop) is as it was.
+
+| Figure | Where it comes from |
+|---|---|
+| Goods at the end | the item list counted back to the day: counted goods first in, first out, goods with an IMEI each at its own cost, without the GST taken as credit; or the value counted on 31 March |
+| Depreciation | per machine: income-tax rate on the value left, or the years of the Companies Act (`books-law.ts`); it is written on 31 March or on the day of sale, so a running year has none yet |
+| Loans within a year / later | from the plan of the EMIs; a loan without EMI as chosen in Settings ("within a year, or whenever they ask" / "later") |
+| Micro and small suppliers | from the mark on the supplier (comes with the TDS step) |
+| Earnings per share | empty until the shares are entered (company step) |
+| Money the owner of a company took out | a short-term loan given by the company, never less capital: the CA has to look at it |
+
+The files are in English. The PDF of a year has the balance sheet, profit and loss, note 1 (how the accounts are made), the notes, depreciation and
+both lists by age; under both statements are empty places for the signatures of the business and of the CA. For a company the amounts stand in
+hundreds (thousands or lakhs can be chosen), for others in whole rupees; Excel has every amount to the paisa. Rounded figures still add up: the
+rest goes to the largest lines, never into the profit or the opening capital.
+
 Who may open them: the owner; a person of the shop with the rights "reports" and "cost price" may look; with "expenses" also write.
 
 ## Code
 
 `src/lib/books.ts` (engine) with `books-accounts.ts` (accounts), `books-assets.ts` (loans, depreciation, years), `books-stock.ts` (stock on a day),
-`books-statements.ts`, `books-setup.ts` (what may be saved), `sheet-read.ts` (CSV, XLS, XLSX and what banks call Excel), `books-bank-read.ts` (a
+`books-statements.ts`, `books-final.ts` (balance sheet and profit and loss in the official layouts), `books-ages.ts` (dues by age),
+`books-report.ts` (every list as one table: the screen, the PDF and Excel are drawn from it), `books-print.ts` (PDF and Excel), `books-tally.ts`,
+`books-file-server.ts`, `books-setup.ts` (what may be saved), `sheet-read.ts` (CSV, XLS, XLSX and what banks call Excel), `books-bank-read.ts` (a
 statement's columns and lines), `books-bank.ts` (proposals, reconciliation), `books-bank-view.ts`, `books-bank-server.ts`, `books-view.ts` and `books-words.ts` (as the screens show it), `books-law.ts` (**every
 rate, limit, form number and date of law, with its source**), `books-server.ts` and `books-money.ts` (database), `src/app/api/mobile/books/`.
 Tests: `src/lib/books*.test.mjs` on a made-up shop (`books-sample.mjs`) and a database in memory made from the migrations (`books-db.mjs`).
@@ -80,8 +114,19 @@ Excel, web pages named .xls); real workbooks of other kinds were read and compar
 lines 83% were called clear and every one of these was right. Reading in twice, at the same moment too, adds nothing; two taps write once; taking
 everything back leaves the same balances as before (also in a real Postgres).
 
+Statements: on made-up businesses of all five kinds and in every unit both sides of the balance sheet agree, every line is the sum of its accounts,
+this year's start is last year's end, and the profit in the capital is the one at the foot of the profit and loss. The Excel files were read back;
+the PDFs of a proprietor and a company were printed with Chrome and read page by page.
+
 **Not** tested: with a real shop's data or on the live site; the migration on the real database; **a real bank's own statement file** (none was
 at hand: the layouts are made after what banks are known to give).
+
+**The PDF through the app's own route** (the document was printed with the PC's Chrome; on the server the same function as for the print kit does it).
+**The files for Tally in a real Tally**: they follow Tally's own samples, but how Tally reads the sign of an opening balance is not said there; try them
+in a new, empty company first.
+
+The owner's CA has to look at: the line each account stands on, depreciation (the rate or the years chosen for each machine), the goods' value on 31 March,
+money taken out of a company, provisions that the app cannot know (gratuity, deferred tax, doubtful debts), and note 1.
 
 Known limits: money given back on a repair job empties the job's list of payments, so that advance also leaves the books on the day it came.
 A payment to a supplier written with one tap on a purchase has no way of payment: the page asks for it.

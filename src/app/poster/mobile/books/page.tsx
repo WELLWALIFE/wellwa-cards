@@ -62,10 +62,6 @@ export default function BooksHome() {
             <p className="flex min-h-12 items-center justify-between gap-3 px-3 py-2 text-sm"><span className="font-semibold">{T("Gross profit", "Gross profit (माल पर मुनाफ़ा)")}</span><b className="tabular-nums">{money(d.home.gross)}</b></p>
             <p className="flex min-h-12 items-center justify-between gap-3 px-3 py-2 text-sm"><span className="font-semibold">{T("Net profit after expenses", "ख़र्चे निकालकर मुनाफ़ा")}</span><b className={`tabular-nums ${d.home.net < 0 ? "text-danger" : "text-good"}`}>{money(d.home.net)}</b></p>
           </section>
-          <section className={listBox}>
-            <LineLink href={`${BOOKS}/ledger?view=day${amp}`} label={T("Day book", "Day book (रोज़ की सारी entry)")} sub={T("Every entry of a day or a month", "एक दिन या महीने की हर entry")} />
-            <LineLink href={`${BOOKS}/ledger${q}`} label={T("Any account", "कोई भी खाता")} sub={T("Choose rent, a bank, a customer, a supplier …", "किराया, bank, ग्राहक, सप्लायर … कोई भी चुनें")} />
-          </section>
         </>
       )}
     </BooksShell>

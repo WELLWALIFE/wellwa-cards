@@ -13,12 +13,12 @@ export const cleanPan = (v: unknown) => String(v ?? "").toUpperCase().replace(/[
 export const okTan = (v: string) => /^[A-Z]{4}[0-9]{5}[A-Z]$/.test(v);
 
 /** Kept in ms_books.setup. */
-export type BookPrefs = Pick<BookSetup, "modes" | "main" | "unknown"> & { /** name on the statements, when it is not the shop's */ legal: string; pan: string; tan: string };
+export type BookPrefs = Pick<BookSetup, "modes" | "main" | "unknown"> & { /** name on the statements, when it is not the shop's */ legal: string; pan: string; tan: string; /** accounts put on another line of the balance sheet or the profit and loss (lib/books-final.ts checks them) */ place: Record<string, string> };
 export function cleanPrefs(v: unknown): BookPrefs {
   const x = obj(v), m = obj(x.modes), id = (k: unknown) => (typeof k === "string" && /^[A-Za-z0-9-]{1,40}$/.test(k) ? k : ""), modes: BookPrefs["modes"] = {};
   for (const k of ["upi", "card", "bank", "cheque"] as const) if (id(m[k])) modes[k] = id(m[k]);
-  const pan = cleanPan(x.pan), tan = cleanPan(x.tan);
-  return { modes, main: id(x.main), unknown: x.unknown === "bank" ? "bank" : "cash", legal: txt(x.legal, 120), pan: okPan(pan) ? pan : "", tan: okTan(tan) ? tan : "" };
+  const pan = cleanPan(x.pan), tan = cleanPan(x.tan), place = Object.fromEntries(Object.entries(obj(x.place)).filter((e): e is [string, string] => /^[a-z_]{2,20}(:[A-Za-z0-9-]{1,40})?$/.test(e[0]) && typeof e[1] === "string" && /^[a-z_]{2,20}$/.test(e[1])).slice(0, 300));
+  return { modes, main: id(x.main), unknown: x.unknown === "bank" ? "bank" : "cash", legal: txt(x.legal, 120), pan: okPan(pan) ? pan : "", tan: okTan(tan) ? tan : "", place };
 }
 export const cleanEntity = (v: unknown): Entity => ENTITIES.find((e) => e.key === v)?.key ?? "prop";
 /** The books begin on a 1 April, or later in the year for a new business; at most five years back, never after today. */

@@ -7,6 +7,10 @@ import type { Say } from "@/lib/books-accounts";
 export type LawSource = { title: string; url: string; /** the day it was read */ read: string; how: "official" | "two" };
 export const LAW = {
   itRules: { title: "Income-tax Rules, 2026 (G.S.R. 198(E), 20 March 2026), rule 25 and Appendix I", url: "https://egazette.gov.in/WriteReadData/2026/271092.pdf", read: "2026-12-28", how: "official" },
+  schedule2: { title: "Companies Act, 2013, Schedule II, useful lives", url: "https://indiacode.gov.in/handle/123456789/511249", read: "2026-12-28", how: "official" },
+  schedule3: { title: "Companies Act, 2013, Schedule III, Division I, with the changes of 24 March 2021 (G.S.R. 207(E))", url: "https://indiacode.gov.in/handle/123456789/508878", read: "2026-12-28", how: "official" },
+  icai: { title: "ICAI, Guidance Note on Financial Statements of Non-Corporate Entities (August 2023)", url: "https://resource.cdn.icai.org/75516asb61093-a.pdf", read: "2026-12-28", how: "official" },
+  icaiLlp: { title: "ICAI, Guidance Note on Financial Statements of Limited Liability Partnerships (August 2023)", url: "https://resource.cdn.icai.org/75517asb61093-b.pdf", read: "2026-12-28", how: "official" },
   itAct: { title: "Income-tax Act, 2025 (30 of 2025), section 33", url: "https://egazette.gov.in/WriteReadData/2025/265620.pdf", read: "2026-12-28", how: "official" },
 } satisfies Record<string, LawSource>;
 
@@ -23,6 +27,8 @@ export const ASSET_CLASSES: AssetClass[] = [
   { key: "bike", en: "Scooter, motorcycle", hi: "Scooter, motorcycle", bp: 1500, life: 10 },
   { key: "electric", en: "Electric scooter, car or loader", hi: "Electric scooter, car या loader", bp: 4000, life: 8 },
   { key: "hire", en: "Taxi, bus or lorry given on hire", hi: "किराये पर चलने वाली taxi, bus या truck", bp: 3000, life: 6 },
+  // Not in Schedule II: the ten years are only a start, the CA sets them.
+  { key: "rights", en: "Trademark, licence, franchise, design (nothing one can touch)", hi: "Trademark, licence, franchise, design (जो छू नहीं सकते)", bp: 2500, life: 10 },
   { key: "building", en: "Shop, office or godown building", hi: "दुकान, office या godown की building", bp: 1000, life: 60 },
   { key: "factory", en: "Factory building, or any without an RCC frame", hi: "Factory की building, या जो RCC की न हो", bp: 1000, life: 30 },
   { key: "home", en: "Building for living in", hi: "रहने की building", bp: 500, life: 60 },
