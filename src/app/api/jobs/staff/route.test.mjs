@@ -61,6 +61,8 @@ for (const [what, quiet] of [["cannot be written", (t, m) => (t === "owner_prefs
 
 test("the list cannot be changed: said, and the next try finishes it", async () => {
   world(); S.quiet = (t, m) => (t === "crm_agents" && m === "DELETE" ? 503 : 0);
+  const had = structuredClone(jobs().staff[MAN]);
   const r = await remove(); assert.equal(r.status, 502); assert.ok(r.error); assert.deepEqual(listed(), [MAN]);
-  S.quiet = () => 0; assert.equal((await remove()).status, 200); assert.deepEqual([listed(), jobs().steps[0].who], [[], ""]);
+  assert.deepEqual(jobs().staff[MAN], had, "who is still there has the rights they had, not those of somebody without any set");
+  S.quiet = () => 0; assert.equal((await remove()).status, 200); assert.deepEqual([listed(), jobs().staff, jobs().steps[0].who], [[], {}, ""]);
 });
