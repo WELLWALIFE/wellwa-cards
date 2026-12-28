@@ -41,6 +41,8 @@ export async function POST(request: Request) {
     case "begin": {
       const begin = b.begin === undefined ? head.setup.begin : cleanBegin(b.begin, today); if (!begin) return fail("Choose a first day that is not after today and not more than five years back.", "पहला दिन आज के बाद का या पाँच साल से पुराना नहीं हो सकता।");
       const prefs = withPast(head, b.prefs === undefined ? head.prefs : cleanPrefs(b.prefs)), entity = b.entity === undefined ? head.setup.entity : cleanEntity(b.entity), opening = b.opening === undefined ? head.opening : cleanOpening(b.opening, accsOf(head)), bank = (id: string | undefined) => !id || head.accounts.some((a) => a.kind === "bank" && a.id === id);
+      // The goods of the first morning, kept there by a lock (lib/books-ca-server.ts): a page opened before it does not know of them.
+      const goods = head.locks.to ? head.opening.find((l) => l.acc === "stock") : undefined; if (goods && !opening.some((l) => l.acc === "stock")) opening.push(goods);
       if (![prefs.main, ...Object.values(prefs.modes)].every(bank)) return fail("That bank account was not found.", "वह bank खाता नहीं मिला।");
       const ok = await holds(o, setup, today, head, { setup: setupOf(head, begin, entity, prefs), opening }); if (ok === null) return noSave(); if (!ok) return shut(head);
       if (!(await saveHead(o, { begin, entity, prefs, opening }, access.name))) return noSave();
@@ -62,7 +64,10 @@ export async function POST(request: Request) {
     }
     case "off": {
       if (!isUuid(b.id)) return fail("This was not found.", "यह नहीं मिला।", 404); if (b.id === head.setup.main && head.accounts.filter((a) => a.kind === "bank" && a.active).length > 1) return fail("This is the main bank account. Choose another main one first.", "यह मुख्य bank खाता है। पहले कोई और मुख्य चुनें।");
-      const r = await restAsService<{ id: string }[]>(`ms_book_accounts?id=eq.${b.id}&owner_id=eq.${o}&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ active: b.on === true, updated_at: nowIso() }) }); if (!list(r).length) return noSave();
+      // A loan put away: from today on the bank takes no EMI any more. Taken back it goes on as if it had never stopped; a day that was typed as its last stays.
+      const had = head.accounts.find((a) => a.id === b.id), { until, off, ...rest } = had?.data ?? {}, data = had?.kind !== "loan" ? null : b.on === true ? (off === true || !until ? rest : { ...rest, until }) : until ? had.data : { ...rest, until: today, off: true };
+      if (had && data && b.on === true && off === true) { const ok = await holds(o, setup, today, head, { accounts: head.accounts.map((a) => (a.id === had.id ? { ...a, active: true, data } : a)) }); if (ok === null) return noSave(); if (!ok) return shut(head); }
+      const r = await restAsService<{ id: string }[]>(`ms_book_accounts?id=eq.${b.id}&owner_id=eq.${o}&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ active: b.on === true, ...(data ? { data } : {}), updated_at: nowIso() }) }); if (!list(r).length) return noSave();
       await leaveTrace(o, by, b.on === true ? "accountOn" : "accountOff", { note: head.accounts.find((a) => a.id === b.id)?.name ?? "" }); return NextResponse.json({ ok: true });
     }
   }

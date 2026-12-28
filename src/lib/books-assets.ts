@@ -46,7 +46,8 @@ export function wearYears(a: AssetData, opening: number | null, begin: string, u
   for (let y = first; y <= upTo; y++) {
     const open = value, add = opening === null && y === first ? a.cost : 0, r = fyRange(y);
     const sold = isDay(a.sold) && a.sold >= r.from && a.sold <= r.to ? a.sold : "";
-    const start = add ? (isDay(a.used) && a.used > a.bought ? a.used : a.bought) : opening !== null && y === first && begin > r.from ? begin : r.from;
+    // From the first day of use, also when that is in a later year; never from before the books or before the year.
+    const start = [r.from, isDay(a.used) && a.used > a.bought ? a.used : a.bought, opening !== null && y === first ? begin : ""].sort().at(-1) as string;
     const end = sold || r.to, days = start > end ? 0 : daysIn(start, end), all = daysIn(r.from, r.to), before = open + add;
     let wear = 0;
     if (a.way === "it") wear = sold || start > r.to ? 0 : (before * a.bp) / 10000 / (add && days < 180 ? 2 : 1);
@@ -82,6 +83,7 @@ export type LoanData = {
   /** what the EMI is paid from, and where the loan's money went (an account of the books; empty = before the books begin) */ from: string; into?: string;
   /** the bank cuts the EMI by itself: the entries come on their days without anybody typing */ auto: boolean; secured: boolean;
   /** a loan without EMI that need not be paid back within a year */ term?: "long";
+  /** put away or closed: the last day on which the bank may still have taken an EMI */ until?: string;
 };
 /** The same day in the next months; the 31st becomes the last day of a short month. */
 export function addMonthsTo(day: string, n: number): string {
@@ -95,14 +97,17 @@ export function emiFor(principal: number, bp: number, months: number): number {
   return Math.ceil(e / 100 - 1e-9) * 100;
 }
 export type Emi = { n: number; day: string; paise: number; interest: number; principal: number; left: number };
-/** The EMIs from `from` to `to` on what is `left` at `from`. The last one is only what remains. */
-export function emisOf(l: Pick<LoanData, "bp" | "emi" | "first">, left: number, from: string, to: string): Emi[] {
-  const out: Emi[] = []; let rest = Math.max(0, left);
+/** The EMIs from `from` to `to` on what is `left` at `from`. The last one is only what remains. `moves`: what else changed the loan, by
+ *  its day: plus = more was drawn, minus = a part was paid back early, or all of it. A few paise left after that are nothing. */
+export function emisOf(l: Pick<LoanData, "bp" | "emi" | "first" | "until">, left: number, from: string, to: string, moves: { day: string; paise: number }[] = []): Emi[] {
+  const out: Emi[] = [], more = moves.filter((m) => m.day >= from).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)), least = more.length ? 100 : 1; let rest = Math.max(0, left), k = 0;
   if (!isDay(l.first) || !(l.emi > 0)) return out;
-  for (let n = 0; n < 600 && rest > 0; n++) {
+  for (let n = 0; n < 600 && (rest >= least || k < more.length); n++) {
     const day = addMonthsTo(l.first, n);
-    if (day > to) break;
+    if (day > to || (l.until && day > l.until)) break;
     if (day < from) continue;
+    for (; k < more.length && more[k].day <= day; k++) rest += more[k].paise;
+    if (rest < least) continue;
     const interest = Math.round((rest * l.bp) / 120000), principal = Math.min(rest, Math.max(0, l.emi - interest));
     rest -= principal;
     out.push({ n: n + 1, day, paise: interest + principal, interest, principal, left: rest });
@@ -116,5 +121,5 @@ export function cleanLoan(v: unknown): LoanData | null {
   const acc = (k: unknown) => (typeof k === "string" && /^[a-z_]+(:[A-Za-z0-9-]{1,40})?$/.test(k) ? k : "");
   const principal = n(x.principal, 1e13); if (!isDay(x.day) || !principal) return null;
   const first = isDay(x.first) ? x.first : addMonthsTo(x.day, 1);
-  return { lender: String(x.lender ?? "").replace(/\s+/g, " ").trim().slice(0, 80), day: x.day, principal, bp: n(x.bp, 10000), emi: n(x.emi, 1e12), first, from: acc(x.from) || "cash", ...(acc(x.into) ? { into: acc(x.into) } : {}), auto: x.auto === true, secured: x.secured === true, ...(x.term === "long" ? { term: "long" as const } : {}) };
+  return { lender: String(x.lender ?? "").replace(/\s+/g, " ").trim().slice(0, 80), day: x.day, principal, bp: n(x.bp, 10000), emi: n(x.emi, 1e12), first, from: acc(x.from) || "cash", ...(acc(x.into) ? { into: acc(x.into) } : {}), auto: x.auto === true, secured: x.secured === true, ...(x.term === "long" ? { term: "long" as const } : {}), ...(isDay(x.until) && x.until >= x.day ? { until: x.until } : {}) };
 }

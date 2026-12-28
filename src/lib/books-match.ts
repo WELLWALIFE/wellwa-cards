@@ -116,8 +116,8 @@ function tdsPart(v: YearFacts, x: MatchIn): Pick<Matched, "gaps" | "fine"> & { t
 
 /* ---------------- the books themselves ---------------- */
 
-/** The value somebody typed for the goods counted on 31 March. */
-export const typedStock = (x: YearFacts["x"], y: number): number | null => x.head.years.find((r) => r.year === y)?.stock_paise ?? null;
+/** The value somebody typed for the goods counted on 31 March; not the app's own one that a lock kept. */
+export const typedStock = (x: YearFacts["x"], y: number): number | null => { const r = x.head.years.find((v) => v.year === y); return r?.data.kept === true ? null : r?.stock_paise ?? null; };
 function booksPart(v: YearFacts, x: MatchIn): Pick<Matched, "gaps" | "fine"> {
   const gaps: Gap[] = [], put = (id: string, en: string, hi: string, p: number | null, href: string, sub: Say | null = null) => gaps.push({ id, g: "books", say: w(en, hi), sub, p, href }), ask = yearPage(v.y, "ask");
   if (x.fix) put("fix", `${x.fix === 1 ? "One thing" : `${x.fix} things`} on the overview to be put right`, `पहले page पर ${x.fix} बातें ठीक करनी हैं`, null, "/poster/mobile/books"); v.final.open.forEach((s, i) => put(`open${i}`, s.en, s.hi, null, `/poster/mobile/books/reports?r=bs&y=${v.y}`));

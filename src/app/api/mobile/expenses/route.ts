@@ -1,7 +1,7 @@
 // Shop expenses (rent, electricity, salary, tea…): GET a month (?month=YYYY-MM) with totals by head, POST one, DELETE one made by
 // mistake (the owner, or the person who wrote it on the same day). Writing needs the "expense" right; seeing all needs "reports".
 import { NextResponse } from "next/server";
-import { stopLocked } from "@/lib/books-lock-server";
+import { stopLocked, stopPayment } from "@/lib/books-lock-server";
 import { restAsService } from "@/lib/poster-server";
 import { istDay, isUuid } from "@/lib/jewellery-server";
 import { EXPENSE_CATS, EXPENSE_COLS, type ExpenseRow } from "@/lib/mobile";
@@ -60,7 +60,7 @@ export async function DELETE(request: Request) {
   const own = e.created_by === c.scope.userId && e.created_at.slice(0, 10) === new Date().toISOString().slice(0, 10);
   if (!c.access.owner && !msHas(c.access, "setup") && !own) return msDenied("remove this expense");
   // An expense of a month that is locked in the books stays (docs/ca-books.md).
-  const stop = await stopLocked(c.scope.ownerId, [{ day: e.day, written: e.created_at }]); if (stop) return stop;
+  const stop = (await stopLocked(c.scope.ownerId, [{ day: e.day, written: e.created_at }])) ?? (await stopPayment(c.scope.ownerId, e)); if (stop) return stop;
   // Its payment voucher, if one was made, is cancelled with it.
   await restAsService(`ms_papers?owner_id=eq.${c.scope.ownerId}&expense_id=eq.${e.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "cancelled", cancel_reason: `The expense was removed — ${c.access.name}`, updated_at: new Date().toISOString() }) }).catch(() => undefined);
   const r = await restAsService(`ms_expenses?id=eq.${e.id}&owner_id=eq.${c.scope.ownerId}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });

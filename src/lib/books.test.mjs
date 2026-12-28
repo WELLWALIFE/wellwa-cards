@@ -7,7 +7,7 @@ import { makeShop, OWN, uid } from "./books-sample.mjs";
 const jiti = createJiti(import.meta.url, { alias: { "@": new URL("../", import.meta.url).pathname } });
 const B = await jiti.import("./books.ts"), A = await jiti.import("./books-assets.ts"), K = await jiti.import("./books-stock.ts"), S = await jiti.import("./books-statements.ts");
 const G = await jiti.import("./gst.ts"), M = await jiti.import("./mobile.ts"), R = await jiti.import("./mobile-reports.ts"), P = await jiti.import("./papers.ts");
-const { istDate } = await jiti.import("./jewellery-reports.ts");
+const { istDate } = await jiti.import("./jewellery-reports.ts"), { agesOf } = await jiti.import("./books-ages.ts");
 
 const sumOf = (xs) => xs.reduce((a, x) => a + x, 0);
 const months = (from, to) => { const out = []; for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = G.addMonths(m, 1)) out.push(m); return out; };
@@ -145,6 +145,8 @@ test("a supplier's payments: first, by voucher, by one tap (day and amount from 
 
 test("salary belongs to its month, an advance counts only when it was given", () => {
   assert.equal(B.slipMonth("December 2026", "2027-01-05"), "2026-12"); assert.equal(B.slipMonth("दिसंबर 2026", "2027-01-05"), "2026-12"); assert.equal(B.slipMonth("Salary 11/2026", "2026-12-05"), "2026-11"); assert.equal(B.slipMonth("Dec", "2027-01-05"), "2026-12"); assert.equal(B.slipMonth("Bonus", "2027-01-05"), "2027-01");
+  for (const [title, made, want] of [["Mayank Nov 2026", "2026-12-05", "2026-11"], ["Junaid October 2026", "2026-11-01", "2026-10"], ["Margin bonus Nov 2026", "2026-12-01", "2026-11"], ["2026-11", "2026-12-05", "2026-11"], ["Bonus 2026-27", "2026-12-05", "2026-12"], ["मानव नवम्बर 2026", "2026-12-05", "2026-11"], ["राजन", "2026-12-05", "2026-12"],
+    ["फ़रवरी 2027", "2027-03-01", "2027-02"], ["अक्तूबर", "2026-11-01", "2026-10"], ["Decmber 2026", "2027-01-05", "2026-12"], ["paid in Jan for Dec 2026", "2027-01-05", "2026-12"], ["Sept. 2026", "2026-10-01", "2026-09"], ["30/11/2026", "2026-12-01", "2026-11"], ["Nov-26", "2026-12-01", "2026-11"], ["May", "2026-06-01", "2026-05"], ["मई 2026", "2026-06-01", "2026-05"]]) assert.equal(B.slipMonth(title, made), want, title);
   assert.equal(B.monthEnd("2028-02"), "2028-02-29");
   const slip = (o, d) => ({ id: "s1", title: "June 2026", person: "TEST Dinesh", phone: "", day: null, status: "due", created_at: "2026-07-05T06:00:00Z", ...o, data: { basic: 1000000, advance: 200000, pf: 60000, ...d } });
   const make = (o) => B.buildBooks({ setup: B.newSetup("2026-12-28"), stateCode: OWN, today: "2026-12-28", bills: [], purchases: [], papers: [], expenses: [], jobs: [], slips: [], items: [], accounts: [], vouchers: [], opening: [], moved: {}, ...o });
@@ -155,11 +157,37 @@ test("salary belongs to its month, an advance counts only when it was given", ()
   assert.equal(B.duesOf(paid, "staff_adv", "2026-07-31").length, 0); assert.equal(B.duesOf(paid, "salary_pay", "2026-07-31").length, 0); assert.equal(B.duesOf(paid, "salary_pay", "2026-07-01")[0].party.name, "TEST Dinesh");
 });
 
+test("an advance comes off the salary only up to what was earned, and only one that was given by then", () => {
+  const RS = 100, slip = (id, title, data, o = {}) => ({ id, title, person: "TEST Dinesh", phone: "", day: null, status: "due", created_at: `${B.monthEnd(B.slipMonth(title, "2026-12-01"))}T12:00:00Z`, ...o, data: { basic: 10000 * RS, ...data } });
+  const adv = (id, day, rs, o = {}) => ({ id, kind: "payment", code: "", day, lines: [{ acc: "staff_adv", party: "n:test dinesh", p: rs * RS }, { acc: "cash", p: -rs * RS }], who: "", about: "", ref: "", ca: false, cancelled: false, created_at: `${day}T06:00:00Z`, created_by_name: "", src: "", ...o });
+  const make = (o) => B.buildBooks({ setup: { ...B.newSetup("2026-12-28"), begin: "2026-04-01" }, stateCode: OWN, today: "2026-12-28", bills: [], purchases: [], papers: [], expenses: [], jobs: [], slips: [], items: [], accounts: [], vouchers: [], opening: [], moved: {}, ...o });
+  const on = (b, acc, day = "2026-12-28") => B.balOf(S.standingOn(b, day), acc) / RS, seen = (b) => ["salary", "salary_pay", "pf_pay", "tds_pay", "staff_adv"].map((k) => on(b, k));
+  // The whole salary was given before: it is a salary all the same, and the advance is worked off.
+  assert.deepEqual(seen(make({ slips: [slip("a", "November 2026", { advance: 10000 * RS })], vouchers: [adv("v", "2026-11-10", 10000)] })), [10000, 0, 0, 0, 0]);
+  // More was given than earned: what is over stays with the worker.
+  assert.deepEqual(seen(make({ slips: [slip("a", "November 2026", { advance: 12000 * RS })], vouchers: [adv("v", "2026-11-10", 12000)] })), [10000, 0, 0, 0, 2000]);
+  assert.deepEqual(seen(make({ slips: [slip("a", "November 2026", { pf: 1200 * RS, advance: 12000 * RS })], vouchers: [adv("v", "2026-11-10", 12000)] })), [10000, 0, -1200, 0, 3200]);
+  assert.deepEqual(seen(make({ slips: [slip("a", "November 2026", { cut: 9000 * RS, tds: 500 * RS, advance: 5000 * RS })], vouchers: [adv("v", "2026-11-10", 5000)] })), [1000, 0, 0, -500, 4500]);
+  // An advance that nobody wrote: the smaller amount is the salary. One given long after the slip changes nothing in it, and is there for the next one.
+  const nov = slip("a", "November 2026", { advance: 1000 * RS }), dec = slip("b", "December 2026", { advance: 2000 * RS }, { created_at: "2026-12-28T06:00:00Z" }), late = adv("v", "2026-12-10", 2000);
+  assert.equal(on(make({ slips: [nov] }), "salary", "2026-11-30"), 9000); assert.equal(on(make({ slips: [nov], vouchers: [late] }), "salary", "2026-11-30"), 9000);
+  const both = make({ slips: [dec, { ...nov, status: "paid", day: "2026-12-05" }], vouchers: [late], today: "2026-12-31" }); assert.deepEqual([on(both, "salary", "2026-11-30"), on(both, "salary", "2026-12-31"), on(both, "staff_adv", "2026-12-31")], [9000, 19000, 0]);
+  // Given on the 3rd, taken off the salary of the month before when that was paid on the 7th.
+  const seventh = { ...slip("a", "November 2026", { advance: 2000 * RS }), status: "paid", day: "2026-12-07" }; assert.deepEqual([on(make({ slips: [seventh], vouchers: [adv("v", "2026-12-03", 2000)] }), "salary", "2026-11-30"), on(make({ slips: [seventh], vouchers: [adv("v", "2026-12-03", 2000)] }), "staff_adv")], [10000, 0]);
+  // The slip of the earlier month first, whichever was written first.
+  const two = make({ slips: [slip("b", "November 2026", { advance: 1500 * RS }, { created_at: "2026-11-30T05:00:00Z" }), slip("a", "October 2026", { advance: 1500 * RS }, { created_at: "2026-12-01T05:00:00Z" })], vouchers: [adv("v", "2026-10-10", 2000)] }); assert.deepEqual([on(two, "salary", "2026-10-31"), on(two, "salary"), on(two, "staff_adv")], [10000, 19000, 0]);
+  // A locked month keeps what its lock kept: nothing given, taken back or paid since moves it.
+  const shut = (keep) => ({ to: "2026-11-30", at: { "2026-11": "2026-12-02T06:00:00Z" }, ...(keep ? { keep: { "2026-11": { goods: 0, adv: keep } } } : {}) }), known = adv("w", "2026-12-01", 1000);
+  for (const [keep, want] of [[{}, 9000], [{ a: 1000 * RS }, 10000]]) for (const o of [{}, { vouchers: [known] }, { vouchers: [known], slips: [{ ...nov, status: "paid", day: "2026-12-05" }] }, { vouchers: [{ ...known, cancelled: true }] }]) assert.equal(on(make({ slips: [nov], locks: shut(keep), ...o }), "salary", "2026-11-30"), want);
+});
+
 test("wear of machines: half in a short first year, by days the company way, never below 5%", () => {
   const it = { cls: "machine", cost: 10000000, bought: "2026-06-01", way: "it", bp: 1500, life: 15 };
   assert.deepEqual(A.wearYears(it, null, "2026-04-01", 2028).map((y) => [y.year, y.wear, y.close]), [[2026, 1500000, 8500000], [2027, 1275000, 7225000], [2028, 1083800, 6141200]]);
   assert.equal(A.wearYears({ ...it, bought: "2026-10-03" }, null, "2026-04-01", 2026)[0].wear, 1500000); assert.equal(A.wearYears({ ...it, bought: "2026-10-04" }, null, "2026-04-01", 2026)[0].wear, 750000);   // 180 days, 179 days
   assert.equal(A.wearYears({ ...it, used: "2026-12-01" }, null, "2026-04-01", 2026)[0].wear, 750000);
+  // Bought in one year, used first in a later one: nothing before that day; the half rate of the income tax is only for the year it was bought in.
+  const idle = { ...it, cost: 100_000_00, bought: "2027-03-20", used: "2027-06-01" }, wear = (a, to) => A.wearYears(a, null, "2026-04-01", to).map((y) => y.wear); assert.deepEqual(wear({ ...idle, way: "slm", life: 10 }, 2028), [0, 7_917_00, 9_500_00]); assert.deepEqual(wear({ ...idle, way: "it", bp: 1500, used: "2028-11-01" }, 2028), [0, 0, 15_000_00]);
   assert.deepEqual(A.wearYears({ ...it, sold: "2027-08-01", got: 8000000 }, null, "2026-04-01", 2030).map((y) => [y.wear, y.out, y.close, y.gain]), [[1500000, 0, 8500000, 0], [0, 8500000, 0, -500000]]);
   assert.equal(A.wdvBp(15), 1810); assert.equal(A.wdvBp(3), 6316); assert.equal(A.wdvBp(8), 3123);
   const slm = { ...it, way: "slm", life: 5, bought: "2026-04-01" }, y = A.wearYears(slm, null, "2026-04-01", 2034); assert.deepEqual(y.slice(0, 5).map((x) => x.wear), [1900000, 1900000, 1900000, 1900000, 1900000]); assert.equal(y[8].close, 500000);
@@ -171,6 +199,44 @@ test("a loan: EMI, interest on what is left, the last one only the rest", () => 
   assert.equal(A.emiFor(10000000, 1200, 12), 888500); assert.equal(A.emiFor(1200000, 0, 12), 100000); assert.equal(A.addMonthsTo("2026-01-31", 1), "2026-02-28"); assert.equal(A.addMonthsTo("2026-11-15", 14), "2028-01-15");
   const e = A.emisOf({ bp: 1200, emi: 888500, first: "2026-05-10" }, 10000000, "2026-04-01", "2028-01-01"); assert.equal(e.length, 12); assert.equal(e[0].interest, 100000); assert.equal(sumOf(e.map((x) => x.principal)), 10000000); assert.equal(e[11].left, 0); assert.ok(e[11].paise <= 888500);
   assert.equal(A.emisOf({ bp: 1200, emi: 888500, first: "2026-05-10" }, 10000000, "2026-04-01", "2026-07-09").length, 2); assert.equal(A.emisOf({ bp: 1200, emi: 50000, first: "2026-05-10" }, 10000000, "2026-04-01", "2028-01-01").length, 1);
+});
+
+test("a loan closed early, a part paid early, more drawn, put away: the bank takes no EMI that is not owed", () => {
+  const TO = "2026-12-28", data = { lender: "TEST Bank", day: "2026-04-10", principal: 12000000, bp: 1200, emi: 1066200, first: "2026-05-10", from: "bank:main", into: "bank:main", auto: true, secured: false }, by = (id, day, lines) => ({ id, kind: "payment", code: "", day, lines, who: "", about: "", ref: "", ca: false, cancelled: false, created_at: `${day}T06:00:00Z`, created_by_name: "", src: "" });
+  const make = (vouchers, more = {}) => B.buildBooks({ setup: { ...B.newSetup(TO), begin: "2026-04-01" }, stateCode: OWN, today: TO, bills: [], purchases: [], papers: [], expenses: [], jobs: [], slips: [], items: [], accounts: [{ id: "L1", kind: "loan", name: "TEST Loan", opening: null, data: { ...data, ...more }, active: true }], vouchers, opening: [{ acc: "bank:main", p: 50000000 }], moved: {} });
+  const at = (b) => { const bal = S.standingOn(b, TO); return [b.entries.filter((e) => e.src === "emi").length, B.balOf(bal, "loan:L1"), B.balOf(bal, "interest")]; }, rest = make([]).entries.filter((e) => e.src === "emi").slice(0, 3).reduce((a, e) => a - e.lines[0].p, 12000000);
+  assert.deepEqual(at(make([])).slice(0, 1), [8]); assert.equal(rest, 9132919);
+  // All of it paid on 15 July: three EMIs were taken before, and none after.
+  const closed = make([by("c", "2026-07-15", [{ acc: "loan:L1", p: rest }, { acc: "bank:main", p: -rest }])]); assert.deepEqual(at(closed), [3, 0, 331519]);
+  // The bank's own last figure is some paise more or less: that is no loan any more.
+  assert.deepEqual(at(make([by("c", "2026-07-15", [{ acc: "loan:L1", p: rest - 60 }, { acc: "bank:main", p: 60 - rest }])])), [3, -60, 331519]); assert.equal(at(make([by("c", "2026-07-15", [{ acc: "loan:L1", p: rest + 40000 }, { acc: "bank:main", p: -rest - 40000 }])]))[0], 3);
+  // ₹60,000 early: less interest from August on, and the last EMI is what is left.
+  const part = make([by("c", "2026-07-15", [{ acc: "loan:L1", p: 6000000 }, { acc: "bank:main", p: -6000000 }])]).entries.filter((e) => e.src === "emi"); assert.equal(part[3].lines.find((l) => l.acc === "interest").p, Math.round((rest - 6000000) / 100)); assert.equal(part.length, 6); assert.equal(sumOf(part.map((e) => e.lines[0].p)), 6000000);
+  // More drawn on the same loan in September, after it was paid back: the EMIs begin again.
+  const again = make([by("c", "2026-07-15", [{ acc: "loan:L1", p: rest }, { acc: "bank:main", p: -rest }]), by("d", "2026-09-20", [{ acc: "bank:main", p: 2000000 }, { acc: "loan:L1", p: -2000000 }])]).entries.filter((e) => e.src === "emi"); assert.deepEqual(again.map((e) => e.day.slice(5)), ["05-10", "06-10", "07-10", "10-10", "11-10"]);
+  // Closed with a day: what is still owed then stands there, and nothing leaves the bank by itself. The balance sheet has it as due.
+  const away = make([], { until: "2026-07-31" }); assert.deepEqual(at(away), [3, -rest, 331519]); assert.equal(A.cleanLoan({ ...data, until: "2026-07-31" }).until, "2026-07-31"); assert.equal(A.cleanLoan({ ...data, until: "2026-03-31" }).until, undefined);
+});
+
+test("an expense is paid from where it says, whatever words its reference has", () => {
+  const make = (o) => B.buildBooks({ setup: { ...B.newSetup("2026-12-28"), begin: "2026-04-01" }, stateCode: OWN, today: "2026-12-28", bills: [], purchases: [], papers: [], expenses: [], jobs: [], slips: [], items: [], accounts: [], vouchers: [], opening: [], moved: {}, ...o });
+  const spent = { id: uid(1, 4), day: "2026-12-05", category: "other", amount_paise: 800000, mode: "bank", note: "", store: "", created_at: "2026-12-05T06:00:00Z" }, slip = (ref) => ({ id: uid(2, 4), kind: "voucher", code: "VO/1", status: "open", party_name: "TEST Finance", party_phone: "", party_gstin: "", lines: [], total_paise: 800000, meta: { mode: "bank", ref }, purchase_id: null, expense_id: spent.id, created_at: "2026-12-05T06:00:00Z" });
+  for (const ref of ["", "EMI Dec 2026", "Razorpay pay_TEST"]) assert.deepEqual(make({ expenses: [spent], papers: [slip(ref)] }).entries.map((e) => e.lines.filter((l) => l.p < 0).map((l) => [l.acc, l.p])), [[["bank:main", -800000]]], ref);
+});
+
+test("an old phone in exchange is paid by its bill; when the bill is cancelled its value is owed to the customer, and nothing hangs between the accounts", () => {
+  let seen = 0;
+  for (const { seed, shop, b } of SHOPS) {
+    const f = shop.facts, to = shop.days.to, end = A.addDays(to, 1), of = (p) => f.bills.find((x) => x.code === p.bill_no), owes = (x, p) => -B.balOf(B.balancesOn(x, end), "suppliers", x.keyOf.s({ name: p.supplier_name, phone: p.supplier_phone, gstin: "" }));
+    assert.equal(B.balOf(B.balancesOn(b, end), "exchange"), 0, `${seed}`); const p = f.purchases.find((x) => x.notes.startsWith("Old phone") && istDate(x.created_at) >= shop.days.begin && of(x).status !== "cancelled" && !f.bills.some((r) => r.ref_bill_id === of(x).id)); if (!p) continue; seen += 1;
+    // Cancelled, and as the server reads it: a cancelled bill does not come along at all.
+    const now = B.buildBooks({ ...f, bills: f.bills.filter((x) => x.code !== p.bill_no) }); assert.equal(owes(B.buildBooks({ ...f, bills: f.bills.map((x) => (x.code === p.bill_no ? { ...x, status: "cancelled" } : x)) }), p), owes(now, p));
+    assert.equal(B.balOf(B.balancesOn(now, end), "exchange"), 0); assert.equal(owes(now, p) - owes(b, p), p.paid_paise); const doc = agesOf(now, f, "suppliers", to).rows.flatMap((r) => r.docs).find((d) => d.no === p.bill_no); assert.equal(doc?.left, p.paid_paise, "it stands on the list of those to pay");
+    // The phone goes back with a debit note: nobody owes anybody anything.
+    const note = { id: uid(910100), kind: "debit", code: "DN/9", status: "open", party_name: p.supplier_name, party_phone: p.supplier_phone, party_gstin: "", lines: p.lines.map((l) => ({ ...l, price: l.cost, discount: 0, unitId: "" })), total_paise: p.total_paise, meta: { adjusted: 0 }, purchase_id: p.id, bill_id: null, expense_id: null, created_at: `${to}T06:00:00Z` };
+    assert.equal(owes(B.buildBooks({ ...f, bills: f.bills.filter((x) => x.code !== p.bill_no), papers: [...f.papers, note] }), p), owes(b, p));
+  }
+  assert.ok(seen >= 3, `${seen}`);
 });
 
 test("a ledger runs from its opening to its close; a person's page is part of it", () => {

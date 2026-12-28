@@ -32,6 +32,51 @@ test("both sides agree, every line is the sum of its accounts, in every unit", (
   }
 });
 
+/** Every account that stands on a day, from the lines of the page: account → plus or minus paise. The year's profit is taken out again. */
+const back = (f, c) => { const out = new Map(), plus = (k, p) => out.set(k, (out.get(k) ?? 0) + p); let side = 0; for (const r of f.bs) { if (r.s === "big") side = r.id === "I" ? -1 : 1; for (const k of r.kids ?? []) { if (k.id === "gst") for (const s of k.sub) plus(s.k, (side === 1 ? 1 : -1) * (s[c] ?? 0)); else plus(k.acc ?? k.id, side * ((k[c] ?? 0) - ((k.sub ?? []).find((s) => s.k === "gain")?.[c] ?? 0))); } } return out; };
+test("no account is missing: the lines of the balance sheet are the balances of the books, to the paisa", () => {
+  for (const { entity, shop, b, x } of SHOPS) for (const y of [2025, 2026, 2027]) {
+    const range = A.fyRange(y), to = range.to > shop.days.to ? shop.days.to : range.to; if (to < shop.days.begin || range.from > shop.days.to) continue;
+    const f = F.finalAccounts(x, y, to), has = back(f, "now"), bal = S.standingOn(b, to), own = B.isOwn(entity); assert.ok(!f.bs.some((r) => r.kids?.some((k) => k.id === "gap")), entity);
+    for (const a of b.accs.values()) { if (B.isPl(a.g) || (own && a.key === "drawings")) continue; assert.equal(has.get(a.key) ?? 0, B.balOf(bal, a.key) + (own && a.key === "capital" ? B.balOf(bal, "drawings") : 0), `${entity} ${y} ${a.key}`); has.delete(a.key); }
+    assert.deepEqual([...has].filter(([, p]) => p), [], entity);
+  }
+});
+
+/** Books with nothing but these accounts, opening balances and journals of June 2026. */
+const small = (entity, { accounts = [], opening = [], journals = [], ...more } = {}) => {
+  const vouchers = journals.map((lines, i) => ({ id: `00000000-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`, kind: "journal", code: "", day: "2026-06-10", lines, who: "", about: "", ref: "", ca: false, cancelled: false, created_at: "2026-06-10T06:00:00Z", created_by_name: "", src: "hand" }));
+  const b = B.buildBooks({ setup: { ...B.newSetup("2027-03-31"), entity, begin: "2026-04-01" }, stateCode: "", today: "2027-03-31", bills: [], purchases: [], papers: [], expenses: [], jobs: [], slips: [], items: [], moved: {}, accounts, opening, vouchers, ...more }); return { b, x: { b, accounts } };
+};
+const ledger = (id, name, g, opening) => ({ id, kind: "ledger", name, opening, data: { g }, active: true }), partnerOf = (id, share, opening) => ({ id, kind: "partner", name: `TEST ${id}`, opening, data: { share }, active: true });
+const lineOf = (f, id, c = "now") => f.bs.find((r) => r.id === id)?.[c] ?? 0;
+
+test("accounts of the capital and the reserves made by hand stand on their own lines", () => {
+  const bank = { acc: "bank:main", p: 100000000 }, owed = { acc: "suppliers", party: "n:test s", name: "TEST S", p: -10000000 };
+  // A firm: one partner with 4,00,000, a general reserve of 5,00,000, a supplier with 1,00,000, the bank 10,00,000. The supplier had 6,00,000 here and the reserve nothing.
+  const firm = small("firm", { accounts: [partnerOf("p1", 10000, -40000000), ledger("r", "General reserve", "reserves", -50000000)], opening: [bank, owed] });
+  // One owner with the father's 5,00,000: with nothing owed the bank itself shrank to 5,00,000.
+  const father = ledger("f", "Father's capital", "capital", -50000000), one = small("prop", { accounts: [father], opening: [bank] }), owing = small("prop", { accounts: [father], opening: [bank, owed] });
+  const co = small("company", { accounts: [ledger("r", "General reserve", "reserves", -50000000)], opening: [bank, owed, { acc: "share_capital", p: -40000000 }] });
+  // Money put on "Profit kept from earlier years" by a single owner, on the capital of a partner who is there no more, and a salary of the owner booked against it.
+  const odd = small("prop", { accounts: [partnerOf("p9", 0, -3000000)], opening: [bank], journals: [[{ acc: "cash", p: 700000 }, { acc: "reserves", p: -700000 }], [{ acc: "cash", p: 200000 }, { acc: "partner:p9", p: -200000 }], [{ acc: "partner_salary", p: 90000 }, { acc: "capital", p: -90000 }]] });
+  for (const q of UNITS) for (const [{ x }, want] of [[firm, { capital: 40000000, reserves: 50000000, payables: 10000000, cash: 100000000 }], [one, { capital: 100000000, reserves: 0, cash: 100000000 }], [owing, { capital: 90000000, payables: 10000000, cash: 100000000 }], [co, { capital: 40000000, reserves: 50000000, payables: 10000000, cash: 100000000 }], [odd, { capital: 100200000, reserves: 700000, cash: 100900000 }]]) {
+    const f = F.finalAccounts(x, 2026, "2027-03-31", q); for (const c of cols) { if (x === odd.x && c === "was") continue; for (const [id, p] of Object.entries(want)) assert.equal(lineOf(f, id, c), p, `${x.b.setup.entity} ${id} ${c} ${q}`); }
+    assert.equal(bigTotal(f.bs, "I").now, bigTotal(f.bs, "II").now); assert.ok(!f.open.some((s) => s.en.includes("two sides")));
+  }
+  assert.deepEqual(F.finalAccounts(owing.x, 2026, "2027-03-31").bs.find((r) => r.id === "capital").kids.map((k) => [k.name.en, k.now, k.was]), [["Owner's capital", 40000000, 40000000], ["Father's capital", 50000000, 50000000]]);
+});
+
+test("should the two sides ever differ, that stands on a line of its own and no other line is bent", () => {
+  const { b, x } = small("prop", { opening: [{ acc: "cash", p: 5000000 }, { acc: "suppliers", party: "n:test s", p: -1000000 }] }), good = F.finalAccounts(x, 2026, "2027-03-31", 100);
+  for (const p of [333300, -333300]) {
+    // Only a fault in the books could write such an entry.
+    const bad = { ...b, entries: [...b.entries, { id: "x", day: "2026-07-01", at: "2026-07-01T06:00:00Z", kind: "Journal", src: "hand", no: "", who: "", note: "", lines: [{ acc: "deposits", p }], href: "" }] }, f = F.finalAccounts({ ...x, b: bad }, 2026, "2027-03-31", 100);
+    for (const id of ["capital", "payables", "cash"]) assert.equal(lineOf(f, id), lineOf(good, id), id); const kid = f.bs.flatMap((r) => r.kids ?? []).filter((k) => k.id === "gap"); assert.deepEqual(kid.map((k) => k.now), [333300]);
+    assert.equal(bigTotal(f.bs, "I").now, bigTotal(f.bs, "II").now); assert.ok(f.open.some((s) => s.en.startsWith("The two sides differ by ₹3,333")));
+  }
+});
+
 test("last year's column is last year's own statement", () => {
   for (const { entity, shop, x } of SHOPS) for (const y of [2026, 2027]) {
     if (y <= A.fyOf(shop.days.begin)) continue; const to = A.fyEnd(y) > shop.days.to ? shop.days.to : A.fyEnd(y), now = F.finalAccounts(x, y, to), last = F.finalAccounts(x, y - 1, A.fyEnd(y - 1));

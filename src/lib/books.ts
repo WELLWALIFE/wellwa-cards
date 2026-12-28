@@ -13,7 +13,7 @@ import { istDate } from "@/lib/jewellery-reports";
 import { billInputOf, billTotals, type BillLine, type BillRow, type ExpenseRow, type PurchaseLine } from "@/lib/mobile";
 import type { JobRow } from "@/lib/mobile-repair";
 import { advanceLeft, type PaperRow } from "@/lib/papers";
-import { countDay, type Locks } from "@/lib/books-locks";
+import { countDay, goodsAt, type Locks } from "@/lib/books-locks";
 import type { TdsRow } from "@/lib/books-tds";
 import { putTds } from "@/lib/books-tds-book";
 import { acc, COUNTER, FIXED, GROUPS, headOf, isFirm, isMoneyAcc, isOwn, isPl, nameKey, PARTY_ACCS, sideOf, type Acc, type BookAccount, type Entity, type Entry, type EntryKind, type GroupKey, type Line, type PartnerData, type PartySide, type VoucherKind, type VoucherLine, type Warn } from "@/lib/books-accounts";
@@ -105,10 +105,15 @@ const L = (accKey: string, p: number, party?: string): Line => ({ acc: accKey, .
 const live = (lines: Line[]) => lines.filter((l) => l.p !== 0);
 const heads = (pre: "in" | "out" | "rcm", h: Heads, sign: number): Line[] => [L(`${pre}_igst`, sign * h.igst), L(`${pre}_cgst`, sign * h.cgst), L(`${pre}_sgst`, sign * h.sgst)];
 
-const MONTHS: [RegExp, number][] = [["jan|जन", 1], ["feb|फ़र|फर", 2], ["mar|मार्च", 3], ["apr|अप्र", 4], ["may|मई", 5], ["jun|जून", 6], ["jul|जुल", 7], ["aug|अग", 8], ["sep|सित", 9], ["oct|अक्", 10], ["nov|नव", 11], ["dec|दिस", 12]].map(([r, n]) => [new RegExp(`(?:^|[^a-z])(?:${r})`, "i"), n as number]);
-/** The month a salary slip is for: "December 2026", "दिसंबर 2026", "12/2026"; else the month it was made in. */
+const EN = "january february march april may june july august september october november december".split(" "), HI = "जनवरी फरवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर अक्टूबर नवंबर दिसंबर".split(" ");
+/** A word is a month when it is its name or the beginning of it (three signs or more); written wrongly ("Decmber") only with a year right after it. */
+const monthOf = (word: string, y?: string) => 1 + Math.max(EN.findIndex((n) => (word.length > 2 && n.startsWith(word)) || (!!y && n.length > 4 && word.slice(0, 3) === n.slice(0, 3) && word.at(-1) === n.at(-1))), HI.findIndex((n) => n === word || (word.length > 2 && n.startsWith(word))));
+/** The month a salary slip is for: "December 2026", "Dec", "दिसंबर 2026", "12/2026", "2026-12". A name that only begins like a month
+ *  ("Mayank Nov 2026", "मानव") is none, and a month with its year goes before one without. Else the month it was made in. */
 export function slipMonth(title: string, made: string): string {
-  const y = /(20\d{2})/.exec(title)?.[1], num = /(?:^|\D)(0?[1-9]|1[0-2])\s*[/-]\s*20\d{2}/.exec(title)?.[1], m = MONTHS.find(([r]) => r.test(title))?.[1] ?? (num ? Number(num) : 0);
+  const t = title.toLowerCase().normalize("NFC").replace(/\u093c/g, "").replace(/म्ब/g, "ंब").replace(/क्त/g, "क्ट"), words = [...t.matchAll(/([\p{L}\p{M}]+)[\s.,'’-]*(20\d{2})?/gu)].map(([, word, y]) => ({ y, m: monthOf(word, y) })).filter((x) => x.m);
+  const said = words.find((x) => x.y) ?? words[0], num = said ? null : /(?:^|\D)(0?[1-9]|1[0-2])\s*[/-]\s*(20\d{2})/.exec(t), back = said || num ? null : /(20\d{2})\s*[/-]\s*(0?[1-9]|1[0-2])(?!\d)/.exec(t);
+  const m = said?.m ?? Number(num?.[1] ?? back?.[2] ?? 0), y = said?.y ?? num?.[2] ?? back?.[1] ?? /(20\d{2})/.exec(t)?.[1];
   if (!m) return made.slice(0, 7);
   const year = y ? Number(y) : Number(made.slice(0, 4)) - (m > Number(made.slice(5, 7)) ? 1 : 0);
   return `${year}-${String(m).padStart(2, "0")}`;
@@ -225,6 +230,7 @@ export function buildBooks(f: Facts): Books {
     (j.payments ?? []).forEach((p, i) => { if (p.paise) { const id = `job:${j.id}:${i}`, at = p.at || j.created_at, d = istDate(at); add({ id, day: d, at, ...(p.paise > 0 ? { kind: "Receipt", src: "job" } : { kind: "Payment", src: "refund" }), no: j.code, who: j.customer_name, note: p.ref || "", href: `/poster/mobile/repair/${j.id}`, mode: p.mode, lines: [L(money(id, d, p.mode, p.ref || ""), p.paise), L("customers", -p.paise, party)] }); } });
   }
   /* purchases, goods sent back, and what was paid on them */
+  const billed = new Set(f.bills.filter((b) => b.kind === "sale" && b.status !== "cancelled").map((b) => b.code));
   const rows = new Map(gstRowsOf(f.purchases, f.papers).map((r) => [r.id, r])), slipsPaid = new Set(f.slips.filter((x) => x.status === "paid" && typeof x.data?.expenseId === "string" && salaryNet(x.data as Record<string, string | number>) > 0).map((x) => String(x.data.expenseId)));
   const vouchers = f.papers.filter((p) => p.kind === "voucher" && p.status !== "cancelled"), voucherOf = new Map(vouchers.filter((p) => p.expense_id).map((p) => [p.expense_id as string, p]));
   const sums = new Map<string, { v: number; a: number }>();
@@ -236,7 +242,8 @@ export function buildBooks(f: Facts): Books {
     const r = rows.get(x.id) as BookRow, party = sellers.keyOf({ name: x.supplier_name, phone: x.supplier_phone, gstin: x.supplier_gstin }), href = `/poster/mobile/purchase?open=${x.id}`, old = EXCHANGE.test(x.notes), { lines, warn } = buyLines(r, party), its = on(r.day, x.created_at);
     sellerOf.set(x.id, party);
     add({ id: `purchase:${x.id}`, ...its, at: x.created_at, kind: "Purchase", src: "purchase", no: x.bill_no, who: x.supplier_name, note: old ? x.notes : "", href, lines, ...(warn.length ? { warn } : {}) });
-    if (old) { if (x.paid_paise > 0) add({ id: `purchase:${x.id}:first`, ...its, at: x.created_at, kind: "Journal", src: "exchange", no: x.bill_no, who: x.supplier_name, note: x.notes, href, lines: [L("suppliers", x.paid_paise, party), L("exchange", -x.paid_paise)] }); continue; }
+    // An old phone in exchange is paid by the bill it was taken on. When that bill is cancelled, its value is owed to the customer until money is given or the phone goes back.
+    if (old) { if (x.paid_paise > 0 && (r.day < s.begin || billed.has(x.bill_no))) add({ id: `purchase:${x.id}:first`, ...its, at: x.created_at, kind: "Journal", src: "exchange", no: x.bill_no, who: x.supplier_name, note: x.notes, href, lines: [L("suppliers", x.paid_paise, party), L("exchange", -x.paid_paise)] }); continue; }
     const paid = sums.get(x.id) ?? { v: 0, a: 0 };
     for (const p of paidParts(x, paid.v, paid.a)) { const to = f.moved[p.id], when = p.day === r.day ? its : { day: p.day }; add({ id: p.id, ...when, at: p.day === r.day ? x.created_at : `${p.day}T06:30:00.000Z`, kind: "Payment", src: "supplier", no: x.bill_no, who: x.supplier_name, note: "", href, ...(to && accs.has(to) ? {} : { warn: ["mode"] as Warn[] }), lines: [L("suppliers", p.paise, party), L(to && accs.has(to) ? to : waysOn(when.day).unknown === "bank" ? mainOn(when.day) : "cash", -p.paise)] }); }
   }
@@ -254,24 +261,32 @@ export function buildBooks(f: Facts): Books {
     }
   }
   /* salary: the month's work on the last day of the month (or the day it was paid, if that was earlier), the payment on its own day */
-  const spent = new Map(f.expenses.map((e) => [e.id, e])), given = new Map<string, number>();
-  for (const l of [...f.opening, ...f.vouchers.flatMap((v) => (v.cancelled ? [] : v.lines))]) if (l.acc === "staff_adv" && l.party) { const k = workers.now(l.party); given.set(k, (given.get(k) ?? 0) + l.p); }
-  for (const x of time(f.slips)) {
+  const spent = new Map(f.expenses.map((e) => [e.id, e])), advances = new Map<string, { day: string; p: number }[]>();
+  const knows = (l: OpenLine, day: string) => { if (l.acc !== "staff_adv" || !l.party) return; const k = workers.now(l.party), had = advances.get(k); if (had) had.push({ day, p: l.p }); else advances.set(k, [{ day, p: l.p }]); };
+  for (const l of f.opening) knows(l, ""); for (const v of f.vouchers) if (!v.cancelled) for (const l of v.lines) knows(l, v.day);
+  const slips = time(f.slips).map((x) => {
     const d = x.data as Record<string, string | number>, n = (k: string) => Math.max(0, Number(d[k]) || 0), net = salaryNet(d), all = n("basic") + n("allow") + n("overtime"), pf = Math.min(n("pf"), all), tds = Math.min(n("tds"), Math.max(0, all - n("cut") - pf)), party = workers.keyOf({ name: x.person, phone: x.phone });
-    if (net + pf + tds <= 0) continue;
-    const expense = typeof d.expenseId === "string" ? spent.get(d.expenseId) : undefined, end = monthEnd(slipMonth(x.title, istDate(x.created_at))), paid = x.status === "paid", payDay = isDay(x.day) && x.day <= today ? x.day : expense?.day ?? end, day = paid && payDay < end ? payDay : end;
-    // An advance counts only if the books know it was given; else the slip's smaller amount is the salary, as in the profit report.
-    const adv = Math.max(0, Math.min(n("advance"), given.get(party) ?? 0)); given.set(party, (given.get(party) ?? 0) - adv);
-    const base = { who: x.person, no: x.title, href: "/poster/biz/salary" }, its = on(day, x.created_at);
+    const expense = typeof d.expenseId === "string" ? spent.get(d.expenseId) : undefined, end = monthEnd(slipMonth(x.title, istDate(x.created_at))), paid = x.status === "paid", payDay = isDay(x.day) && x.day <= today ? x.day : expense?.day ?? end, its = on(paid && payDay < end ? payDay : end, x.created_at);
+    // Never more than what is left of the salary after the cuts, however big the advance was.
+    return { x, d, net, pf, tds, party, expense, paid, payDay, its, asked: Math.min(n("advance"), all - n("cut") - pf - tds - net), seen: [its.day, istDate(x.created_at), paid ? payDay : ""].sort()[2] };
+  }).sort((a, b) => (a.its.day < b.its.day ? -1 : a.its.day > b.its.day ? 1 : 0));
+  for (const { x, d, net, pf, tds, party, expense, paid, payDay, its, asked, seen } of slips) {
+    // An advance counts only if the books knew of it when the slip was written or paid; else the slip's smaller amount is the salary, as in
+    // the profit report. In a locked month it stays what it was at the lock, whatever was given or taken back since.
+    const had = advances.get(party), kept = its.day <= (f.locks?.to ?? "") ? f.locks?.keep?.[its.day.slice(0, 7)] : undefined;
+    const adv = Math.max(0, kept ? kept.adv[x.id] ?? 0 : Math.min(asked, (had ?? []).reduce((a, h) => (h.day <= seen ? a + h.p : a), 0)));
+    if (net + pf + tds + adv <= 0) continue;
+    if (adv && had) had.push({ day: "", p: -adv });
+    const base = { who: x.person, no: x.title, href: "/poster/biz/salary" };
     add({ ...base, id: `slip:${x.id}`, ...its, at: `${its.day}T00:00:00.000Z`, kind: "Journal", src: "salary", note: "", lines: [L("salary", net + pf + adv + tds), L("salary_pay", -net, party), L("pf_pay", -pf), L("staff_adv", -adv, party), L("tds_pay", -tds)] });
-    if (paid && net > 0) { const id = expense ? `expense:${expense.id}` : `slip:${x.id}:paid`, amount = expense?.amount_paise ?? net, mode = String(d.mode || expense?.mode || "cash"), given0 = on(payDay, expense?.created_at ?? x.created_at); add({ ...base, id, ...given0, at: `${given0.day}T06:30:00.000Z`, kind: "Payment", src: "salarypaid", note: "", mode, lines: [L("salary_pay", amount, party), L(money(id, given0.day, mode), -amount)] }); }
+    if (paid && net > 0) { const id = expense ? `expense:${expense.id}` : `slip:${x.id}:paid`, amount = expense?.amount_paise ?? net, mode = String(d.mode || expense?.mode || "cash"), when = on(payDay, expense?.created_at ?? x.created_at); add({ ...base, id, ...when, at: `${when.day}T06:30:00.000Z`, kind: "Payment", src: "salarypaid", note: "", mode, lines: [L("salary_pay", amount, party), L(money(id, when.day, mode), -amount)] }); }
   }
   /* expenses: on the head it was written on, or the finer one chosen in the books (Insurance, Bank charges, the owner's own …) */
   const head = (e: ExpenseRow) => { const h = f.moved[`head:${e.id}`]; return h && accs.has(h) && !isMoneyAcc(h) && !sideOf(h) ? h : headOf(e.category); };
   for (const e of f.expenses) {
     if (slipsPaid.has(e.id) || !(e.amount_paise > 0)) continue;
     const id = `expense:${e.id}`, v = voucherOf.get(e.id), mode = v?.meta.mode ?? e.mode, its = on(e.day, e.created_at);
-    add({ id, ...its, at: e.created_at, kind: "Payment", src: "expense", no: v?.code ?? "", who: v?.party_name ?? "", note: e.note, href: v ? `/poster/mobile/papers/${v.id}` : `/poster/mobile/expenses?month=${e.day.slice(0, 7)}`, mode, lines: [L(head(e), e.amount_paise), L(money(id, its.day, mode, v?.meta.ref ?? ""), -e.amount_paise)] });
+    add({ id, ...its, at: e.created_at, kind: "Payment", src: "expense", no: v?.code ?? "", who: v?.party_name ?? "", note: e.note, href: v ? `/poster/mobile/papers/${v.id}` : `/poster/mobile/expenses?month=${e.day.slice(0, 7)}`, mode, lines: [L(head(e), e.amount_paise), L(money(id, its.day, mode), -e.amount_paise)] });
   }
   /* entries by hand, by the CA, from the bank */
   for (const v of f.vouchers) {
@@ -287,7 +302,6 @@ export function buildBooks(f: Facts): Books {
       const x = a.data as unknown as LoanData; if (!isDay(x.day)) continue;
       const fresh = x.day >= s.begin;
       if (fresh && x.principal > 0) add({ ...base, id: `loan:${a.id}`, day: x.day, at: `${x.day}T00:00:01.000Z`, kind: "Receipt", src: "loan", lines: [L(fixed(x.into, mainOn(x.day)), x.principal), L(key, -x.principal)] });
-      if (x.auto) for (const m of emisOf(x, fresh ? x.principal : Math.abs(a.opening ?? 0), s.begin, today)) { const id = `loan:${a.id}:${m.n}`; add({ ...base, id, day: m.day, at: `${m.day}T00:00:02.000Z`, kind: "Payment", src: "emi", note: `EMI ${m.n}`, lines: [L(key, m.principal), L("interest", m.interest), L(f.moved[id] && accs.has(f.moved[id]) ? f.moved[id] : fixed(x.from, mainOn(m.day)), -m.paise)] }); }
     }
     if (a.kind === "asset") {
       const x = a.data as unknown as AssetData; if (!isDay(x.bought)) continue;
@@ -300,6 +314,13 @@ export function buildBooks(f: Facts): Books {
         if (x.sold && fyOf(x.sold) === w.year) add({ ...base, id: `asset:${a.id}:sold`, day: x.sold, at: `${x.sold}T18:00:01.000Z`, kind: "Journal", src: "sold", lines: [L(fixed(x.into, "cash"), x.got ?? 0), L(key, -w.out), L("asset_gain", -w.gain)] });
       }
     }
+  }
+  // The EMIs the bank takes by itself, last: what else went on or off the loan (a part paid early, all of it, more drawn, a machine bought
+  // with it) changes the interest and how many are still to come.
+  for (const a of f.accounts) {
+    const x = a.data as unknown as LoanData, key = `loan:${a.id}`; if (a.kind !== "loan" || !x.auto || !isDay(x.day)) continue;
+    const other = out.flatMap((e) => (e.id === key || e.day < s.begin ? [] : e.lines.filter((l) => l.acc === key).map((l) => ({ day: e.day, paise: -l.p }))));
+    for (const m of emisOf(x, x.day >= s.begin ? x.principal : Math.abs(a.opening ?? 0), s.begin, today, other)) { const id = `${key}:${m.n}`; add({ id, day: m.day, at: `${m.day}T00:00:02.000Z`, kind: "Payment", src: "emi", no: "", who: a.name, note: `EMI ${m.n}`, href: "/poster/mobile/books/setup", lines: [L(key, m.principal), L("interest", m.interest), L(f.moved[id] && accs.has(f.moved[id]) ? f.moved[id] : fixed(x.from, mainOn(m.day)), -m.paise)] }); }
   }
 
   /* tax kept back: on the payment it belongs to, or an entry of its own */
@@ -315,7 +336,7 @@ export function buildBooks(f: Facts): Books {
     if (a.opening && !(day && day >= s.begin)) put(`${a.kind}:${a.id}`, a.opening);
   }
   if (f.gstOpening && !f.opening.some((o) => /^(in|out|rcm)_|^gst_paid$/.test(o.acc))) { put("in_igst", f.gstOpening.igst); put("in_cgst", f.gstOpening.cgst); put("in_sgst", f.gstOpening.sgst); }
-  const stockAt = f.stockAt ?? (() => 0);
+  const stockAt = goodsAt(f.stockAt ?? (() => 0), f.locks);
   if (!f.opening.some((o) => o.acc === "stock")) put("stock", stockAt(addDays(s.begin, -1)));
   let left = 0; for (const p of open.values()) left += p;
   // One owner: the capital is what is left over. A firm or a company has it in its papers, so a difference is shown as one.

@@ -18,9 +18,10 @@ the first day, bank accounts, loans, machines and furniture, partners, entries b
 | Purchase | goods Dr, GST credit Dr (only with the supplier's GSTIN and GST details), supplier Cr |
 | Payment to a supplier | supplier Dr, cash or bank Cr; without a way of payment it is taken as cash and listed under "To put right" |
 | Debit note | supplier Dr, purchase return and GST credit Cr |
-| Expense | its account Dr, cash or bank Cr; the head can be changed on the entry |
-| Salary slip | salary Dr, staff and PF Cr; the payment when the slip is paid |
-| Loan with EMI, machine with depreciation | by themselves, from what stands in Settings of the books |
+| Expense | its account Dr, cash or bank Cr (whatever words its reference has); the head can be changed on the entry |
+| Salary slip | salary Dr, staff and PF Cr; the payment when the slip is paid. An advance comes off up to what was earned after the cuts, and only one that the books knew of when the slip was written or paid; the rest of it stays with the worker |
+| Loan with EMI, machine with depreciation | by themselves, from what stands in Settings of the books. Money paid back or drawn outside the EMIs counts: the interest runs on what is left, and with nothing left there is no EMI. "Closed on" ends them; so does putting the loan away |
+| Old phone taken in exchange | goods Dr, customer Cr. When its bill is cancelled the value is owed to the customer ("Suppliers to pay"), until money is given or the phone goes back with a debit note |
 | TDS kept back from a payment | "TDS to deposit" Cr; against it the payment itself went out smaller, or the expense was larger, or the person owes it until the next payment |
 | Challan of TDS | "TDS to deposit" Dr, interest and late fee Dr, bank Cr |
 | TDS a customer kept back | "TDS others kept back" Dr, customer Cr: the bill is settled with it |
@@ -29,6 +30,9 @@ the first day, bank accounts, loans, machines and furniture, partners, entries b
 The first day of the books: dues of customers and suppliers of older papers come in by themselves, stock from the item list, GST from the GST
 page; cash, bank and the rest are typed once. What is left over is the owner's capital (one owner, HUF); for a firm or a company it is shown as
 a difference to be put right.
+
+Every account of the groups Capital and Reserves stands on a line of the balance sheet, the ones made by hand too. Lines are rounded so that both sides still meet; a gap that is
+more than rounding is never spread: it stands as "Difference: the two sides do not agree", and "Not final yet" says that it is the app's fault.
 
 ## The pages
 
@@ -93,7 +97,7 @@ One list; `?r=` opens one report, for a year (1 April to 31 March) and up to a d
 
 | Figure | Where it comes from |
 |---|---|
-| Goods at the end | the item list counted back to the day: counted goods first in, first out, goods with an IMEI each at its own cost, without the GST taken as credit; or the value counted on 31 March |
+| Goods at the end | the item list counted back to the day: counted goods first in, first out, goods with an IMEI each at its own cost, without the GST taken as credit; or the value counted on 31 March; in a locked month what its lock kept |
 | Depreciation | per machine: income-tax rate on the value left, or the years of the Companies Act (`books-law.ts`); it is written on 31 March or on the day of sale, so a running year has none yet |
 | Loans within a year / later | from the plan of the EMIs; a loan without EMI as chosen in Settings ("within a year, or whenever they ask" / "later") |
 | Micro and small suppliers | from the mark on the supplier (Dues → the supplier → "Micro or small enterprise?") |
@@ -119,8 +123,13 @@ the details of the year for the income tax (with the ticks on cash payments and 
   owner or by the CA; the page says what is still open, and locks all the same when told to.
 - **After a lock** nothing of those months can be changed any more, on any page of the shop: bills, returns, payments, purchases, expenses, vouchers, repair jobs, salary slips, bank
   lines, settings of the books and the GST figures typed by hand. A paper written later with a date of a locked month keeps its date and counts on the day it was
-  written; the entry says so. What a setting would change (an own account, the way "card" goes to a bank) counts from the first open day only. Opening a month
+  written, a purchase with its goods; the entry says so. What a setting would change (an own account, the way "card" goes to a bank) counts from the first open day only. Opening a month
   again needs a reason; it stays in the history.
+- **What a lock keeps**, because no paper says it: the worth of the goods at the end of the month, what each salary slip took of an advance, and with the first lock the goods of the first
+  morning (they go among the balances of the first day). So a stocktake, a cost or a new item put on the list later changes no locked month: the shortage is a loss after the lock,
+  and "Not final yet" names it. Refused in a locked month: cancelling a bill with money on it from before the bill (a line of the bank), removing the payment of a salary slip,
+  figures of a slip even when the amount paid out stays the same, an item that turns from goods into a service, an own account that goes into another group, another state of the shop
+  (it would turn CGST and SGST into IGST on the old bills), a loan taken back whose EMIs would come again.
 - **A month with a filed GST return** was closed for GST before, and stays so. It is not locked for the books by that alone (salary, rent and the bank come later than the
   return); the page says that it is filed and can be locked now. A lock closes it for GST too.
 - **File of the year**: one ZIP, written while it is sent: final accounts, every account, cash and bank books, day book, customers and suppliers one by one,
@@ -278,6 +287,11 @@ made-up settings go through. In that build 53 pages and tabs were opened in comp
 English. Excel, Word, Tally and the file of the year came; the text file for TDS rightly asked for the TAN that was not typed; a PDF needs the server's browser, which is not there. Two places need a hand when
 merging: the imports of `src/app/api/biz/route.ts` (keep both sides) and `save()` in `src/app/poster/biz/[kind]/page.tsx` (take the main branch's lines).
 
+Engine, after an independent check on 28 December 2026: own accounts of capital and reserves in the balance sheet, salary with a large or a late advance, a loan paid back early, goods and costs put right after a lock,
+purchases typed late, an old phone whose bill was cancelled, the month of a slip ("Mayank Nov 2026" had counted as May), a machine first used in a later year, and the ways into a locked month listed above. Each has a
+test that fails on the code before. Thirty made-up shops of all five kinds were run through the old and the new code: an advance given in December and 23 old phones of cancelled bills come out differently, as they
+should; without these two all 53,089 entries, trial balances, profits, balance sheets, dues and lists of goods are the same to the letter.
+
 **Not** tested: with a real shop's data; **a real bank's own statement file** (none was
 at hand: the layouts are made after what banks are known to give); a CA's own sign-in with a real account (the logins of the checks were made up).
 The migration 0144 was run on the live database on 28 December 2026, 21:37 IST (17 empty tables, nothing else changed).
@@ -331,7 +345,10 @@ Certificates (Form 130, 131, 133) are downloaded from the department's site.
 
 What it costs the database: each page reads the shop's papers anew, 27 to 31 questions; for a shop with 473 bills, 104 purchases and 132 expenses 428 KB, about 32 KB packed. Ten times as many papers, about ten times as much.
 
-Known limits: the closing stock counts in the profit at the end of a year, not month by month. The value of the goods that a lock of March keeps stays as typed after the month
-is opened again (it can be set back to the item list under Reports). A photo can be added in a locked month, not removed. The bills themselves are not in the ZIP as PDF, only
+Known limits: as long as no month is locked, the goods of the first morning are worked back from today's list, so pieces that are missing at a stocktake are missing from the start and are no loss: the list keeps
+only today's count, and in the first weeks a shop still types the goods it had before. Whoever wants a shortage to show writes the value of the first day (Settings of the books; best the one of last year's balance sheet) or locks the first month; until then "Not final yet" says so. The day of a
+stocktake is not kept either: after a lock its loss counts in the open days as a whole.
+The closing stock counts in the profit at the end of a year, not month by month. Opened again, a March whose goods only the lock had written down follows the item list again (a value that was counted and typed stays).
+A photo can be added in a locked month, not removed. The bills themselves are not in the ZIP as PDF, only
 their links. Money given back on a repair job empties the job's list of payments, so that advance also leaves the books on the day it came.
 A payment to a supplier written with one tap on a purchase has no way of payment: the page asks for it.

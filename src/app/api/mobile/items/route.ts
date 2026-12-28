@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { ITEM_COLS, UNIT_COLS, cleanCode, cleanItemFields, validImei, type ItemRow, type UnitRow } from "@/lib/mobile";
 import { branchQtys, hideCost, itemsOf, msCtx, msDenied, msHas, qtyAdd, qtyAt, unitByImei, unitCounts } from "@/lib/mobile-server";
+import { stopKind } from "@/lib/books-lock-server";
 import { isUuid } from "@/lib/jewellery-server";
 import { productAsItem } from "@/lib/biz";
 
@@ -171,6 +172,7 @@ export async function POST(request: Request) {
     if (!it) return NextResponse.json({ error: "Not found." }, { status: 404 });
     // An item does not switch between counted and IMEI once it has stock (its history would not add up).
     const patch = { ...f, serial: it.serial, kind: it.serial ? it.kind : f.kind, ...(typeof b.active === "boolean" ? { active: b.active } : {}), updated_at: now };
+    if ((patch.kind === "service") !== (it.kind === "service")) { const stop = await stopKind(o, it.id); if (stop) return stop; }
     const r = await restAsService<ItemRow[]>(`ms_items?id=eq.${it.id}&owner_id=eq.${o}&select=${ITEM_COLS}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(patch) });
     const next = list(r)[0];
     return next ? NextResponse.json({ item: hideCost(next, access) }) : NextResponse.json({ error: "Could not save." }, { status: 500 });

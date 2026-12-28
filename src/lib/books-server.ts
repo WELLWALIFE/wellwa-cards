@@ -78,7 +78,7 @@ export async function headOf0(o: string, today: string): Promise<Head | "off" | 
     allRows<{ money: string; acc: string }>(`ms_book_moves?owner_id=eq.${o}&select=money,acc&order=money`),
     allRows<PartyRow>(`ms_book_parties?owner_id=eq.${o}&select=side,key,name,phone,gstin,pan,data&order=side,key`),
     restAsService<YearRow[]>(`ms_book_years?owner_id=eq.${o}&select=year,stock_paise,stock_by_name,stock_at,data&order=year&limit=100`),
-    restAsService<{ month: string; locked_at: string | null }[]>(`ms_book_months?owner_id=eq.${o}&locked_at=not.is.null&select=month,locked_at&order=month&limit=1000`),
+    restAsService<{ month: string; locked_at: string | null }[]>(`ms_book_months?owner_id=eq.${o}&locked_at=not.is.null&select=month,locked_at,keep:snap->keep&order=month&limit=1000`),
   ]);
   if (isOff(b)) return "off"; if (!b.ok || !a.ok || !m || !p || !y.ok || !k.ok) return null;
   const row = list(b)[0], prefs = cleanPrefs(row?.setup), start = newSetup(today);
@@ -130,7 +130,7 @@ export async function loadBooks(o: string, ms: MsSetup, today: string, had?: Hea
   if (!bills || !purchases || !adv || !vou || !deb || !cha || !expenses || !jobs || !slips || !items || !units || !vouchers || !tds || !co) return null;
   // Without the GST credit of the first morning every balance would be another one.
   if (!gst.ok && !isOff(gst)) return null;
-  const papers = [...adv, ...vou, ...deb, ...cha], st = stockBook({ bills, purchases, papers, goods: items, units, openJobs: jobs.filter((j) => !j.bill_id) });
+  const papers = [...adv, ...vou, ...deb, ...cha], st = stockBook({ bills, purchases, papers, goods: items, units, openJobs: jobs.filter((j) => !j.bill_id), locks: head.locks });
   // The value the owner confirmed for 31 March wins over the one worked out from the stock list.
   const said = new Map(head.years.filter((y) => y.stock_paise !== null).map((y) => [fyEnd(y.year), y.stock_paise as number])), stockAt = (day: string) => said.get(day) ?? st.on(day).total;
   const g = gst.ok ? list(gst)[0] : undefined;

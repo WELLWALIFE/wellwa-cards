@@ -3,7 +3,7 @@ import "server-only";
 // lib/books-report.ts, for the screen (api/mobile/books/reports), the files (api/mobile/books/file) and the year's pack.
 import { accOf, sideOf, type Entity } from "@/lib/books";
 import { agesOf } from "@/lib/books-ages";
-import { fyEnd, fyName, fyOf, isDay } from "@/lib/books-assets";
+import { addDays, fyEnd, fyName, fyOf, isDay } from "@/lib/books-assets";
 import { averageShares, companyOf, directorsOn, ROLES } from "@/lib/books-co";
 import { coFacts } from "@/lib/books-co-facts";
 import { companyNotes } from "@/lib/books-co-notes";
@@ -26,9 +26,14 @@ export function askOf(sp: URLSearchParams, begin: string, today: string, entity:
 
 /** Last year's profit and loss as it was typed, for the first year of the books. */
 export const typedLast = (x: Loaded): LastTyped => (x.head.years.find((r) => r.year === fyOf(x.b.setup.begin) - 1)?.data.pl ?? {}) as LastTyped;
+/** The goods of an evening the books keep (a lock, a value typed for 31 March) against today's list: counts and costs put right since. */
+const goodsSince = (x: Loaded) => (from: string, to: string): { day: string; p: number } | null => {
+  const k = x.head.locks, day = [...(k.keep?.[k.to.slice(0, 7)] ? [k.to] : []), ...x.head.years.filter((r) => r.stock_paise !== null).map((r) => fyEnd(r.year))].filter((d) => d >= addDays(from, -1) && d < to).sort().at(-1);
+  return day ? { day, p: x.st.on(day).total - x.b.stockAt(day) } : null;
+};
 export function finalIn(x: Loaded): FinalIn {
   const marks = marksOf(x.b, x.head.parties), { moves } = companyOf(x.co ?? []);
-  return { b: x.b, accounts: x.head.accounts, place: x.head.prefs.place, small: (party) => isSmall(marks.get(party)), last: typedLast(x), ...(moves.length ? { shares: (from, to, till) => averageShares(moves, from, to, till) } : {}) };
+  return { b: x.b, accounts: x.head.accounts, goods: goodsSince(x), loose: x.head.opening.some((l) => l.acc === "stock") ? 0 : x.b.opening.find((l) => l.acc === "stock")?.p ?? 0, place: x.head.prefs.place, small: (party) => isSmall(marks.get(party)), last: typedLast(x), ...(moves.length ? { shares: (from, to, till) => averageShares(moves, from, to, till) } : {}) };
 }
 export const finalFor = (x: Loaded, y: number, to: string, q: number): Final => finalAccounts(finalIn(x), y, to, q);
 /** The value typed for the goods on a 31 March, if that is the day. */
@@ -41,8 +46,10 @@ export function finalParts(x: Loaded, y: number, to: string, unit: Unit): Parts 
   const f = finalFor(x, y, to, UNITS[unit].q), [bs, pl, notes] = finalReports(f, unit), acc = x.head.accounts;
   const ages = (["customers", "suppliers"] as const).map((k) => agesReport(agesOf(x.b, x.facts, k, to), k, unit)).filter((r) => r.rows.length > 1);
   const more = x.b.setup.entity === "company" && to === yearSpan(y, x.b.setup.begin, x.b.today).to ? companyNotes(coFacts(x, "", y, finalIn(x)), finalIn(x), Math.max(1, ...[...f.bs, ...f.pl].map((r) => r.note ?? 0)) + 1) : [];
-  return [bs, pl, { key: "text", title: "Note 1. How these accounts are made", lines: basisNotes(f, acc, saidStock(x, to) !== null) }, notes, ...more, ...(wearRows(x.b, acc, f.from, to).length ? [wearReport(x.b, acc, f.from, to, unit)] : []), ...ages];
+  return [bs, pl, { key: "text", title: "Note 1. How these accounts are made", lines: basisNotes(f, acc, saidStock(x, to) !== null && x.head.years.find((r) => r.year === y)?.data.kept !== true) }, notes, ...more, ...(wearRows(x.b, acc, f.from, to).length ? [wearReport(x.b, acc, f.from, to, unit)] : []), ...ages];
 }
+/** The worth of the goods in the books, when it is not the one of today's list: counted on a 31 March, or kept by the lock of its month. */
+export const keptGoods = (x: Loaded, day: string): number | null => saidStock(x, day) ?? (day <= x.head.locks.to && x.head.locks.keep?.[day.slice(0, 7)] ? x.b.stockAt(day) : null);
 /** The tables of a question, with the name of the file; null = there is no such statement or account. */
 export function partsFor(x: Loaded, a: Ask, sheet: boolean): { parts: Parts; name: string } | null {
   const { b, facts, st, head } = x, days = `${a.from} to ${a.to}`, one = (r: Report, name: string) => ({ parts: [r], name });
@@ -55,7 +62,7 @@ export function partsFor(x: Loaded, a: Ask, sheet: boolean): { parts: Parts; nam
     }
     case "day": return one(dayReport(b, a.from, a.to), `Day book ${days}`);
     case "trial": return one(trialReport(b, a.from, a.to), `Trial balance ${days}`);
-    case "stock": return one(stockReport(st, a.to, saidStock(x, a.to)), `Stock ${a.to}`);
+    case "stock": return one(stockReport(st, a.to, keptGoods(x, a.to)), `Stock ${a.to}`);
     case "assets": return one(wearReport(b, head.accounts, a.from, a.to), `Machines and depreciation ${days}`);
     case "owed": case "owing": { const key = a.what === "owed" ? "customers" : "suppliers", g = agesOf(b, facts, key, a.to); return { parts: [agesReport(g, key), ...(sheet ? [openReport(g, key)] : [])], name: `${a.what === "owed" ? "Customers who owe" : "Suppliers to pay"} ${a.to}` }; }
   }

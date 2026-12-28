@@ -1,25 +1,27 @@
 // The books (lib/books.ts): what the goods were worth at the end of any day, at cost. Pure.
 // The app keeps only today's count, so an earlier day is worked back from it with the papers since then: what was sold after that day is
 // put back, what was bought after it is taken off. Goods on a delivery challan without a bill, and parts on an open repair job, have left
-// the shelf but are not sold: they still count. A count corrected by hand is not on any paper, so it is taken as always so.
+// the shelf but are not sold: they still count. A count corrected by hand is not on any paper, so it is taken as always so; a locked month
+// keeps what its goods were worth (lib/books-locks.ts, goodsAt), and what was corrected since counts after it.
 //
 // At cost, without the GST that comes back as credit. Counted goods by the last purchases first in, first out (what is on the shelf is the
 // newest); a phone with an IMEI at its own cost. Below zero (sold, but never entered as bought) counts as nothing. Tested in books.test.mjs.
 import { buyLines, gstRowsOf, purchaseDay, shareOut, type Facts, type PurchaseRow } from "@/lib/books";
+import { countDay, type Locks } from "@/lib/books-locks";
 import type { BookRow } from "@/lib/gst";
 import { istDate } from "@/lib/jewellery-reports";
 import type { JobRow } from "@/lib/mobile-repair";
 
 export type StockItem = { id: string; name: string; kind: string; qty: number; cost_paise: number; serial: boolean };
 export type StockUnit = { id: string; item_id: string; status: string; cost_paise: number; purchase_id: string | null; bill_id: string | null };
-export type StockFacts = Pick<Facts, "bills" | "purchases" | "papers"> & { goods: StockItem[]; units: StockUnit[]; openJobs: Pick<JobRow, "parts" | "bill_id">[] };
+export type StockFacts = Pick<Facts, "bills" | "purchases" | "papers"> & { goods: StockItem[]; units: StockUnit[]; openJobs: Pick<JobRow, "parts" | "bill_id">[]; /** a purchase written after its month was locked counts on the day it was written, its goods as its cost */ locks?: Locks };
 export type StockRow = { id: string; name: string; qty: number; paise: number };
 export type StockBook = {
   /** the goods at the end of a day */ on: (day: string) => { rows: StockRow[]; total: number; /** goods whose count is below zero */ minus: number };
   /** what goods on a bill cost without the GST in it: the line's own cost, less the credit part of its last purchase */ net: (line: { itemId: string; unitId: string; qty: number; cost: number }, day: string) => number;
 };
 
-type Lot = { day: string; at: string; qty: number; paise: number; /** cost with GST credit taken out ÷ cost as typed */ ratio: number };
+type Lot = { day: string; /** the day on the paper */ own: string; at: string; qty: number; paise: number; /** cost with GST credit taken out ÷ cost as typed */ ratio: number };
 
 /** Each line of a purchase at what it really cost: the lines add up to what the books have as cost, to the paisa. */
 export function lineCosts(p: Pick<PurchaseRow, "lines">, row: BookRow): number[] {
@@ -39,11 +41,11 @@ export function stockBook(f: StockFacts): StockBook {
   const serial = new Set(f.goods.filter((g) => g.serial).map((g) => g.id));
 
   for (const p of f.purchases) {
-    const day = purchaseDay(p), costs = lineCosts(p, rows.get(p.id) as BookRow), ratio = new Map<string, number>();
+    const own = purchaseDay(p), day = countDay(own, p.created_at, f.locks), costs = lineCosts(p, rows.get(p.id) as BookRow), ratio = new Map<string, number>();
     (p.lines ?? []).forEach((l, i) => {
       if (!(l.qty > 0)) return;
       const typed = l.qty * l.cost, r = typed > 0 ? costs[i] / typed : 1; ratio.set(l.itemId, r);
-      const lot = { day, at: p.created_at, qty: l.qty, paise: costs[i], ratio: r }, all = lots.get(l.itemId); if (all) all.push(lot); else lots.set(l.itemId, [lot]);
+      const lot = { day, own, at: p.created_at, qty: l.qty, paise: costs[i], ratio: r }, all = lots.get(l.itemId); if (all) all.push(lot); else lots.set(l.itemId, [lot]);
       if (!serial.has(l.itemId)) move(l.itemId, day, l.qty);
     });
     bought.set(p.id, { day, ratio });
@@ -98,7 +100,7 @@ export function stockBook(f: StockFacts): StockBook {
   const net: StockBook["net"] = (l, day) => {
     const typed = l.qty * (l.cost || 0); if (!typed || !l.itemId) return typed;
     const u = l.unitId ? unitItem.get(l.unitId) : undefined, own = u?.purchase_id ? bought.get(u.purchase_id)?.ratio.get(l.itemId) : undefined; if (own !== undefined) return Math.round(typed * own);
-    const all = (lots.get(l.itemId) ?? []).filter((x) => x.day <= day), last = all[all.length - 1];
+    const all = (lots.get(l.itemId) ?? []).filter((x) => x.own <= day), last = all[all.length - 1];
     return last ? Math.round(typed * last.ratio) : typed;
   };
   return { on, net };

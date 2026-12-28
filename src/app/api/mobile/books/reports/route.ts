@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { accOf, isPl, type Books } from "@/lib/books";
 import { agesOf } from "@/lib/books-ages";
 import { fyEnd, fyOf } from "@/lib/books-assets";
-import { askOf, finalFor, saidStock, typedLast } from "@/lib/books-file-server";
+import { askOf, finalFor, keptGoods, typedLast } from "@/lib/books-file-server";
 import { canMove, cleanLast, fits, isPlace, LAST_LINES, PLACES, placesFor, type Final, type Side } from "@/lib/books-final";
 import { agesReport, stockReport, wearReport } from "@/lib/books-report";
 import { lockedPaper } from "@/lib/books-locks";
@@ -34,9 +34,9 @@ export async function GET(request: Request) {
       const f = finalFor(x, a.y, a.to, 100), first = a.y === fyOf(begin), rest = r === "bs" ? { pl: [] } : { bs: [] };
       return NextResponse.json({ ...base, final: { ...f, ...rest }, ...moves(b, f, r), place: head.prefs.place, ...(r === "pl" ? { why: explainProfit(b, facts, st, f.from, a.to), ...(first ? { last: typedLast(x), lastLines: LAST_LINES } : {}) } : {}) });
     }
-    case "stock": { const said = saidStock(x, a.to), day = fyEnd(a.y); return NextResponse.json({ ...base, report: stockReport(st, a.to, said), count: day <= today ? { year: a.y, day, said: x.head.years.find((v) => v.year === a.y)?.stock_paise ?? null, list: st.on(day).total } : null }); }
+    case "stock": { const said = keptGoods(x, a.to), day = fyEnd(a.y); return NextResponse.json({ ...base, report: stockReport(st, a.to, said), count: day <= today ? { year: a.y, day, said: x.head.years.find((v) => v.year === a.y)?.stock_paise ?? null, list: st.on(day).total } : null }); }
     case "assets": return NextResponse.json({ ...base, report: wearReport(b, head.accounts, a.from, a.to) });
-    case "tally": return NextResponse.json({ ...base, goods: saidStock(x, a.to) ?? st.on(a.to).total });
+    case "tally": return NextResponse.json({ ...base, goods: b.stockAt(a.to) });
     case "owed": case "owing": { const key = r === "owed" ? "customers" : "suppliers"; return NextResponse.json({ ...base, report: agesReport(agesOf(b, facts, key, a.to), key) }); }
   }
   return NextResponse.json({ ...base, banks: [...b.accs.values()].filter((v) => v.g === "bank" && !v.off).map((v) => ({ acc: v.key, en: v.en, hi: v.hi })), machines: [...b.accs.values()].some((v) => v.g === "fixed") });
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
       if (!Number.isInteger(year) || year < first || fyEnd(year) > today) return fail("The goods are counted on 31 March, for a year that is over.", "माल की गिनती 31 मार्च की होती है, उस साल की जो पूरा हो चुका है।");
       if (fyEnd(year) <= head.locks.to) return failSay(lockedPaper(fyEnd(year)), 409);
       const paise = b.paise === null ? null : Math.round(Number(b.paise)); if (paise !== null && (!Number.isFinite(paise) || paise < 0 || paise > 1e13)) return fail("Type the value of the goods.", "माल की क़ीमत लिखें।");
-      if (!(await keep({ stock_paise: paise, stock_by_name: paise === null ? "" : access.name, stock_at: paise === null ? null : nowIso() }))) return noSave();
+      if (!(await keep({ stock_paise: paise, stock_by_name: paise === null ? "" : access.name, stock_at: paise === null ? null : nowIso(), data: Object.fromEntries(Object.entries(had?.data ?? {}).filter(([k]) => k !== "kept")) }))) return noSave();
       await leaveTrace(o, by, "stock", { month: fyEnd(year).slice(0, 7), data: { was: had?.stock_paise ?? null, now: paise } }); return NextResponse.json({ ok: true });
     }
     case "last": {
