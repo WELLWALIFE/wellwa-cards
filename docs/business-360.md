@@ -3,7 +3,7 @@
 Owner, 27 Dec 2026: one software that automates everything inside any business. Example given: goods are also sold on a challan; a PO must be made too.
 "List everything." This is the list. Part 1 (papers) is LIVE since 27 Dec 2026 (f67b1b60, migration 0142; see docs/HANDOFF.md). Of part 2 the GST half is built
 (28 Dec 2026, migration 0143: purchase GST, 3B figures, 2B matching, e-way bill and e-invoice as files, filing from the app through a paid provider — off until its keys are there);
-its money half and the pack for the CA (part 5) are built on the branch `claude/ca-books-08530f` (28 Dec 2026, migration 0144, docs/ca-books.md), **not merged and not live yet**.
+its money half and the pack for the CA (part 5) are live since 28 Dec 2026, 23:34 IST (migration 0144, docs/ca-books.md).
 Parts 3, 4 and 6 are not built. The list was made from the code, not from screens.
 
 ## There already
@@ -21,7 +21,7 @@ matching with the portal's GSTR-2B file, file the return. E-way bill and e-invoi
 (written for Sandbox/Quicko; keys `GST_FILING_PROVIDER`, `GST_FILING_URL`, `GST_FILING_KEY`, `GST_FILING_SECRET`), the owner's own OTP each time, and never pays the tax; a company
 (Pvt Ltd) can only send its figures from here and signs on the portal with its DSC. Not in it, for the CA: imports, exports and SEZ, advances, ISD, marketplaces, cess, corrections of
 earlier months, rules 42/43, interest and late fee. "GSTR-3A" is no return: it is the notice for a late one.
-Money: BUILT on the branch named above (page Bills & accounts → "Books for your CA", docs/ca-books.md): cash book and bank book · bank statement import and matching · supplier ledger · TDS ·
+Money: LIVE since 28 Dec 2026 (page Bills & accounts → "Books for your CA", docs/ca-books.md): cash book and bank book · bank statement import and matching · supplier ledger · TDS ·
 cheques with dates · loans and EMI · balance sheet, profit and loss · the CA's login, locks and the file of the year · income tax, ITR figures, tax audit sheet · papers of a private limited company.
 **3 Goods and making.** Recipe (raw material → finished goods) and wastage · job work in and out · batch and expiry · rate list per kind of customer (dealer, distributor, retail) ·
 comparing suppliers' rates · quality check · warranty card, AMC, serial number of any item.

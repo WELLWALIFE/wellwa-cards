@@ -1,7 +1,7 @@
 # Books for the CA (Bills & accounts → "Books for your CA")
 
 The app keeps the books and prepares everything; the owner's CA checks, corrects, locks and signs. The app never says "audited" or "filed".
-Plan it belongs to: `docs/business-360.md`. Tables: `supabase/migrations/0144_books.sql` (**not run anywhere yet**; until it is, every page of
+Plan it belongs to: `docs/business-360.md`. Tables: `supabase/migrations/0144_books.sql` (on the live database since 28 Dec 2026, 21:37 IST; live since 23:34 IST; where it is not run, every page of
 the books opens with one line, "This page is being switched on", and everything else works as before).
 
 ## How the numbers are made
@@ -301,7 +301,7 @@ transport up to ₹35,000 for goods vehicles; PF / ESI and bills of small suppli
 are paid; TDS paid in after the return's last day; a machine not used by 31 March; the interest and the fee of a late return; this year's loss
 from a house; partners' interest without a name; the minimum tax of a company just above a step; sales written by hand; the audit's day of an
 LLP; "no audit" as a question for a part year; Schedule AL from ₹1 crore; years before 2025-26 without income tax). The books and the balance
-sheet: see HANDOFF.md of that evening. Every fault was shown with a failing test first. The company papers: the dates read a second time with
+sheet: bdcf3417, joined as 54b87f7d (the paragraph above). All of it live since 28 December 2026, 23:34 IST. Every fault was shown with a failing test first. The company papers: the dates read a second time with
 every figure right, the forms and the drafts read once more without a test.
 Left open by the second reading of the tax, read in the code and not changed: the word "loss" in s. 58(4) and how a partly paid PF month is split (here
 pro rata) are for the CA; the yearly limits of TDS when the books begin in the middle of a year; TDS on property with a stamp value or several buyers;
