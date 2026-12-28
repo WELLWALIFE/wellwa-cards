@@ -4,7 +4,7 @@
 import { accOf, balancesOn, balOf, between, entryPage, gstRowsOf, isFirm, isPl, panOf, purchaseDay, type Entry, type Say } from "@/lib/books";
 import { addDays, fyEnd, fyName, fyOf, type AssetData } from "@/lib/books-assets";
 import { AUDIT_CLAUSES, MSME_DAYS, NEW_ACT, TDS_FROM, type AuditClause } from "@/lib/books-law";
-import { monthSay } from "@/lib/books-locks";
+import { countDay, monthSay } from "@/lib/books-locks";
 import { typedStock } from "@/lib/books-match";
 import { spanSay, type Column, type Report, type ReportRow } from "@/lib/books-report";
 import { profitLoss } from "@/lib/books-statements";
@@ -123,7 +123,7 @@ function tds(v: YearFacts): Made {
 
 function goods(v: YearFacts): Made {
   const { facts: f, st } = v.x, a = new Map(st.on(addDays(v.from, -1)).rows.map((r) => [r.id, r])), z = new Map(st.on(v.to).rows.map((r) => [r.id, r])), moved = new Map<string, { bought: number; sold: number }>(), of = (id: string) => { let m = moved.get(id); if (!m) { m = { bought: 0, sold: 0 }; moved.set(id, m); } return m; }, inside = (d: string) => d >= v.from && d <= v.to;
-  for (const p of f.purchases) if (inside(purchaseDay(p))) for (const l of p.lines ?? []) if (l.qty > 0) of(l.itemId).bought += l.qty;
+  for (const p of f.purchases) if (inside(countDay(purchaseDay(p), p.created_at, v.x.head.locks))) for (const l of p.lines ?? []) if (l.qty > 0) of(l.itemId).bought += l.qty;
   for (const p of f.papers) if (p.kind === "debit" && p.status !== "cancelled" && inside(istDate(p.created_at))) for (const l of (p.lines ?? []) as { itemId?: string; qty?: number }[]) if (l.itemId && Number(l.qty) > 0) of(l.itemId).bought -= Number(l.qty);
   for (const b of f.bills) if (b.status !== "cancelled" && (b.kind === "sale" || b.kind === "return") && inside(istDate(b.created_at))) for (const l of b.lines ?? []) if (l.itemId) of(l.itemId).sold += b.kind === "return" ? -l.qty : l.qty;
   const ids = [...new Set([...a.keys(), ...z.keys(), ...moved.keys()])], rows = ids.flatMap((id): ReportRow[] => { const m = moved.get(id) ?? { bought: 0, sold: 0 }, o = a.get(id)?.qty ?? 0, c = z.get(id)?.qty ?? 0, name = z.get(id)?.name ?? a.get(id)?.name ?? "", diff = c - (o + m.bought - m.sold); return o || c || m.bought || (m.sold && diff !== m.sold) ? [{ c: [name, o, m.bought, m.sold, c, diff || null] }] : []; }).sort((p, q) => (String(p.c[0]) < String(q.c[0]) ? -1 : 1));

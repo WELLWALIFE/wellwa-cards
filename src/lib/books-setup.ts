@@ -60,11 +60,12 @@ export const isSpend = (accs: Map<string, Acc>, key: string) => { const g = accs
 
 /* ---------------- balances of the first day ---------------- */
 
-/** What the owner types on the settings page: account by account, what it had and what it owed. */
+/** What the owner types on the settings page: account by account, what it had and what it owed. Goods of 0 are a figure too: without the
+ *  line their value is worked back from today's list. */
 export function cleanOpening(v: unknown, accs: Map<string, Acc>): OpenLine[] {
   const out: OpenLine[] = [], seen = new Set<string>();
   for (const r of (Array.isArray(v) ? v : []).slice(0, 600)) {
-    const x = obj(r), key = String(x.acc ?? ""), a = accs.get(key), p = paise(x.p); if (!a || !p || OWN_ACCS.includes(key) || GROUPS[a.g].side === "income" || GROUPS[a.g].side === "expense" || /^(loan|asset|partner|ledger|bank):(?!main$)/.test(key)) continue;
+    const x = obj(r), key = String(x.acc ?? ""), a = accs.get(key), p = paise(x.p); if (!a || (!p && key !== "stock") || OWN_ACCS.includes(key) || GROUPS[a.g].side === "income" || GROUPS[a.g].side === "expense" || /^(loan|asset|partner|ledger|bank):(?!main$)/.test(key)) continue;
     const who = sideOf(key) ? cleanWho(x) : null; if (sideOf(key) && !who) continue;
     const k = `${key}\n${who?.party ?? ""}`; if (seen.has(k)) continue; seen.add(k);
     out.push({ acc: key, ...(who ?? {}), p });

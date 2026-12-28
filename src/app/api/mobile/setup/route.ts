@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { cleanMsSetup } from "@/lib/mobile";
 import { keepInAccount } from "@/lib/account-facts";
+import { stopState } from "@/lib/books-lock-server";
 import { billRights } from "@/lib/staff";
 import { accountCard, msCtx, msDenied, msHas, msSetup, msSetupForm, saveMsSetup } from "@/lib/mobile-server";
 
@@ -27,6 +28,7 @@ export async function PUT(request: Request) {
   const next = cleanMsSetup(b.setup);
   if (raw.gstOn === true && !next.gstOn) return NextResponse.json({ error: "To charge GST, type your 15-character GSTIN." }, { status: 400 });
   if (!c.access.owner) next.staff = c.setup.staff;   // only the owner gives staff rights
+  const stop = await stopState(c.scope.ownerId, c.setup.stateCode, next.stateCode); if (stop) return stop;
   if (!(await saveMsSetup(c.scope.ownerId, next))) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 500 });
   await keepInAccount(c.scope.ownerId, { upi: next.upi, address: next.address, gstin: next.gstin });
   return NextResponse.json({ ok: true, setup: await msSetup(c.scope.ownerId).catch(() => next) });

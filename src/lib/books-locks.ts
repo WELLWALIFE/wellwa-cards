@@ -8,15 +8,19 @@ import type { Say } from "@/lib/books-accounts";
 import { addDays, addMonthsTo } from "@/lib/books-assets";
 import { istDate } from "@/lib/jewellery-reports";
 
-export type Locks = { /** the last locked day, "" = nothing is locked */ to: string; /** month → when it was locked */ at: Record<string, string> };
+/** What a lock keeps of its month because no paper says it: the worth of the goods in its last evening, and what each salary slip took of
+ *  an advance (slip → paise). The item list and the advances go on after the lock; the month does not. */
+export type Keep = { goods: number; adv: Record<string, number> };
+export type Locks = { /** the last locked day, "" = nothing is locked */ to: string; /** month → when it was locked */ at: Record<string, string>; /** month → what its lock kept */ keep?: Record<string, Keep> };
 export const NO_LOCKS: Locks = { to: "", at: {} };
 export const isMonthKey = (v: unknown): v is string => typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
 export const endOf = (month: string) => addDays(addMonthsTo(`${month}-01`, 1), -1);
 export const monthAfter = (month: string, n = 1) => addMonthsTo(`${month}-01`, n).slice(0, 7);
 
-export function locksOf(rows: { month: string; locked_at: string | null }[]): Locks {
-  const at = Object.fromEntries(rows.flatMap((r) => (r.locked_at ? [[r.month, r.locked_at] as const] : []))), last = Object.keys(at).sort().at(-1);
-  return last ? { to: endOf(last), at } : NO_LOCKS;
+export function locksOf(rows: { month: string; locked_at: string | null; keep?: unknown }[]): Locks {
+  const shut = rows.filter((r) => r.locked_at), at = Object.fromEntries(shut.map((r) => [r.month, r.locked_at as string])), last = Object.keys(at).sort().at(-1);
+  const keep = Object.fromEntries(shut.flatMap((r) => { const x = r.keep as Partial<Keep> | null | undefined; return x && typeof x.goods === "number" ? [[r.month, { goods: x.goods, adv: x.adv && typeof x.adv === "object" ? x.adv : {} }] as const] : []; }));
+  return last ? { to: endOf(last), at, ...(Object.keys(keep).length ? { keep } : {}) } : NO_LOCKS;
 }
 /** Since when a month has been closed: the lock of a month closes the ones before it too. */
 export function shutAt(k: Locks, month: string): string {
@@ -29,6 +33,16 @@ export function countDay(day: string, written: string | null | undefined, k?: Lo
 }
 /** Does a paper of this day stand still? One written after the lock counts later and may still be changed. */
 export const isShut = (k: Locks, day: string, written?: string | null) => !!k.to && countDay(day, written, k) <= k.to;
+/** The worth of the goods on a day, a locked month as its lock kept it. The item list goes back from today's count, so a count put right after
+ *  the lock, a new item or another cost would change every day before it. A month's last evening is what was kept; a day inside a locked
+ *  month moves by as much as its end does (31 March by the end of February: its own value may be the one that was counted). */
+export function goodsAt(live: (day: string) => number, k?: Locks | null): (day: string) => number {
+  const keep = k?.keep, to = k?.to ?? ""; if (!keep || !to) return live;
+  return (day) => {
+    const m = day.slice(0, 7), own = day <= to ? keep[m] : undefined; if (!own) return live(day); if (day === endOf(m)) return own.goods;
+    const last = monthAfter(m, -1), by = m.endsWith("-03") && keep[last] ? last : m; return Math.max(0, live(day) + keep[by].goods - live(endOf(by)));
+  };
+}
 /** The first day on which something can still be written. */
 export const firstFree = (k: Locks, begin: string) => (k.to && k.to >= begin ? addDays(k.to, 1) : begin);
 

@@ -50,13 +50,12 @@ export function capitalRows(b: Books, day: string, profit: number): Row[] {
   const start = fyStart(fyOf(day)), from = start < b.setup.begin ? b.setup.begin : start, open = balancesOn(b, from), list = between(b, from, day);
   const moves = (key: string) => { let put = 0, took = 0, work = 0; for (const e of list) for (const l of e.lines) if (l.acc === key) { if (l.p > 0) took += l.p; else if (e.lines.some((x) => x.acc === "partner_salary" || x.acc === "partner_interest")) work -= l.p; else put -= l.p; } return { put, took, work }; };
   const four = (was: number, put: number, gain: number, took: number, work = 0): Row[] => ([["start", word("At the start", "शुरू में", was)], ["put", word("Money put in", "जो पैसा लगाया", put)], ["work", word("Salary and interest", "तनख़्वाह और ब्याज", work)], ["gain", word(gain < 0 ? "Loss of the year" : "Profit of the year", gain < 0 ? "इस साल का नुक़सान" : "इस साल का मुनाफ़ा", gain)], ["took", word("Taken out", "जो निकाला", -took)]] as [string, Row][]).map(([k, r]) => ({ ...r, k })).filter((r) => r.p || r.k === "start");
-  if (isOwn(b.setup.entity)) {
-    const m = moves("capital"), d = moves("drawings"), sub = four(-balOf(open, "capital") - balOf(open, "drawings"), m.put, profit, m.took + d.took - d.put); return [{ ...word("Owner's capital", "मालिक की पूँजी", sum(sub), sub), acc: "capital" }];
-  }
-  const out: Row[] = [], ps = b.partners.filter((p) => p.share > 0), parts = isFirm(b.setup.entity) && ps.length ? shareOut(profit, ps.map((p) => p.share)) : [];
-  for (const p of b.partners) { const a = accOf(b, p.key), m = moves(p.key), i = ps.findIndex((x) => x.key === p.key), sub = four(-balOf(open, p.key), m.put, i < 0 ? 0 : parts[i] ?? 0, m.took, m.work); if (sum(sub) || sub.some((r) => r.p)) out.push({ en: a.en, hi: a.hi, p: sum(sub), sub, acc: p.key }); }
-  const rest = parts.length ? 0 : profit;
-  for (const k of ["capital", "share_capital", "premium", "reserves", "drawings"]) { const m = moves(k), was = -balOf(open, k), gain = k === "reserves" ? rest : 0; if (was || m.put || m.took || gain) { const a = accOf(b, k), sub = four(was, m.put, gain, m.took); out.push({ en: a.en, hi: a.hi, p: sum(sub), ...(k === "reserves" ? { sub } : {}), acc: k }); } }
+  const own = isOwn(b.setup.entity), out: Row[] = [], ps = b.partners.filter((p) => p.share > 0), parts = isFirm(b.setup.entity) && ps.length ? shareOut(profit, ps.map((p) => p.share)) : [];
+  if (own) { const m = moves("capital"), d = moves("drawings"), sub = four(-balOf(open, "capital") - balOf(open, "drawings"), m.put, profit, m.took + d.took - d.put, m.work + d.work); out.push({ ...word("Owner's capital", "मालिक की पूँजी", sum(sub), sub), acc: "capital" }); }
+  else for (const p of b.partners) { const a = accOf(b, p.key), m = moves(p.key), i = ps.findIndex((x) => x.key === p.key), sub = four(-balOf(open, p.key), m.put, i < 0 ? 0 : parts[i] ?? 0, m.took, m.work); if (sum(sub) || sub.some((r) => r.p)) out.push({ en: a.en, hi: a.hi, p: sum(sub), sub, acc: p.key }); }
+  // Every account of the two groups, those made by hand too: one that is left out here is missing in the whole balance sheet.
+  const rest = own || parts.length ? 0 : profit, had = new Set(own ? ["capital", "drawings"] : b.partners.map((p) => p.key)), all = [...b.accs.values()].filter((a) => a.g === "capital" || a.g === "reserves").map((a) => a.key);
+  for (const k of new Set([...(own ? [] : ["capital", "share_capital", "premium", "reserves", "drawings"]), ...all])) { if (had.has(k)) continue; const m = moves(k), was = -balOf(open, k), gain = k === "reserves" ? rest : 0; if (was || m.put || m.took || m.work || gain) { const a = accOf(b, k), sub = four(was, m.put, gain, m.took, m.work); out.push({ en: a.en, hi: a.hi, p: sum(sub), ...(k === "reserves" ? { sub } : {}), acc: k }); } }
   return out;
 }
 

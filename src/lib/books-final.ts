@@ -72,8 +72,10 @@ export type FinalIn = {
   b: Books; accounts: BookAccount[]; place?: Placed; /** a supplier that is a micro or small enterprise */ small?: (party: string) => boolean;
   /** last year's profit and loss as typed, for the first year of the books */ last?: LastTyped | null;
   /** a company: how many shares stand behind the profit of these days (lib/books-co.ts); `till`: last day of the newer year */ shares?: ((from: string, to: string, till: string) => number) | null;
+  /** the last evening before `to` (from the day before `from` on) whose goods the books keep, and by how much today's list says more or less for it */ goods?: (from: string, to: string) => { day: string; p: number } | null;
+  /** the goods of the first morning, as long as nobody wrote them down: worked back from today's list */ loose?: number;
 };
-const w = (en: string, hi: string): Say => ({ en, hi });
+const w = (en: string, hi: string): Say => ({ en, hi }), GAP = "gap";
 /** The two names a person's account has: they owe us, or we owe them. */
 const TWO: Record<string, [Say, Say]> = {
   customers: [w("Customers", "ग्राहक"), w("Advance from customers", "ग्राहकों का advance")], suppliers: [w("Advance to suppliers", "सप्लायर को दिया advance"), w("Suppliers", "सप्लायर")],
@@ -107,12 +109,15 @@ function sheetCol(x: FinalIn, bal: Bal, day: string, capital: Row[]): Col {
     const loan = loans.get(a.key);
     if (loan && v < 0 && !chosen(x, a, "owes")) {
       // What must be paid back within a year of the day stands apart from the rest. A loan with no instalments counts as asked for any day.
-      const soon = loan.emi > 0 ? Math.min(-v, add(emisOf(loan, -v, addDays(day, 1), addMonthsTo(day, 12)).map((e) => e.principal))) : loan.term === "long" ? 0 : -v;
-      put(out, "lt_loans", { id: a.key, name: a, p: -v - soon, acc: a.key }); put(out, "st_loans", { id: `${a.key}:soon`, name: loan.emi > 0 ? w(`${a.en}: due within a year`, `${a.hi}: एक साल के अंदर`) : a, p: soon, acc: a.key }); continue;
+      const soon = loan.emi > 0 && !loan.until ? Math.min(-v, add(emisOf(loan, -v, addDays(day, 1), addMonthsTo(day, 12)).map((e) => e.principal))) : loan.term === "long" ? 0 : -v;
+      put(out, "lt_loans", { id: a.key, name: a, p: -v - soon, acc: a.key }); put(out, "st_loans", { id: `${a.key}:soon`, name: loan.emi > 0 && !loan.until ? w(`${a.en}: due within a year`, `${a.hi}: एक साल के अंदर`) : a, p: soon, acc: a.key }); continue;
     }
     put(out, placeOf(x, a, v > 0), { id: a.key, name: a.g === "bank" && v < 0 ? w(`${a.en} (overdrawn)`, `${a.hi} (bank का उधार)`) : a, p: Math.abs(v), acc: a.key });
   }
   if (net) put(out, net > 0 ? "st_adv" : "ocl", { id: "gst", name: net > 0 ? w("GST credit left", "बचा हुआ GST credit") : w("GST to pay", "देना है GST"), p: Math.abs(net), sub: gst.map((g) => ({ k: g.id, name: g.name, p: net > 0 ? g.p : -g.p })) });
+  // To the paisa both sides are the same. Should they ever not be, it is said on a line of its own; the rounding below spreads nothing but its own cuttings.
+  const gap = add([...out].map(([p, ks]) => (PLACES[p].side === "has" ? 1 : -1) * sumK(ks)));
+  if (gap) put(out, gap > 0 ? "ocl" : "c_other", { id: GAP, name: w("Difference: the two sides do not agree", "फ़र्क़: दोनों तरफ़ बराबर नहीं हैं"), p: Math.abs(gap) });
   return out;
 }
 function profitCol(x: FinalIn, pl: ProfitLoss): Col {
@@ -286,23 +291,28 @@ export function finalAccounts(x: FinalIn, y: number, to: string, q = 1): Final {
   const per = (p: number, a: string, z: string) => { const n = x.shares?.(a, z, to); return n ? Math.round(p / n) || 0 : null; }, lastAfter = typed ? add([...profit].map(([p, l]) => (PLACES[p].side === "in" ? 1 : -1) * (l.was ?? 0))) : null, eps = { now: per(pl.after, from, to), was: plWas ? per(plWas.after, wasFrom, wasTo) : lastAfter !== null ? per(lastAfter, wasFrom, wasTo) : null };
   const all = e === "company", out: Final = {
     year: y, from, to, entity: e, was: { from: wasFrom, to: wasTo, bs, pl: plWas ? "books" : typed ? "typed" : "none", part: !first && wasFrom > fyStart(y - 1) },
-    bs: sheetRows(e, sheet, all, bs), pl: profitRows(e, profit, all, !!plWas || !!typed, eps), open: openPoints(x, bal, y, to, pl.after),
+    bs: sheetRows(e, sheet, all, bs), pl: profitRows(e, profit, all, !!plWas || !!typed, eps), open: openPoints(x, bal, y, to, pl.after, sumK([...now.values()].flat().filter((k) => k.id === GAP))),
     gross: { sales: add(pl.sales.map((r) => r.p)), open: pl.open, bought: add(pl.purchases.map((r) => r.p)), direct: add(pl.direct.map((r) => r.p)), close: pl.close, gross: pl.gross },
   };
   // Note 1 says how the books are kept; the lines have theirs from 2 on, first the balance sheet.
   let n = 2; for (const r of [...out.bs, ...out.pl]) if (r.kids?.length) r.note = n++;
   return out;
 }
-/** The capital of the first morning, before the books: only what was typed. */
+/** The capital of the first morning, before the books: only what was typed. What one owner took out is part of their capital. */
 function openCapital(b: Books, bal: Bal): Row[] {
-  if (isOwn(b.setup.entity)) { const p = -balOf(bal, "capital") - balOf(bal, "drawings"), a = accOf(b, "capital"); return p ? [{ en: a.en, hi: a.hi, p, acc: "capital" }] : []; }
-  return [...b.accs.values()].filter((a) => a.g === "capital" || a.g === "reserves").map((a) => ({ en: a.en, hi: a.hi, p: -balOf(bal, a.key), acc: a.key })).filter((r) => r.p);
+  const own = isOwn(b.setup.entity);
+  return [...b.accs.values()].filter((a) => (a.g === "capital" || a.g === "reserves") && !(own && a.key === "drawings")).map((a) => ({ en: a.en, hi: a.hi, p: -balOf(bal, a.key) - (own && a.key === "capital" ? balOf(bal, "drawings") : 0), acc: a.key })).filter((r) => r.p);
 }
-function openPoints(x: FinalIn, bal: Bal, y: number, to: string, profit: number): Say[] {
+function openPoints(x: FinalIn, bal: Bal, y: number, to: string, profit: number, gap: number): Say[] {
   const { b } = x, out: Say[] = [], sus = balOf(bal, "suspense"), diff = balOf(bal, "open_diff"), rs = (p: number) => `₹${Math.round(Math.abs(p) / 100).toLocaleString("en-IN")}`;
   if (to < fyEnd(y)) out.push(w(`The year runs until 31 March ${y + 1}: these figures are up to today. Depreciation of the year and the count of goods come on that day.`, `साल 31 मार्च ${y + 1} तक है: ये आँकड़े आज तक के हैं। साल की घिसावट और माल की गिनती उसी दिन आएगी।`));
+  if (gap) out.push(w(`The two sides differ by ${rs(gap)}. That is a fault in the app, not in your papers: tell us before you use this balance sheet.`, `दोनों तरफ़ में ${rs(gap)} का फ़र्क़ है। यह app की गड़बड़ है, आपके काग़ज़ों की नहीं: इस balance sheet को काम में लेने से पहले हमें बताएँ।`));
   if (sus) out.push(w(`${rs(sus)} is not sorted yet (account “To be sorted”).`, `${rs(sus)} अभी तय नहीं है (खाता “अभी तय नहीं”)।`));
   if (diff) out.push(w(`The opening balances differ by ${rs(diff)}.`, `शुरुआती balance में ${rs(diff)} का फ़र्क़ है।`));
+  const swap = balOf(bal, "exchange"), put = x.goods?.(fyStart(y) < b.setup.begin ? b.setup.begin : fyStart(y), to);
+  if (swap) out.push(w(`${rs(swap)} stands open on “Old goods taken in exchange”: the bill and the purchase of an old phone do not agree.`, `“Exchange में लिया पुराना माल” में ${rs(swap)} खुला है: पुराने फ़ोन का बिल और उसकी ख़रीद आपस में नहीं मिलते।`));
+  if (put?.p) { const d = put.day.split("-").reverse().join("."); out.push(w(`Today's list of goods says ${rs(put.p)} ${put.p < 0 ? "less" : "more"} for ${d} than the books keep: a count or a cost was put right since, or an item was added. That ${put.p < 0 ? "loss" : "gain"} stands in the profit after that day.`, `आज की माल की list ${d} के लिए हिसाब में रखी क़ीमत से ${rs(put.p)} ${put.p < 0 ? "कम" : "ज़्यादा"} बताती है: उसके बाद गिनती या लागत ठीक की गई, या नया item जुड़ा। यह ${put.p < 0 ? "नुक़सान" : "फ़ायदा"} उस दिन के बाद के मुनाफ़े में है।`)); }
+  if (x.loose && fyStart(y) <= b.setup.begin && b.setup.begin <= fyEnd(y)) { const d = b.setup.begin.split("-").reverse().join("."); out.push(w(`The goods of the first day (${d}, ${rs(x.loose)}) are worked back from today's list, so what is found missing at a count is no loss yet. Write their value from last year's balance sheet under Settings.`, `पहले दिन (${d}) का माल, ${rs(x.loose)}, आज की list से पीछे गिनकर निकाला गया है, इसलिए गिनती में कम निकला माल अभी घाटे में नहीं दिखता। पिछले साल की balance sheet से इसकी क़ीमत Settings में लिखें।`)); }
   const cash = balOf(bal, "cash"), took = balOf(bal, "drawings");
   if (cash < 0) out.push(w(`Cash stands ${rs(cash)} below zero: something that came in is not written.`, `नक़द शून्य से ${rs(cash)} नीचे है: आया हुआ कुछ पैसा लिखा नहीं है।`));
   if (took > 0 && !isOwn(b.setup.entity)) out.push(b.setup.entity === "company" ? w(`${rs(took)} was taken out by the owner. In a company that is money to be given back: ask your CA.`, `मालिक ने ${rs(took)} निकाले हैं। कंपनी में यह पैसा लौटाना होता है: अपने CA से पूछें।`) : w(`${rs(took)} was taken out, but not written which partner took it.`, `${rs(took)} निकाले गए, पर किस partner ने, यह नहीं लिखा है।`));

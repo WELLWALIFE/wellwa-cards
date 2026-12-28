@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { createJiti } from "jiti";
 import { makeShop, OWN, uid } from "./books-sample.mjs";
 const jiti = createJiti(import.meta.url, { alias: { "@": new URL("../", import.meta.url).pathname } });
-const B = await jiti.import("./books.ts"), K = await jiti.import("./books-stock.ts"), S = await jiti.import("./books-statements.ts"), L = await jiti.import("./books-locks.ts"), N = await jiti.import("./books-months.ts"), P = await jiti.import("./books-setup.ts");
+const B = await jiti.import("./books.ts"), K = await jiti.import("./books-stock.ts"), S = await jiti.import("./books-statements.ts"), L = await jiti.import("./books-locks.ts"), N = await jiti.import("./books-months.ts"), P = await jiti.import("./books-setup.ts"), A = await jiti.import("./books-assets.ts");
 const G = await jiti.import("./gst.ts"), M = await jiti.import("./mobile.ts"), R = await jiti.import("./mobile-reports.ts"), J = await jiti.import("./mobile-repair.ts");
 
 const sumOf = (xs) => xs.reduce((a, x) => a + x, 0), copy = (x) => structuredClone(x);
@@ -53,6 +53,47 @@ test("papers written after the lock: a locked month stays as it was to the paisa
     // Without the lock the same papers stand on their own days.
     assert.equal(books(shop, f).entries.find((x) => x.id === `purchase:${uid(900001)}`).day, "2026-08-14");
   }
+});
+
+/** A shop with one kind of cover at ₹100, 100 pieces on the first morning. */
+const COVER = uid(700001), cover = (o = {}) => ({ id: COVER, name: "Cover", kind: "accessory", qty: 80, cost_paise: 10000, serial: false, ...o }), piece = (qty, price, cost) => ({ itemId: COVER, name: "Cover", hsn: "3926", qty, price, discount: 0, gstBp: 0, imei: "", unitId: "", warrantyMonths: 0, cost });
+const sold = { id: uid(700002), kind: "sale", status: "paid", code: "INV/1", customer_name: "", customer_phone: "", customer_gstin: "", customer_state: "", lines: [piece(20, 20000, 10000)], payments: [{ mode: "cash", paise: 400000, ref: "", at: "2026-10-10T06:00:00.000Z" }], discount_paise: 0, balance_paise: 0, gst_on: false, created_at: "2026-10-10T06:00:00.000Z", ref_bill_id: null };
+const covers = (today, goods, more = {}) => { const { purchases = [], locks, ...rest } = more, st = K.stockBook({ bills: [sold], purchases, papers: [], goods, units: [], openJobs: [], locks }); return B.buildBooks({ setup: { ...B.newSetup(today), begin: "2026-04-01" }, stateCode: OWN, today, bills: [sold], purchases, papers: [], expenses: [], jobs: [], slips: [], items: goods.map((g) => ({ id: g.id, kind: g.kind })), accounts: [], vouchers: [], opening: [], moved: {}, stockAt: (d) => st.on(d).total, locks, ...rest }); };
+/** Locked as the server does it: each month with what it kept, the goods of the first morning among the opening balances. */
+const shutUp = (b, month, at) => ({ locks: L.locksOf(N.monthsOf(b.setup.begin, `${month}-28`).map((m) => ({ month: m, locked_at: at, keep: JSON.parse(JSON.stringify(N.snapOf(b, m))).keep }))), opening: [{ acc: "stock", p: b.opening.find((l) => l.acc === "stock")?.p ?? 0 }] });
+const gain = (b, from, to) => S.profitLoss(b, from, to).net / 100, first = (b) => ["stock", "capital"].map((k) => B.balOf(B.balancesOn(b, "2026-04-01"), k) / 100);
+
+test("a count, a cost or an item put right after the lock: the locked year stays, the difference is a loss or a gain after it", () => {
+  const April = "2027-04-05T06:00:00.000Z", was = covers("2027-04-05", [cover()]), YEAR = ["2026-04-01", "2027-03-31"], NEXT = ["2027-04-01", "2027-05-20"]; assert.deepEqual([gain(was, ...YEAR), first(was)], [2000, [10000, -10000]]); const shut = shutUp(was, "2027-03", April);
+  // 70 instead of 80 are found on the shelf in May; the cost is typed anew; a new item comes in with a count.
+  for (const [goods, next, why] of [[[cover({ qty: 80 })], 0, "nothing"], [[cover({ qty: 70 })], -1000, "a shortage"], [[cover({ cost_paise: 12000 })], 1600, "another cost"], [[cover(), cover({ id: uid(700009), name: "New", qty: 40, cost_paise: 50000 })], 20000, "a new item"]]) {
+    const now = covers("2027-05-20", goods, shut); assert.deepEqual([gain(now, ...YEAR), first(now), gain(now, ...NEXT), now.stockAt("2027-03-31") / 100], [2000, [10000, -10000], next, 8000], why); assert.ok(N.sameUpTo(was, now, "2027-03-31"), why); assert.deepEqual(frozen(now, "2027-03-31"), frozen(was, "2027-03-31"), why);
+    assert.equal(sumOf([...B.balancesOn(now, "2027-05-21").keys()].map((k) => B.balOf(B.balancesOn(now, "2027-05-21"), k))), 0);
+  }
+  // The same inside a year: April to November locked in December.
+  const dec = covers("2026-12-05", [cover()]), half = shutUp(dec, "2026-11", "2026-12-05T06:00:00.000Z"), less = covers("2026-12-28", [cover({ qty: 70 })], half); assert.deepEqual([gain(less, "2026-04-01", "2026-11-30"), gain(less, "2026-12-01", "2026-12-28"), gain(less, "2026-04-01", "2026-12-28")], [2000, -1000, 1000]);
+  assert.deepEqual(["2026-04-01", "2026-10-09", "2026-10-10", "2026-10-31", "2026-11-30", "2026-12-01"].map((d) => less.stockAt(d) / 100), [10000, 10000, 8000, 8000, 8000, 7000], "a day inside a locked month too");
+  // Opened again up to September: what the lock of a month kept goes with it, the first morning stays.
+  const back = { ...half, locks: L.locksOf(Object.entries(half.locks.keep).filter(([m]) => m <= "2026-08").map(([month, keep]) => ({ month, locked_at: "2026-12-05T06:00:00.000Z", keep }))) }, open = covers("2026-12-28", [cover({ qty: 70 })], back); assert.deepEqual([first(open)[0], open.stockAt("2026-08-31") / 100, open.stockAt("2026-09-30") / 100, gain(open, "2026-04-01", "2026-12-28")], [10000, 10000, 9000, 1000]);
+  // A lock from before this was kept, or nothing locked: worked back from today's list as before.
+  assert.equal(L.goodsAt((d) => d.length, null)("2026-04-01"), 10); assert.equal(covers("2026-12-28", [cover({ qty: 70 })], { locks: lock("2026-11", "2026-12-05T06:00:00.000Z") }).stockAt("2026-10-31"), 700000); assert.equal(first(covers("2026-12-28", [cover({ qty: 70 })]))[0], 9000);
+});
+
+test("a purchase typed after its month was locked: goods and cost count on the same day", () => {
+  const buy = (day, written) => ({ id: uid(700010), supplier_name: "TEST Wholesale", supplier_phone: "", supplier_gstin: "", bill_no: "L/1", bill_date: day, status: "received", lines: [{ itemId: COVER, name: "Cover", qty: 500, cost: 10000, imeis: [] }], total_paise: 5000000, paid_paise: 0, gst: null, notes: "", created_at: written });
+  for (const [day, written, month, at, end, until] of [["2026-10-20", "2026-11-10T06:00:00.000Z", "2026-10", "2026-11-05T06:00:00.000Z", "2026-10-31", "2026-12-28"], ["2027-03-20", "2027-04-10T06:00:00.000Z", "2027-03", "2027-04-05T06:00:00.000Z", "2027-03-31", "2027-05-20"]]) {
+    const was = covers(at.slice(0, 10), [cover()]), shut = shutUp(was, month, at), now = covers(until, [cover({ qty: 580 })], { ...shut, purchases: [buy(day, written)] }), e = now.entries.find((x) => x.src === "purchase"); assert.deepEqual([e.day, e.late], [written.slice(0, 10), day]);
+    assert.deepEqual([gain(now, "2026-04-01", end), gain(now, A.addDays(end, 1), until), now.stockAt(end) / 100, now.stockAt(written.slice(0, 10)) / 100], [2000, 0, 8000, 58000], day); assert.ok(N.sameUpTo(was, now, end));
+    // Without what the lock kept, too: the goods themselves wait for the day the purchase was written.
+    const st = K.stockBook({ bills: [sold], purchases: [buy(day, written)], papers: [], goods: [cover({ qty: 580 })], units: [], openJobs: [], locks: lock(month, at) }); assert.deepEqual([st.on(end).total, st.on(written.slice(0, 10)).total], [800000, 5800000]); assert.equal(st.net({ itemId: COVER, unitId: "", qty: 1, cost: 10000 }, end), 10000);
+  }
+});
+
+test("an account made by hand that changes its group changes a locked month: seen, and said", () => {
+  const own = (g) => ({ id: uid(700020), kind: "ledger", name: "TEST Shop deposit", opening: null, data: { g }, active: true }), paid = { id: uid(700021), kind: "payment", code: "V/1", day: "2026-10-05", lines: [{ acc: `ledger:${uid(700020)}`, p: 5000000 }, { acc: "cash", p: -5000000 }], who: "", about: "", ref: "", ca: false, cancelled: false, created_at: "2026-10-05T06:00:00Z", created_by_name: "", src: "hand" };
+  const make = (g, today = "2026-12-28") => covers(today, [cover()], { accounts: [own(g)], vouchers: [paid] }), a = make("expenses"), b = make("deposits"); assert.deepEqual([gain(a, "2026-04-01", "2026-11-30"), gain(b, "2026-04-01", "2026-11-30")], [-48000, 2000]);
+  assert.ok(!N.sameUpTo(a, b, "2026-11-30")); assert.ok(N.sameUpTo(a, b, "2026-10-04"), "before its first entry nothing changes"); assert.ok(N.sameUpTo(a, make("expenses"), "2026-11-30")); assert.notEqual(N.monthSum(a, "2026-10"), N.monthSum(b, "2026-10"));
+  const snap = JSON.parse(JSON.stringify(N.snapOf(a, "2026-10"))), said = N.driftOf(b, "2026-10", snap, null); assert.deepEqual(said.map((d) => [d.name.en, d.k, d.was, d.now]), [["TEST Shop deposit", "group", 5000000, 5000000]]); assert.deepEqual(N.driftOf(a, "2026-10", snap, null), []);
 });
 
 test("bank money goes to a new account from the day after the lock; the locked months keep the old one", () => {

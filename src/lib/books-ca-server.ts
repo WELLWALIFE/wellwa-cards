@@ -5,7 +5,7 @@ import { restAsService } from "@/lib/poster-server";
 import { fyEnd } from "@/lib/books-assets";
 import { MOST_REPLIES, turnAfter, turnOf, type Note, type Reply, type TraceRow, type Turn } from "@/lib/books-ca";
 import { monthSum, monthsView, snapOf, toLock, toOpen, yearsIn, type MonthRow, type MonthView } from "@/lib/books-months";
-import { allRows, enc, leaveTrace, list, nowIso, type By, type Loaded } from "@/lib/books-server";
+import { allRows, enc, leaveTrace, list, nowIso, saveHead, type By, type Loaded } from "@/lib/books-server";
 import { closedMonths } from "@/lib/gst-filing-server";
 import { isUuid } from "@/lib/jewellery-server";
 import type { MsSetup } from "@/lib/mobile";
@@ -56,19 +56,28 @@ export async function checkMonth(o: string, by: By, x: Loaded, month: string, on
   const row = on ? { checked_at: nowIso(), checked_by_name: by.name, checked_sum: monthSum(x.b, month) } : { checked_at: null, checked_by_name: "", checked_sum: "" };
   if (!(await restAsService("ms_book_months", { method: "POST", headers: UPSERT, body: JSON.stringify({ owner_id: o, month, ...row, updated_at: nowIso() }) })).ok) return false; await leaveTrace(o, by, on ? "check" : "uncheck", { month }); return true;
 }
-/** Closes a month and all before it. `at` = the moment before the books were read: what is written after it counts later. A year that ends
- *  inside keeps the value its goods had, because the item list goes on. Empty = nothing was open; null = not saved. */
+/** Closes a month and all before it. `at` = the moment before the books were read: what is written after it counts later. The item list goes
+ *  on, so each month keeps what its goods were worth (snapOf), a year that ends inside too, and with the first lock the goods of the first
+ *  morning go among the opening balances, 0 as well. Empty = nothing was open; null = not saved. */
 export async function lockMonths(o: string, by: By, x: Loaded, month: string, at: string): Promise<string[] | null> {
   const rows = await monthRows(o); if (!rows) return null; const months = toLock(month, x.b.setup.begin, rows); if (!months.length) return [];
   const goods = yearsIn(months).filter((y) => (x.head.years.find((r) => r.year === y)?.stock_paise ?? null) === null).map((y) => ({ owner_id: o, year: y, stock_paise: Math.max(0, Math.round(x.b.stockAt(fyEnd(y)))), stock_by_name: by.name, stock_at: at, data: { ...(x.head.years.find((r) => r.year === y)?.data ?? {}), kept: true }, updated_at: nowIso() }));
   if (goods.length && !(await restAsService("ms_book_years", { method: "POST", headers: UPSERT, body: JSON.stringify(goods) })).ok) return null;
+  if (!x.head.opening.some((l) => l.acc === "stock") && !(await saveHead(o, { begin: x.head.setup.begin, entity: x.head.setup.entity, prefs: x.head.prefs, opening: [...x.head.opening, { acc: "stock", p: x.b.opening.find((l) => l.acc === "stock")?.p ?? 0 }] }, by.name))) return null;
   const put = months.map((m) => ({ owner_id: o, month: m, locked_at: at, locked_by_name: by.name, snap: snapOf(x.b, m), updated_at: nowIso() }));
   if (!(await restAsService("ms_book_months", { method: "POST", headers: UPSERT, body: JSON.stringify(put) })).ok) return null; await leaveTrace(o, by, "lock", { month, data: { months } }); return months;
 }
-/** Opens a month and all after it. The trace is written first: without it nothing opens. */
+/** Opens a month and all after it. The trace is written first: without it nothing opens. The goods of a 31 March that only the lock had
+ *  written down follow the item list again; a value that somebody counted and typed stays. */
 export async function openMonths(o: string, by: By, month: string, reason: string): Promise<string[] | null> {
   const rows = await monthRows(o); if (!rows) return null; const months = toOpen(month, rows); if (!months.length) return [];
   if (!(await leaveTrace(o, by, "unlock", { month, note: reason, data: { months } }))) return null;
+  const ends = yearsIn(months), kept = ends.length ? await restAsService<{ year: number; stock_paise: number; data: Record<string, unknown> }[]>(`ms_book_years?owner_id=eq.${o}&year=in.(${ends.join(",")})&data->>kept=eq.true&select=year,stock_paise,data`) : null; if (kept && !kept.ok) return null;
+  for (const y of kept ? list(kept) : []) {
+    const data = { ...y.data }; delete data.kept;
+    if (!(await restAsService(`ms_book_years?owner_id=eq.${o}&year=eq.${y.year}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ stock_paise: null, stock_by_name: "", stock_at: null, data, updated_at: nowIso() }) })).ok) return null;
+    await leaveTrace(o, by, "stock", { month: fyEnd(y.year).slice(0, 7), data: { was: y.stock_paise, now: null } });
+  }
   return (await restAsService(`ms_book_months?owner_id=eq.${o}&month=gte.${month}&locked_at=not.is.null`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ locked_at: null, locked_by_name: "", updated_at: nowIso() }) })).ok ? months : null;
 }
 

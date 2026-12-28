@@ -30,7 +30,7 @@ test("a person is known by a key, a mobile or a name", () => {
 test("opening balances: only what stands in a balance sheet, once each; banks and loans have their own", () => {
   const o = S.cleanOpening([{ acc: "cash", p: 100 }, { acc: "cash", p: 200 }, { acc: "sales", p: -5 }, { acc: "rent", p: 5 }, { acc: "bank:b1", p: 5 }, { acc: "bank:main", p: 5 }, { acc: "ledger:x", p: 5 }, { acc: "open_diff", p: 5 }, { acc: "customers", name: "TEST A", p: 70 }, { acc: "customers", name: "test a", p: 80 }, { acc: "customers", p: 9 }, { acc: "suppliers", phone: "9000000001", p: -30 }, { acc: "deposits", p: 0 }, { acc: "deposits", p: "50.4" }], new Map([...accs, ["bank:main", { key: "bank:main", g: "bank", en: "Bank", hi: "Bank" }]]));
   assert.deepEqual(o, [{ acc: "cash", p: 100 }, { acc: "bank:main", p: 5 }, { acc: "customers", party: "n:test a", name: "TEST A", p: 70 }, { acc: "suppliers", party: "t:9000000001", name: "", p: -30 }, { acc: "deposits", p: 50 }]);
-  assert.deepEqual(S.cleanOpening("x", accs), []);
+  assert.deepEqual(S.cleanOpening("x", accs), []); assert.deepEqual(S.cleanOpening([{ acc: "stock", p: 0 }, { acc: "cash", p: 0 }], accs), [{ acc: "stock", p: 0 }], "no goods on the first morning is a figure, not a gap");
 });
 
 test("accounts of the owner, the settings, the first day", () => {

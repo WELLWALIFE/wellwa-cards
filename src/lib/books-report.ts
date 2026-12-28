@@ -97,12 +97,12 @@ export function peopleReport(b: Books, acc: string, from: string, to: string): R
 
 /* ---------------- goods ---------------- */
 
-/** `said`: the value the owner counted for that 31 March. */
+/** `said`: the value the books have for that day: the one the owner counted for a 31 March, or what the lock of the month kept. */
 export function stockReport(st: Pick<StockBook, "on">, day: string, said: number | null): Report {
   const s = st.on(day), rows: ReportRow[] = s.rows.filter((r) => r.qty).sort((x, y) => y.paise - x.paise).map((r) => ({ c: [r.name, r.qty, r.qty > 0 ? Math.round(r.paise / r.qty) : null, r.paise] }));
   rows.push({ c: [w("Total", "कुल"), null, null, s.total], s: "total" });
   const notes = [w("At cost, without the GST that is taken as credit. Counted goods: first in, first out; goods with a serial number (IMEI): each at its own cost.", "लागत पर, credit में मिले GST के बिना। गिनकर रखा माल: जो पहले आया वह पहले बिका; IMEI वाला हर फ़ोन अपनी लागत पर।")];
-  if (said !== null && said !== s.total) notes.push(w(`In the balance sheet stands the value that was counted and entered for this day: ₹${moneyText(said)}.`, `Balance sheet में वह क़ीमत है जो इस दिन गिनकर लिखी गई: ₹${moneyText(said)}।`));
+  if (said !== null && said !== s.total) notes.push(w(`In the balance sheet stands the value that was counted and entered for this day, or kept when the month was locked: ₹${moneyText(said)}. This list is worked back from today's count.`, `Balance sheet में वह क़ीमत है जो इस दिन गिनकर लिखी गई, या महीना lock होते समय रखी गई: ₹${moneyText(said)}। यह list आज की गिनती से पीछे की ओर निकाली गई है।`));
   if (s.minus) notes.push(w(`${s.minus} kinds of goods stand below zero: sold, but never entered as bought. They count as nothing.`, `${s.minus} तरह के माल शून्य से नीचे हैं: बिके, पर ख़रीद में नहीं चढ़े। इनकी क़ीमत शून्य मानी है।`));
   return { key: "stock", title: w("Stock of goods at cost", "माल का stock, लागत पर"), sub: atSay(day), notes, cols: [col("Goods", "माल", "text", 46), col("Quantity", "कितना", "num", 10), col("Cost of one", "एक की लागत", "money", 15), col("Value", "क़ीमत", "money", 16)], rows };
 }
