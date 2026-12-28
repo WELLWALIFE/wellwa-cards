@@ -7,6 +7,7 @@ import "server-only";
 //   • A payment is trusted only after asking Razorpay itself (with the business's keys) whether that link is paid, and for which bill.
 import crypto from "node:crypto";
 import { restAsService } from "@/lib/poster-server";
+import { changeCrm, readCrm } from "@/lib/shop-settings";
 import { BILL_COLS, type BillRow } from "@/lib/mobile";
 import { msSetup, withTotals } from "@/lib/mobile-server";
 import { notify } from "@/lib/notify";
@@ -32,33 +33,25 @@ export function unseal(sealed: string, use = "merchant-pay"): string | null {
   } catch { return null; }
 }
 
-/** The shop's settings, of which the keys are one part. null = the database gave no answer, which is not "nothing is set". */
-const readCrm = async (ownerId: string): Promise<Record<string, unknown> | null> => {
-  const r = await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`);
-  return r.ok ? r.data?.[0]?.crm ?? {} : null;
-};
-const crmOf = async (ownerId: string) => (await readCrm(ownerId)) ?? {};
 const keptOf = (crm: Record<string, unknown>): Kept | null => {
   const k = (crm.onlinePay ?? null) as Partial<Kept> | null;
   return k && typeof k.keyId === "string" && typeof k.sealed === "string" ? { keyId: k.keyId, sealed: k.sealed } : null;
 };
-async function saveCrm(ownerId: string, crm: Record<string, unknown>): Promise<boolean> {
-  return (await restAsService("owner_prefs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: ownerId, crm, updated_at: new Date().toISOString() }) })).ok;
-}
-
 const keysIn = (crm: Record<string, unknown>): MerchantKeys | null => {
   const k = keptOf(crm), keySecret = k && unseal(k.sealed);
   return k && keySecret ? { keyId: k.keyId, keySecret } : null;
 };
-export async function merchantKeys(ownerId: string): Promise<MerchantKeys | null> { return keysIn(await crmOf(ownerId)); }
+export async function merchantKeys(ownerId: string): Promise<MerchantKeys | null> { return keysIn((await readCrm(ownerId)) ?? {}); }
 /** The same for who must know the difference: null = this shop has no keys, "silent" = nobody can say just now. */
 export async function askMerchantKeys(ownerId: string): Promise<MerchantKeys | null | "silent"> {
-  const crm = await readCrm(ownerId).catch(() => null);
+  const crm = await readCrm(ownerId);
   return crm ? keysIn(crm) : "silent";
 }
-/** What the settings screen may know: connected or not, the Key ID with its middle hidden, test or live. Never the secret. */
+/** What the settings screen may know: connected or not, the Key ID with its middle hidden, test or live. Never the secret. Throws when the
+ *  database gave no answer: "not connected" would ask an owner for keys that are there. */
 export async function merchantPayState(ownerId: string): Promise<{ connected: boolean; keyId: string; test: boolean }> {
-  const k = keptOf(await crmOf(ownerId));
+  const crm = await readCrm(ownerId); if (!crm) throw new Error("online payment settings not read");
+  const k = keptOf(crm);
   if (!k) return { connected: false, keyId: "", test: false };
   return { connected: true, keyId: `${k.keyId.slice(0, 12)}…${k.keyId.slice(-4)}`, test: k.keyId.startsWith("rzp_test_") };
 }
@@ -87,15 +80,13 @@ export async function saveMerchantKeys(ownerId: string, keyIdRaw: unknown, secre
   const sealed = seal(keySecret);
   if (!sealed) return { ok: false, error: "Could not save safely. Please try again later." };
   // The whole of the shop's settings is written back with the keys in it: never on top of what could not be read.
-  const crm = await readCrm(ownerId).catch(() => null), old = crm && keptOf(crm);
+  const crm = await readCrm(ownerId), old = crm && keptOf(crm);
   if (!crm) return { ok: false, error: "Could not save. Please try again." };
   if (before && old && old.keyId !== keyId) await before().catch(() => undefined);
-  return (await saveCrm(ownerId, { ...crm, onlinePay: { keyId, sealed, at: new Date().toISOString() } })) ? { ok: true } : { ok: false, error: "Could not save. Please try again." };
+  return (await changeCrm(ownerId, (now) => ({ ...now, onlinePay: { keyId, sealed, at: new Date().toISOString() } }))) ? { ok: true } : { ok: false, error: "Could not save. Please try again." };
 }
 export async function removeMerchantKeys(ownerId: string): Promise<boolean> {
-  const crm = await readCrm(ownerId).catch(() => null); if (!crm) return false;
-  delete crm.onlinePay;
-  return saveCrm(ownerId, crm);
+  return !!(await changeCrm(ownerId, (crm) => { const next = { ...crm }; delete next.onlinePay; return next; }));
 }
 
 type Link = { id: string; short_url: string; status: string; amount: number; amount_paid: number; expire_by?: number | null; notes?: Record<string, string> | null; payments?: { payment_id: string; amount: number; status: string; method?: string; created_at?: number }[] | null };
@@ -152,7 +143,8 @@ export function signedByRazorpay(keys: MerchantKeys, q: URLSearchParams): boolea
 /** A Razorpay payment page for what is still due on this bill. `back` is where Razorpay sends the customer after paying. */
 export async function createBillLink(bill: BillRow, shop: string, back: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   if (bill.kind !== "sale" || bill.status !== "open" || bill.balance_paise < 100) return { ok: false, error: "Nothing is due on this bill." };
-  const keys = await merchantKeys(bill.owner_id);
+  const keys = await askMerchantKeys(bill.owner_id);
+  if (keys === "silent") return { ok: false, error: "Could not open the payment page. Please try again, or pay by UPI." };
   if (!keys) return { ok: false, error: "Online payment is not set up for this shop." };
   const phone = bill.customer_phone.replace(/\D/g, "").slice(-10);
   const page = {
@@ -183,12 +175,13 @@ export async function settleBillLink(billId: string, token: string, linkId: stri
   const link = (await rzp<Link>(keys, `/payment_links/${linkId}`)).data;
   if (!link || link.status !== "paid" || link.notes?.bill_id !== bill.id || !(link.amount_paid > 0)) return false;
   const payId = (link.payments ?? []).find((p) => p.status === "captured")?.payment_id ?? link.payments?.[0]?.payment_id ?? "";
-  const setup = await msSetup(bill.owner_id);
+  // The state only parts the tax into its kinds and changes no sum: money that has come in is written down without it too.
+  const stateCode = (await msSetup(bill.owner_id).catch(() => null))?.stateCode ?? "";
   // Never more than is due: the counter may have taken part of it in cash meanwhile (the rest then shows in Razorpay as extra).
   const paise = Math.min(link.amount_paid, Math.max(0, bill.balance_paise));
   if (paise > 0 && bill.status === "open") {
     const next = { ...bill, payments: [...(bill.payments ?? []), { mode: "other" as const, paise, ref: `${mark}${payId ? ` ${payId}` : ""}`.slice(0, 80), at: new Date().toISOString() }] } as BillRow;
-    const r = await restAsService(`ms_bills?id=eq.${bill.id}&owner_id=eq.${bill.owner_id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ payments: next.payments, ...withTotals(next, bill.gst_on, setup.stateCode), updated_at: new Date().toISOString() }) });
+    const r = await restAsService(`ms_bills?id=eq.${bill.id}&owner_id=eq.${bill.owner_id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ payments: next.payments, ...withTotals(next, bill.gst_on, stateCode), updated_at: new Date().toISOString() }) });
     if (!r.ok) return false;
   }
   const rs = Math.round(link.amount_paid / 100).toLocaleString("en-IN");

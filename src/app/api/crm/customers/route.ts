@@ -12,6 +12,7 @@ import { planOffer, readOfferRound, type OfferRound } from "@/lib/offer-round";
 import { upcomingFestivals } from "@/lib/festivals";
 import { istToday } from "@/lib/bookings";
 import { notify } from "@/lib/notify";
+import { changeCrm, readCrm } from "@/lib/shop-settings";
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
@@ -26,9 +27,10 @@ export async function PATCH(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
   const b = (await request.json().catch(() => ({}))) as Partial<Prefs>;
-  const cur = await prefsOf(me.id);
-  const prefs: Prefs = { festival_wishes: typeof b.festival_wishes === "boolean" ? b.festival_wishes : cur.festival_wishes, review_ask: typeof b.review_ask === "boolean" ? b.review_ask : cur.review_ask };
-  const r = await restAsUser(me.token, "owner_prefs?on_conflict=owner_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: me.id, ...prefs, updated_at: new Date().toISOString() }) });
+  // Only the switch that was tapped is written: the other one was read a moment ago, and "no answer" would have been written as "off".
+  const tapped: Partial<Prefs> = { ...(typeof b.festival_wishes === "boolean" ? { festival_wishes: b.festival_wishes } : {}), ...(typeof b.review_ask === "boolean" ? { review_ask: b.review_ask } : {}) };
+  const prefs: Prefs = { ...(await prefsOf(me.id)), ...tapped };
+  const r = await restAsUser(me.token, "owner_prefs?on_conflict=owner_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: me.id, ...tapped, updated_at: new Date().toISOString() }) });
   if (!r.ok) return NextResponse.json({ error: /relation|does not exist/i.test(r.text) ? "Not set up yet (migration 0065)." : "Could not save." }, { status: 500 });
   return NextResponse.json({ prefs });
 }
@@ -50,13 +52,9 @@ export async function POST(request: Request) {
   if (line === "down") return no("line_down", "Your WhatsApp is connecting just now. Please try again in a minute.");
   // A list longer than one send: the place reached is kept per message (lib/offer-round.ts) — the same words go on to the next
   // people and stop at the end; new words start from the first customer; no second send while one is still going out.
-  const crmNow = async () => { const r = await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${me.id}&select=crm`); return r.ok ? ((r.data?.[0]?.crm ?? {}) as Record<string, unknown>) : null; };
-  /** The other keys are read again each time: the owner may have changed one while the message was going out. */
-  const keep = async (round: OfferRound) => {
-    const crm = await crmNow();
-    return !!crm && (await restAsService("owner_prefs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: me.id, crm: { ...crm, offerRound: round }, updated_at: new Date().toISOString() }) })).ok;
-  };
-  const crm = await crmNow();
+  /** Beside whatever else the owner changes while the message is going out. */
+  const keep = async (round: OfferRound) => !!(await changeCrm(me.id, (crm) => ({ ...crm, offerRound: round })));
+  const crm = await readCrm(me.id);
   if (!crm) return no("start", "Could not start. Please try again.", 500);
   const plan = planOffer(readOfferRound(crm.offerRound), text, list.length, Date.now());
   if (!plan.ok) return plan.why === "busy"

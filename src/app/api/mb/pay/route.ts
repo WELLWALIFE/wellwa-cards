@@ -15,7 +15,9 @@ export async function POST(request: Request) {
   if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[0-9a-f]{16,40}$/i.test(t)) return NextResponse.json({ error: "Bill not found." }, { status: 404 });
   const bill = (await restAsService<BillRow[]>(`ms_bills?id=eq.${id}&token=eq.${t}&select=${BILL_COLS}&limit=1`)).data?.[0];
   if (!bill) return NextResponse.json({ error: "Bill not found." }, { status: 404 });
-  const shop = await shopOf(bill.owner_id, await msSetup(bill.owner_id));
+  const setup = await msSetup(bill.owner_id).catch(() => null);
+  if (!setup) return NextResponse.json({ error: "Could not open the payment page. Please try again, or pay by UPI." }, { status: 503 });
+  const shop = await shopOf(bill.owner_id, setup);
   const back = billLink(bill).replace(`/mb/${bill.id}?t=`, `/api/mb/paid?id=${bill.id}&t=`);
   const r = await createBillLink(bill, shop, back);
   return r.ok ? NextResponse.json({ url: r.url }) : NextResponse.json({ error: r.error }, { status: 400 });

@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import { cleanGov, cleanSeller, numWrong, startGov } from "@/lib/gst-files";
 import { govBefore, govSource, saveSeller, sellerOf } from "@/lib/gst-server";
+import { NOT_READ } from "@/lib/shop-settings";
 import { istDay } from "@/lib/jewellery-server";
 import { msCtx, msDenied, msHas, shopOf } from "@/lib/mobile-server";
 
@@ -17,6 +18,7 @@ export async function GET(request: Request) {
   if (!x) return none();
   if (x === "off") return NextResponse.json({ ready: false });
   const [own, before] = await Promise.all([shopOf(scope.ownerId, setup).then((shop) => sellerOf(scope.ownerId, setup, shop)), x.saved ? null : govBefore(scope.ownerId, x.doc.to.gstin)]);
+  if (!own) return NextResponse.json({ error: NOT_READ }, { status: 503 });
   return NextResponse.json({ ready: true, doc: x.doc, gov: startGov(x.doc, x.saved, before), saved: !!x.saved, seller: own.seller, sellerSaved: own.saved, canSeller: msHas(access, "setup") || !own.saved, mine: x.mine, cancelled: x.cancelled, back: x.back, today: istDay() });
 }
 
@@ -32,6 +34,7 @@ export async function POST(request: Request) {
   if (wrong) return fail(wrong.en, wrong.hi);
   if (b?.seller) {
     const own = await sellerOf(scope.ownerId, setup, "");
+    if (!own) return NextResponse.json({ error: NOT_READ }, { status: 503 });
     // The business's own address: anyone who makes bills may fill it in the first time; later only those who may change the settings.
     if (msHas(access, "setup") || !own.saved) { if (!(await saveSeller(scope.ownerId, cleanSeller(b.seller)))) return fail("Your address could not be saved. Try again.", "आपका पता save नहीं हुआ। दोबारा कोशिश करें।", 502); }
   }

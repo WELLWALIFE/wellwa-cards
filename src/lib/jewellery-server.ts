@@ -4,6 +4,7 @@ import "server-only";
 // the rights the owner gave it in Jewellery → Settings → Staff (a manager with nothing set gets all, an agent can make bills).
 import { NextResponse } from "next/server";
 import { restAsService, userFromRequest } from "@/lib/poster-server";
+import { NOT_READ, changeCrm, readCrm } from "@/lib/shop-settings";
 import { addonGate } from "@/lib/addons-server";
 import { resolveScope, type Scope } from "@/lib/crm-server";
 import { shopName, shopSend } from "@/lib/jobs-server";
@@ -27,7 +28,8 @@ const memo = new Map<string, { v: unknown; until: number }>();
 async function remember<T>(key: string, ttl: number, get: () => Promise<T>): Promise<T> {
   const hit = memo.get(key);
   if (hit && hit.until > Date.now()) return hit.v as T;
-  const v = await get();
+  let v: T;
+  try { v = await get(); } catch (e) { if (hit) return hit.v as T; throw e; }   // no answer: what was known a moment ago
   memo.set(key, { v, until: Date.now() + ttl });
   return v;
 }
@@ -36,18 +38,18 @@ import { accountFacts } from "@/lib/account-facts";
 /** The shop's Jewellery settings (owner_prefs.crm.jewelSetup), or the defaults. */
 export async function jwSetup(ownerId: string): Promise<JwSetup> {
   return remember(`jw:setup:${ownerId}`, 60_000, async () => {
-    const r = list(await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`))[0];
-    if (r?.crm?.jewelSetup) return cleanJwSetup(r.crm.jewelSetup);
+    const crm = await readCrm(ownerId);
+    if (!crm) throw new Error("jewellery settings not read");
+    if (crm.jewelSetup) return cleanJwSetup(crm.jewelSetup);
     // Never saved: the number and address of the business's public card, as in the bill book (27 Dec 2026).
     const { pub } = await accountFacts(ownerId);
     return { ...DEFAULT_JW_SETUP, phone: pub.phone, address: pub.address };
   });
 }
 export async function saveJwSetup(ownerId: string, setup: JwSetup): Promise<boolean> {
-  const crm = list(await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`))[0]?.crm ?? {};
-  const r = await restAsService("owner_prefs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: ownerId, crm: { ...crm, jewelSetup: cleanJwSetup(setup) }, updated_at: new Date().toISOString() }) });
-  memo.delete(`jw:setup:${ownerId}`);
-  return r.ok;
+  const kept = await changeCrm(ownerId, (crm) => ({ ...crm, jewelSetup: cleanJwSetup(setup) }));
+  if (kept) memo.delete(`jw:setup:${ownerId}`);
+  return !!kept;
 }
 
 import type { JwAccess } from "@/lib/jewellery-types";
@@ -63,11 +65,12 @@ export async function jwCtx(request: Request, as: string | null): Promise<
   if (!scope) return { ok: false, res: NextResponse.json({ error: "Not allowed." }, { status: 403 }) };
   const [gate, setup, row, prof] = await Promise.all([
     addonGate(scope.ownerId, "jewellery"),
-    jwSetup(scope.ownerId),
+    jwSetup(scope.ownerId).catch(() => null),
     scope.role === "owner" ? Promise.resolve(null) : restAsService<{ id: string; name: string }[]>(`crm_agents?owner_id=eq.${scope.ownerId}&agent_user_id=eq.${scope.userId}&active=is.true&select=id,name&limit=1`).then((r) => list(r)[0] ?? null),
     remember(`jw:name:${scope.userId}`, 5 * 60_000, async () => list(await restAsService<{ full_name: string | null }[]>(`profiles?id=eq.${scope.userId}&select=full_name&limit=1`))[0]?.full_name ?? ""),
   ]);
   if (gate) return { ok: false, res: gate };
+  if (!setup) return { ok: false, res: NextResponse.json({ error: NOT_READ }, { status: 503 }) };
   const name = (row?.name || prof || "").trim().slice(0, 60);
   if (scope.role === "owner") return { ok: true, scope, setup, access: { title: "Owner", rights: JW_ALL_RIGHTS, owner: true, name: name || "Owner" } };
   const st = row ? setup.staff[row.id] : undefined;

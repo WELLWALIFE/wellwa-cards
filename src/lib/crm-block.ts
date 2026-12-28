@@ -7,28 +7,27 @@ import "server-only";
 //   • the WhatsApp Cloud path skips such a message altogether (lib/wa-cloud.ts).
 // Unblocking takes the number off the list; the deleted history does not come back.
 import { restAsService } from "@/lib/poster-server";
+import { changeCrm, readCrm, type Crm } from "@/lib/shop-settings";
 
 const tail = (phone: string) => String(phone ?? "").replace(/\D/g, "").slice(-10);
 const MAX = 2000;
 const cache = new Map<string, { at: number; list: string[] }>();
 
-async function rawCrm(ownerId: string): Promise<Record<string, unknown> | null> {
-  const r = await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`);
-  if (!r.ok) throw new Error("prefs read failed");
-  return Array.isArray(r.data) && r.data[0] ? r.data[0].crm ?? {} : null;
-}
-async function writeList(ownerId: string, list: string[]) {
-  const crm = (await rawCrm(ownerId)) ?? {};
-  const r = await restAsService("owner_prefs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: ownerId, crm: { ...crm, blocked: list.slice(0, MAX) }, updated_at: new Date().toISOString() }) });
-  if (!r.ok) throw new Error("prefs write failed");
-  cache.set(ownerId, { at: Date.now(), list });
+const listIn = (crm: Crm): string[] => (Array.isArray(crm.blocked) ? (crm.blocked as unknown[]).map((x) => tail(String(x))).filter((x) => x.length === 10) : []);
+/** Changes the list as it stands in the database at this moment: a list that could not be read is never taken for an empty one, which would
+ *  put every other personal number back into the CRM. Throws when it is not saved. */
+async function changeList(ownerId: string, change: (list: string[]) => string[]) {
+  const kept = await changeCrm(ownerId, (crm) => ({ ...crm, blocked: change(listIn(crm)).slice(0, MAX) }));
+  if (!kept) throw new Error("personal numbers not saved");
+  cache.set(ownerId, { at: Date.now(), list: listIn(kept) });
 }
 
 export async function blockedOf(ownerId: string): Promise<string[]> {
   const hit = cache.get(ownerId);
   if (hit && Date.now() - hit.at < 60_000) return hit.list;
-  const crm = await rawCrm(ownerId).catch(() => null);
-  const list = Array.isArray(crm?.blocked) ? (crm!.blocked as unknown[]).map((x) => tail(String(x))).filter((x) => x.length === 10) : [];
+  const crm = await readCrm(ownerId);
+  if (!crm) return hit?.list ?? [];   // no answer: the last list known, and the next message asks again
+  const list = listIn(crm);
   cache.set(ownerId, { at: Date.now(), list });
   return list;
 }
@@ -41,9 +40,7 @@ export async function isBlocked(ownerId: string, phone: string): Promise<boolean
 export async function blockNumber(ownerId: string, phone: string): Promise<{ ok: boolean; removed: number; number: string }> {
   const t = tail(phone);
   if (t.length !== 10) return { ok: false, removed: 0, number: t };
-  cache.delete(ownerId);
-  const list = await blockedOf(ownerId);
-  if (!list.includes(t)) await writeList(ownerId, [t, ...list]);
+  await changeList(ownerId, (list) => [t, ...list.filter((x) => x !== t)]);
   const like = encodeURIComponent(`*${t}`);
   const gone = await restAsService<{ id: string }[]>(`leads?owner_id=eq.${ownerId}&phone=like.${like}&select=id`, { method: "DELETE", headers: { Prefer: "return=representation" } });
   await restAsService(`wa_messages?owner_id=eq.${ownerId}&phone=like.${like}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }).catch(() => null);
@@ -51,9 +48,6 @@ export async function blockNumber(ownerId: string, phone: string): Promise<{ ok:
 }
 export async function unblockNumber(ownerId: string, phone: string): Promise<boolean> {
   const t = tail(phone);
-  cache.delete(ownerId);
-  const list = await blockedOf(ownerId);
-  if (!list.includes(t)) return true;
-  await writeList(ownerId, list.filter((x) => x !== t));
+  await changeList(ownerId, (list) => list.filter((x) => x !== t));
   return true;
 }

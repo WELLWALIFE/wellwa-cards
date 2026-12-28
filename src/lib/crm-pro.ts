@@ -5,6 +5,7 @@
 // phase-1 columns from migration 0068.
 import type { StageRule, AssignRule } from "@/lib/crm-forecast";
 import { restAsService } from "@/lib/poster-server";
+import { changeCrm, readCrm, type Crm } from "@/lib/shop-settings";
 import { LEAD_COLS, addEvent, type LeadRow, type Scope } from "@/lib/crm-server";
 import { DEFAULT_FOLLOWUP, cleanFollowup, type FollowupPrefs } from "@/lib/crm-followup";
 
@@ -101,15 +102,15 @@ export async function isTeamMember(ownerId: string, userId: string): Promise<boo
   return list(await restAsService<{ id: string }[]>(`crm_agents?owner_id=eq.${ownerId}&agent_user_id=eq.${userId}&active=is.true&select=id&limit=1`)).length > 0;
 }
 
+const prefsIn = (crm: Crm | null | undefined): CrmPrefs => { const p = { ...DEFAULT_PREFS, ...(crm ?? {}) } as CrmPrefs; return { ...p, followup: cleanFollowup(p.followup) }; };
 export async function prefsOf(ownerId: string): Promise<CrmPrefs> {
-  const r = (await restAsService<{ crm: Partial<CrmPrefs> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`)).data?.[0];
-  const p = { ...DEFAULT_PREFS, ...(r?.crm ?? {}) };
-  return { ...p, followup: cleanFollowup(p.followup) };
+  return prefsIn((await restAsService<{ crm: Crm | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`)).data?.[0]?.crm);
 }
-export async function savePrefs(ownerId: string, patch: Partial<CrmPrefs>): Promise<CrmPrefs> {
-  const next = { ...(await prefsOf(ownerId)), ...patch };
-  await restAsService("owner_prefs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: ownerId, crm: next, updated_at: new Date().toISOString() }) });
-  return next;
+/** The same for a form that is saved as a whole: null = the database gave no answer. The defaults shown then would be saved over the real ones. */
+export async function readPrefs(ownerId: string): Promise<CrmPrefs | null> { const crm = await readCrm(ownerId); return crm && prefsIn(crm); }
+/** null = not saved, and nothing was changed. */
+export async function savePrefs(ownerId: string, patch: Partial<CrmPrefs>): Promise<CrmPrefs | null> {
+  return (await changeCrm(ownerId, (crm) => ({ ...prefsIn(crm), ...patch }))) as CrmPrefs | null;
 }
 
 /* ---------------- list ---------------- */

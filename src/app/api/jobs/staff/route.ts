@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   const row = list(r)[0];
   if (!row) return NextResponse.json({ error: "Could not add. Please try again." }, { status: 502 });
   const next = { ...setup, staff: { ...setup.staff, [row.id]: { title: txt(b.title, 40), rights: rightsOf(b.rights) } } };
-  await saveJobSetup(scope.ownerId, next);
+  if (!(await saveJobSetup(scope.ownerId, next))) return NextResponse.json({ error: "Added, but what they may do could not be saved. Open them in the list and save it again." }, { status: 502 });
   return NextResponse.json({ member: view(row, next) });
 }
 
@@ -69,7 +69,7 @@ export async function PATCH(request: Request) {
   if ("title" in b || "rights" in b) {
     const was = setup.staff[row.id] ?? { title: "", rights: [] as Right[] };
     next = { ...setup, staff: { ...setup.staff, [row.id]: { title: "title" in b ? txt(b.title, 40) : was.title, rights: "rights" in b ? rightsOf(b.rights) : was.rights } } };
-    await saveJobSetup(scope.ownerId, next);
+    if (!(await saveJobSetup(scope.ownerId, next))) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 502 });
   }
   return NextResponse.json({ member: view(row, next) });
 }

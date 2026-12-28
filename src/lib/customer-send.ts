@@ -2,6 +2,7 @@
 // an offer to everyone. They go from the owner's own WhatsApp (the linked bridge number), never from Shubhora's, so a
 // customer sees the shop they know. Without a linked number the owner gets the message ready to forward in one tap.
 import { restAsService } from "@/lib/poster-server";
+import { changeCrm } from "@/lib/shop-settings";
 import { ownerPlanExpiry } from "@/lib/crm-server";
 import { serviceExpiry } from "@/lib/single-services-server";
 import type { ServiceKey } from "@/lib/single-services";
@@ -62,12 +63,8 @@ export async function stopAllOn(ownerId: string): Promise<boolean> {
 }
 /** The owner's own tap on the switch. The other keys of owner_prefs.crm are kept. False = could not be saved. */
 export async function setStopAll(ownerId: string, on: boolean): Promise<boolean> {
-  const cur = await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`).catch(() => null);
-  if (!cur?.ok) return false;
-  const crm = { ...((Array.isArray(cur.data) ? cur.data[0]?.crm : null) ?? {}) } as Record<string, unknown>;
-  if (on) { crm.stopAll = true; crm.stopAllAt = new Date().toISOString(); } else { delete crm.stopAll; delete crm.stopAllAt; }
-  const r = await restAsService("owner_prefs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: ownerId, crm, updated_at: new Date().toISOString() }) }).catch(() => null);
-  if (!r?.ok) return false;
+  const kept = await changeCrm(ownerId, (crm) => { const next = { ...crm }; if (on) { next.stopAll = true; next.stopAllAt = new Date().toISOString(); } else { delete next.stopAll; delete next.stopAllAt; } return next; });
+  if (!kept) return false;
   stopAllMemo.set(ownerId, { at: Date.now(), on });
   return true;
 }

@@ -126,7 +126,8 @@ export async function POST(request: Request) {
     const p = b.prev && typeof b.prev === "object" ? (b.prev as Record<string, unknown>) : null;
     const prev = p && S(p.said, 600) && S(p.asked, 300) ? { said: S(p.said, 600), asked: S(p.asked, 300) } : null;
     const at = Date.now(), [talk, notes] = await Promise.all([talkOf(me.id), memoryOf(me.id)]);
-    const reply = await tellSay(ctx, text, prev, { talk, notes });
+    const reply = await tellSay(ctx, text, prev, { talk, notes }).catch((e) => { console.error("[gm-tell] say", e instanceof Error ? e.message : e); return null; });
+    if (!reply) return bad(hi ? "अभी आपकी जानकारी पढ़ी नहीं जा सकी। थोड़ी देर में यही बात दोबारा भेजें।" : "Your details could not be read just now. Please send the same again in a moment.", 503);
     await keepTalk(me.id, [{ from: "owner", text }, { from: "you", text: replyLine(reply) }], at);
     return NextResponse.json({ reply });
   }

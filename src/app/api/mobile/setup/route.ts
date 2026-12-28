@@ -29,5 +29,5 @@ export async function PUT(request: Request) {
   if (!c.access.owner) next.staff = c.setup.staff;   // only the owner gives staff rights
   if (!(await saveMsSetup(c.scope.ownerId, next))) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 500 });
   await keepInAccount(c.scope.ownerId, { upi: next.upi, address: next.address, gstin: next.gstin });
-  return NextResponse.json({ ok: true, setup: await msSetup(c.scope.ownerId) });
+  return NextResponse.json({ ok: true, setup: await msSetup(c.scope.ownerId).catch(() => next) });
 }

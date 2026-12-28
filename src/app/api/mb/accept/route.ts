@@ -21,7 +21,8 @@ export async function POST(request: Request) {
   if (had) return NextResponse.json({ url: billLink(had) });
   if (est.status !== "open") return NextResponse.json({ error: "This estimate is closed. Please message the shop." }, { status: 409 });
   if (!(await shopOpen(o))) return NextResponse.json({ error: "Please message the shop to confirm." }, { status: 409 });
-  const setup = await msSetup(o);
+  const setup = await msSetup(o).catch(() => null);
+  if (!setup) return NextResponse.json({ error: "Could not confirm just now. Please try again." }, { status: 503 });
   const tl = await trueLines(o, est.lines ?? [], "sale", setup.stores.length ? est.store || "" : null);
   // A phone with an IMEI has to be picked by the shop itself.
   if ("error" in tl) return NextResponse.json({ error: "The shop has to check its stock for this. Please message the shop to confirm." }, { status: 409 });

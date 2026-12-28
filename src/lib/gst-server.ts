@@ -2,6 +2,7 @@ import "server-only";
 // GST of Bills & accounts — the database side. The sums are in lib/gst.ts and lib/gst-files.ts. Every read and write goes through the
 // service role and always by owner_id; who may do what is checked in the routes (/api/mobile/gst, /api/mobile/gst/file).
 import { restAsService } from "@/lib/poster-server";
+import { changeCrm, readCrm } from "@/lib/shop-settings";
 import type { Scope } from "@/lib/crm-server";
 import { istDate } from "@/lib/jewellery-reports";
 import { isUuid } from "@/lib/jewellery-server";
@@ -150,15 +151,15 @@ export async function saveTax(o: string, b: { id: unknown; kind: unknown; gst: u
 
 /* ---------------- e-way bill and e-invoice files (lib/gst-files.ts): what is kept with a bill or a challan ---------------- */
 
-const crmOf = async (o: string) => (list(await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${o}&select=crm`))[0]?.crm ?? {}) as Record<string, unknown>;
-/** The business's own name and address as those files want them. saved false = filled in from the settings, not yet looked at. */
-export async function sellerOf(o: string, setup: MsSetup, shop: string): Promise<{ seller: Seller; saved: boolean }> {
-  const kept = (await crmOf(o)).msGst;
+/** The business's own name and address as those files want them. saved false = filled in from the settings, not yet looked at; null = not read. */
+export async function sellerOf(o: string, setup: MsSetup, shop: string): Promise<{ seller: Seller; saved: boolean } | null> {
+  const crm = await readCrm(o); if (!crm) return null;
+  const kept = crm.msGst;
   return kept ? { seller: cleanSeller(kept), saved: true } : { seller: cleanSeller({ legal: ownName(shop), addr1: setup.address }), saved: false };
 }
 
 export async function saveSeller(o: string, seller: Seller): Promise<boolean> {
-  return (await restAsService("owner_prefs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: o, crm: { ...(await crmOf(o)), msGst: cleanSeller(seller) }, updated_at: now() }) })).ok;
+  return !!(await changeCrm(o, (crm) => ({ ...crm, msGst: cleanSeller(seller) })));
 }
 
 export type GovSource = { doc: GovDoc; saved: unknown; cancelled: boolean; mine: boolean; back: string; write: (gov: Gov) => Promise<boolean> };

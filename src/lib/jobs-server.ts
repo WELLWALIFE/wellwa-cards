@@ -4,6 +4,7 @@ import "server-only";
 //   (src/lib/jobs.ts RIGHTS); without "all_jobs" only the jobs given to them or booked by them.
 import { NextResponse } from "next/server";
 import { restAsService, userFromRequest } from "@/lib/poster-server";
+import { NOT_READ, changeCrm, readCrm } from "@/lib/shop-settings";
 import { addonGate } from "@/lib/addons-server";
 import { bridge, ownerPlanExpiry, resolveScope, type Scope } from "@/lib/crm-server";
 import { businessContext } from "@/lib/reviews-server";
@@ -22,7 +23,8 @@ const memo = new Map<string, { v: unknown; until: number }>();
 async function remember<T>(key: string, ttlMs: number, get: () => Promise<T>): Promise<T> {
   const hit = memo.get(key);
   if (hit && hit.until > Date.now()) return hit.v as T;
-  const v = await get();
+  let v: T;
+  try { v = await get(); } catch (e) { if (hit) return hit.v as T; throw e; }   // no answer: what was known a moment ago
   memo.set(key, { v, until: Date.now() + ttlMs });
   if (memo.size > 5000) for (const [k, x] of memo) { if (x.until <= Date.now()) memo.delete(k); if (memo.size <= 4000) break; }
   return v;
@@ -170,15 +172,15 @@ export async function notifyReady(scope: Scope, job: JobRow, byName: string): Pr
 export async function jobSetup(ownerId: string): Promise<JobSetup> {
   // Read on every Orders call; the app runs as ONE process (ecosystem.config.cjs), so a save below drops it for everyone at once.
   return remember(`setup:${ownerId}`, 60_000, async () => {
-    const r = list(await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`))[0];
-    return r?.crm?.jobSetup ? cleanSetup(r.crm.jobSetup) : DEFAULT_SETUP;
+    const crm = await readCrm(ownerId);
+    if (!crm) throw new Error("orders settings not read");
+    return crm.jobSetup ? cleanSetup(crm.jobSetup) : DEFAULT_SETUP;
   });
 }
 export async function saveJobSetup(ownerId: string, setup: JobSetup): Promise<boolean> {
-  const crm = list(await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`))[0]?.crm ?? {};
-  const r = await restAsService("owner_prefs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: ownerId, crm: { ...crm, jobSetup: cleanSetup(setup) }, updated_at: new Date().toISOString() }) });
-  memo.delete(`setup:${ownerId}`);
-  return r.ok;
+  const kept = await changeCrm(ownerId, (crm) => ({ ...crm, jobSetup: cleanSetup(setup) }));
+  if (kept) memo.delete(`setup:${ownerId}`);
+  return !!kept;
 }
 /** The shop's name for the customer's messages. */
 /** The shop's name for bills, messages and posters: the business name on its card, else its poster profile's name. (Not
@@ -222,10 +224,11 @@ export async function jobsCtx(request: Request, as: string | null): Promise<
   // The gate, the setup and the staff row together: one trip instead of three.
   const [gate, setup, staffRow] = await Promise.all([
     addonGate(scope.ownerId, "orders"),
-    jobSetup(scope.ownerId),
+    jobSetup(scope.ownerId).catch(() => null),
     scope.role === "owner" ? Promise.resolve(null) : restAsService<{ id: string; name: string }[]>(`crm_agents?owner_id=eq.${scope.ownerId}&agent_user_id=eq.${scope.userId}&active=is.true&select=id,name&limit=1`).then((r) => list(r)[0] ?? null),
   ]);
   if (gate) return { ok: false, res: gate };
+  if (!setup) return { ok: false, res: NextResponse.json({ error: NOT_READ }, { status: 503 }) };
   return { ok: true, me, scope, setup, access: accessFrom(scope, setup, staffRow) };
 }
 export const denied = (what: string) => NextResponse.json({ error: `You do not have the right to ${what}. Ask the owner (Orders → Staff).` }, { status: 403 });

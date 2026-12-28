@@ -4,6 +4,7 @@ import "server-only";
 // the owner gave it in Mobile → Settings (a manager with nothing set gets all, an agent can make bills).
 import { NextResponse } from "next/server";
 import { restAsService, userFromRequest } from "@/lib/poster-server";
+import { NOT_READ, changeCrm, readCrm } from "@/lib/shop-settings";
 import { addonOn } from "@/lib/addons-server";
 import { ownerPlanExpiry, resolveScope, type Scope } from "@/lib/crm-server";
 import { shopName, shopSend } from "@/lib/jobs-server";
@@ -25,10 +26,12 @@ const setupMemo = new Map<string, { v: MsSetup; until: number; saved: boolean }>
 export async function msSetup(ownerId: string): Promise<MsSetup> {
   const hit = setupMemo.get(ownerId);
   if (hit && hit.until > Date.now()) return hit.v;
-  const r = list(await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`))[0];
-  const saved = r?.crm?.mobileSetup ? cleanMsSetup(r.crm.mobileSetup) : DEFAULT_MS_SETUP;
+  const crm = await readCrm(ownerId);
+  // No answer is not "nothing is set": a bill made then would have no GST and another number. The last ones known, else none at all.
+  if (!crm) { if (hit) return hit.v; throw new Error("bill settings not read"); }
+  const saved = crm.mobileSetup ? cleanMsSetup(crm.mobileSetup) : DEFAULT_MS_SETUP;
   // The logo is the account's own (its card), read here so every bill — the print, the customer's link — carries the same one.
-  const isSaved = !!r?.crm?.mobileSetup, acc = await accountFacts(ownerId);
+  const isSaved = !!crm.mobileSetup, acc = await accountFacts(ownerId);
   // Settings never saved: the bill carries the number, address and UPI that already stand on the business's public card (27 Dec 2026),
   // instead of a name alone. Once the owner has saved them, an empty box stays empty. GSTIN and tax are never filled in by this.
   const v = { ...saved, ...(isSaved ? {} : { phone: acc.pub.phone, address: acc.pub.address, upi: acc.pub.upi }), logo: saved.showLogo ? cardLogo(acc.card) : "" };
@@ -48,11 +51,9 @@ export async function accountCard(ownerId: string): Promise<AccountFacts & { log
 /** The UPI ID of the bill settings, for the screens whose card has none. */
 export const shopUpi = async (ownerId: string): Promise<string> => { const u = (await msSetup(ownerId).catch(() => null))?.upi.trim() ?? ""; return validUpi(u) ? u : ""; };
 export async function saveMsSetup(ownerId: string, setup: MsSetup): Promise<boolean> {
-  const crm = list(await restAsService<{ crm: Record<string, unknown> | null }[]>(`owner_prefs?owner_id=eq.${ownerId}&select=crm`))[0]?.crm ?? {};
-  const clean = cleanMsSetup(setup);
-  const r = await restAsService("owner_prefs", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: ownerId, crm: { ...crm, mobileSetup: clean }, updated_at: new Date().toISOString() }) });
-  if (r.ok) setupMemo.delete(ownerId);   // read again next time: the logo is not part of what is saved
-  return r.ok;
+  const kept = await changeCrm(ownerId, (crm) => ({ ...crm, mobileSetup: cleanMsSetup(setup) }));
+  if (kept) setupMemo.delete(ownerId);   // read again next time: the logo is not part of what is saved
+  return !!kept;
 }
 
 /** Who may use these screens (owner, 23 Dec 2026: "ek super app — saari services ek platform par"): a shop with the Mobile shop add-on
@@ -73,11 +74,12 @@ export async function msCtx(request: Request, as: string | null): Promise<{ ok: 
   if (!scope) return { ok: false, res: NextResponse.json({ error: "Not allowed." }, { status: 403 }) };
   const [gate, setup, row, prof] = await Promise.all([
     shopOpen(scope.ownerId),
-    msSetup(scope.ownerId),
+    msSetup(scope.ownerId).catch(() => null),
     scope.role === "owner" ? Promise.resolve(null) : restAsService<{ id: string; name: string }[]>(`crm_agents?owner_id=eq.${scope.ownerId}&agent_user_id=eq.${scope.userId}&active=is.true&select=id,name&limit=1`).then((r) => list(r)[0] ?? null),
     restAsService<{ full_name: string | null }[]>(`profiles?id=eq.${scope.userId}&select=full_name&limit=1`).then((r) => list(r)[0]?.full_name ?? ""),
   ]);
   if (!gate) return { ok: false, res: NextResponse.json({ error: "Bills & accounts opens with the Growth Plan. See My plan.", code: "plan_needed" }, { status: 403 }) };
+  if (!setup) return { ok: false, res: NextResponse.json({ error: NOT_READ }, { status: 503 }) };
   const general = gate === "general";
   const name = (row?.name || prof || "").trim().slice(0, 60);
   if (scope.role === "owner") return { ok: true, scope, setup, access: { title: "Owner", rights: MS_ALL_RIGHTS, owner: true, name: name || "Owner", store: "", agentId: "", general } };

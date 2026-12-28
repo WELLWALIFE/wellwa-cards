@@ -5,14 +5,16 @@
 import { cleanStageNames, cleanStageRules, cleanAssignRules } from "@/lib/crm-forecast";
 import { NextResponse } from "next/server";
 import { userFromRequest } from "@/lib/poster-server";
-import { prefsOf, savePrefs, DEFAULT_PREFS, cleanFields, cleanSegments, type CrmPrefs } from "@/lib/crm-pro";
+import { readPrefs, savePrefs, DEFAULT_PREFS, cleanFields, cleanSegments, type CrmPrefs } from "@/lib/crm-pro";
 import { cleanFollowup } from "@/lib/crm-followup";
+import { NOT_READ } from "@/lib/shop-settings";
 import { followupReady, followupKindOf } from "@/lib/crm-followup-server";
 
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
-  const [prefs, ready, kind] = await Promise.all([prefsOf(me.id), followupReady().catch(() => false), followupKindOf(me.id).catch(() => "shop" as const)]);
+  const [prefs, ready, kind] = await Promise.all([readPrefs(me.id), followupReady().catch(() => false), followupKindOf(me.id).catch(() => "shop" as const)]);
+  if (!prefs) return NextResponse.json({ error: NOT_READ }, { status: 503 });
   return NextResponse.json({ prefs, followupMeta: { ready, kind } });
 }
 
@@ -34,5 +36,6 @@ export async function PUT(request: Request) {
     else if (want === "number" && typeof v === "number" && Number.isFinite(v)) (patch as Record<string, unknown>)[k] = Math.max(0, Math.min(100000, Math.round(v)));
     else if (want === "string" && typeof v === "string") (patch as Record<string, unknown>)[k] = v.trim().slice(0, 1000);
   }
-  return NextResponse.json({ prefs: await savePrefs(me.id, patch) });
+  const prefs = await savePrefs(me.id, patch);
+  return prefs ? NextResponse.json({ prefs }) : NextResponse.json({ error: "Could not save. Please try again." }, { status: 503 });
 }

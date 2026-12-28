@@ -5,13 +5,16 @@ import { NextResponse } from "next/server";
 import { istDay } from "@/lib/jewellery-server";
 import { msCtx, msDenied, msHas } from "@/lib/mobile-server";
 import { RECUR_MAX, cleanPlan, firstDue, nextDue } from "@/lib/recurring";
-import { plansOf, savePlans } from "@/lib/recurring-server";
+import { changePlans, plansOf } from "@/lib/recurring-server";
+import { NOT_READ } from "@/lib/shop-settings";
 
 export async function GET(request: Request) {
   const c = await msCtx(request, new URL(request.url).searchParams.get("as"));
   if (!c.ok) return c.res;
   if (!msHas(c.access, "bill")) return msDenied("see recurring bills");
-  return NextResponse.json({ plans: await plansOf(c.scope.ownerId), gstOn: c.setup.gstOn, today: istDay() });
+  const plans = await plansOf(c.scope.ownerId);
+  if (!plans) return NextResponse.json({ error: NOT_READ }, { status: 503 });
+  return NextResponse.json({ plans, gstOn: c.setup.gstOn, today: istDay() });
 }
 
 export async function POST(request: Request) {
@@ -22,6 +25,7 @@ export async function POST(request: Request) {
   if (!msHas(c.access, "bill")) return msDenied("make recurring bills");
   const today = istDay();
   const plans = await plansOf(c.scope.ownerId);
+  if (!plans) return NextResponse.json({ error: NOT_READ }, { status: 503 });
   const old = plans.find((p) => p.id === b.plan!.id);
   const p = cleanPlan({ ...b.plan, id: old?.id ?? crypto.randomBytes(6).toString("hex"), lastCode: old?.lastCode, lastAt: old?.lastAt, next: undefined }, today);
   if (!p) return NextResponse.json({ error: "Fill the customer's name, a 10-digit mobile, what the bill is for, and the amount." }, { status: 400 });
@@ -30,8 +34,8 @@ export async function POST(request: Request) {
   if (old && old.day === p.day) p.next = old.next;
   else { p.next = firstDue(today, p.day); if (old?.lastAt && old.lastAt.slice(0, 7) === p.next.slice(0, 7)) p.next = nextDue(old.lastAt, p.day, p.every); }
   if (!old && plans.length >= RECUR_MAX) return NextResponse.json({ error: `At most ${RECUR_MAX} recurring bills.` }, { status: 400 });
-  const next = old ? plans.map((x) => (x.id === old.id ? p : x)) : [...plans, p];
-  if (!(await savePlans(c.scope.ownerId, next))) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 500 });
+  const next = await changePlans(c.scope.ownerId, (now) => (now.some((x) => x.id === p.id) ? now.map((x) => (x.id === p.id ? p : x)) : [...now, p]));
+  if (!next) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 500 });
   return NextResponse.json({ ok: true, plans: next });
 }
 
@@ -40,8 +44,7 @@ export async function DELETE(request: Request) {
   const c = await msCtx(request, sp.get("as"));
   if (!c.ok) return c.res;
   if (!msHas(c.access, "bill")) return msDenied("remove recurring bills");
-  const plans = await plansOf(c.scope.ownerId);
-  const next = plans.filter((p) => p.id !== sp.get("id"));
-  if (next.length !== plans.length && !(await savePlans(c.scope.ownerId, next))) return NextResponse.json({ error: "Could not remove. Please try again." }, { status: 500 });
+  const next = await changePlans(c.scope.ownerId, (now) => now.filter((p) => p.id !== sp.get("id")));
+  if (!next) return NextResponse.json({ error: "Could not remove. Please try again." }, { status: 500 });
   return NextResponse.json({ ok: true, plans: next });
 }
