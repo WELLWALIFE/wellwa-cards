@@ -267,6 +267,11 @@ Company: with a made-up private company, a One Person Company and one that is no
 decision was written into a notice and into minutes; the same tap twice writes once, two people who answer at the same moment lose nothing; the same in a real Postgres. The Word files (report, notice and minutes) were opened in Word 16 without a repair message. Every
 kind of printed sheet of all seven steps was made as a PDF with the PC's Chrome and looked at page by page; the columns now follow the longest number, so that amounts of crores and dates are never cut.
 
+Together with the main branch: on 28 December 2026 this branch was put together with `claude/dreamy-faraday-0864zl` (f7a26b52) in a scratch folder. Types, all 1,784 tests and a production build with
+made-up settings go through. In that build 53 pages and tabs were opened in computer width in English and 46 of them in phone width in Hindi: no error, nothing wider than the screen, no Hindi word left in the
+English. Excel, Word, Tally and the file of the year came; the text file for TDS rightly asked for the TAN that was not typed; a PDF needs the server's browser, which is not there. Two places need a hand when
+merging: the imports of `src/app/api/biz/route.ts` (keep both sides) and `save()` in `src/app/poster/biz/[kind]/page.tsx` (take the main branch's lines).
+
 **Not** tested: with a real shop's data or on the live site; the migration on the real database; **a real bank's own statement file** (none was
 at hand: the layouts are made after what banks are known to give); a CA's own sign-in with a real account (the logins of the checks were made up).
 
@@ -303,6 +308,8 @@ server of Shubhora and its daily copy stand. **This has to be answered by the ow
 Known limits of TDS: salaries are worked out with the new tax regime only; Form 138 of the last quarter has no text file (its layout is not published), only Excel; payments to people
 abroad are left to the CA (Form 144); goods sent back are not taken off the amount; the older cash summary of the shop still shows the whole expense when tax was kept back from it.
 Certificates (Form 130, 131, 133) are downloaded from the department's site.
+
+What it costs the database: each page reads the shop's papers anew, 27 to 31 questions; for a shop with 473 bills, 104 purchases and 132 expenses 428 KB, about 32 KB packed. Ten times as many papers, about ten times as much.
 
 Known limits: the closing stock counts in the profit at the end of a year, not month by month. The value of the goods that a lock of March keeps stays as typed after the month
 is opened again (it can be set back to the item list under Reports). A photo can be added in a locked month, not removed. The bills themselves are not in the ZIP as PDF, only
