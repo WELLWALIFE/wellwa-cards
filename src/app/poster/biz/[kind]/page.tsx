@@ -8,6 +8,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Camera, ChevronDown, FileText, Link2, LoaderCircle, MessageCircle, Pencil, Plus, Printer, ReceiptText, Search, Trash2 } from "lucide-react";
 import { api, authHeaders, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { BIZ, copyWeek, formOf, leaveSummary, questionsOf, surveySummary, listCsv, listTotals, salaryNet, slipsToMake, timesheetWorth, waWords, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
 
 type Ans = { records: BizRecord[]; counts: Record<string, number>; username: string; ready?: boolean; error?: string; code?: string };
@@ -64,7 +65,7 @@ export default function BizKind() {
   const { lang } = useT(); const hi = lang !== "en";
   const T = (en: string, h: string) => (hi ? h : en);
   const [d, setD] = useState<Ans | null>(null);
-  const [err, setErr] = useState<{ t: string; plan?: boolean } | null>(null);
+  const [err, setErr] = useState("");
   const [edit, setEdit] = useState<{ id: string; start: Record<string, string> } | null>(null);
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
@@ -83,9 +84,9 @@ export default function BizKind() {
   const load = useCallback(async () => {
     try {
       const r = await api<Ans>(`/api/biz?kind=${kind}`, { fresh: true });
-      if (!r.ok) { setErr({ t: r.data?.error || "Could not load.", plan: r.data?.code === "plan_needed" }); return; }
+      if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
       setD(r.data);
-    } catch { setErr({ t: "No internet." }); }
+    } catch { setErr("No internet."); }
   }, [kind]);
   useEffect(() => { if (!app || app.hidden) return; (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [app, router, load]);
 
@@ -184,7 +185,7 @@ export default function BizKind() {
     return { f, text };
   });
 
-  if (err) return <div className="space-y-3 py-16 text-center"><p className="font-semibold">{err.t}</p>{err.plan && <Link href="/poster/business/subscription" className="inline-block rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white">{T("See the plans →", "Plan देखें →")}</Link>}</div>;
+  if (err) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
 
   return (

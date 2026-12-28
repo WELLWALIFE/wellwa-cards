@@ -88,7 +88,7 @@ export default function AllTools() {
             </div>
             <h2 className="text-base font-bold">{hi ? ask.hi : ask.en}</h2>
             <p className="text-sm text-muted">{hi ? ask.noteHi : ask.noteEn}</p>
-            <p className="rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-900">{hi ? "ये tool किसी भी चालू plan के साथ खुलता है।" : "This tool opens with any running plan."}</p>
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-900">{hi ? "ये tool Growth Plan के साथ खुलता है।" : "This tool opens with the Growth Plan."}</p>
             <Link href="/poster/plan" className="block rounded-xl grad-brand px-4 py-2.5 text-center text-sm font-bold text-white">{hi ? "इसे चालू करें — plan देखें" : "Turn it on — see the plans"}</Link>
           </div>
         </div>

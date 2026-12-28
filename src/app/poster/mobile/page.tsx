@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeftRight, Boxes, Files, Wallet, Wrench, ChevronRight, FileText, IndianRupee, Landmark, LoaderCircle, PackagePlus, ReceiptText, Settings2, Target } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { WorkspaceSwitch, useWorkspace } from "@/components/orders/orders-common";
 import { inr } from "@/lib/jewellery";
 import type { BillRow, DayClose, MsSetup } from "@/lib/mobile";
@@ -39,7 +40,7 @@ export default function MobileHome() {
   }, [ws.q]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
 
-  if (err) return <div className="space-y-3 py-16 text-center"><p className="font-semibold">{err}</p>{/running plan/i.test(err) && <Link href="/poster/plan" className="inline-block rounded-xl grad-brand px-4 py-2.5 text-sm font-bold text-white">{T("See the plans →", "Plan देखें →")}</Link>}{/advanced feature/i.test(err) && <Link href="/poster/dukaan" className="text-sm font-semibold text-brand-ink">{T("See My Shop →", "दुकान देखें →")}</Link>}</div>;
+  if (err) return <ErrNote err={err} />;
   if (!d && offline) return (
     <div className="space-y-3 py-6">
       <OfflineBar as={ws.as} onSynced={() => void load()} />

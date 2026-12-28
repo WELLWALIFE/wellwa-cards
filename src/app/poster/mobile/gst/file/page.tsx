@@ -15,6 +15,7 @@ import { oneOr } from "@/lib/gst";
 import { UNITS, canJoinMove, ewbFile, ewbMissing, irnFile, irnMissing, numWrong, service, type Gov, type GovDoc, type GovNum, type Miss, type Move, type Place, type Seller } from "@/lib/gst-files";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 
 type Ans = { ready: boolean; doc: GovDoc; gov: Gov; saved: boolean; seller: Seller; sellerSaved: boolean; canSeller: boolean; mine: boolean; cancelled: boolean; back: string; today: string; error?: string; hi?: string };
 type Kind = "ewb" | "irn";
@@ -45,7 +46,7 @@ function GovFile() {
   }, [of, ws.q, hi]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`); return; } void load(); })(); }, [router, load]);
 
-  if (err) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   if (!d.ready || !gov || !own) return <p className="py-16 text-center text-sm">{T("This page is being switched on. Your bills work as before.", "यह page चालू किया जा रहा है। आपके बिल पहले की तरह चल रहे हैं।")}</p>;
   const { doc } = d, challan = doc.kind === "challan";

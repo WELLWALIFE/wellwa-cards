@@ -7,6 +7,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Bell, Check, CalendarClock, Gavel, LoaderCircle, MessageCircle, PackageOpen, Printer } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { inr, paiseOf, type JwSetup, type Payment } from "@/lib/jewellery";
 import type { GirviRow, GirviState } from "@/lib/jewellery-finance";
@@ -52,7 +53,7 @@ function Loan() {
     setPay({ mode: "cash", amount: "", ref: "" }); setPanel(""); setVal("");
   }
 
-  if (err) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err) return <ErrNote err={err} />;
   if (!d || !setup) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const { girvi: g, state: st } = d;
   const open = g.status === "open";

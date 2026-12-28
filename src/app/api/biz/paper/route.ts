@@ -27,7 +27,7 @@ const today = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0,
 async function gate(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return { res: bad("Please log in.", 401) };
-  if (!(await shopOpen(me.id))) return { res: bad("These tools work with a running Growth Plan. See More → Plan.", 403, "plan_needed") };
+  if (!(await shopOpen(me.id))) return { res: bad("This tool opens with the Growth Plan. See My plan.", 403, "plan_needed") };
   return { me };
 }
 const docOf = async (ownerId: string, id: string) => (await restAsService<BizRecord[]>(`biz_records?id=eq.${id}&owner_id=eq.${ownerId}&kind=eq.doc&select=${COLS}&limit=1`)).data?.[0] ?? null;

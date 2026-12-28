@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, LoaderCircle, Printer, Search, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { inr } from "@/lib/jewellery";
 import { itemMatches, itemTitle, type ItemRow, type MsSetup } from "@/lib/mobile";
@@ -56,7 +57,7 @@ export default function LabelsPage() {
     setBusy(false);
   }
 
-  if (err) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err) return <ErrNote err={err} />;
   if (!items) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const small = "rounded-lg border border-border bg-surface px-2 py-1.5 text-sm";
   return (

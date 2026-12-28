@@ -47,7 +47,7 @@ export async function POST(request: Request) {
   } catch (e) {
     await refund(cost, "ai-website-refund");
     const msg = (e as Error).message;
-    if (msg === "NO_CARD") return NextResponse.json({ error: "Create your digital card first (Create → My digital card)." }, { status: 400 });
+    if (msg === "NO_CARD") return NextResponse.json({ error: "Create your digital card first (Home → Card & Website)." }, { status: 400 });
     return NextResponse.json({ error: "The AI did not respond. Your credits were returned — please try again." }, { status: 502 });
   }
 }

@@ -339,7 +339,7 @@ export function LeadSourcesSheet({ onClose, onImport, fbReturn }: { onClose: () 
             <button type="button" onClick={() => void sendTest()} disabled={!!busy} className="rounded-xl border border-brand px-3 py-2 text-xs font-semibold text-brand-ink disabled:opacity-50">{busy === "test" ? "…" : T("Send a test lead", "Test lead भेजें")}</button>
             {noteOf("test")}
           </div>
-          <p className="text-xs text-faint">{T("Keep your lead link private. If it ever leaks, make a new one in CRM → Integrations (the old one stops).", "अपना lead link किसी को न दें। अगर कहीं leak हो जाए, CRM → Integrations में नया बना लें (पुराना बंद हो जाएगा)।")}</p>
+          <p className="text-xs text-faint">{T("Keep your lead link private. If it ever leaks, make a new one in CRM → Settings → Integrations (the old one stops).", "अपना lead link किसी को न दें। अगर कहीं leak हो जाए, CRM → Settings → Integrations में नया बना लें (पुराना बंद हो जाएगा)।")}</p>
         </div>
       )}
     </Sheet>

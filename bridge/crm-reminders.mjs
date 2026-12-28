@@ -116,7 +116,7 @@ async function main() {
       return `\n  👉 https://wa.me/${num.length === 10 ? "91" + num : num}?text=${encodeURIComponent(msg)}`;
     };
     const lines = leads.slice(0, 10).map((l) => `• *${l.name || l.phone}* ${l.phone?.startsWith("+") ? `(${l.phone})` : ""}\n  ${l.ai_next || l.message?.slice(0, 80) || ""}${tap(l)}`.trimEnd());
-    const text = `⏰ *Follow-up reminder*\n${leads.length} customer${leads.length > 1 ? "s" : ""} to contact now:\n\n${lines.join("\n")}${leads.length > 10 ? `\n…and ${leads.length - 10} more` : ""}\n\nTap a link to send the ready message, or open Shubhora → Customers → Today.`;
+    const text = `⏰ *Follow-up reminder*\n${leads.length} customer${leads.length > 1 ? "s" : ""} to contact now:\n\n${lines.join("\n")}${leads.length > 10 ? `\n…and ${leads.length - 10} more` : ""}\n\nTap a link to send the ready message, or open Shubhora → CRM → Today.`;
     const title = `⏰ ${leads.length} follow-up${leads.length > 1 ? "s" : ""} due`;
     const names = leads.map((l) => l.name || l.phone).slice(0, 3).join(", ");
     const wa = allowed("whatsapp") && expiresAt ? await selfNote(owner, expiresAt, text) : false;

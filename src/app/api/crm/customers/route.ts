@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   const text = String(b.text ?? "").trim().slice(0, 900);
   if (text.length < 10) return NextResponse.json({ error: "Write the message first." }, { status: 400 });
   const [list, expiry] = await Promise.all([customersOf(me.id), ownerPlanExpiry(me.id)]);
-  if (!expiry) return NextResponse.json({ error: "Link your WhatsApp first (Leads → WhatsApp), then the message goes from your own number." }, { status: 409 });
+  if (!expiry) return NextResponse.json({ error: "Sending to your customers opens with the Growth Plan. See My plan." }, { status: 409 });
   if (!list.length) return NextResponse.json({ error: "No customers with a number in your CRM yet." }, { status: 400 });
   // A list longer than one send: the place reached is kept per message (lib/offer-round.ts) — the same words go on to the next
   // people and stop at the end; new words start from the first customer; no second send while one is still going out.

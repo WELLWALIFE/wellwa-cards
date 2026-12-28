@@ -113,12 +113,12 @@ export default function OrdersGuidePage() {
             <tbody>{ROLES.map(([a, b, c]) => <tr key={a} className="border-t border-border"><td className="px-3 py-2 font-semibold">{a}</td><td className="px-3 py-2 text-muted">{b}</td><td className="px-3 py-2">{c}</td></tr>)}</tbody>
           </table>
         </div>
-        <p className="text-sm text-muted">App kahan milega: More → <B>Advanced features</B> → <B>Orders · Silai</B>, ya seedha <B>shubhora.com/poster/orders</B>.</p>
+        <p className="text-sm text-muted">App kahan milega: menu mein <B>My Shop (दुकान)</B> → <B>Orders · Silai</B>, ya seedha <B>shubhora.com/poster/orders</B>.</p>
       </Sec>
 
       <Sec id="setup" n={2} title="Owner ka pehla setup (ek baar, ~15 minute)" lead="Yeh sirf ek baar hota hai; iske baad naye order apne aap sahi logon tak jaate hain.">
         <Steps items={[
-          <>Orders kholein — More → Advanced features → <B>Orders · Silai</B>. (Advanced feature Shubhora team aapke account par chalu karti hai.)</>,
+          <>Orders kholein — My Shop (दुकान) → <B>Orders · Silai</B>. (Advanced feature Shubhora team aapke account par chalu karti hai.)</>,
           <><B>Setup · Flow → Flow (steps)</B> — apne kaam ke step banayein: Received → Cutting → Stitching → With karigar → Finishing → Ready → Delivered. Naam badlein, upar-neeche karein, hatayein ya naya jodein. <B>“अपने-आप शुरू”</B> tick rakhein.</>,
           <><B>Setup · Flow → Items</B> — har item kholkar: <B>aam kaam</B> (Blouse → Stitching, Saree → Fall-pico), <B>iske step</B> (Saree sirf “With karigar”), aur <B>naap</B> (Length, Bust, Waist… jodein ya hatayein).</>,
           <><B>Kaam · unit</B> — kaam ki list (Fall-pico, Embroidery…) aur naap inch ya cm. Phir neeche <B>“Setup सेव करें”</B>.</>,

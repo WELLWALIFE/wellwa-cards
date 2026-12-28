@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf } from "@/lib/jewellery";
@@ -60,7 +61,7 @@ export default function MobileSettings() {
     } catch { setBusy(false); setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
   }
 
-  if (err) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err) return <ErrNote err={err} />;
   if (!d || !s) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const canSave = d.access.owner || d.access.rights.includes("setup");
   const set = (p: Partial<MsSetup>) => setS({ ...s, ...p });

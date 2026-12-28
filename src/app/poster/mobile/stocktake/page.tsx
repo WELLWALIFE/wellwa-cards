@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Download, LoaderCircle, ScanLine, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { toCsv } from "@/lib/jewellery-reports";
 import { cleanCode, itemMatches, itemTitle, type ItemRow } from "@/lib/mobile";
@@ -65,7 +66,7 @@ export default function StockTake() {
     if (/^[A-Z0-9-]{8,20}$/.test(code)) { if (!k.unknown.includes(code)) keep({ ...k, unknown: [...k.unknown, code] }); setLast({ ok: false, t: T(`${code} is not in your stock records.`, `${code} आपके स्टॉक रिकॉर्ड में नहीं है।`) }); setQ(""); }
   }
 
-  if (err) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err) return <ErrNote err={err} />;
   if (!items) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const counted = items.filter((i) => !i.serial && k.counts[i.id] !== undefined);
   const diff = counted.filter((i) => k.counts[i.id] !== i.stock);

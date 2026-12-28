@@ -167,3 +167,5 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 | 4 | Google's line of a product page and the price list stopped in the middle of a word | repaired | whole words and "…" | 28 Dec, last round |
 | 6 | AI Training: the chat button lay under the app's Help button | repaired | a button in the page | 28 Dec, last round |
 | 7 | Social and Ads: torn picture of the Facebook page | repaired | the channel's mark when Facebook's link has ended | 28 Dec, last round |
+| 9 | An account without a plan opens Bills & accounts, GST or a small tool | repaired | "opens with the Growth Plan" in the reader's language and a button to the plans; ten pages looked at on a phone's size | 28 Dec, last round |
+| 11 | Texts that send people to a menu that is not there any more | repaired | about 25 places, today's names | 28 Dec, last round |

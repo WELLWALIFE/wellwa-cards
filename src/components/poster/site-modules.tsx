@@ -92,7 +92,7 @@ export function SiteModulesRow({ hi, card, value, onChange }: { hi: boolean; car
         <div className="mt-4 space-y-3">
           <Switch on={!!m.cart?.on} disabled={!hasWa && !m.cart?.on} onClick={() => put({ cart: { on: !m.cart?.on } })}
             label={T("Order cart", "ऑर्डर कार्ट")}
-            sub={hasWa ? T("A “+” on every item with a price; the order comes to your WhatsApp. No online payment.", "दाम वाले हर आइटम पर “+”; ऑर्डर आपके WhatsApp पर आता है। Online पेमेंट नहीं।") : T("Needs your WhatsApp number in Business info → Links.", "इसके लिए Business info → Links में WhatsApp नंबर डालें।")} />
+            sub={hasWa ? T("A “+” on every item with a price; the order comes to your WhatsApp. No online payment.", "दाम वाले हर आइटम पर “+”; ऑर्डर आपके WhatsApp पर आता है। Online पेमेंट नहीं।") : T("Needs your WhatsApp number: Business info → Name, number, photo.", "इसके लिए जानकारी → नाम, number, photo में WhatsApp नंबर डालें।")} />
           <Switch on={!!m.quote?.on} onClick={() => put({ quote: { on: !m.quote?.on } })}
             label={T("Quote request", "कोटेशन फ़ॉर्म")}
             sub={T("A short form: what, where, when, budget. Comes to your Leads and WhatsApp.", "छोटा फ़ॉर्म: क्या, कहाँ, कब, बजट। आपके Leads और WhatsApp पर आता है।")} />
@@ -101,7 +101,7 @@ export function SiteModulesRow({ hi, card, value, onChange }: { hi: boolean; car
             label={T("Packages", "पैकेज")}
             sub={T("Chosen items as cards side by side: what is included, price, duration.", "चुने हुए आइटम कार्ड में साथ-साथ: क्या शामिल है, दाम, अवधि।")} />
           {m.packages?.on && (items.length === 0
-            ? <p className="text-[15px] text-muted">{T("Add your products / services first (Business info → Products).", "पहले अपने प्रोडक्ट / सर्विस जोड़ें।")}</p>
+            ? <p className="text-[15px] text-muted">{T("Add your products / services first (Sections → Products & prices).", "पहले अपने प्रोडक्ट / सर्विस जोड़ें (हिस्से → Products और दाम)।")}</p>
             : <div className="space-y-2">
               <p className="text-[15px] text-muted">{T(`Pick up to ${PACKAGES_MAX}. “What is included” comes from each item's features; duration from a “Duration” detail.`, `ज़्यादा से ज़्यादा ${PACKAGES_MAX} चुनें। “क्या शामिल है” आइटम की खासियतों से, अवधि “Duration” विवरण से आती है।`)}</p>
               {items.map((it) => {

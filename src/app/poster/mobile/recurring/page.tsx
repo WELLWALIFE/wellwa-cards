@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, LoaderCircle, Pause, Play, Plus, Repeat, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { inr, paiseOf } from "@/lib/jewellery";
@@ -58,7 +59,7 @@ export default function RecurringPage() {
     setBusy("");
   }
 
-  if (err) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const inp = "mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm";
   const lab = "block text-[12px] font-semibold text-muted";

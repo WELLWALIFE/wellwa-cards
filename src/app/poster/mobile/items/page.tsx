@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, LoaderCircle, Pencil, Plus, Search, X } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf } from "@/lib/jewellery";
@@ -79,7 +80,7 @@ export default function ItemsPage() {
     if (r) { setF(null); void load(); }
   }
 
-  if (err) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const can = (r: string) => d.access.owner || d.access.rights.includes(r as never);
   const inp = "mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm";

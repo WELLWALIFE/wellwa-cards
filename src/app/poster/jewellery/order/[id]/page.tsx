@@ -8,6 +8,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Ban, Check, Hammer, Link2, LoaderCircle, MessageCircle, PackageCheck, Printer, ReceiptText, Wallet } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { grams, inr, paiseOf, type JwSetup, type Payment } from "@/lib/jewellery";
 import { ORDER_STATUSES, TXN_KINDS, orderPaid, overdue, type Karigar, type KarigarTxn, type OrderRow } from "@/lib/jewellery-orders";
@@ -61,7 +62,7 @@ function OrderView() {
     setPay({ mode: "cash", amount: "", ref: "" }); setCancelling(false);
   }
 
-  if (err) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const o = d.order;
   const can = (r: string) => d.access.owner || d.access.rights.includes(r as never);

@@ -105,7 +105,7 @@ const GUIDE: Sec[] = [
     ["Need the network: WhatsApp, finding a phone by IMEI scan, purchase, repair jobs, old bills.", "इनके लिए नेटवर्क चाहिए: WhatsApp, IMEI scan से फ़ोन खोजना, ख़रीद, रिपेयर job, पुराने बिल।"],
   ] },
   { icon: "👥", en: "Staff and their rights", hi: "Staff और उनके हक़", href: "/poster/mobile/settings", openEn: "Open Settings", openHi: "Settings खोलें", steps: [
-    ["Add each staff login in Customers → Settings → Team.", "हर staff का login Customers → Settings → Team में जोड़ें।"],
+    ["Add each staff login in CRM → Settings → “Add staff and give work”.", "हर staff का login CRM → Settings → “Staff जोड़ें और काम दें” में जोड़ें।"],
     ["Mobile shop → Settings → Staff rights: tick what each may do — bills, stock, repair, discount, cancel, see cost and profit, reports.", "मोबाइल दुकान → Settings → Staff के हक़: हर एक क्या कर सकता है tick करें — बिल, स्टॉक, रिपेयर, छूट, रद्द, लागत और मुनाफ़ा देखना, रिपोर्ट।"],
     ["“Staff discount limit %” is the most discount staff can give by themselves.", "“Staff की छूट limit %” = staff खुद से ज़्यादा-से-ज़्यादा इतनी छूट दे सकता है।"],
     ["A bill is never deleted — it is only cancelled with a reason, and the name of who did it is kept.", "बिल कभी delete नहीं होता — सिर्फ़ वजह लिखकर रद्द होता है, और किसने किया वो नाम रहता है।"],

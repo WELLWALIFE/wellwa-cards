@@ -15,6 +15,7 @@ import type { MsAccess } from "@/lib/mobile-types";
 import { PAY_MODES, PURPOSES, isPaperKind, paperDef, type Draft, type PaperKind, type PaperMeta, type PaperRow } from "@/lib/papers";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 
 type Item = ItemRow & { stock: number };
 type Loaded = { items: Item[]; setup: MsSetup; access: MsAccess; error?: string };
@@ -108,7 +109,7 @@ function NewPaper() {
   }
 
   const back = <Link href={`/poster/mobile/papers${amp}kind=${kind}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Papers", "काग़ज़")}</Link>;
-  if (err) return <div className="space-y-3">{back}<p className="py-12 text-center font-semibold">{err}</p></div>;
+  if (err) return <div className="space-y-3">{back}<ErrNote err={err} /></div>;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const inp = "mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm font-normal text-ink", lab = "block text-[12px] font-semibold text-muted", small = "rounded-lg border border-border bg-surface px-2 py-1.5 text-sm";
   const box = "grid gap-3 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-2", opt = <span className="font-normal">({T("optional", "optional")})</span>;

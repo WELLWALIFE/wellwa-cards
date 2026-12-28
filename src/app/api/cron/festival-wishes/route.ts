@@ -60,7 +60,7 @@ export const GET = watched("festival-wishes", async function GET(request: Reques
     // The owner's own notice doubles as the "done" mark for this festival.
     await notify(owner_id, "festival_wishes", {
       title: hindi ? `🪔 ${f.hi} की शुभकामनाएँ भेज दीं` : `🪔 ${f.en} wishes sent`,
-      body: r.linked ? (hindi ? `${total} ग्राहकों को आपके नाम से मैसेज गया।` : `Sent to ${total} customers in your name.`) : (hindi ? "WhatsApp लिंक नहीं है — Leads → WhatsApp में लिंक करें, अगली बार अपने-आप जाएगा।" : "WhatsApp is not linked — link it under Leads → WhatsApp and next time it goes by itself."),
+      body: r.linked ? (hindi ? `${total} ग्राहकों को आपके नाम से मैसेज गया।` : `Sent to ${total} customers in your name.`) : (hindi ? "WhatsApp लिंक नहीं है — Connections → WhatsApp में लिंक करें, अगली बार अपने-आप जाएगा।" : "WhatsApp is not linked — link it under Connections → WhatsApp and next time it goes by itself."),
       path: "/poster/leads", ref: festival, channels: ["push", "whatsapp"],
     }).catch(() => undefined);
   };

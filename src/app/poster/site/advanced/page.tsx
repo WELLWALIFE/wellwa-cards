@@ -598,7 +598,7 @@ export default function AdvancedSitePage() {
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11px] text-muted">{T("See it above. Saved with \"Use design\". Later: Website edit → Look.", "ऊपर देखें। \"Design लगाएँ\" के साथ save होगा। बाद में: Website edit → Look.")}</p>
+                    <p className="text-[11px] text-muted">{T("See it above. Saved with \"Use design\". Later: Website editor → Design.", "ऊपर देखें। \"Design लगाएँ\" के साथ save होगा। बाद में: Website editor → Design.")}</p>
                     {n > 0 && <button type="button" onClick={() => setTweak({})} className="shrink-0 text-xs font-semibold text-brand-ink">{T("Reset", "वापस")}</button>}
                   </div>
                 </div>

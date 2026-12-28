@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, LoaderCircle, MessageCircle, Search, Smartphone } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { inr } from "@/lib/jewellery";
 import type { BillRow } from "@/lib/mobile";
@@ -100,7 +101,7 @@ function Bills() {
             {rem.manual.map((m) => <a key={m.phone} href={m.link} target="_blank" rel="noreferrer" className="flex justify-between rounded-lg border border-border px-2 py-1.5"><span>{m.name || m.phone}</span><b className="text-[#128C7E]">{inr(m.paise)} →</b></a>)}</>}
         </div>
       )}
-      {err && <p className="py-8 text-center font-semibold">{err}</p>}
+      {err && <ErrNote err={err} tight />}
       {!err && !bills && <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>}
       {!err && bills && bills.length === 0 && (q.trim() || span.from || span.to
         ? <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("Nothing matches. Change the search or the dates.", "कुछ नहीं मिला। Search या तारीख़ बदलकर देखें।")}</p>

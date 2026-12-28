@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, LoaderCircle, Plus, ScanBarcode, Send, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { orderPaid, type OrderRow } from "@/lib/jewellery-orders";
 import { lineFromStock, type StockRow } from "@/lib/jewellery-stock";
@@ -144,7 +145,7 @@ function BillBuilder() {
     router.replace(`/poster/jewellery/bill/${r.data.bill.id}${ws.q ? `?${ws.q}&` : "?"}new=1${r.data.sent && !r.data.sent.sent ? "&wa=1" : ""}`);
   }
 
-  if (err && !h) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err && !h) return <ErrNote err={err} />;
   if (!h || !setup || !t) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const q = ws.q ? `?${ws.q}` : "";
   const inp = "w-full rounded-lg border border-border bg-surface px-2 py-2 text-sm outline-none focus:border-brand";

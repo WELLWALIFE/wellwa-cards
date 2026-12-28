@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, FileText, LoaderCircle, MessageCircle, PackageCheck, Search, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf } from "@/lib/jewellery";
@@ -135,7 +136,7 @@ export default function PurchasePage() {
   const owed = new Map<string, number>();
   for (const p of done) { const due = p.total_paise - p.paid_paise; if (due > 0) owed.set(p.supplier_name || "—", (owed.get(p.supplier_name || "—") ?? 0) + due); }
 
-  if (err) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const can = (r: string) => d.access.owner || d.access.rights.includes(r as never);
   const inp = "mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm";

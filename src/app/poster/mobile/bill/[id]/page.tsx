@@ -8,6 +8,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, Ban, Check, Undo2, FileCheck2, Link2, LoaderCircle, MessageCircle, Plus, Printer, Star, Truck, Users, Wallet } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { Receipt } from "@/components/mobile/receipt";
 import { MsHelp } from "@/components/mobile/page-help";
@@ -78,7 +79,7 @@ function BillView() {
     setPay({ mode: "cash", amount: "" }); setCancelling(false);
   }
 
-  if (err) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const { bill, setup, access } = d;
   const can = (r: string) => access.owner || access.rights.includes(r as never);

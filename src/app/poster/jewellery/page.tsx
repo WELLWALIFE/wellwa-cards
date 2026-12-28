@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, BarChart3, ChevronRight, Coins, Landmark, FileText, Gem, Hammer, IndianRupee, LoaderCircle, Plus, ReceiptText, Settings2, Tags, TrendingUp } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { WorkspaceSwitch, useWorkspace } from "@/components/orders/orders-common";
 import { inr, sellRate, type BillRow, type JwSetup, type RateBook } from "@/lib/jewellery";
 import type { JwAccess } from "@/lib/jewellery-types";
@@ -30,7 +31,7 @@ export default function JewelleryHome() {
   }, [ws.q]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
 
-  if (err) return <div className="space-y-3 py-16 text-center"><p className="font-semibold">{err}</p>{/addon_off|advanced feature/i.test(err) && <Link href="/poster/dukaan" className="text-sm font-semibold text-brand-ink">{T("Open My Shop →", "दुकान खोलें →")}</Link>}</div>;
+  if (err) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const { setup, rate, stats, access } = d;
   const can = (r: string) => access.owner || access.rights.includes(r as never);

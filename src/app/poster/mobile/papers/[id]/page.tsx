@@ -12,6 +12,7 @@ import type { MsAccess } from "@/lib/mobile-types";
 import { paperDef, statusWord, type PaperKind, type PaperMeta, type PaperRow } from "@/lib/papers";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 
 type Of = { id: string; code: string; status: string; kind?: PaperKind };
 type Ans = { paper: PaperRow; setup: MsSetup; access: MsAccess; shop: string; link: string; gone: number[]; left: number; advance: number; up: Of | null; est: Of | null; bill: Of | null; bills: Of[]; papers: Of[]; error?: string };
@@ -51,7 +52,7 @@ function PaperView() {
     setBusy("");
   }
 
-  if (err) return <div className="py-16 text-center"><p className="font-semibold">{err}</p><Link href={`/poster/mobile/papers${asQ}`} className="mt-3 inline-block text-sm font-semibold text-brand-ink">← {T("Papers", "काग़ज़")}</Link></div>;
+  if (err) return <div className="py-6 text-center"><ErrNote err={err} tight /><Link href={`/poster/mobile/papers${asQ}`} className="mt-3 inline-block text-sm font-semibold text-brand-ink">← {T("Papers", "काग़ज़")}</Link></div>;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const { paper: p, access } = d, def = paperDef(p.kind), st = statusWord(p, hi), live = p.status !== "cancelled";
   const can = (r: string) => access.owner || access.rights.includes(r as never), mine = can(def.right);

@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Check, LoaderCircle, Pencil, Printer } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { StockForm, bodyOf, draftOf, type StockDraft } from "@/components/jewellery/stock-form";
 import { StockLabel } from "@/components/jewellery/stock-label";
@@ -47,7 +48,7 @@ export default function StockPiece() {
     setMsg({ ok: true, t: T("✅ Saved.", "✅ Save हो गया।") });
   }
 
-  if (err) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const s = d.item;
   const st = STOCK_STATUSES.find((x) => x.key === s.status);

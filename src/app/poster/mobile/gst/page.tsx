@@ -17,6 +17,7 @@ import { useWorkspace } from "@/components/orders/orders-common";
 import { addMonths, isMonth, monthName, workMonth } from "@/lib/gst";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 
 const TABS: { key: GstTab; en: string; hi: string }[] = [
   { key: "pay", en: "To pay", hi: "कितना भरना है" }, { key: "sales", en: "Sales", hi: "बिक्री" }, { key: "buy", en: "Purchases", hi: "ख़रीद" }, { key: "match", en: "GSTR-2B match", hi: "GSTR-2B मिलान" }, { key: "return", en: "File return", hi: "Return भरें" },
@@ -69,7 +70,7 @@ function Gst() {
         </select>
       </div>
       <MsHelp k="gst" />
-      {err && <div className="space-y-3 py-8 text-center"><p className="font-semibold">{err}</p><button type="button" onClick={() => void load()} className={plainBtn}>{T("Try again", "दोबारा कोशिश करें")}</button></div>}
+      {err && <ErrNote err={err} again={() => void load()} tight />}
       {wait && <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>}
       {!err && !wait && d && !full && (
         <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 text-center">

@@ -7,6 +7,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Download, LoaderCircle, MessageCircle, Printer, Search } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
+import { errWords } from "@/lib/err-words";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { inr } from "@/lib/jewellery";
 import { ledgerCsv, ledgerText, type Ledger } from "@/lib/ledger";
@@ -48,7 +50,7 @@ function LedgerScreen() {
         <input className="min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm" inputMode="numeric" placeholder={T("Customer's mobile number", "ग्राहक का मोबाइल नंबर")} value={phone} onChange={(e) => setPhone(e.target.value)} />
         <button type="submit" disabled={busy} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} {T("See", "देखें")}</button>
       </form>
-      {err && <p className="text-sm font-semibold text-danger print:hidden">{err}</p>}
+      {err && (errWords(err, hi).to ? <ErrNote err={err} tight /> : <p className="text-sm font-semibold text-danger print:hidden">{errWords(err, hi).text}</p>)}
       {d && l && (!l.rows.length ? <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted">{T("No bill for this number yet.", "इस नंबर का अभी कोई बिल नहीं।")}</p> : (
         <>
           <section className="rounded-2xl border border-border bg-surface p-3">

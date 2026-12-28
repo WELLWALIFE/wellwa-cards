@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, LoaderCircle, Printer } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { StockLabel, type LabelSize } from "@/components/jewellery/stock-label";
 import type { JwSetup } from "@/lib/jewellery";
@@ -42,7 +43,7 @@ function Labels() {
   const items = useMemo(() => (d ? idsKey.split(",").filter(Boolean).map((id) => d.items.find((s) => s.id === id)).filter((s): s is StockRow => !!s) : []), [d, idsKey]);
 
   const asQ = ws.q ? `?${ws.q}` : "";
-  if (err) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   return (
     <div className="space-y-4">

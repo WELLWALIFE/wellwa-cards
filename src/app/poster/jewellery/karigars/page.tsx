@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, LoaderCircle, Plus } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { grams, inr } from "@/lib/jewellery";
 import type { Karigar, KarigarBalance } from "@/lib/jewellery-orders";
@@ -40,7 +41,7 @@ export default function KarigarsPage() {
   }
 
   const q = ws.q ? `?${ws.q}` : "";
-  if (err && !d) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err && !d) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const inp = "w-full rounded-lg border border-border bg-surface px-2 py-2 text-sm outline-none focus:border-brand";
   const shown = d.karigars.filter((k) => k.active || showOld);

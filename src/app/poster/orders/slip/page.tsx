@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, LoaderCircle, Printer } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { balanceOf, fmtDay, rupees, stepLabel, type JobRow, type JobSetup, type Measurement } from "@/lib/jobs";
 import { useWorkspace } from "@/components/orders/orders-common";
 
@@ -41,7 +42,7 @@ function Slips() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sp.get("ids"), ws.q]);
 
-  if (err) return <p className="py-16 text-center text-sm text-danger">{err}</p>;
+  if (err) return <ErrNote err={err} />;
   if (!rows) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const money = rows[0]?.me.rights.includes("money");
   const first = rows[0].job;

@@ -10,6 +10,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, LoaderCircle, MessageCircle, Minus, Plus, Printer, ScanLine, Search, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf, type Payment } from "@/lib/jewellery";
@@ -195,7 +196,7 @@ function NewBill() {
     setCart([]); setCust({ name: "", phone: "" }); setMore(NO_MORE); setKnown(null); setUsePts(""); setMode("cash"); setEmi(""); setEx({ open: false, model: "", imei: "", value: "" }); setPart({ amount: "", mode: "cash" }); setDisc(""); setNotes(""); setNote(""); setOfflineBill(null);
   }
 
-  if (err) return <div className="space-y-3 py-16 text-center"><p className="font-semibold">{err}</p><Link href={`/poster/mobile${asQ}`} className="text-sm font-semibold text-brand-ink">← {shopLabel(g, hi)}</Link></div>;
+  if (err) return <div className="py-6 text-center"><ErrNote err={err} tight /><Link href={`/poster/mobile${asQ}`} className="text-sm font-semibold text-brand-ink">← {shopLabel(g, hi)}</Link></div>;
   if (!d || !setup) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const inp = "w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm";
   const small = "rounded-lg border border-border bg-surface px-2 py-1.5 text-sm";

@@ -8,6 +8,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronLeft, History, IndianRupee, LoaderCircle, MessageCircle, Pencil, Phone, Plus, Printer, Ruler, StickyNote, Trash2, Undo2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { balanceOf, can, fmtDay, isLate, nextStep, receiptMessage, rupees, stepLabel, type JobEvent, type JobRow, type JobSetup, type Karigar, type Measurement } from "@/lib/jobs";
 import { Fold, JobPhotos, MeasureForm, MeasurementView, PickChips, StatusBadge, useJobSetup, useWorkspace, type Me, type Member } from "@/components/orders/orders-common";
 
@@ -69,7 +70,7 @@ export default function JobPage() {
     if (!r.ok) { setErr(r.data.error || T("Could not remove.", "हटा नहीं पाए।")); return; }
     await load();
   }
-  if (!d) return err ? <p className="py-16 text-center text-sm text-danger">{err}</p> : <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
+  if (!d) return err ? <ErrNote err={err} /> : <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const { job } = d;
   const me = d.me;
   const boss = can(me, "money");

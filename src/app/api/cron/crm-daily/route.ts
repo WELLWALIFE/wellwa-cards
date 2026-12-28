@@ -57,7 +57,7 @@ export const GET = watched((r) => `crm-daily-${new URL(r.url).searchParams.get("
           const cold = list(await restAsService<{ id: string; name: string; phone: string }[]>(`leads?owner_id=eq.${owner}&status=in.(interested,follow_up,contacted)&last_activity_at=lt.${enc(since)}&next_follow_up=is.null&select=id,name,phone&order=last_activity_at&limit=20`));
           if (cold.length) {
             const names = cold.slice(0, 5).map((l) => l.name || l.phone).join(", ");
-            await notify(owner, "followup_due", { title: `🧊 ${cold.length} customer${cold.length > 1 ? "s" : ""} going cold`, body: `${p.stale_days}+ days without a word: ${names}${cold.length > 5 ? "…" : ""}`, path: "/poster/crm?s=today", ref: `cold:${date}`, whatsappText: `🧊 *${cold.length} customers going cold* (${p.stale_days}+ days, no follow-up set)\n${cold.slice(0, 10).map((l) => `• ${l.name || l.phone}`).join("\n")}\n\nOpen Shubhora → Customers → Today.` });
+            await notify(owner, "followup_due", { title: `🧊 ${cold.length} customer${cold.length > 1 ? "s" : ""} going cold`, body: `${p.stale_days}+ days without a word: ${names}${cold.length > 5 ? "…" : ""}`, path: "/poster/crm?s=today", ref: `cold:${date}`, whatsappText: `🧊 *${cold.length} customers going cold* (${p.stale_days}+ days, no follow-up set)\n${cold.slice(0, 10).map((l) => `• ${l.name || l.phone}`).join("\n")}\n\nOpen Shubhora → CRM → Today.` });
             out.nudges += 1;
           }
         }
@@ -74,7 +74,7 @@ export const GET = watched((r) => `crm-daily-${new URL(r.url).searchParams.get("
         const value = list(won).reduce((n, w) => n + (w.value_paise || 0), 0);
         const body = `📞 ${C.length} calls (${conn} connected) · ✨ ${list(newLeads).length} new · 🏆 ${list(won).length} won${value ? ` ₹${(value / 100).toLocaleString("en-IN")}` : ""} · ⏰ ${tomorrow} due tomorrow${overdue ? `, ${overdue} overdue` : ""}`;
         const lines = D.slice(0, 10).map((t) => `• ${t.leads?.name || t.leads?.phone || ""} — ${t.title}`).join("\n");
-        await notify(owner, "daily_summary", { title: "📊 Aaj ka CRM", body, path: "/poster/crm?s=today", ref: `crm-day:${date}`, channels: ["push", "whatsapp"], whatsappText: `📊 *Aaj ka CRM — ${date}*\n${body}\n\n*Kal / baaki:*\n${lines || "—"}\n\nShubhora → Customers → Today` });
+        await notify(owner, "daily_summary", { title: "📊 Aaj ka CRM", body, path: "/poster/crm?s=today", ref: `crm-day:${date}`, channels: ["push", "whatsapp"], whatsappText: `📊 *Aaj ka CRM — ${date}*\n${body}\n\n*Kal / baaki:*\n${lines || "—"}\n\nShubhora → CRM → Today` });
         out.summaries += 1;
       }
     } catch (e) { console.error("[crm-daily]", owner.slice(0, 8), (e as Error).message); }

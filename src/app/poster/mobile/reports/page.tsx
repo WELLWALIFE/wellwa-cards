@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Download, LoaderCircle, MessageCircle } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { inr } from "@/lib/jewellery";
 import { toCsv } from "@/lib/jewellery-reports";
@@ -93,7 +94,7 @@ export default function MobileReports() {
       {(d?.stores ?? []).length > 0 && <select className="rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold" value={place === null ? "*" : place} onChange={(e) => setPlace(e.target.value === "*" ? null : e.target.value)}>
         <option value="*">{T("All shops", "सारी दुकानें")}</option><option value="">{storeName({ shopName: d!.shop, stores: d!.stores! }, "", hi)}</option>{d!.stores!.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
       {pick === "custom" && <div className="flex flex-wrap items-center gap-2 text-sm"><input type="date" className={inp} value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} /> → <input type="date" className={inp} value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></div>}
-      {err && <p className="py-8 text-center font-semibold">{err}</p>}
+      {err && <ErrNote err={err} tight />}
       {!err && (!r || busy) && <div className="grid place-items-center py-10"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>}
       {!err && r && d && !busy && <>
         <p className="text-[12px] text-muted">{r.range.from === r.range.to ? r.range.from : `${r.range.from} → ${r.range.to}`}</p>

@@ -8,6 +8,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, LoaderCircle, MessageCircle, Plus } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { grams, inr, mgOf, paiseOf, type JwSetup, type Metal } from "@/lib/jewellery";
 import { TXN_KINDS, fineOf, type Karigar, type KarigarBalance, type KarigarTxn, type OrderRow, type TxnKind } from "@/lib/jewellery-orders";
@@ -71,7 +72,7 @@ function Ledger() {
     if (r.ok) void load();
   }
 
-  if (err && !d) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err && !d) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const k = d.karigar, b = d.balance;
   const inp = "w-full rounded-lg border border-border bg-surface px-2 py-2 text-sm outline-none focus:border-brand";

@@ -18,7 +18,7 @@ const notReady = (text: string) => /relation|does not exist|schema cache/i.test(
 async function gate(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return { res: NextResponse.json({ error: "Please log in." }, { status: 401 }) };
-  if (!(await shopOpen(me.id))) return { res: NextResponse.json({ error: "These tools work with a running Growth Plan. See More → Plan.", code: "plan_needed" }, { status: 403 }) };
+  if (!(await shopOpen(me.id))) return { res: NextResponse.json({ error: "This tool opens with the Growth Plan. See My plan.", code: "plan_needed" }, { status: 403 }) };
   return { me };
 }
 

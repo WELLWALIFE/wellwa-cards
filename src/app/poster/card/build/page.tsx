@@ -957,25 +957,25 @@ export default function BuildCard() {
       const found = r.data.siteFound;
       if (r.data.siteRead === false) {
         setNotice(f.websiteRole === "reference" && f.website
-          ? T("We could not open that website, so your card got our own look — you can change it any time under Card & Website → Edit → Website design.", "वो website खुल नहीं पाई, इसलिए आपके card को हमारा look मिला — Card & Website → Edit → Website design से जब चाहें बदल सकते हैं।")
+          ? T("We could not open that website, so your card got our own look — you can change it any time under Card & Website → Edit → Design.", "वो website खुल नहीं पाई, इसलिए आपके card को हमारा look मिला — Card & Website → Edit → Design से जब चाहें बदल सकते हैं।")
           : T("We could not open your website, so your website was made from your other details.", "आपकी website खुल नहीं पाई, इसलिए V-Card आपकी बाकी जानकारी से बना है।"));
       } else if (r.data.aiPhotos && !(f.websiteRole === "reference" && f.website)) {
         setNotice(hi
-          ? `आपके काम की ${r.data.aiPhotos} pictures बनाई गईं ताकि website खाली न लगे। अपनी असली photos लगाते ही ये हट जाएँगी: Card & Website → Edit → Photo & banner।`
-          : `${r.data.aiPhotos} pictures were made for your trade so the website is not empty. Your real photos replace them the moment you add some: Card & Website → Edit → Photo & banner.`);
+          ? `आपके काम की ${r.data.aiPhotos} pictures बनाई गईं ताकि website खाली न लगे। अपनी असली photos लगाते ही ये हट जाएँगी: Card & Website → Edit → Banners और photos।`
+          : `${r.data.aiPhotos} pictures were made for your trade so the website is not empty. Your real photos replace them the moment you add some: Card & Website → Edit → Banners & photos.`);
       } else if (r.data.aiPhotos) {
         setNotice(hi
-          ? `आपका card उस website के look में बना है, और उसे भरने के लिए आपके काम की ${r.data.aiPhotos === 1 ? "1 picture" : `${r.data.aiPhotos} pictures`} बनाई गई — किसी और site की photo हम कभी copy नहीं करते। अपनी photo जब चाहें लगा लें: Card & Website → Edit → Photo & banner।`
-          : `Your card was built in that website's look, and ${r.data.aiPhotos === 1 ? "a picture was" : `${r.data.aiPhotos} pictures were`} made for your trade to fill it — we never copy another site's photos. Swap them for your own any time: Card & Website → Edit → Photo & banner.`);
+          ? `आपका card उस website के look में बना है, और उसे भरने के लिए आपके काम की ${r.data.aiPhotos === 1 ? "1 picture" : `${r.data.aiPhotos} pictures`} बनाई गई — किसी और site की photo हम कभी copy नहीं करते। अपनी photo जब चाहें लगा लें: Card & Website → Edit → Banners और photos।`
+          : `Your card was built in that website's look, and ${r.data.aiPhotos === 1 ? "a picture was" : `${r.data.aiPhotos} pictures were`} made for your trade to fill it — we never copy another site's photos. Swap them for your own any time: Card & Website → Edit → Banners & photos.`);
       } else if (f.websiteRole === "reference" && f.website) {
-        setNotice(T("Your card was built in that website's look, with photos of your trade — we never copy another site's pictures. Put your own photos in any time: Card & Website → Edit → Photo & banner.", "आपका card उस website के look में बना है, photos आपके काम की हैं — किसी और site की photo हम कभी copy नहीं करते। अपनी photos जब चाहें डाल लें: Card & Website → Edit → Photo & banner।"));
+        setNotice(T("Your card was built in that website's look, with photos of your trade — we never copy another site's pictures. Put your own photos in any time: Card & Website → Edit → Banners & photos.", "आपका card उस website के look में बना है, photos आपके काम की हैं — किसी और site की photo हम कभी copy नहीं करते। अपनी photos जब चाहें डाल लें: Card & Website → Edit → Banners और photos।"));
       } else if (found && !found.products && !found.photos && f.websiteRole !== "reference") {
         setNotice(T("We opened your website but it had nothing we could read — its pages are drawn by JavaScript, so they are empty until a browser runs them. Your card was made from your other details. Add your products below (or on the Products screen) and they will appear with photos and prices.", "आपकी website खुली, पर पढ़ने के लिए कुछ नहीं मिला — उसके page JavaScript से बनते हैं, इसलिए browser चलाए बिना खाली रहते हैं। आपका card बाकी जानकारी से बना है। नीचे (या Products screen पर) अपने products डाल दें — photo और price के साथ दिख जाएँगे।"));
       } else if (r.data.standIns?.length) {
         // What the build had to stand in for (card-audit.ts): said plainly, so the owner knows what to replace.
         const si = r.data.standIns;
         const parts: string[] = [];
-        if (si.includes("stock-photos")) parts.push(T("the photos are stock pictures of your trade — put your own in from Card & Website → Edit → Photo & banner", "photos आपके काम की stock pictures हैं — Card & Website → Edit → Photo & banner से अपनी photos लगा लें"));
+        if (si.includes("stock-photos")) parts.push(T("the photos are stock pictures of your trade — put your own in from Card & Website → Edit → Banners & photos", "photos आपके काम की stock pictures हैं — Card & Website → Edit → Banners और photos से अपनी photos लगा लें"));
         const typical = (["typical-services", "typical-steps", "typical-why-us", "typical-faq"] as const).filter((k) => si.includes(k))
           .map((k) => (hi
             ? { "typical-services": "services", "typical-steps": "steps", "typical-why-us": "why-us points", "typical-faq": "सवाल-जवाब" }

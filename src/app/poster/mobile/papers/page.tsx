@@ -12,6 +12,7 @@ import type { MsAccess } from "@/lib/mobile-types";
 import { PAPERS, isPaperKind, paperDef, statusWord, type PaperKind, type PaperRow } from "@/lib/papers";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 
 type Ans = { papers?: PaperRow[]; kinds?: PaperKind[]; access?: MsAccess; error?: string };
 
@@ -86,7 +87,7 @@ function Papers() {
         </div>
       )}
       {note && <p role="alert" className="text-sm font-semibold text-danger">{note}</p>}
-      {err && <p className="py-8 text-center font-semibold">{err}</p>}
+      {err && <ErrNote err={err} tight />}
       {!err && !d?.papers && <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>}
       {!err && d?.papers && !papers.length && (kind || q.trim()) && <div className="rounded-2xl border border-dashed border-border p-5 text-center text-sm text-muted"><p>{q.trim() ? T("Nothing matches.", "कुछ नहीं मिला।") : T("None yet.", "अभी कोई नहीं।")}</p>{!q.trim() && kind && makes.some((m) => m.key === kind) && <Link href={hrefOf(kind)} className="mt-3 inline-flex min-h-10 items-center rounded-xl grad-brand px-4 text-sm font-semibold text-white">{T("Make the first one", "पहला बनाएँ")}</Link>}</div>}
       <div className="space-y-2">

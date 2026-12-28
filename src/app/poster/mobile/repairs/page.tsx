@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, LoaderCircle, Plus, Search } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { inr } from "@/lib/jewellery";
 import { MsHelp } from "@/components/mobile/page-help";
@@ -48,7 +49,7 @@ function Jobs() {
       <MsHelp k="repairs" />
       <div className="flex flex-wrap gap-2">{tab("open", T("In the shop", "दुकान में"))}{tab("ready", T("Ready", "तैयार"))}{tab("late", T("Late", "देर"))}{tab("done", T("Closed", "बंद"))}</div>
       <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" /><input className="w-full rounded-xl border border-border bg-surface py-2.5 pl-9 pr-3 text-sm" value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Name, mobile, job no., model or IMEI", "नाम, मोबाइल, job नंबर, model या IMEI")} /></div>
-      {err && <p className="py-8 text-center font-semibold">{err}</p>}
+      {err && <ErrNote err={err} tight />}
       {!err && !d && <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>}
       {!err && d && d.jobs.length === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("Nothing here.", "यहाँ कुछ नहीं है।")}</p>}
       <div className="space-y-2">

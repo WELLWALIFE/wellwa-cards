@@ -77,7 +77,7 @@ export async function msCtx(request: Request, as: string | null): Promise<{ ok: 
     scope.role === "owner" ? Promise.resolve(null) : restAsService<{ id: string; name: string }[]>(`crm_agents?owner_id=eq.${scope.ownerId}&agent_user_id=eq.${scope.userId}&active=is.true&select=id,name&limit=1`).then((r) => list(r)[0] ?? null),
     restAsService<{ full_name: string | null }[]>(`profiles?id=eq.${scope.userId}&select=full_name&limit=1`).then((r) => list(r)[0]?.full_name ?? ""),
   ]);
-  if (!gate) return { ok: false, res: NextResponse.json({ error: "Bills & accounts works with a running Growth Plan. See More → Plan.", code: "plan_needed" }, { status: 403 }) };
+  if (!gate) return { ok: false, res: NextResponse.json({ error: "Bills & accounts opens with the Growth Plan. See My plan.", code: "plan_needed" }, { status: 403 }) };
   const general = gate === "general";
   const name = (row?.name || prof || "").trim().slice(0, 60);
   if (scope.role === "owner") return { ok: true, scope, setup, access: { title: "Owner", rights: MS_ALL_RIGHTS, owner: true, name: name || "Owner", store: "", agentId: "", general } };

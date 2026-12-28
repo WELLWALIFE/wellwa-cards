@@ -39,7 +39,7 @@ export function PortfolioModuleBlock({ hi, card, value, onChange }: { hi: boolea
         <span className={`relative h-7 w-12 shrink-0 rounded-full transition ${on ? "bg-brand" : "bg-border"}`}><span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${on ? "left-[22px]" : "left-0.5"}`} /></span>
       </button>
       {on && (ready.length === 0
-        ? <p className="text-[15px] text-muted">{T("Group your gallery photos into albums first (Photos → New album, 2 or more photos each). Each album becomes one project.", "पहले गैलरी की फ़ोटो album में रखें (Photos → नया album, हर album में 2 या ज़्यादा फ़ोटो)। हर album एक प्रोजेक्ट बनेगा।")}</p>
+        ? <p className="text-[15px] text-muted">{T("Group your gallery photos into albums first (Sections → Gallery → New album, 2 or more photos each). Each album becomes one project.", "पहले गैलरी की फ़ोटो album में रखें (हिस्से → Gallery → नया album, हर album में 2 या ज़्यादा फ़ोटो)। हर album एक प्रोजेक्ट बनेगा।")}</p>
         : (
           <div className="space-y-3">
             <p className="text-[15px] text-muted">{T("The album's name is the project's name, its first photo the cover. Fill in only what is true; empty boxes are not shown.", "Album का नाम ही प्रोजेक्ट का नाम है, उसकी पहली फ़ोटो कवर। सिर्फ़ सही बात भरें; ख़ाली बॉक्स नहीं दिखते।")}</p>

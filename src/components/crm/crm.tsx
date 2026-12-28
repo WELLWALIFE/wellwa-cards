@@ -577,7 +577,7 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
                 <span className="shrink-0 font-semibold text-brand">{k.kind === "check" ? "🔎" : k.kind === "video" ? "🎬" : k.kind === "pdf" ? "📄" : k.kind === "image" ? "🖼" : "🔗"} {k.label}</span><span className="truncate text-muted">{k.kind === "check" ? "Their own link — no name to type; you are told when they check" : k.url}</span>
               </button>
             )) : <p className="px-3 py-2 text-xs text-muted">No links saved yet.</p>}
-            <p className="border-t border-border px-3 py-2 text-xs text-muted">Add a demo video or other links in Create → Card &amp; Website → bot files, or save any message with a link as a quick reply (⚡).</p>
+            <p className="border-t border-border px-3 py-2 text-xs text-muted">Add a demo video or other links in AI Training → “Files and links the AI can send”, or save any message with a link as a quick reply (⚡).</p>
           </div>
         )}
         <div className="flex items-end gap-1.5">
@@ -902,7 +902,7 @@ export function TeamSheet({ ctx, onClose, onChanged }: { ctx: Ctx; onClose: () =
     if (r.ok) { setCode(""); onChanged(); }
   }
   const shareInvite = (a: AgentFull) => {
-    const t = `You are invited to our WhatsApp CRM team on Shubhora.\n1. Open ${SITE_URL}/poster and log in (or sign up)\n2. Go to Customers → Settings → Join a team\n3. Enter code: ${a.join_code}`;
+    const t = `You are invited to our WhatsApp CRM team on Shubhora.\n1. Open ${SITE_URL}/poster and log in (or sign up)\n2. Go to CRM → Settings → Join a team\n3. Enter code: ${a.join_code}`;
     const d = a.phone.replace(/[^0-9]/g, "");
     if (d) openWhatsAppChat(d, t); else window.open(`https://wa.me/?text=${encodeURIComponent(t)}`, "_blank");
   };
@@ -1018,7 +1018,7 @@ function PaySheet({ ctx, lead, onClose, onUse }: { ctx: Ctx; lead: Lead; onClose
   return (
     <Sheet title="Payment request" onClose={onClose}>
       {!ctx.upi ? (
-        <p className="text-sm text-muted">Add your <b>UPI ID</b> to your digital card (Card → Links → UPI) and it will be used here. Razorpay payment links come once the gateway is connected.</p>
+        <p className="text-sm text-muted">Add your <b>UPI ID</b> to your card (Card &amp; Website → Edit → Business info → UPI &amp; social) and it will be used here. Razorpay payment links come once the gateway is connected.</p>
       ) : (
         <div className="space-y-2 text-sm">
           <p className="text-xs text-muted">Sends a UPI pay link (works in GPay / PhonePe / Paytm on the customer&apos;s phone) to <b>{ctx.upi}</b>.</p>

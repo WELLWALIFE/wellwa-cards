@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, LoaderCircle, Search, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { MsHelp } from "@/components/mobile/page-help";
 import { itemMatches, itemTitle, storeName, type ItemRow, type MsSetup } from "@/lib/mobile";
@@ -62,7 +63,7 @@ export default function TransferPage() {
     } catch { setBusy(false); setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
   }
 
-  if (err) return <p className="py-16 text-center font-semibold">{err}</p>;
+  if (err) return <ErrNote err={err} />;
   if (!items || !setup || !access) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   if (!setup.stores.length) return <div className="space-y-3 py-10 text-center"><p className="font-semibold">{T("Add a branch first: Mobile shop → Settings → Branches.", "पहले ब्रांच जोड़ें: मोबाइल दुकान → Settings → ब्रांच।")}</p><Link href={`/poster/mobile/settings${asQ}`} className="text-sm font-semibold text-brand-ink">Settings →</Link></div>;
   const places = ["", ...setup.stores.map((s) => s.id)];

@@ -69,7 +69,7 @@ export async function addonGate(ownerId: string, key: AddonKey): Promise<NextRes
   if (await addonOn(ownerId, key)) return null;
   const a = ADDONS.find((x) => x.key === key);
   return NextResponse.json({
-    error: `"${a?.en ?? key}" is an advanced feature. It is customised for your business and switched on by Shubhora — see More → Advanced features.`,
+    error: `"${a?.en ?? key}" is an advanced feature. It is customised for your business and switched on by Shubhora: see My Shop.`,
     code: "addon_off",
   }, { status: 403 });
 }
