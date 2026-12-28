@@ -170,7 +170,7 @@ export async function POST(request: Request) {
  *  visitor who has not joined by then is called). A "call" task: the owner is reminded; nothing is sent to the customer by itself. */
 async function addLead(admin: NonNullable<ReturnType<typeof getAdminSupabase>>, card: { id: string; owner_id: string }, name: string, phone: string, message: string, biz: string) {
   // A number that is already a lead keeps its one row: the check is written into it, and the follow-up points at it.
-  const old = await mergeLeadId(card.owner_id, phone, message);
+  const old = await mergeLeadId(card.owner_id, phone, message, { name });
   const { data } = old ? { data: { id: old } } : await admin.from("leads").insert({ card_id: card.id, owner_id: card.owner_id, name, phone, email: "", message, source: "form", src: "google-check" }).select("id").maybeSingle();
   if (!data?.id) return;
   // 11 am IST, two days on.

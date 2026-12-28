@@ -51,7 +51,7 @@ export async function POST(request: Request) {
   const a = body.attribution ?? {};
   const source = LEAD_SOURCES.has(String(body.source ?? "")) ? String(body.source) : "form";
   // The same number again: its old lead takes the new words (one row per person).
-  const merged = phone ? await mergeIntoLead(card.owner_id, phone, message) : false;
+  const merged = phone ? await mergeIntoLead(card.owner_id, phone, message, { name }) : false;
   const { error } = merged ? { error: null } : await admin.from("leads").insert({
     card_id: card.id,
     owner_id: card.owner_id,

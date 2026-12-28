@@ -35,8 +35,11 @@ export function leadPhone(v: unknown): string {
   return "+" + (d.length === 10 ? "91" + d : d);
 }
 
-/** `tag`: the mark (or marks) the row gets; `drop`: one that goes, because it belonged to what came before. */
-type More = { value_paise?: number; tag?: string | string[]; drop?: string };
+/** What stands in the list until somebody says their name: nothing, our own words for it, or only the number. */
+const NO_NAME = /^(website (order|visitor)|[+\d\s()-]*)$/i;
+/** `tag`: the mark (or marks) the row gets; `drop`: one that goes, because it belonged to what came before; `name`: how they signed this
+ *  time. It takes the place of a name nobody gave ("Website order"), never of one the shop knows them by. */
+type More = { value_paise?: number; tag?: string | string[]; drop?: string; name?: string };
 /** The same person writing again (a form, a popup, a website order) goes into the lead they already have, so the owner's list
  *  holds one row per mobile number, not one per enquiry (owner, 23 Dec 2026). Matches the last ten digits, whatever way the
  *  number was typed before. The new words are put on top of the old ones, with the day; the row counts as unread again.
@@ -48,13 +51,14 @@ export async function mergeIntoLead(ownerId: string, phone: unknown, message: st
 export async function mergeLeadId(ownerId: string, phone: unknown, message: string, more: More = {}): Promise<string | null> {
   const ten = leadPhone(phone).slice(-10);
   if (ten.length !== 10) return null;
-  const old = (await restAsService<{ id: string; message: string | null; tags: string[] | null; value_paise: number | null }[]>(
-    `leads?owner_id=eq.${ownerId}&phone=like.*${ten}&select=id,message,tags,value_paise&order=created_at.asc&limit=1`).catch(() => null))?.data?.[0];
+  const old = (await restAsService<{ id: string; name: string | null; message: string | null; tags: string[] | null; value_paise: number | null }[]>(
+    `leads?owner_id=eq.${ownerId}&phone=like.*${ten}&select=id,name,message,tags,value_paise&order=created_at.asc&limit=1`).catch(() => null))?.data?.[0];
   if (!old) return null;
   const day = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
   const text = [message.trim() && `${day}: ${message.trim()}`, (old.message ?? "").trim()].filter(Boolean).join("\n— ").slice(0, 2000);
   const kept = (old.tags ?? []).filter((t) => t !== more.drop), tags = [...kept, ...[more.tag ?? []].flat().filter((t) => !kept.includes(t))];
+  const name = (more.name ?? "").replace(/\s+/g, " ").trim().slice(0, 100), nowNamed = !NO_NAME.test(name) && NO_NAME.test((old.name ?? "").trim());
   const r = await restAsService(`leads?id=eq.${old.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
-    message: text, tags, unread: 1, ...(more.value_paise ? { value_paise: more.value_paise } : {}), updated_at: new Date().toISOString() }) }).catch(() => null);
+    message: text, tags, unread: 1, ...(nowNamed ? { name } : {}), ...(more.value_paise ? { value_paise: more.value_paise } : {}), updated_at: new Date().toISOString() }) }).catch(() => null);
   return r?.ok ? old.id : null;
 }

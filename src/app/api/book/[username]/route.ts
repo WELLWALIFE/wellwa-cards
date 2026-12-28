@@ -124,7 +124,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ usernam
   // The CRM lead first (the booking points at it), then the booking.
   // A customer who is already a lead keeps that one row (one per mobile number): the booking is written into it.
   const leadText = `📅 ${what} — ${when}${note ? ` · ${note}` : ""}`;
-  const old = await mergeLeadId(card.owner_id, phone, leadText, { tag: "booking" });
+  const old = await mergeLeadId(card.owner_id, phone, leadText, { name, tag: "booking" });
   const lead = old ? { data: [{ id: old }] } : await restAsService<{ id: string }[]>("leads", {
     method: "POST", headers: { Prefer: "return=representation" },
     body: JSON.stringify({ card_id: card.id, owner_id: card.owner_id, name, phone: `+91${phone}`, message: leadText, source: "form" }),

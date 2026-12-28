@@ -60,7 +60,7 @@ export async function POST(request: Request) {
   const newId = Array.isArray(r.data) ? r.data[0]?.id : undefined;
   const what = parent ? `${top.oneEn}: ${parent.title}` : `${top.oneEn}: ${c.rec.title}`;
   const text = `${top.emoji} ${what}${byName ? ` — brought by ${byName}` : ""}`.slice(0, 300);
-  if (top.group === "customers" && c.rec.phone && !(await mergeIntoLead(o, c.rec.phone, text, { tag: top.kind }))) {
+  if (top.group === "customers" && c.rec.phone && !(await mergeIntoLead(o, c.rec.phone, text, { name: c.rec.person, tag: top.kind }))) {
     await restAsService("leads", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ card_id: card.id, owner_id: o, name: c.rec.person || "Website visitor", phone: c.rec.phone, email: "", message: text, source: "form", src: `tool-${top.kind}`, tags: [top.kind] }) }).catch(() => undefined);
   }
   await notify(o, "new_lead", { title: `${top.emoji} New ${app.oneEn}: ${c.rec.person || c.rec.phone || "someone"}`, body: `${what}${byName ? ` — brought by ${byName}` : ""}`.slice(0, 160), path: `/poster/biz/${top.kind}`, channels: ["push"] }).catch(() => undefined);

@@ -66,7 +66,7 @@ export async function runTool(ownerId: string, app: string, name: string, a: Rec
       const phone = leadPhone(a.phone), who = S(a.name, 80), note = S(a.note, 500);
       if (!phone) return no("That is not a mobile number.");
       if (rateLimited(`mcp-add:${ownerId}`, 100, 24 * 3600_000)) return no("Today's limit for adding customers is used up.");
-      const old = await mergeLeadId(ownerId, phone, note);
+      const old = await mergeLeadId(ownerId, phone, note, { name: who });
       if (old) return say({ added: false, already_there: true, phone, note_added: !!note });
       const card = (await restAsService<{ id: string }[]>(`cards?${own}&select=id&order=created_at.desc&limit=1`)).data?.[0]?.id;
       if (!card) return no("The owner has not made their card in Shubhora yet; it is needed before customers can be added.");

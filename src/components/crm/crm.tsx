@@ -513,7 +513,7 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
           <div className="grid h-full place-items-center"><LoaderCircle className="h-5 w-5 animate-spin text-muted" /></div>
         ) : msgs.length === 0 ? (
           <div className="mx-auto max-w-xs py-8 text-center text-xs text-muted">
-            {l?.message ? <><p className="mb-2 rounded-xl bg-surface px-3 py-2 text-left text-ink shadow-card">“{l.message}”</p><p>from {l.source}{l.created_at ? ` · ${when(l.created_at)}` : ""}</p></> : "No WhatsApp messages yet. Messages appear here from the moment the CRM is on."}
+            {l?.message ? <><p className="mb-2 whitespace-pre-line break-words rounded-xl bg-surface px-3 py-2 text-left text-ink shadow-card">“{l.message}”</p><p>from {l.source}{l.created_at ? ` · ${when(l.created_at)}` : ""}</p></> : "No WhatsApp messages yet. Messages appear here from the moment the CRM is on."}
           </div>
         ) : msgs.map((m, i) => {
           const mine = m.direction === "out";

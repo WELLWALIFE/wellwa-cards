@@ -35,7 +35,7 @@ function holds(v, e) {
   assert.ok(op in all, e); return all[op];
 }
 function rest(u, method, init) {
-  const t = u.pathname.split("/").pop(), prefer = init.headers?.Prefer ?? "", body = init.body ? JSON.parse(init.body) : null, q = u.searchParams, out = (s, b) => new Response(b === null ? null : JSON.stringify(b), { status: s });
+  const t = u.pathname.split("/").pop(), prefer = new Headers(init.headers).get("prefer") ?? "", body = init.body ? JSON.parse(init.body) : null, q = u.searchParams, out = (s, b) => new Response(b === null ? null : JSON.stringify(b), { status: s });
   asked.push(`${method} ${t}`);
   if (hangs.has(t)) return new Promise(() => undefined);
   if (down.has(t)) return out(503, { message: "busy" });
@@ -235,8 +235,21 @@ test("a customer the shop already has gets the paid order in the same row; a lat
   assert.equal(sent.status, 200); assert.deepEqual(db.leads[0].tags, ["vip", "order"]); assert.equal(db.leads.length, 1);
   // The row has room for 2,000 letters: whoever knows the number can fill it with a new order. The paid one stays whole in the Activity.
   await ORDER.POST(new Request("https://site.test/api/shop/order", { method: "POST", headers: { origin: "https://site.test" }, body: JSON.stringify({ username: "asha-sweets", text: "x".repeat(2000), phone: "9811122333", total: 1 }) }));
-  assert.ok(!db.leads[0].message.includes(o.code)); assert.equal(db.lead_events.length, 1);
+  assert.ok(!db.leads[0].message.includes(o.code)); assert.deepEqual(db.lead_events.map((e) => [e.kind, e.lead_id, e.text.slice(0, 12)]), [["order", id("9"), "PAID ONLINE "], ["order", id("9"), "Hi, I'd like"], ["order", id("9"), "xxxxxxxxxxxx"]], "each order has a line of its own");
   assert.match(db.lead_events[0].text, new RegExp(`^PAID ONLINE ₹2,198 · ${o.code} · Razorpay ${l.payments[0].payment_id}\nName: Ravi\nAddress: Dharuhera\n[^]*Total: ₹2,198$`));
+});
+
+test("an order over WhatsApp: a new customer, then the same number with its name; the whole order stays readable, however long", async () => {
+  await fresh();
+  const send = (b) => ORDER.POST(new Request("https://site.test/api/shop/order", { method: "POST", headers: { origin: "https://site.test" }, body: JSON.stringify({ username: "asha-sweets", phone: "98111 22333", total: 549.5, ...b }) }));
+  assert.equal((await send({ text: "Laddu × 1" })).status, 200);
+  assert.deepEqual([db.leads.length, db.leads[0].name, db.leads[0].phone], [1, "Website order", "+919811122333"]); assert.deepEqual(db.lead_events.map((e) => [e.lead_id === db.leads[0].id, e.text]), [[true, "Laddu × 1"]]);
+  const long = `${"1. Assorted gift box × 2 — ₹1,250\n".repeat(90)}Name: Ravi Kumar\nAddress: House 12, Rewari`;
+  await send({ text: long, name: "Ravi  Kumar", address: "House 12, Rewari" });
+  assert.deepEqual([db.leads.length, db.leads[0].name], [1, "Ravi Kumar"], "nobody is called Website order once they said their name");
+  assert.ok(db.leads[0].message.length === 2000 && !db.leads[0].message.includes("House 12")); assert.equal(db.lead_events[1].text, long);
+  await send({ text: "Barfi × 1", name: "R." });
+  assert.equal(db.leads[0].name, "Ravi Kumar", "a name the shop knows stays");
 });
 
 test("a long order: the customer's row is cut at its end, never the name and the address; the Activity has all of it", async () => {

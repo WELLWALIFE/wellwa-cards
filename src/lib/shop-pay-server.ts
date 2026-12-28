@@ -289,7 +289,7 @@ async function leadFor(x: ShopOrder, text: string): Promise<string | null | unde
   const had = await rest<{ id: string }[]>(`leads?owner_id=eq.${x.owner_id}&message=like.*${enc(x.payment_id)}*&select=id&limit=1`);
   if (!had.ok) return undefined;
   if (list(had)[0]) return list(had)[0].id;                             // written, and then cut off before it could be said
-  const merged = x.phone ? await mergeLeadId(x.owner_id, x.phone, text, { value_paise: x.total_paise, tag: ["order", PAID_TAG] }) : null;
+  const merged = x.phone ? await mergeLeadId(x.owner_id, x.phone, text, { name: x.name, value_paise: x.total_paise, tag: ["order", PAID_TAG] }) : null;
   if (merged) return merged;
   const card = x.card_id ?? list(await rest<{ id: string }[]>(`cards?owner_id=eq.${x.owner_id}&select=id&order=created_at.desc&limit=1`))[0]?.id;
   if (!card) return null;
