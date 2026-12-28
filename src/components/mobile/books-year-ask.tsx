@@ -16,7 +16,7 @@ import { ASSET_CLASSES, NEW_ACT } from "@/lib/books-law";
 import type { OtherKind, TaxIn } from "@/lib/books-tax-in";
 import type { Presumed } from "@/lib/books-turnover";
 
-export type AskD = YearD & { ask: { t: TaxIn; blocks: { key: string; say: Say; open: number; from: string }[]; /** the first year of the books: values of machines come from the last return */ first: boolean; over: boolean; part: boolean; begin: string; presumed: Pick<Presumed, "ok" | "why" | "prof">; sofar: number; /** left over from the year before, by the books */ before: { loss: number; wear: number } | null } };
+export type AskD = YearD & { ask: { t: TaxIn; blocks: { key: string; say: Say; open: number; from: string }[]; /** the first year whose tax is worked out here: values of machines come from the last return */ first: boolean; over: boolean; part: boolean; begin: string; presumed: Pick<Presumed, "ok" | "why" | "prof">; sofar: number; /** left over from the year before, by the books */ before: { loss: number; wear: number } | null } };
 
 const str = (p: number | null) => (p ? String(p / 100) : ""), said = (p: number | null) => (p === null ? "" : String(p / 100));
 type Text = "off" | "loss" | "wear" | "early" | "expect" | "cut" | "form168";
@@ -101,7 +101,7 @@ function Outside({ x }: { x: Tools }) {
 /* ---------------- machines ---------------- */
 
 const BLOCKS = [...new Set(ASSET_CLASSES.map((c) => blockKey({ cls: c.key, way: "it", bp: c.bp } as AssetData)))];
-/** Only for the first year of the books: later the app carries the values on by itself. */
+/** Only for the first year whose tax is worked out here: later the app carries the values on by itself. */
 function Machines({ x }: { x: Tools }) {
   const { f, put, ui, d } = x, { T, hi } = ui, keys = [...new Set([...d.ask.blocks.filter((b) => b.open > 0).map((b) => b.key), ...Object.keys(f.blocks)])], rest = BLOCKS.filter((k) => !keys.includes(k)), guess = new Map(d.ask.blocks.map((b) => [b.key, b])); if (!d.ask.first && !Object.keys(f.blocks).length) return null;
   return (

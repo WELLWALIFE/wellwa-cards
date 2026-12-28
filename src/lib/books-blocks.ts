@@ -17,30 +17,33 @@ export const blockSay = (key: string): Say => { const m = /^([a-z]+)(\d+)$/.exec
 
 export type Block = {
   key: string; say: Say; bp: number;
-  /** left on 1 April */ open: number; /** bought: used 180 days or more, or fewer */ long: number; short: number; /** paid for in cash: not part of the cost */ cash: number;
+  /** left on 1 April */ open: number; /** bought: used 180 days or more, or fewer */ long: number; short: number; /** paid for in cash: not part of the cost */ cash: number; /** not used yet on 31 March: it stands in the block but does not wear down */ idle: number;
   /** got for what was sold */ sold: number; /** the year's depreciation */ wear: number; close: number; /** a block used up or emptied: taxed as a short-term gain (minus = a loss) */ gain: number;
   /** where the value on 1 April comes from: the year before here, the return (typed), or worked out from the price and the day */ from: "chain" | "typed" | "guess" | "books" | "new";
 };
-/** The value left for the tax of a thing bought before the books: its price, less the rate of every year since. */
+const firstUse = (a: AssetData) => (a.used && a.used > a.bought ? a.used : a.bought);
+/** The value left for the tax of a thing bought before the books: its price, less the rate of every year since its first use. The half rate is only for the year it was bought in. */
 export function leftAt(a: AssetData, day: string): number {
-  const bp = rateOf(a), first = fyOf(a.bought), used = a.used && a.used > a.bought ? a.used : a.bought; let v = a.cost;
-  for (let y = first; fyEnd(y) < day; y++) v -= (v * bp) / 10_000 / (y === first && (used > fyEnd(y) ? 0 : daysIn(used, fyEnd(y))) < HALF_BELOW_DAYS ? 2 : 1);
+  const bp = rateOf(a), first = fyOf(a.bought), used = firstUse(a); let v = a.cost;
+  for (let y = first; fyEnd(y) < day; y++) if (used <= fyEnd(y)) v -= (v * bp) / 10_000 / (y === first && daysIn(used, fyEnd(y)) < HALF_BELOW_DAYS ? 2 : 1);
   return Math.round(v);
 }
-type Thing = { a: AssetData; key: string; old: boolean; opening: number };
-const thingsOf = (accounts: BookAccount[], begin: string): Thing[] => accounts.filter((x) => x.kind === "asset").map((x) => { const a = x.data as unknown as AssetData; return { a, key: blockKey(a), old: a.bought < begin, opening: Math.max(0, x.opening ?? 0) }; });
+type Thing = { a: AssetData; key: string; /** bought before the year in which the books begin */ old: boolean; opening: number };
+const thingsOf = (accounts: BookAccount[], begin: string): Thing[] => accounts.filter((x) => x.kind === "asset").map((x) => { const a = x.data as unknown as AssetData; return { a, key: blockKey(a), old: fyOf(a.bought) < fyOf(begin), opening: Math.max(0, x.opening ?? 0) }; });
 /** Paid for in cash above the limit: the income tax does not count it as cost at all. */
 const inCash = (t: Thing) => !t.old && t.a.from === "cash" && t.a.cost > CASH_LIMITS.expense;
 
 function yearOf(key: string, ts: Thing[], y: number, open: number, from: Block["from"], typed: boolean): Block {
   const mine = ts.filter((t) => t.key === key), bp = Number(/\d+$/.exec(key)?.[0] ?? 0), end = fyEnd(y), new_ = mine.filter((t) => !t.old && fyOf(t.a.bought) === y), sum = (xs: Thing[]) => xs.reduce((n, t) => n + t.a.cost, 0);
-  const counted = new_.filter((t) => !inCash(t)), first = (t: Thing) => (t.a.used && t.a.used > t.a.bought ? t.a.used : t.a.bought), full = counted.filter((t) => first(t) <= end && daysIn(first(t), end) >= HALF_BELOW_DAYS), long = sum(full), short = sum(counted) - long;
-  const sold = mine.filter((t) => t.a.sold && fyOf(t.a.sold) === y).reduce((n, t) => n + (t.a.got ?? 0), 0), all = open + long + short, base = { key, say: blockSay(key), bp, open, long, short, cash: sum(new_) - sum(counted), sold, from };
+  const counted = new_.filter((t) => !inCash(t)), full = counted.filter((t) => firstUse(t.a) <= end && daysIn(firstUse(t.a), end) >= HALF_BELOW_DAYS), long = sum(full), short = sum(counted) - long;
+  // What was not used by 31 March, bought in this year or before, wears down only from the year of its first use on.
+  const waits = (ts: Thing[]) => sum(ts.filter((t) => firstUse(t.a) > end && !(t.a.sold && t.a.sold <= end))), idleOld = waits(mine.filter((t) => !t.old && !inCash(t) && fyOf(t.a.bought) < y)), idle = waits(counted) + idleOld;
+  const sold = mine.filter((t) => t.a.sold && fyOf(t.a.sold) === y).reduce((n, t) => n + (t.a.got ?? 0), 0), all = open + long + short, base = { key, say: blockSay(key), bp, open, long, short, cash: sum(new_) - sum(counted), idle, sold, from };
   if (sold > all) return { ...base, wear: 0, close: 0, gain: sold - all };
   // Nothing of the block is there any more. With a value typed from the return there may be older things the app has never heard of.
   const there = mine.some((t) => (t.old || fyOf(t.a.bought) <= y) && !(t.a.sold && t.a.sold <= end)); if (sold && !there && !typed) return { ...base, wear: 0, close: 0, gain: sold - all };
   // What was got for a sold thing comes off the part with the full rate first.
-  const whole = Math.max(0, open + long - sold), half = all - sold - whole, wear = Math.round((whole * bp) / 10_000 + (half * bp) / 20_000); return { ...base, wear, close: all - sold - wear, gain: 0 };
+  const whole = Math.max(0, open - idleOld + long - sold), half = Math.max(0, all - sold - whole - idle), wear = Math.round((whole * bp) / 10_000 + (half * bp) / 20_000); return { ...base, wear, close: all - sold - wear, gain: 0 };
 }
 /** The blocks of the year `y`. `typed`: the values on 1 April by the last return, by year. */
 export function blocksOf(accounts: BookAccount[], begin: string, y: number, typed: (y: number) => Record<string, number>): Block[] {

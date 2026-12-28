@@ -93,7 +93,7 @@ function otherLines(v: YearFacts): ItrLine[] {
 export function itrOf(v: YearFacts, outward: number | null): Itr {
   const { b } = v.x, which = formFor(v), { form } = which, bs = bsLines(b, v.final, form), stops: Say[] = [];
   if (bs.from !== bs.has) stops.push(w("The two sides of the balance sheet are not the same.", "Balance sheet के दोनों तरफ़ बराबर नहीं हैं।")); if (form !== "ITR-4" && v.need.need === "yes") stops.push(w("The audit report has to be given before the return.", "Audit report, return से पहले देनी है।"));
-  if (form === "ITR-3" && v.income.total > 1e10) stops.push(w("Total income above ₹1 crore: the list of the owner's own property and debts (Schedule AL) is asked for too.", "कुल कमाई ₹1 करोड़ से ऊपर: मालिक की अपनी संपत्ति और क़र्ज़ की list (Schedule AL) भी देनी है।"));
+  if (form === "ITR-3" && v.income.total > 1e9) stops.push(w("Total income above ₹1 crore: the list of the owner's own property and debts (Schedule AL) is asked for too.", "कुल कमाई ₹1 करोड़ से ऊपर: मालिक की अपनी संपत्ति और क़र्ज़ की list (Schedule AL) भी देनी है।"));
   if (!v.over) stops.push(w("The year is not over: these are the figures so far.", "साल पूरा नहीं हुआ: ये अब तक के आँकड़े हैं।")); return { ...which, four: form === "ITR-4" ? fourLines(v, outward) : null, pl: plLines(b, v.final, form), bs, other: form === "ITR-4" ? [] : otherLines(v), stops };
 }
 /** For which year the numbers of the items were read. */

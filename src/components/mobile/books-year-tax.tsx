@@ -7,7 +7,8 @@ import { BOOKS, listBox, S, type BooksApi } from "@/components/mobile/books-part
 import { Hint, Note, useRun, type Run } from "@/components/mobile/books-tds-parts";
 import { ListFold, Row, Tile, To, type Part, type YearD } from "@/components/mobile/books-year-parts";
 import { card, dayOf, money, plainBtn } from "@/components/mobile/gst-parts";
-import { fyName } from "@/lib/books-assets";
+import { fyName, fyStart } from "@/lib/books-assets";
+import { TAX_FROM } from "@/lib/books-law";
 import type { ListKey, PaidRow, TaxView } from "@/lib/books-year-view";
 
 export type TaxD = YearD & { tax: TaxView };
@@ -28,6 +29,7 @@ export function TaxTab({ d, ui, go, open, save }: Part & { d: TaxD; save: BooksA
       <div className={listBox}>{t.lists.map((l) => <ListFold key={l.k} t={l.t} d={d} ui={ui} go={go} open={open} value={l.p === null ? undefined : money(l.p)} sub={SUB[l.k] ? T(...(SUB[l.k] as [string, string])) : undefined}
         own={l.k === "paid" ? <PaidList rows={t.paid} y={d.y} ui={ui} go={go} r={r} may={may} /> : l.k === "cash" ? <CashList l={l} t={t} y={d.y} ui={ui} go={go} r={r} may={may} /> : undefined} />)}</div>
       <FileButtons ui={ui} query={`what=tax&y=${d.y}`} />
+      {d.begin < fyStart(TAX_FROM) && <Hint>{T(`Years before ${fyName(TAX_FROM)}: their income tax is not worked out here, because the app does not have the rates of those years. Their balance sheet and profit and loss are under Reports; for the tax ask your CA.`, `${fyName(TAX_FROM)} से पहले के साल: उनका income tax यहाँ नहीं निकलता, क्योंकि app में उन सालों की दरें नहीं हैं। उनकी balance sheet और profit and loss, Reports में हैं; tax के लिए CA से पूछें।`)}</Hint>}
     </>
   );
 }

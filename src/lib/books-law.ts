@@ -182,6 +182,8 @@ export const YEAR_LAW = {
 } satisfies Record<string, LawSource>;
 /** The first year under the Act of 2025. */
 export const NEW_ACT = 2026;
+/** The first year whose income tax is worked out here: the rates of the years before it are not in this file. */
+export const TAX_FROM = 2025;
 /** Where a rule stands: [Act of 1961, Act of 2025]. */
 export const SEC = {
   wear: ["32", "33"], cashCost: ["43(1)", "39(2)"], cash: ["40A(3)", "36(4)"], dues: ["43B", "37"], msme: ["43B(h)", "37(2)(g)"], notds: ["40(a)(ia)", "35(b)(i)"], partner: ["40(b)", "35(e)"], pf: ["36(1)(va)", "29(1)(e)"], fines: ["37(1)", "34"],
@@ -200,12 +202,16 @@ export function returnDates(y: number): ReturnDates {
 export const ADVANCE = { from: 10_000_00, steps: [["06-15", 1500, 1200], ["09-15", 4500, 3600], ["12-15", 7500, 7500], ["03-15", 10_000, 10_000]] as [string, number, number][], /** interest of a month or a part of it */ month: 100, /** months for a short instalment: the last one counts for one */ short: [3, 3, 3, 1], /** below this part of the tax there is interest from 1 April on */ enough: 9000, step: 100_00 };
 /** Fee for a return after its last day. */
 export const LATE_RETURN = { most: 5000_00, small: 1000_00, upTo: 5 * L };
+/** A person whose income is below the free amount must give a return all the same with more sales, or more receipts of a profession, than this,
+ *  or with so much TDS and TCS (rule 163, old 12AB). The other reasons of the rule are not in the books: large deposits, a trip abroad, electricity. */
+export const MUST_FILE = { sales: 60 * L, profession: 10 * L, cut: 25_000_00, cut60: 50_000_00 };
 /** Presumptive income: turnover up to `limit`, or up to `more` when cash is at most `cashBp` of it. */
 export const PRESUME = { business: { limit: 200 * L, more: 300 * L, cashBp: 500, bank: 600, rest: 800 }, profession: { limit: 50 * L, more: 75 * L, cashBp: 500, bp: 5000 }, /** ITR-4 only up to this total income */ income: 50 * L };
 /** Tax audit: turnover above this; above `lowCash` only when cash is at most `cashBp` of all that came in and of all that went out. */
 export const TAX_AUDIT = { business: 100 * L, lowCash: 1000 * L, cashBp: 500, profession: 50 * L };
-/** Cash: an expense of MORE than this to one person in one day; a loan of this or MORE; money of this or MORE from one person. */
-export const CASH_LIMITS = { expense: 10_000_00, loan: 20_000_00, receipt: 2 * L };
+/** Cash: an expense of MORE than this to one person in one day, for a goods vehicle MORE than `carriage` (section 36(6), old proviso to
+ *  40A(3A)); a loan of this or MORE; money of this or MORE from one person. */
+export const CASH_LIMITS = { expense: 10_000_00, carriage: 35_000_00, loan: 20_000_00, receipt: 2 * L };
 /** What a firm may take off for its working partners: interest, and pay by the book profit. */
 export const PARTNER_LIMITS = { interest: 1200, first: 6 * L, least: 3 * L, firstBp: 9000, restBp: 6000 };
 /** So much of an expense is not allowed when its TDS was not kept back or not paid in. */

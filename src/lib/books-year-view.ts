@@ -5,7 +5,7 @@
 import { fyEnd, fyName } from "@/lib/books-assets";
 import { STATE_SAY } from "@/lib/books-advance";
 import { AS_SAY } from "@/lib/books-income";
-import { ADVANCE, NEW_ACT, returnDates, secOf } from "@/lib/books-law";
+import { ADVANCE, NEW_ACT, returnDates, secOf, TAX_FROM } from "@/lib/books-law";
 import { daySay, spanSay, type Column, type Report, type ReportRow } from "@/lib/books-report";
 import type { Say } from "@/lib/books-accounts";
 import type { YearFacts } from "@/lib/books-year-facts";
@@ -59,7 +59,7 @@ export function duesReport(v: YearFacts): Report {
 }
 export const smallReport = (v: YearFacts): Report => ({ key: "small", title: w("Micro and small suppliers: bills open at the end of the year", "Micro और small सप्लायर: साल के आख़िर में बाक़ी bill"), sub: spanSay(v.from, v.to), cols: [text("Supplier", "सप्लायर", 30), text("Bill", "Bill", 16), DAY("Of", "तारीख़"), DAY("To be paid by", "कब तक देना"), money("Open", "बाक़ी"), money("Not paid in time", "समय पर नहीं दिया"), text("", "", 26)], rows: v.small.length ? [...v.small.map((r): ReportRow => ({ c: [r.name, r.no || null, r.day, r.last, r.left, r.open ? null : r.late, r.open ? w("that day has not come yet", "तारीख़ अभी नहीं आई") : r.trader ? w("a trader: the CA decides", "व्यापारी (trader): CA तय करेंगे") : null], ...(r.href ? { href: r.href } : {}) })), { c: [T, null, null, null, sum(v.small.map((r) => r.left)), sum(v.small.filter((r) => !r.open).map((r) => r.late)), null], s: "total" }] : [],
   notes: [w(`Section ${secOf("msme", v.y)}: 15 days without an agreement in writing, with one the days agreed, at most 45. Counted from the bill's date; the law counts from the day the goods were accepted. Which supplier is micro or small is marked under Dues.`, `धारा ${secOf("msme", v.y)}: लिखित समझौता न हो तो 15 दिन, हो तो तय दिन, ज़्यादा से ज़्यादा 45। गिनती bill की तारीख़ से है; क़ानून माल स्वीकार करने के दिन से गिनता है। कौन micro या small है, यह \"लेना-देना\" में लिखें।`)] });
-export const notdsReport = (v: YearFacts): Report => ({ key: "notds", title: w("Expenses without TDS", "जिन ख़र्चों पर TDS नहीं कटा या जमा नहीं हुआ"), sub: spanSay(v.from, v.to), cols: [DAY(), text("To whom", "किसे", 26), text("For", "किस बात का", 24), text("PAN", "PAN", 16), money("Expense", "ख़र्चा"), money("30% of it", "उसका 30%"), text("", "", 22)], rows: v.noTds.length ? [...v.noTds.map((r): ReportRow => ({ c: [r.day, r.who || w("no name", "बिना नाम"), r.what, r.pan || null, r.p, r.off, r.why === "cut" ? w("no TDS kept back", "TDS नहीं काटा") : w("kept back, not paid in", "काटा, जमा नहीं किया")], href: r.href })), { c: [null, T, null, null, sum(v.noTds.map((r) => r.p)), sum(v.noTds.map((r) => r.off)), null], s: "total" }] : [], notes: [w(`Section ${secOf("notds", v.y)}. It is a cost again in the year in which the TDS is paid in; and it stays a cost when the other person has shown the money in their return and a CA certifies it.`, `धारा ${secOf("notds", v.y)}। जिस साल TDS जमा होगा, उस साल यह ख़र्चा मान लिया जाएगा; और तब भी, जब सामने वाले ने अपनी return में यह पैसा दिखाया हो और CA certificate दे।`)] });
+export const notdsReport = (v: YearFacts): Report => ({ key: "notds", title: w("Expenses without TDS", "जिन ख़र्चों पर TDS नहीं कटा या जमा नहीं हुआ"), sub: spanSay(v.from, v.to), cols: [DAY(), text("To whom", "किसे", 26), text("For", "किस बात का", 24), text("PAN", "PAN", 16), money("Expense", "ख़र्चा"), money("30% of it", "उसका 30%"), text("", "", 22)], rows: v.noTds.length ? [...v.noTds.map((r): ReportRow => ({ c: [r.day, r.who || w("no name", "बिना नाम"), r.what, r.pan || null, r.p, r.off, r.why === "cut" ? w("no TDS kept back", "TDS नहीं काटा") : r.why === "late" ? w("kept back, paid in too late", "काटा, पर देर से जमा किया") : w("kept back, not paid in", "काटा, जमा नहीं किया")], href: r.href })), { c: [null, T, null, null, sum(v.noTds.map((r) => r.p)), sum(v.noTds.map((r) => r.off)), null], s: "total" }] : [], notes: [w(`Section ${secOf("notds", v.y)}. It is a cost again in the year in which the TDS is paid in; and it stays a cost when the other person has shown the money in their return and a CA certifies it.`, `धारा ${secOf("notds", v.y)}। जिस साल TDS जमा होगा, उस साल यह ख़र्चा मान लिया जाएगा; और तब भी, जब सामने वाले ने अपनी return में यह पैसा दिखाया हो और CA certificate दे।`)] });
 
 /* ---------------- machines, partners ---------------- */
 
@@ -80,8 +80,8 @@ export function listSum(v: YearFacts, k: ListKey): number | null {
     case "notds": return sum(v.noTds.map((r) => r.off)); case "blocks": return sum(v.income.blocks.map((r) => r.wear)); case "partners": return null;
   }
 }
-/** The computation first, then every list that has something in it. */
-export const taxReports = (v: YearFacts): Report[] => [taxReport(v), ...LISTS.map((k) => listOf(v, k)).filter((r) => r.rows.length)];
+/** The computation first, then every list that has something in it. A year whose tax is not worked out here has no instalments. */
+export const taxReports = (v: YearFacts): Report[] => [taxReport(v), ...LISTS.filter((k) => k !== "steps" || v.y >= TAX_FROM).map((k) => listOf(v, k)).filter((r) => r.rows.length)];
 /** For the screen: a long list is cut, its last line stays. The files have all of it. */
 export function shortOf(t: Report, most = 60): Report & { more: number } {
   const last = t.rows.at(-1), end = last?.s === "total" ? [last] : [], rows = t.rows.slice(0, t.rows.length - end.length); return rows.length <= most ? { ...t, more: 0 } : { ...t, rows: [...rows.slice(0, most), ...end], more: rows.length - most };

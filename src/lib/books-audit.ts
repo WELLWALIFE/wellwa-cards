@@ -73,7 +73,7 @@ function fines(v: YearFacts): Made {
   const rows = between(v.x.b, v.from, v.to).flatMap((e): ReportRow[] => { const p = sum(e.lines.filter((l) => l.acc === "fines").map((l) => l.p)); return p ? [{ c: [e.day, [e.who, e.note].filter(Boolean).join(" · "), p], href: entryPage(e.id) }] : []; }), p = sum(rows.map((r) => Number(r.c[2])));
   return found([...rows, ...(rows.length > 1 ? [total(1, p)] : [])], [DAY(), text("To whom, for what", "किसको, किस बात का", 50), money("Amount", "रक़म")], { p, notes: [w("The law and the section of each one are written by the CA.", "हर एक का क़ानून और धारा CA लिखेंगे।")] });
 }
-const WHY = { cut: w("TDS not kept back", "TDS नहीं काटा"), paid: w("kept back, not paid in", "काटा, पर जमा नहीं") };
+const WHY = { cut: w("TDS not kept back", "TDS नहीं काटा"), paid: w("kept back, not paid in", "काटा, पर जमा नहीं"), late: w("kept back, paid in too late", "काटा, पर देर से जमा") };
 const notds = (v: YearFacts): Made => (fyEnd(v.y) < TDS_FROM ? { state: "ask", say: w("The app looks at TDS from 1 April 2026 on.", "App TDS को 1 अप्रैल 2026 से देखता है।") } : found([...v.noTds.map((r): ReportRow => ({ c: [r.day, r.who, r.pan, r.what, r.p, r.off, WHY[r.why]], href: r.href })), ...(v.noTds.length ? [{ c: [T, null, null, null, sum(v.noTds.map((r) => r.p)), sum(v.noTds.map((r) => r.off)), null], s: "total" } as ReportRow] : [])],
   [DAY(), text("Paid to", "किसको", 28), text("PAN", "PAN", 15), text("For", "किस बात का", 20), money("Expense", "ख़र्चा"), money("30% not allowed", "30% जो नहीं माना जाएगा"), text("Why", "क्यों", 20)], { p: sum(v.noTds.map((r) => r.off)), href: "/poster/mobile/books/tds" }));
 function pay(v: YearFacts): Made {

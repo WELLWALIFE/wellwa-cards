@@ -9,21 +9,22 @@ import { baseOf, booksCtx, byOf, failSay, headOf0 } from "@/lib/books-server";
 import { factsFor, matchFor, outwardOf, saveTax, saveTick, yearAsked, yearBooks, type YearBooks } from "@/lib/books-year-server";
 import { ownAudit, taxYears, type YearFacts } from "@/lib/books-year-facts";
 import { shortOf, taxView, topOf } from "@/lib/books-year-view";
-import { fyOf } from "@/lib/books-assets";
+import { yearsOf } from "@/lib/books-setup";
 import type { MsSetup } from "@/lib/mobile";
 
 const fail = (error: string, hi: string, status = 400) => NextResponse.json({ error, hi }, { status });
-/** What the form starts with, and what the app can say to it from the year before. */
+/** What the form starts with, and what the app can say to it from the year before. In the first year worked out here the values of machines come from the last return. */
 function details(d: YearBooks, ms: MsSetup, v: YearFacts) {
-  const last = v.y > fyOf(d.x.b.setup.begin) ? factsFor(d, ms, v.y - 1).income : null;
-  return { t: v.t, blocks: v.income.blocks.map((b) => ({ key: b.key, say: b.say, open: b.open, from: b.from })), first: v.y === fyOf(d.x.b.setup.begin), over: v.over, part: v.part, begin: v.from, presumed: { ok: v.presumed.ok, why: v.presumed.why, prof: v.presumed.prof }, sofar: v.income.sofar, before: last ? { loss: last.loss, wear: last.wear } : null };
+  const first = v.y === taxYears(d.x).at(-1), last = first ? null : factsFor(d, ms, v.y - 1).income;
+  return { t: v.t, blocks: v.income.blocks.map((b) => ({ key: b.key, say: b.say, open: b.open, from: b.from })), first, over: v.over, part: v.part, begin: v.from, presumed: { ok: v.presumed.ok, why: v.presumed.why, prof: v.presumed.prof }, sofar: v.income.sofar, before: last ? { loss: last.loss, wear: last.wear } : null };
 }
 
 export async function GET(request: Request) {
   const sp = new URL(request.url).searchParams, c = await booksCtx(request, sp.get("as")); if (!c.ok) return c.res;
   const { o, today, setup } = c, d = await yearBooks(o, setup, today); if (d === "off") return NextResponse.json({ ready: false, today }); if (!d) return fail("Could not load the books. Try again.", "हिसाब नहीं खुला। दोबारा कोशिश करें।", 502);
-  const y = yearAsked(d.x, sp.get("y"), today), v = factsFor(d, setup, y), base = { ...baseOf(c, d.x.head), years: taxYears(d.x), y, top: topOf(v) };
-  switch (sp.get("r")) {
+  // The comparison with GST, bank and TDS is there for every year of the books, the income tax only for those whose rates are known.
+  const r = sp.get("r"), tax = ["tax", "itr", "audit", "ask"].includes(r ?? ""), all = yearsOf(d.x.b.setup.begin, today), asked = all.find((n) => String(n) === sp.get("y")), y = !tax && asked !== undefined ? asked : yearAsked(d.x, sp.get("y"), today), v = factsFor(d, setup, y), base = { ...baseOf(c, d.x.head), years: tax ? taxYears(d.x) : all, y, top: topOf(v) };
+  switch (r) {
     case "tax": return NextResponse.json({ ...base, tax: taxView(v) });
     case "itr": { const i = itrOf(v, outwardOf(v)); return NextResponse.json({ ...base, itr: { form: i.form, why: i.why, stops: i.stops, note: itrNote(y), tables: itrReports(v, i).map((t) => ({ ...shortOf(t, 400), notes: [] })) } }); }
     case "audit": { const a = auditOf(v); return NextResponse.json({ ...base, audit: { ...a, clauses: a.clauses.map((k) => ({ ...k, t: k.t ? shortOf(k.t, 40) : null })), need: v.need, own: ownAudit(v) } }); }

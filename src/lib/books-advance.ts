@@ -34,15 +34,16 @@ const upTo = (paid: TaxPaid[], day: string) => paid.reduce((a, r) => (r.day <= d
 /** Interest month by month from `from` until `to` on what is still missing at the start of each month. */
 function monthly(owed: number, paid: TaxPaid[], from: string, to: string): number { let t = 0; const had = upTo(paid, addDays(from, -1)); for (let i = 0, n = monthsFrom(from, to); i < n; i++) { const start = addMonthsTo(from, i); t += percent(owed - (upTo(paid, addDays(start, -1)) - had), 1); } return t; }
 
-/** `net`: the year's tax less TDS. `one`: presumptive income pays all of it by the last day. */
-export function advanceOf(x: { y: number; today: string; net: number; income: number; paid: TaxPaid[]; one: boolean; due: string; filed: string }): Advance {
+/** `net`: the year's tax less TDS. `one`: presumptive income pays all of it by the last day. `must`: a return has to be given at all; without one there is no fee for a late one. */
+export function advanceOf(x: { y: number; today: string; net: number; income: number; paid: TaxPaid[]; one: boolean; due: string; filed: string; must?: boolean }): Advance {
   const { y, today, net, paid, one, due, filed } = x, end = fyEnd(y), none = net < ADVANCE.from, day = filed || today, steps: Step[] = []; let next = true;
   ADVANCE.steps.forEach(([md, bp, enough], i) => {
     if (one && i < ADVANCE.steps.length - 1) return; const d = `${md >= "04" ? y : y + 1}-${md}`, need = Math.ceil((Math.max(0, net) * bp) / 10_000 / 100) * 100, had = upTo(paid, d), over = d < today, short = Math.max(0, need - had);
     const interest = none || !over || had * 10_000 >= net * enough ? 0 : percent((net * bp) / 10_000 - had, ADVANCE.short[i]); steps.push({ day: d, bp, need, paid: had, short: none ? 0 : short, interest, state: over ? "over" : next ? "next" : "later" }); if (!over) next = false;
   });
   const inTime = upTo(paid, end), after = upTo(paid, "9999-12-31") - inTime, part = steps.reduce((a, s) => a + s.interest, 0), over = end < today;
-  const less = !none && over && inTime * 10_000 < net * ADVANCE.enough ? monthly(net - inTime, paid.filter((r) => r.day > end), addDays(end, 1), day) : 0, isLate = day > due, late = isLate && net - upTo(paid, due) > 0 ? monthly(net - upTo(paid, due), paid.filter((r) => r.day > due), addDays(due, 1), day) : 0;
-  const fee = isLate && over && x.income > 0 ? (x.income > LATE_RETURN.upTo ? LATE_RETURN.most : LATE_RETURN.small) : 0; return { none, steps, paid: inTime, after, part, less, late, fee, left: net - inTime - after + part + less + late + fee, isLate };
+  const less = !none && over && inTime * 10_000 < net * ADVANCE.enough ? monthly(net - inTime, paid.filter((r) => r.day > end), addDays(end, 1), day) : 0, isLate = day > due;
+  // The interest for the late return runs on what was missing on its last day until it is given: tax paid in between does not stop it.
+  const late = isLate ? percent(net - upTo(paid, due), monthsFrom(addDays(due, 1), day)) : 0, fee = isLate && over && (x.must ?? x.income > 0) ? (x.income > LATE_RETURN.upTo ? LATE_RETURN.most : LATE_RETURN.small) : 0; return { none, steps, paid: inTime, after, part, less, late, fee, left: net - inTime - after + part + less + late + fee, isLate };
 }
 export const STATE_SAY: Record<Step["state"], Say> = { over: { en: "over", hi: "निकल गई" }, next: { en: "next", hi: "अगली" }, later: { en: "later", hi: "बाद में" } };

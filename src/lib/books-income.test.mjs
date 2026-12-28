@@ -95,3 +95,27 @@ test("what is typed is cleaned: nothing below zero where that makes no sense, no
   const t = cleanTaxIn({ regime: "x", age: "60", other: [{ what: " a  b ", p: 100.4, k: "nope" }, { p: 0 }], off: -5, loss: 1e20, adj: [{ what: "c", p: -7 }], blocks: { machine1500: 5, "bad key": 1, furniture1000: "9" }, expect: -3, paid: [{ day: "2026-02-30", p: 4 }, { day: "2026-06-10", p: 4 }], form168: 0, before: ["voucher:1", 3], filed: "2027-08-01", early: -9 });
   assert.deepEqual([t.regime, t.age, t.other, t.off, t.loss, t.adj, t.blocks, t.expect, t.paid.length, t.form168, t.before, t.filed, t.early], ["", "60", [{ what: "a b", p: 100, k: "other" }], 0, 0, [{ what: "c", p: -7 }], { machine1500: 5 }, -3, 1, 0, ["voucher:1"], "2027-08-01", -9]); assert.deepEqual(cleanTaxIn(null), NO_TAX_IN);
 });
+test("a late return: the interest runs until the return is given, also when the tax was paid soon after the last day", () => {
+  const o = { today: "2027-12-28", filed: "2027-12-28" }; assert.equal(adv({ ...o, paid: [pay("2027-09-05", 100_000)] }).late, 4000 * R, "four months on what was missing on 31 August"); assert.equal(adv({ ...o, paid: [pay("2027-08-30", 100_000)] }).late, 0); assert.equal(adv({ ...o, paid: [pay("2027-08-30", 40_000), pay("2027-10-01", 60_000)] }).late, 2400 * R);
+  // Who need not give a return pays no fee; a firm must give one with a loss too.
+  const late = { today: "2027-11-05", net: 0 }; assert.deepEqual([adv({ ...late, income: 3 * Lakh, must: false }).fee, adv({ ...late, income: 3 * Lakh, must: true }).fee, adv({ ...late, income: 0, must: true }).fee], [0, 1000 * R, 1000 * R]);
+});
+test("a machine not used by 31 March wears down only from its first use on; one bought just before the books is a new one", () => {
+  const a = (bought, o = {}, opening = null) => ({ id: "1", kind: "asset", name: "TEST", opening, active: true, data: { cls: "machine", cost: 200_000 * R, bought, way: "it", bp: 1500, life: 15, from: "bank:main", ...o } }), of = (x, begin, y) => blocksOf([x], begin, y, () => ({}))[0];
+  const idle = a("2027-03-20", { used: "2027-04-10" }), one = of(idle, "2026-04-01", 2026), two = of(idle, "2026-04-01", 2027); assert.deepEqual([one.short, one.wear, one.close], [200_000 * R, 0, 200_000 * R]); assert.deepEqual([two.open, two.wear, two.close], [200_000 * R, 30_000 * R, 170_000 * R], "then at the full rate");
+  for (const way of ["it", "wdv"]) { const m = of(a("2026-12-01", { way }, 200_000 * R), "2027-01-01", 2026); assert.deepEqual([m.open, m.short, m.wear], [0, 200_000 * R, 15_000 * R], `${way}: bought in December, the books begin in January`); }
+  assert.equal(leftAt({ cls: "machine", cost: 100_000 * R, bought: "2025-03-20", used: "2025-04-10", way: "slm", bp: 0, life: 15 }, "2026-04-01"), 85_000 * R, "nothing for the year it stood still");
+  const r = ask(simple(20 * Lakh, 5 * Lakh, { accounts: [idle] })), says = r.lines.find((x) => x.id === "itwear")?.note?.en ?? ""; assert.equal(at(r, "itwear"), undefined); assert.equal(says, ""); assert.equal(ask(simple(20 * Lakh, 5 * Lakh, { accounts: [idle, { ...a("2026-05-01"), id: "2" }] })).lines.find((x) => x.id === "itwear").note.en, "Nothing for ₹2,00,000 of things not used by 31 March: it starts in the year of their first use.");
+});
+test("this year's loss from a house goes before the losses of earlier years", () => {
+  const r = ask(simple(9 * Lakh, 4 * Lakh), {}, { regime: "old", loss: 5 * Lakh, other: [{ what: "House", p: -2 * Lakh, k: "house" }] }); assert.deepEqual([at(r, "oldloss"), r.total, r.loss], [-3 * Lakh, 0, 2 * Lakh], "two lakh are still there for the next year");
+  const job = ask(simple(9 * Lakh, 4 * Lakh), {}, { regime: "old", loss: 5 * Lakh, other: [{ what: "House", p: -2 * Lakh, k: "house" }, { what: "Job", p: 3 * Lakh, k: "salary" }] }); assert.deepEqual([job.total, job.loss], [1 * Lakh, 0], "the salary takes the house's loss first");
+});
+test("partners' interest without a partner's name: nothing is allowed, and the line says what to do", () => {
+  const f = (to) => simple(30 * Lakh, 10 * Lakh, { setup: { ...newSetup("2027-06-10"), begin: "2026-04-01", entity: "firm" }, accounts: [{ id: "A", kind: "partner", name: "TEST A", opening: -10 * Lakh, active: true, data: { share: 100 } }] }, [v("2027-03-31", "journal", [l("partner_interest", 2.4 * Lakh), l(to, -2.4 * Lakh)])]), named = ask(f("partner:A")), none = ask(f("exp_pay"));
+  assert.ok(Math.abs(at(named, "interest") + 1.2 * Lakh) < 700 * R, "12 % of ten lakh"); assert.equal(at(named, "whose"), undefined); assert.equal(at(none, "interest"), undefined); assert.equal(none.business, 20 * Lakh); assert.match(none.lines.find((x) => x.id === "whose").say.en, /^₹2,40,000 of partners' interest has no partner's name/);
+});
+test("the minimum tax just above one crore grows by no more than the profit", () => {
+  // Hand: 14 % of 1,00,00,000 = 14,00,000. At 1,00,50,000 tax and surcharge stop at 14,50,000, at 1,02,00,000 7 % is less: 14,28,000 + 99,960. Then 4 % cess.
+  const mat = (p) => ask(simple(p * Lakh + Lakh, Lakh, { setup: { ...newSetup("2027-06-10"), begin: "2026-04-01", entity: "company" } })).mat.total / R; assert.deepEqual([100, 100.5, 101, 102].map(mat), [1_456_000, 1_508_000, 1_560_000, 1_589_078.4]);
+});

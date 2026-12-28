@@ -7,7 +7,7 @@ import type { TaxIn } from "@/lib/books-tax-in";
 import { billInputOf, billTotals } from "@/lib/mobile";
 
 const w = (en: string, hi: string): Say => ({ en, hi });
-export type Turn = { total: number; bank: number; cash: number; /** not come yet, taken off as points or TDS, or written by hand */ other: number };
+export type Turn = { total: number; bank: number; cash: number; /** not come yet, taken off as points or TDS, or written by hand without the money */ other: number };
 type Way = "bank" | "cash" | "other";
 const wayOf = (e: Entry | undefined): Way => { const l = e?.lines.find((x) => isMoneyAcc(x.acc)); return !l ? "other" : l.acc === "cash" ? "cash" : l.acc === "other_money" ? "other" : "bank"; };
 
@@ -20,13 +20,18 @@ function waysOf(b: Facts["bills"][number], by: Map<string, Entry>, adv: Map<stri
   });
   return out;
 }
+/** Sales written by hand with their money in the same entry: each rupee of it holds the same part of sales, as on a bill. Money given back has a minus. */
+function handOf(b: Books, e: Entry): Record<"bank" | "cash", number> {
+  const add = (ok: (l: Entry["lines"][number]) => boolean) => e.lines.filter(ok).reduce((a, l) => a + l.p, 0), sales = -add((l) => accOf(b, l.acc).g === "sales"), all = add((l) => l.p > 0), of = (p: number) => (Math.sign(p) === Math.sign(sales) ? Math.round((p * Math.abs(sales)) / all) : 0);
+  if (!sales || !all) return { bank: 0, cash: 0 }; const cash = of(add((l) => l.acc === "cash")); return { cash, bank: Math.sign(sales) * Math.min(Math.abs(of(add((l) => isMoneyAcc(l.acc) && l.acc !== "cash"))), Math.abs(sales) - Math.abs(cash)) };
+}
 /** The year's sales as the books have them. */
 export function turnOf(b: Books, f: Pick<Facts, "bills" | "papers" | "jobs" | "stateCode">, from: string, to: string, until: string): Turn {
   const list = between(b, from, to), by = new Map(b.entries.map((e) => [e.id, e])), bills = new Map(f.bills.map((x) => [`bill:${x.id}`, x])), jobs = new Map(f.jobs.filter((j) => j.bill_id).map((j) => [j.bill_id as string, j.id])), t: Turn = { total: 0, bank: 0, cash: 0, other: 0 };
   const adv = new Map(f.papers.filter((p) => p.kind === "receipt").map((p) => { const e = by.get(`paper:${p.id}`); return [p.code, { way: wayOf(e), day: e?.day ?? "" }] as const; }));
   for (const e of list) for (const l of e.lines) if (accOf(b, l.acc).g === "sales") t.total -= l.p;
   for (const e of list) {
-    const x = bills.get(e.id); if (!x) continue; const s = x.kind === "return" ? -1 : 1, sum = billTotals(billInputOf(x), { gstOn: x.gst_on, stateCode: f.stateCode }), ways = waysOf(x, by, adv, jobs, until); if (!(sum.total > 0)) continue;
+    const x = bills.get(e.id); if (!x) { const h = handOf(b, e); t.bank += h.bank; t.cash += h.cash; continue; } const s = x.kind === "return" ? -1 : 1, sum = billTotals(billInputOf(x), { gstOn: x.gst_on, stateCode: f.stateCode }), ways = waysOf(x, by, adv, jobs, until); if (!(sum.total > 0)) continue;
     // The money pays price and GST alike, so each rupee of it holds the same part of sales.
     let left = sum.total; for (const k of ["bank", "cash"] as const) { const p = Math.min(left, ways[k]); left -= p; t[k] += s * Math.round((p * sum.taxable) / sum.total); }
   }
