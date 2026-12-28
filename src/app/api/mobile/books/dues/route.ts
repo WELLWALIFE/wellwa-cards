@@ -1,10 +1,11 @@
 // What is to be paid (docs/ca-books.md): GET the suppliers with their open bills, salaries, loans with the next EMI, and cheques with a
 // later date. POST { action: "give" } pays a supplier and "take" is money from a customer, the oldest bill first (with `tds`: what the customer kept back); "days" the days of credit
-// agreed with a supplier; "cheque" writes one down, "chequeDone" when it cleared (then it goes on its bill, purchase or expense), bounced or
+// agreed with a supplier and whether it is a micro or small enterprise; "cheque" writes one down, "chequeDone" when it cleared (then it goes on its bill, purchase or expense), bounced or
 // was given back.
 import { NextResponse } from "next/server";
 import { COUNTER, duesOf, isMoneyAcc, type Books } from "@/lib/books";
 import { addDays, emisOf, isDay, type LoanData } from "@/lib/books-assets";
+import { cleanMark, marksOf } from "@/lib/books-disallow";
 import { C_COLS, chequeById, clearCheque, daysOf, giveTo, keysOf, setCheque, takeFrom, type Cheque } from "@/lib/books-dues";
 import { accsOf, baseOf, booksCtx, headOf0, list, loadBooks, nowIso, stopDay } from "@/lib/books-server";
 import { cleanWho, isSay, isSpend } from "@/lib/books-setup";
@@ -20,9 +21,9 @@ export async function GET(request: Request) {
   const c = await booksCtx(request, new URL(request.url).searchParams.get("as")); if (!c.ok) return c.res;
   const [x, q] = await Promise.all([loadBooks(c.o, c.setup, c.today), restAsService<Cheque[]>(`ms_book_cheques?owner_id=eq.${c.o}&state=in.(waiting,clearing,bounced)&select=${C_COLS}&order=day,created_at&limit=500`)]);
   if (x === "off") return NextResponse.json({ ready: false, today: c.today }); if (!x || !q.ok) return fail("Could not load the books. Try again.", "हिसाब नहीं खुला। दोबारा कोशिश करें।", 502);
-  const { b, facts, head } = x;
+  const { b, facts, head } = x, marks = marksOf(b, head.parties);
   const loans = head.accounts.filter((a) => a.kind === "loan").map((a) => { const l = a.data as unknown as LoanData, left = Math.max(0, -duesSum(b, `loan:${a.id}`)), next = l.auto ? emisOf(l, left, addDays(c.today, 1), addDays(c.today, 62))[0] : undefined; return { id: a.id, name: a.name, left, emi: l.emi, next: next?.day ?? "" }; });
-  return NextResponse.json({ ...baseOf(c, head), main: b.setup.main, accounts: [...b.accs.values()], people: { c: people(b, "c"), s: people(b, "s") }, suppliers: supplierDues(b, facts.purchases, keysOf(b), daysOf(head)), salary: duesOf(b, "salary_pay", c.today).filter((s) => s.paise < 0).map(({ party, paise }) => ({ party: party.key, name: party.name, paise: -paise })), loans, cheques: list(q), days: daysOf(head) });
+  return NextResponse.json({ ...baseOf(c, head), main: b.setup.main, accounts: [...b.accs.values()], people: { c: people(b, "c"), s: people(b, "s") }, suppliers: supplierDues(b, facts.purchases, keysOf(b), daysOf(marks)), salary: duesOf(b, "salary_pay", c.today).filter((s) => s.paise < 0).map(({ party, paise }) => ({ party: party.key, name: party.name, paise: -paise })), loans, cheques: list(q), marks: Object.fromEntries([...marks].filter(([, m]) => m.kind || m.days)) });
 }
 const duesSum = (b: Books, key: string) => { let t = 0; for (const l of b.opening) if (l.acc === key) t += l.p; for (const e of b.entries) if (e.day <= b.today) for (const l of e.lines) if (l.acc === key) t += l.p; return t; };
 
@@ -40,8 +41,8 @@ export async function POST(request: Request) {
       return !r ? noSave() : isSay(r) ? fail(r.en, r.hi, 409) : NextResponse.json({ ok: true, ids: r.ids });
     }
     case "days": {
-      const who = cleanWho(b), days = Math.min(365, Math.max(0, Math.round(Number(b.days) || 0))); if (!who) return fail("Choose the supplier.", "सप्लायर चुनें।");
-      const had = head.parties.find((p) => p.side === "s" && p.key === who.party), r = await restAsService("ms_book_parties", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: o, side: "s", key: who.party, name: had?.name || who.name, data: { ...(had?.data ?? {}), days }, updated_at: nowIso() }) });
+      const who = cleanWho(b), m = cleanMark(b); if (!who) return fail("Choose the supplier.", "सप्लायर चुनें।");
+      const had = head.parties.find((p) => p.side === "s" && p.key === who.party), r = await restAsService("ms_book_parties", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: o, side: "s", key: who.party, name: had?.name || who.name, data: { ...(had?.data ?? {}), days: m.days, ...(b.msme === undefined ? {} : { msme: m.kind, udyam: m.no, trader: m.trader }) }, updated_at: nowIso() }) });
       return r.ok ? NextResponse.json({ ok: true }) : noSave();
     }
     case "cheque": {

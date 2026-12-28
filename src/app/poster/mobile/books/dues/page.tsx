@@ -7,14 +7,15 @@ import { Suspense, useState } from "react";
 import { ChevronDown, LoaderCircle } from "lucide-react";
 import { AccPick, BOOKS, BooksShell, LineLink, listBox, paiseIn, rupees, S, useBooks, whoOf, WhoPick, type BooksApi, type BooksBase, type Person, type Ui } from "@/components/mobile/books-parts";
 import { card, chipOf, dayOf, lab, mainBtn, money, plainBtn, small } from "@/components/mobile/gst-parts";
-import { FieldTip } from "@/components/field-tip";
+import { SupplierTerms } from "@/components/mobile/books-terms";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { isMoneyAcc, type Acc } from "@/lib/books-accounts";
+import type { MsmeMark } from "@/lib/books-disallow";
 import { isSpend, pickable } from "@/lib/books-setup";
 import type { DueRow } from "@/lib/books-view";
 
 type Cheque = { id: string; side: "in" | "out"; party: string; name: string; phone: string; acc: string; paise: number; no: string; bank: string; day: string; account: string | null; state: "waiting" | "clearing" | "bounced"; note: string };
-type D = BooksBase & { main: string; accounts: Acc[]; people: { c: Person[]; s: Person[] }; suppliers: DueRow[]; salary: { party: string; name: string; paise: number }[]; loans: { id: string; name: string; left: number; emi: number; next: string }[]; cheques: Cheque[]; days: Record<string, number> };
+type D = BooksBase & { main: string; accounts: Acc[]; people: { c: Person[]; s: Person[] }; suppliers: DueRow[]; salary: { party: string; name: string; paise: number }[]; loans: { id: string; name: string; left: number; emi: number; next: string }[]; cheques: Cheque[]; marks: Record<string, MsmeMark> };
 type Tab = "sup" | "chq" | "loan";
 type P = { d: D; ui: Ui; save: BooksApi["save"] };
 
@@ -48,7 +49,8 @@ const Empty = ({ text }: { text: string }) => <p className="rounded-2xl border b
 
 function Suppliers({ d, ui, save }: P) {
   const { T, hi } = ui, [open, setOpen] = useState(""), owe = d.suppliers.filter((s) => s.paise > 0), adv = d.suppliers.filter((s) => s.paise < 0), total = owe.reduce((a, s) => a + s.paise, 0);
-  if (!d.suppliers.length) return <Empty text={T("Nothing is due to a supplier.", "किसी सप्लायर को कुछ देना बाक़ी नहीं।")} />;
+  const [other, setOther] = useState(false), more = d.write && (other ? <section className={card}><h2 className="text-sm font-bold">{T("Terms with a supplier", "सप्लायर के साथ क्या तय है")}</h2><SupplierTerms people={d.people.s} marks={d.marks} ui={ui} save={save} /></section> : <button type="button" onClick={() => setOther(true)} className={plainBtn}>{T("Days of credit, micro or small enterprise", "उधार के दिन, micro / small enterprise")}</button>);
+  if (!d.suppliers.length) return <><Empty text={T("Nothing is due to a supplier.", "किसी सप्लायर को कुछ देना बाक़ी नहीं।")} />{more}</>;
   return (
     <>
       {owe.length > 0 && <p className="text-sm">{T("To pay in all", "कुल देना")}: <b className="tabular-nums">{money(total)}</b></p>}
@@ -62,11 +64,12 @@ function Suppliers({ d, ui, save }: P) {
             {on && <OneSupplier s={s} d={d} ui={ui} save={save} />}
           </div>); })}</div>
       {adv.length > 0 && <section className={listBox}><h2 className="px-3 pt-3 text-sm font-bold">{T("Paid to them in advance", "उनके पास आपका advance")}</h2>{adv.map((s) => <LineLink key={s.party} href={`${BOOKS}/ledger?acc=suppliers&party=${encodeURIComponent(s.party)}${ui.amp}`} label={S(s.name, hi)} value={money(-s.paise)} tone="good" />)}</section>}
+      {more}
     </>
   );
 }
 function OneSupplier({ s, d, ui, save }: P & { s: DueRow }) {
-  const { T, hi, amp } = ui, [amount, setAmount] = useState(rupees(s.paise)), [day, setDay] = useState(d.today), [place, setPlace] = useState("cash"), [mode, setMode] = useState("bank"), [ref, setRef] = useState(""), [days, setDays] = useState(String(d.days[s.party] ?? "")), [busy, setBusy] = useState(""), [note, setNote] = useState(""), [client] = useState(() => crypto.randomUUID());
+  const { T, hi, amp } = ui, [amount, setAmount] = useState(rupees(s.paise)), [day, setDay] = useState(d.today), [place, setPlace] = useState("cash"), [mode, setMode] = useState("bank"), [ref, setRef] = useState(""), [busy, setBusy] = useState(""), [note, setNote] = useState(""), [client] = useState(() => crypto.randomUUID());
   const run = async (what: string, body: Record<string, unknown>, done: string) => { if (busy) return; setBusy(what); setNote(""); const err = await save("/dues", body); setBusy(""); setNote(err ?? done); };
   return (
     <div className="space-y-3 border-t border-border bg-bg/60 p-3">
@@ -77,7 +80,7 @@ function OneSupplier({ s, d, ui, save }: P & { s: DueRow }) {
           <div className="flex flex-wrap gap-2">{d.accounts.filter((a) => isMoneyAcc(a.key) && !a.off).map((a) => <button key={a.key} type="button" aria-pressed={place === a.key} onClick={() => setPlace(a.key)} className={chipOf(place === a.key)}>{hi ? a.hi : a.en}</button>)}</div>
           {place !== "cash" && <div className="flex flex-wrap items-center gap-2">{([["upi", "UPI"], ["bank", "NEFT / transfer"], ["cheque", "Cheque"]] as const).map(([k, v]) => <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={chipOf(mode === k)}>{v}</button>)}<input aria-label={T("Cheque or UTR number", "Cheque या UTR नंबर")} placeholder={T("Cheque / UTR number", "Cheque / UTR नंबर")} value={ref} maxLength={40} onChange={(e) => setRef(e.target.value)} className={`${small} min-h-10 min-w-40 flex-1`} /></div>}
           <button type="button" disabled={!!busy || paiseIn(amount) <= 0} onClick={() => void run("give", { action: "give", party: s.party, name: s.name.en, phone: s.phone, paise: paiseIn(amount), day, acc: place, mode, ref, client_id: client }, T("Paid and written.", "दे दिया, लिख भी दिया।"))} className={mainBtn}>{busy === "give" && <LoaderCircle className="h-4 w-4 animate-spin" />}{T("Write the payment", "Payment लिखें")}</button>
-          <label className="flex flex-wrap items-center gap-2 text-[13px]">{T("Days of credit they give you", "कितने दिन का उधार देते हैं")}<FieldTip lang={ui.lang} en="With this the page shows by when each bill has to be paid." hi="इससे page बताता है कि कौन सा बिल कब तक देना है।" /><input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, "").slice(0, 3))} className={`${small} min-h-10 w-20`} /><button type="button" disabled={!!busy || days === String(d.days[s.party] ?? "")} onClick={() => void run("days", { action: "days", party: s.party, name: s.name.en, days: Number(days) || 0 }, T("Saved.", "Save हो गया।"))} className={plainBtn}>{T("Save", "Save करें")}</button></label>
+          <SupplierTerms party={{ key: s.party, name: s.name.en }} marks={d.marks} ui={ui} save={save} />
         </>
       )}
       {note && <p role="status" className="text-[13px] font-semibold">{note}</p>}

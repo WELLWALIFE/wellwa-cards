@@ -5,6 +5,7 @@ import { restAsService } from "@/lib/poster-server";
 import type { Scope } from "@/lib/crm-server";
 import type { Books, Facts } from "@/lib/books";
 import type { Say } from "@/lib/books-accounts";
+import { isSmall, msmeDays, type MsmeMark } from "@/lib/books-disallow";
 import { keptBack, moneyIn, moneyOut, type Done, type Money, type Who } from "@/lib/books-money";
 import { list, loadBooks, nowIso, saveSpend, type Head, type Loaded } from "@/lib/books-server";
 import { isSay } from "@/lib/books-setup";
@@ -19,8 +20,8 @@ export type Pay = Pick<Money, "day" | "acc" | "mode" | "paise" | "ref" | "client
 /** A customer's bills with something still to come, the oldest first. */
 export const openBills = (x: Loaded, party: string) => x.facts.bills.filter((r) => r.kind === "sale" && r.status === "open" && r.balance_paise > 0 && x.b.keyOf.c({ name: r.customer_name, phone: r.customer_phone, gstin: r.customer_gstin }) === party).map((r) => ({ id: r.id, no: r.code, day: r.created_at, left: r.balance_paise }));
 export const keysOf = (b: Books) => (p: Facts["purchases"][number]) => b.keyOf.s({ name: p.supplier_name, phone: p.supplier_phone, gstin: p.supplier_gstin });
-/** Days of credit agreed with a supplier. */
-export const daysOf = (h: Head) => Object.fromEntries(h.parties.filter((p) => p.side === "s" && Number(p.data.days) > 0).map((p) => [p.key, Number(p.data.days)]));
+/** In how many days a bill of theirs has to be paid: as agreed; a micro or small enterprise by the law, which gives 15 days without an agreement and at most 45 with one. */
+export const daysOf = (marks: Map<string, MsmeMark>) => Object.fromEntries([...marks].map(([k, m]) => [k, isSmall(m) ? msmeDays(m) : m.days]).filter(([, n]) => n));
 
 export async function giveTo(d: Desk, who: Who, x: Pay): Promise<Done | Say | null> {
   const all = await loadBooks(d.o, d.setup, d.today, d.head); if (!all || all === "off") return null;

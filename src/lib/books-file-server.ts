@@ -4,6 +4,7 @@ import "server-only";
 import { accOf, sideOf, type Entity } from "@/lib/books";
 import { agesOf } from "@/lib/books-ages";
 import { fyEnd, fyName, fyOf, isDay } from "@/lib/books-assets";
+import { isSmall, marksOf } from "@/lib/books-disallow";
 import { finalAccounts, type Final, type FinalIn, type LastTyped } from "@/lib/books-final";
 import { isText, type Paper, type TextPart } from "@/lib/books-print";
 import { agesReport, basisNotes, dayReport, finalReports, isUnit, ledgerReport, openReport, peopleReport, stockReport, trialReport, UNITS, wearReport, wearRows, type Report, type Unit } from "@/lib/books-report";
@@ -23,8 +24,7 @@ export function askOf(sp: URLSearchParams, begin: string, today: string, entity:
 /** Last year's profit and loss as it was typed, for the first year of the books. */
 export const typedLast = (x: Loaded): LastTyped => (x.head.years.find((r) => r.year === fyOf(x.b.setup.begin) - 1)?.data.pl ?? {}) as LastTyped;
 export function finalIn(x: Loaded): FinalIn {
-  const small = new Set(x.head.parties.filter((p) => p.side === "s" && ["micro", "small"].includes(String(p.data?.msme))).map((p) => p.key));
-  return { b: x.b, accounts: x.head.accounts, place: x.head.prefs.place, small: (party) => small.has(party), last: typedLast(x) };
+  const marks = marksOf(x.b, x.head.parties); return { b: x.b, accounts: x.head.accounts, place: x.head.prefs.place, small: (party) => isSmall(marks.get(party)), last: typedLast(x) };
 }
 export const finalFor = (x: Loaded, y: number, to: string, q: number): Final => finalAccounts(finalIn(x), y, to, q);
 /** The value typed for the goods on a 31 March, if that is the day. */

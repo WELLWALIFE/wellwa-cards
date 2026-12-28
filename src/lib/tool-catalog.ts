@@ -62,7 +62,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
     t("/poster/mobile/recurring", "🔁", "Repeat bills", "बार-बार वाले बिल", "Fees and rent bills made and sent by themselves on their day", "Fees और किराये के बिल अपने दिन पर खुद बनकर चले जाते हैं"),
     t("/poster/mobile/reports", "📈", "Reports, GST & profit", "Reports, GST और मुनाफ़ा", "Sale, profit, GST and files for your CA and Tally", "बिक्री, मुनाफ़ा, GST और CA / Tally के लिए files"),
     t("/poster/mobile/gst", "🏛️", "GST", "GST", "What to pay, credit on purchases, GSTR-2B match, returns and files for your CA", "कितना भरना है, ख़रीद का credit, GSTR-2B मिलान, return और CA की files"),
-    t("/poster/mobile/books", "📚", "Books for your CA", "बही-खाता (CA के लिए)", "Cash, bank, dues, every account and the profit of the year", "नक़द, bank, लेना-देना, हर खाता और साल का मुनाफ़ा"),
+    t("/poster/mobile/books", "📚", "Books for your CA", "बही-खाता (CA के लिए)", "Cash, bank, dues, TDS, balance sheet and what your CA needs for the income tax", "नक़द, bank, लेना-देना, TDS, balance sheet और income tax के लिए CA को जो चाहिए"),
     t("/poster/mobile/repairs", "🔧", "Repair jobs", "Repair के काम", "What came for repair, what is ready, what is late", "क्या repair के लिए आया, क्या तैयार है, क्या देर से है"),
     t("/poster/mobile/settings", "⚙️", "Bill design & online payment", "बिल का design और online payment", "Four bill designs; customers pay online into your own account", "बिल के चार design; ग्राहक online सीधे आपके खाते में पैसा दें"),
   ] },

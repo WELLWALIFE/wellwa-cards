@@ -15,9 +15,9 @@ export type Tab = "todo" | "list" | "challans" | "quarters" | "people" | "mine";
 export type Run = { busy: string; note: { ok: boolean; text: string } | null; run: (key: string, body: Record<string, unknown>, done?: string) => Promise<boolean> };
 
 /** One change at a time. What came of it stands above the list, because the line that was open is often gone by then. */
-export function useRun(save: BooksApi["save"]): Run {
+export function useRun(save: BooksApi["save"], path = "/tds"): Run {
   const [busy, setBusy] = useState(""), [note, setNote] = useState<Run["note"]>(null);
-  const run: Run["run"] = async (key, body, done) => { if (busy) return false; setBusy(key); setNote(null); const err = await save("/tds", body); setBusy(""); setNote(err ? { ok: false, text: err } : done ? { ok: true, text: done } : null); return !err; };
+  const run: Run["run"] = async (key, body, done) => { if (busy) return false; setBusy(key); setNote(null); const err = await save(path, body); setBusy(""); setNote(err ? { ok: false, text: err } : done ? { ok: true, text: done } : null); return !err; };
   return { busy, note, run };
 }
 export const Note = ({ r }: { r: Run }) => (r.note ? <p role={r.note.ok ? "status" : "alert"} className={`rounded-xl border px-3 py-2 text-[13px] font-semibold ${r.note.ok ? "border-good/40 bg-good/10" : "border-danger/40 bg-danger/5 text-danger"}`}>{r.note.text}</p> : null);

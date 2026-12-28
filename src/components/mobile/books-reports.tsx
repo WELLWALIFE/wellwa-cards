@@ -26,19 +26,20 @@ export function YearBar({ d, ui, set, busy }: { d: YearBase; ui: Ui; set: (v: { 
 function show(c: Cell, k: Column, hi: boolean): string {
   if (c === null) return ""; if (typeof c === "object") return S(c, hi); if (k.k === "money" && typeof c === "number") return c ? money(c) : "–"; if (k.k === "day") return dayOf(String(c), hi); return typeof c === "number" ? c.toLocaleString("en-IN") : c;
 }
-/** Any list of lib/books-report.ts. It is wider than a phone: the first column stays, the rest moves sideways. */
-export function ReportTable({ t, ui, keep }: { t: Report; ui: Ui; keep: string }) {
-  const { T, hi, amp } = ui, right = (k: Column) => k.k === "money" || k.k === "num", first = "sticky left-0 bg-surface";
-  if (t.rows.length < 2) return <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("Nothing here on this day.", "इस दिन यहाँ कुछ नहीं है।")}</p>;
+/** Any list of lib/books-report.ts. It is wider than a phone: the first column stays, the rest moves sideways. A line opens its account or
+ *  its page by the first words in it. `keep`: the days that go along to an account; `least`: with fewer lines there is nothing to show. */
+export function ReportTable({ t, ui, keep, least = 2 }: { t: Report; ui: Ui; keep: string; least?: number }) {
+  const { T, hi, amp, q } = ui, right = (k: Column) => k.k === "money" || k.k === "num", first = `sticky left-0 bg-surface ${(t.cols[0]?.w ?? 20) < 15 ? "min-w-20" : "min-w-32"}`;
+  if (t.rows.length < least) return <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("Nothing here on this day.", "इस दिन यहाँ कुछ नहीं है।")}</p>;
   return (
     <>
       <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
         <table className="w-full text-[13px]">
-          <thead><tr className="border-b border-border text-[12px] text-muted">{t.cols.map((c, i) => <th key={i} scope="col" className={`px-3 py-2 align-bottom font-semibold ${right(c) ? "min-w-24 text-right" : "text-left"} ${i ? "" : `${first} min-w-32`}`}>{S(c, hi)}</th>)}</tr></thead>
+          <thead><tr className="border-b border-border text-[12px] text-muted">{t.cols.map((c, i) => <th key={i} scope="col" className={`px-3 py-2 align-bottom font-semibold ${right(c) ? "min-w-24 text-right" : "text-left"} ${i ? "" : first}`}>{S(c, hi)}</th>)}</tr></thead>
           <tbody>
             {t.rows.map((r, n) => {
-              const bold = r.s === "head" || r.s === "sum" || r.s === "total", link = r.acc ? `${BOOKS}/ledger?acc=${encodeURIComponent(r.acc)}${r.party !== undefined ? `&party=${encodeURIComponent(r.party)}` : ""}${keep}${amp}` : "";
-              return <tr key={n} className={`border-b border-border last:border-0 ${bold ? "font-bold" : ""}`}>{t.cols.map((c, i) => <td key={i} className={`px-3 py-2 align-top ${right(c) ? "whitespace-nowrap text-right tabular-nums" : ""} ${i ? "" : first}`}>{i === 0 && link ? <Link href={link} className="text-brand-ink underline">{show(r.c[i] ?? null, c, hi)}</Link> : show(r.c[i] ?? null, c, hi)}</td>)}</tr>;
+              const bold = r.s === "head" || r.s === "sum" || r.s === "total", link = r.acc ? `${BOOKS}/ledger?acc=${encodeURIComponent(r.acc)}${r.party !== undefined ? `&party=${encodeURIComponent(r.party)}` : ""}${keep}${amp}` : r.href ? `${r.href}${r.href.includes("?") ? amp : q}` : "", at = link ? r.c.findIndex((c) => c !== null && c !== "") : -1;
+              return <tr key={n} className={`border-b border-border last:border-0 ${bold ? "font-bold" : ""}`}>{t.cols.map((c, i) => <td key={i} className={`px-3 py-2 align-top ${right(c) ? "whitespace-nowrap text-right tabular-nums" : ""} ${i ? "" : first}`}>{i === at ? <Link href={link} className="text-brand-ink underline">{show(r.c[i] ?? null, c, hi)}</Link> : show(r.c[i] ?? null, c, hi)}</td>)}</tr>;
             })}
           </tbody>
         </table>

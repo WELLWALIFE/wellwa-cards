@@ -74,7 +74,10 @@ test("a cheque with a date is money only on the day the bank passes it, and only
 test("settings: bank accounts, the first day, days of credit", async () => {
   const { post, get, sound } = open(), d = good(await get("", OWNER, RS)), r = good(await post({ action: "one", one: { kind: "bank", name: "TEST Bank 3", opening: 500000, data: { bank: "SBI", last: "1234" } } }, OWNER, RS)); bad(await post({ action: "one", one: { kind: "bank", name: "test bank 3", opening: 0, data: {} } }, OWNER, RS));
   good(await post({ action: "off", id: r.id }, OWNER, RS)); bad(await post({ action: "off", id: made.facts.setup.main }, OWNER, RS)); good(await post({ action: "begin", begin: "2026-04-01", entity: "prop", opening: [{ acc: "cash", p: 777700 }], prefs: d.prefs }, OWNER, RS)); assert.deepEqual(good(await get("", OWNER, RS)).opening.map((l) => [l.acc, l.p]), [["cash", 777700]]);
-  const s = good(await get("", OWNER, RD)).suppliers[0]; good(await post({ action: "days", party: s.party, name: s.name.en, days: 30 }, OWNER, RD)); assert.equal(good(await get("", OWNER, RD)).days[s.party], 30); await sound();
+  const s = good(await get("", OWNER, RD)).suppliers[0]; good(await post({ action: "days", party: s.party, name: s.name.en, days: 30 }, OWNER, RD)); assert.equal(good(await get("", OWNER, RD)).marks[s.party].days, 30);
+  // A micro enterprise by law: 15 days without an agreement, at most 45 with one; saving only the days leaves the mark alone.
+  const last = async () => good(await get("", OWNER, RD)).suppliers.find((x) => x.party === s.party), gap = (x) => (Date.parse(x.last) - Date.parse(x.since)) / 86_400_000; assert.equal(gap(await last()), 30); good(await post({ action: "days", party: s.party, name: s.name.en, days: 90, msme: "micro", udyam: "udyam-dl-00-0000001", trader: true }, OWNER, RD)); assert.equal(gap(await last()), 45);
+  good(await post({ action: "days", party: s.party, name: s.name.en, days: 0 }, OWNER, RD)); assert.equal(gap(await last()), 15); assert.deepEqual(good(await get("", OWNER, RD)).marks[s.party], { kind: "micro", no: "UDYAM-DL-00-0000001", trader: true, days: 0 }); await sound();
 });
 
 test("who may look, who may write", async () => {

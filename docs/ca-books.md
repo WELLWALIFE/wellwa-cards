@@ -38,8 +38,10 @@ a difference to be put right.
   journal. A customer's money is written on the open bills, a supplier's on the purchases, an expense into Expenses.
 - `/poster/mobile/books/bank` **Bank** (step 2, below).
 - `/poster/mobile/books/reports` **Reports** (step 3, below).
-- `/poster/mobile/books/dues` suppliers with open bills and days of credit, cheques with a date, salaries and loans.
+- `/poster/mobile/books/dues` suppliers with open bills, days of credit and the mark "micro or small enterprise" (then the law's 15 or at most 45 days count), cheques with a date,
+  salaries and loans.
 - `/poster/mobile/books/tds` **TDS** (step 5, below).
+- `/poster/mobile/books/year` **Year end** (step 6, below).
 - `/poster/mobile/books/ca` **CA** (step 4, below).
 - `/poster/mobile/books/setup` the first day, bank accounts, loans, machines, partners, own accounts, PAN.
 
@@ -87,7 +89,7 @@ One list; `?r=` opens one report, for a year (1 April to 31 March) and up to a d
 | Goods at the end | the item list counted back to the day: counted goods first in, first out, goods with an IMEI each at its own cost, without the GST taken as credit; or the value counted on 31 March |
 | Depreciation | per machine: income-tax rate on the value left, or the years of the Companies Act (`books-law.ts`); it is written on 31 March or on the day of sale, so a running year has none yet |
 | Loans within a year / later | from the plan of the EMIs; a loan without EMI as chosen in Settings ("within a year, or whenever they ask" / "later") |
-| Micro and small suppliers | from the mark on the supplier (comes with the year-end step) |
+| Micro and small suppliers | from the mark on the supplier (Dues → the supplier → "Micro or small enterprise?") |
 | Earnings per share | empty until the shares are entered (company step) |
 | Money the owner of a company took out | a short-term loan given by the company, never less capital: the CA has to look at it |
 
@@ -100,7 +102,8 @@ rest goes to the largest lines, never into the profit or the opening capital.
 
 The owner gives the CA a login on the page "Add staff" (`/poster/staff`) with the one tick "The CA's work" (the button here opens that form with the tick set),
 or the CA joins with the shop's code and gets the right "Books". Such a login sees all of the books and the papers behind them, and nothing else
-of the shop: no billing, no price list, no messages. It writes only three things: questions, journal entries marked "CA", ticks and locks.
+of the shop: no billing, no price list, no messages. It writes only four things: questions, journal entries marked "CA", ticks and locks, and
+the details of the year for the income tax (with the ticks on cash payments and on tax of the year before); each of them stands in the history.
 
 - **Questions**: on an entry (at its foot) or in general. Who has to answer next stands on the card; "Settled" closes it; a question of the CA is closed by
   the CA. The owner sees the number of open ones in the one line of Bills & accounts and on the Overview of the books.
@@ -114,7 +117,7 @@ of the shop: no billing, no price list, no messages. It writes only three things
 - **A month with a filed GST return** was closed for GST before, and stays so. It is not locked for the books by that alone (salary, rent and the bank come later than the
   return); the page says that it is filed and can be locked now. A lock closes it for GST too.
 - **File of the year**: one ZIP, written while it is sent: final accounts, every account, cash and bank books, day book, customers and suppliers one by one,
-  lists by age, goods, machines, GST month by month, bank lines with what each one is, registers of sales, purchases, expenses and salaries, the files for Tally,
+  lists by age, the four sheets of the year end, goods, machines, GST month by month, bank lines with what each one is, registers of sales, purchases, expenses and salaries, the files for Tally,
   months with their ticks, questions, history, the photos added to purchases and expenses, and the documents kept in the app. What could not be put in is
   named in `NOT IN HERE.txt`.
 - **What was changed**: ticks, locks, opened months, accounts and first-day balances that were changed, by whom and when.
@@ -152,6 +155,37 @@ salary slip, and says when tax has to be kept back. It deposits nothing and file
 | Interest | 1 % a month for keeping back late, 1.5 % a month for depositing late, every calendar month touched, on the tax cut down to whole hundreds |
 | Salary | the year's salary as it stands and will go on, new tax regime with the standard deduction, less what was kept back, by the months that are left |
 
+### Year end
+
+Five parts, one at a time (`?r=`), for a year of the books; each has PDF and Excel. The app files nothing and never says that something is audited.
+
+- **What does not agree**: sales, GST and credit of the books beside the GST page, month by month; with a GSTR-2B file every rupee of the difference has its reason (not entered,
+  not in the file yet, another month, another amount, no credit taken); months without a 2B file or without a filed GSTR-3B; each bank beside its statement; TDS and TCS of
+  others beside Form 168 (the figure is typed); what the TDS page, the overview and the final accounts still ask for. Every line leads to its place. What agrees is said too.
+- **Income tax**: from the profit in the books to the taxable income and the tax, line by line with the section: paid in cash above ₹10,000, dues to the State that are not paid, the
+  workers' PF paid late, micro and small suppliers paid late, expenses without TDS, fines, depreciation at the rates of the income tax by block, partners' interest and pay up to the
+  limit, losses of earlier years, other income. The other regime, and the presumptive scheme, stand beside it. Advance tax with its four dates, what is missing and the interest. While
+  the year runs it is an estimate: the figures so far go on in the same way, or the profit that the owner expects is typed. The owner or the CA ticks a cash payment that the CA lets pass, and a payment of
+  tax that belongs to the year before. Cash payments for which nobody wrote how they were paid stand at the end and are not counted.
+- **ITR figures**: which form it is and why; the balance sheet and the profit and loss by the items of that form, each item with the accounts behind it; the items of the short form
+  (ITR-4) when the presumptive scheme is chosen; the disallowed amounts of "Part A, Other information".
+- **Tax audit**: whether one is needed and by which rule (sales, share of cash, profit below the presumptive one), and every clause of the form (Form 26, Part D; for 2025-26 Form 3CD): found in
+  the books, nothing found, or for the CA and the owner to say. With its tables.
+- **Details**: what the books cannot know: kind of work, regime, presumptive scheme, other income, losses brought forward, amounts to add or take off, values of the last depreciation
+  chart, TDS by Form 168, tax paid outside the books, the day the return was filed. Typed once by the owner or the CA. It stays open after a lock, because the return comes later.
+
+| Figure | Where it comes from |
+|---|---|
+| Rates, slabs, limits, sections, dates, clauses, items of the forms | `books-law.ts` only, with the source and the day it was read |
+| Profit | the profit and loss of the books |
+| Paid in cash | entries that went out of "cash" for a cost, by person and day; GST that came back is not part of the cost |
+| Micro and small suppliers | bills open on 31 March past the law's day (15 days, or as agreed, at most 45), only of suppliers with the mark |
+| Expenses without TDS | rows of the TDS page that are still open after the last day of the return, 30 % of them |
+| Depreciation | blocks from the machines and furniture of the books; the value of 1 April typed from the last return goes first |
+| Advance tax paid | entries on "Advance income tax paid", and payments typed under Details |
+
+### Who may open them
+
 Who may open them: the owner; a CA login; a person of the shop with the rights "reports" and "cost price" may look; with "expenses" also write.
 
 ## Code
@@ -162,7 +196,8 @@ Who may open them: the owner; a CA login; a person of the shop with the rights "
 `books-file-server.ts`, `books-locks.ts`, `books-months.ts`, `books-ca.ts` (locks, what a month looks like, questions and history), `books-lock-server.ts` (the guard
 that the other pages of the shop ask), `books-ca-server.ts`, `books-paper-server.ts` (photos), `books-pack.ts`, `books-pack-server.ts`, `zip-stream.ts` (the file of the year), `books-setup.ts` (what may be saved), `sheet-read.ts` (CSV, XLS, XLSX and what banks call Excel), `books-bank-read.ts` (a
 statement's columns and lines), `books-bank.ts` (proposals, reconciliation), `books-bank-view.ts`, `books-bank-server.ts`, `books-view.ts` and `books-words.ts` (as the screens show it), `books-tds.ts` (whom TDS applies to, how much, rows, deposits, statements), `books-tds-dates.ts`, `books-tds-book.ts` (TDS in the
-double entry), `books-tds-file.ts` (Excel, PDF and the text file), `books-tds-view.ts`, `books-tds-server.ts`, `books-tax.ts` (income tax of a year), `books-law.ts` (**every
+double entry), `books-tds-file.ts` (Excel, PDF and the text file), `books-tds-view.ts`, `books-tds-server.ts`, `books-tax.ts` (income tax of a year), `books-tax-in.ts` (what is typed for a year), `books-disallow.ts`, `books-blocks.ts`, `books-turnover.ts`, `books-income.ts`, `books-advance.ts` (from the profit to
+the tax), `books-year-facts.ts` (everything of a year at once), `books-match.ts`, `books-itr.ts`, `books-audit.ts`, `books-year-view.ts`, `books-year-server.ts`, `books-law.ts` (**every
 rate, limit, form number and date of law, with its source**), `books-server.ts` and `books-money.ts` (database), `src/app/api/mobile/books/`.
 Tests: `src/lib/books*.test.mjs` on a made-up shop (`books-sample.mjs`) and a database in memory made from the migrations (`books-db.mjs`).
 
@@ -188,6 +223,10 @@ TDS: on whole made-up shops with a deduction on every payment watched the regist
 the books as they were; three taps at the same moment write one row, two on a deposit one challan; the same in a real Postgres. The text file was held against the published
 layout field by field.
 
+Year end: on made-up businesses of all five kinds the items of the return are the final accounts to the rupee, the GST of every month is the one of the GST page to the paisa, and
+every difference has its reason; taxes, instalments, interest, block values and limits were worked out by hand for the tests; the CA and the owner ticking at the same moment write once; the same in a
+real Postgres. The PDFs were printed with Chrome and looked at.
+
 **Not** tested: with a real shop's data or on the live site; the migration on the real database; **a real bank's own statement file** (none was
 at hand: the layouts are made after what banks are known to give).
 
@@ -202,6 +241,13 @@ The owner's CA has to look at: the line each account stands on, depreciation (th
 money taken out of a company, provisions that the app cannot know (gratuity, deferred tax, doubtful debts), and note 1.
 
 For TDS the CA has to look at the ten points under "Your details" → "What your CA should check"; the rates rest on the Act and the Rules, some readings on two private sources only.
+
+For the income tax the CA has to look at everything on "Year end" before a return is filed, above all: which account stands on which item of the form (the app's own reading; the forms for the
+income of 2026-27 are not out yet, so the item numbers are those of the forms for 2025-26); suppliers who only trade, for whom it is not settled whether the rule for micro and small enterprises holds;
+whether a low profit needs an audit in 2026-27 (the page puts it as a question); additional depreciation of makers, brought-forward losses and capital gains, which are only taken over as typed.
+
+For the owner: rule 46(8) wants books that are kept on a computer to be open in India at any time, with a daily copy on a server in India. The audit sheet therefore asks where the
+server of Shubhora and its daily copy stand. **This has to be answered by the owner once** (then it can be written into the sheet).
 
 Known limits of TDS: salaries are worked out with the new tax regime only; Form 138 of the last quarter has no text file (its layout is not published), only Excel; payments to people
 abroad are left to the CA (Form 144); goods sent back are not taken off the amount; the older cash summary of the shop still shows the whole expense when tax was kept back from it.

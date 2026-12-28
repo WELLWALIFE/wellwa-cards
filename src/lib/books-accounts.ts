@@ -116,6 +116,8 @@ export const nameKey = (v: unknown) => String(v ?? "").toLowerCase().replace(/[^
 export const sideOf = (accKey: string): PartySide | null => (accKey === "customers" ? "c" : accKey === "suppliers" ? "s" : accKey === "salary_pay" || accKey === "staff_adv" ? "e" : null);
 /** Bills without a name or number. */
 export const COUNTER = "counter";
+/** The page of one entry; from there it goes on to the paper, for those who may open it. */
+export const entryPage = (id: string) => `/poster/mobile/books/entry?id=${encodeURIComponent(id)}`;
 
 /* ---------------- entries ---------------- */
 

@@ -3,6 +3,7 @@
 import type { Say } from "@/lib/books-accounts";
 import { fyName } from "@/lib/books-assets";
 import { endOf, isMonthKey, monthSay } from "@/lib/books-locks";
+import { TAX_SAY } from "@/lib/books-tax-in";
 import type { About } from "@/lib/books-view";
 import { inr } from "@/lib/jewellery";
 
@@ -51,6 +52,12 @@ export function traceSay(t: Pick<TraceRow, "what" | "month" | "note" | "data">):
     case "place": return { title: say(`${t.note} put on another line of the statements`, `${t.note} को statement की दूसरी line पर रखा`), more: null };
     case "tdsFiled": return { title: say(`${t.note}, quarter ${d.q} of ${fyName(Number(d.y))}: marked as filed`, `${t.note}, ${fyName(Number(d.y))} का quarter ${d.q}: file हो चुका लिखा`), more: both([d.day, d.token].filter((x): x is string => typeof x === "string" && !!x).join(" · ")) };
     case "tdsOpen": return { title: say(`${t.note}, quarter ${d.q} of ${fyName(Number(d.y))}: mark “filed” taken away`, `${t.note}, ${fyName(Number(d.y))} का quarter ${d.q}: “file हुआ” का निशान हटाया`), more: null };
+    case "tax": {
+      const y = fyName(Number(d.year)), day = typeof d.day === "string" ? d.day : "", names = (Array.isArray(d.what) ? d.what : []).flatMap((k) => (Object.hasOwn(TAX_SAY, String(k)) ? [TAX_SAY[String(k) as keyof typeof TAX_SAY]] : []));
+      if (t.note === "free") return { title: d.on ? say(`Cash payment${day ? ` of ${day}` : ""} let pass for the income tax`, `${day ? `${day} का ` : ""}नक़द payment income tax के लिए मान लिया`) : say(`Cash payment${day ? ` of ${day}` : ""} not let pass any more`, `${day ? `${day} का ` : ""}नक़द payment मानना हटाया`), more: null };
+      if (t.note === "before") return { title: d.on ? say(`A payment of tax counted for the year before ${y}`, `Tax का एक payment ${y} से पिछले साल में गिना`) : say(`A payment of tax counted for ${y} again`, `Tax का एक payment फिर ${y} में गिना`), more: null };
+      return { title: say(`Income tax details of ${y} changed`, `${y} का income tax वाला ब्योरा बदला`), more: names.length ? say(names.map((n) => n.en).join(" · "), names.map((n) => n.hi).join(" · ")) : null };
+    }
     default: return { title: both(t.what) as Say, more: both(t.note) };
   }
 }

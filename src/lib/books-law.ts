@@ -162,3 +162,149 @@ export const SURCHARGE: Record<"new" | "old" | "firm" | "company" | "flat10", Sl
 export const CESS = 400;
 /** Taken off every salary. */
 export const STANDARD_OFF = { new: 75_000_00, old: 50_000_00 };
+
+/* ---------------- the year for the income tax: computation, advance tax, audit, returns ---------------- */
+// Two Acts. The financial year 2025-26 (assessment year 2026-27) stands under the Act of 1961, every year from 1 April 2026 under the Act
+// of 2025. The amounts, percentages and limits below are the same in both; where a rule or a number of a section differs, both stand here.
+export const YEAR_LAW = {
+  act: { title: "Income-tax Act, 2025 (30 of 2025), sections 29 to 41, 58, 62, 63, 74, 112, 121, 185 to 188, 206, 263, 403 to 428", url: "https://egazette.gov.in/WriteReadData/2025/265620.pdf", read: "2026-12-28", how: "official" },
+  finance: { title: "Finance Act, 2026 (4 of 2026): dates of the returns, MAT, the fee for a late audit report", url: "https://egazette.gov.in/WriteReadData/2026/271439.pdf", read: "2026-12-28", how: "official" },
+  rules: { title: "Income-tax Rules, 2026: rules 25, 26, 46 to 48, 269, Form 26, Appendix I", url: "https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-03/En-Notified-IT-Rules-2026-20-03-2026.pdf", read: "2026-12-28", how: "official" },
+  circular: { title: "CBDT Circular 07/2026 of 28 September 2026: later dates for accounts that must be audited", url: "https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-09/Circular-7-2026.pdf", read: "2026-12-28", how: "official" },
+  itr4: { title: "Form ITR-4 for the assessment year 2026-27 (Notification 45/2026)", url: "https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-04/Notification%20No.45_2026.pdf", read: "2026-12-28", how: "official" },
+  itr3: { title: "Form ITR-3 for the assessment year 2026-27 (Notification 47/2026)", url: "https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-04/Notification_No_47_2026.pdf", read: "2026-12-28", how: "official" },
+  itr5: { title: "Form ITR-5 for the assessment year 2026-27 (Notification 48/2026)", url: "https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-04/Notification%20No.48_2026.pdf", read: "2026-12-28", how: "official" },
+  itr6: { title: "Form ITR-6 for the assessment year 2026-27 (Notification 49/2026)", url: "https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-04/Notification%20No.49_2026.pdf", read: "2026-12-28", how: "official" },
+  business: { title: "ICAI, study material for the assessment year 2026-27: business income under the Act of 1961", url: "https://resource.cdn.icai.org/88213bos-aps2299-m1-ch3.pdf", read: "2026-12-28", how: "official" },
+  businessNew: { title: "ICAI, study material for the tax year 2026-27: business income under the Act of 2025", url: "https://resource.cdn.icai.org/93398bos-aps5909-ch3u3.pdf", read: "2026-12-28", how: "official" },
+  advance: { title: "ICAI, study material: advance tax and interest", url: "https://resource.cdn.icai.org/88894bos-aps2299-m3-ch13.pdf", read: "2026-12-28", how: "official" },
+  audit: { title: "ICAI, study material: tax audit and the clauses of Form 3CD", url: "https://resource.cdn.icai.org/88902bos-aps2299-m3-ch20.pdf", read: "2026-12-28", how: "official" },
+} satisfies Record<string, LawSource>;
+/** The first year under the Act of 2025. */
+export const NEW_ACT = 2026;
+/** Where a rule stands: [Act of 1961, Act of 2025]. */
+export const SEC = {
+  wear: ["32", "33"], cashCost: ["43(1)", "39(2)"], cash: ["40A(3)", "36(4)"], dues: ["43B", "37"], msme: ["43B(h)", "37(2)(g)"], notds: ["40(a)(ia)", "35(b)(i)"], partner: ["40(b)", "35(e)"], pf: ["36(1)(va)", "29(1)(e)"], fines: ["37(1)", "34"],
+  sold: ["50", "74"], loss: ["72", "112"], oldWear: ["32(2)", "33(11)"], presume: ["44AD", "58(2) Sl. 1"], prof: ["44ADA", "58(2) Sl. 3"], audit: ["44AB", "63"], loan: ["269SS", "185"], repaid: ["269T", "188"], receipt: ["269ST", "186"],
+  advance: ["208", "404"], late: ["234A", "423"], less: ["234B", "424"], part: ["234C", "425"], fee: ["234F", "428(a)"], mat: ["115JB", "206(1)"],
+} as const satisfies Record<string, readonly [string, string]>;
+export const secOf = (k: keyof typeof SEC, y: number): string => SEC[k][y >= NEW_ACT ? 1 : 0];
+
+/** Last days for the income of the financial year `y`. */
+export type ReturnDates = { /** a person without any business */ none: string; /** business, no audit */ plain: string; /** a company, and accounts that must be audited */ audit: string; /** the audit report */ report: string; belated: string; revised: string; /** a circular gave a later day than the Act */ moved: boolean };
+export function returnDates(y: number): ReturnDates {
+  const usual = { none: `${y + 1}-07-31`, plain: `${y + 1}-08-31`, audit: `${y + 1}-10-31`, report: `${y + 1}-09-30`, belated: `${y + 1}-12-31`, revised: `${y + 2}-03-31`, moved: false };
+  return y === 2025 ? { ...usual, audit: "2026-11-21", report: "2026-10-21", moved: true } : usual;
+}
+/** Advance tax: [month and day, so much of the year's tax by then, no interest when so much was there]. From this tax on, after TDS. */
+export const ADVANCE = { from: 10_000_00, steps: [["06-15", 1500, 1200], ["09-15", 4500, 3600], ["12-15", 7500, 7500], ["03-15", 10_000, 10_000]] as [string, number, number][], /** interest of a month or a part of it */ month: 100, /** months for a short instalment: the last one counts for one */ short: [3, 3, 3, 1], /** below this part of the tax there is interest from 1 April on */ enough: 9000, step: 100_00 };
+/** Fee for a return after its last day. */
+export const LATE_RETURN = { most: 5000_00, small: 1000_00, upTo: 5 * L };
+/** Presumptive income: turnover up to `limit`, or up to `more` when cash is at most `cashBp` of it. */
+export const PRESUME = { business: { limit: 200 * L, more: 300 * L, cashBp: 500, bank: 600, rest: 800 }, profession: { limit: 50 * L, more: 75 * L, cashBp: 500, bp: 5000 }, /** ITR-4 only up to this total income */ income: 50 * L };
+/** Tax audit: turnover above this; above `lowCash` only when cash is at most `cashBp` of all that came in and of all that went out. */
+export const TAX_AUDIT = { business: 100 * L, lowCash: 1000 * L, cashBp: 500, profession: 50 * L };
+/** Cash: an expense of MORE than this to one person in one day; a loan of this or MORE; money of this or MORE from one person. */
+export const CASH_LIMITS = { expense: 10_000_00, loan: 20_000_00, receipt: 2 * L };
+/** What a firm may take off for its working partners: interest, and pay by the book profit. */
+export const PARTNER_LIMITS = { interest: 1200, first: 6 * L, least: 3 * L, firstBp: 9000, restBp: 6000 };
+/** So much of an expense is not allowed when its TDS was not kept back or not paid in. */
+export const NO_TDS_BP = 3000;
+/** Days to pay a micro or small enterprise: without a written agreement, and at most with one. */
+export const MSME_DAYS = { none: 15, most: 45 };
+/** PF and ESI of a month are to be paid in by this day of the next month. */
+export const PF_DAY = 15;
+/** A business loss can be taken off for so many years. */
+export const LOSS_YEARS = 8;
+/** Minimum alternate tax of a company on its book profit; not in the 22 % and 15 % regimes. */
+export const matBp = (y: number) => (y >= NEW_ACT ? 1400 : 1500);
+/** The year whose turnover decides whether a company pays 25 %, and up to how much. */
+export const COMPANY_25 = { upTo: 40_000 * L, base: (y: number) => y - 2 };
+/** Old regime: so much of a loss from a let or mortgaged house comes off other income; in the new regime nothing. */
+export const HOUSE_LOSS = 2 * L;
+/** An LLP has its accounts audited under its own Act when one of these is passed (Rule 24 of the LLP Rules, 2009, as the ICAI's guidance note quotes it). */
+export const LLP_AUDIT = { sales: 40 * L, contribution: 25 * L };
+
+/* ---------------- the data sheet of the tax audit ---------------- */
+
+/** The clauses of the tax audit: `no` = [Form 3CD, for years until 2025-26; Form 26, from 2026-27 on], both from the official texts (YEAR_LAW
+ *  audit and rules). Which old clause belongs to which new one is set beside each other by content; there is no official table of it.
+ *  `ca`: the books do not know it, the CA or the owner has to say it. `only`: for a firm, an LLP or a company. */
+export type AuditClause = { k: string; no: readonly [string, string]; en: string; hi: string; ca?: true; only?: "firm" | "company" };
+export const AUDIT_CLAUSES: readonly AuditClause[] = [
+  { k: "numbers", no: ["4", "52(a)"], en: "GST and other registration numbers", hi: "GST और बाक़ी registration नंबर" },
+  { k: "need", no: ["8", "9"], en: "The rule under which the accounts are audited", hi: "किस नियम से audit हो रहा है" },
+  { k: "regime", no: ["8a", "10"], en: "Special tax regime chosen", hi: "कौन सी tax व्यवस्था चुनी है" },
+  { k: "partners", no: ["9", "11"], en: "Partners and their shares of the profit", hi: "Partners और मुनाफ़े में उनका हिस्सा", only: "firm" },
+  { k: "business", no: ["10", "12"], en: "Kind of business with its code, and any change of it", hi: "कारोबार क्या है, उसका code, और बदला हो तो क्या", ca: true },
+  { k: "ratios", no: ["40", "12"], en: "Turnover and ratios beside last year", hi: "बिक्री और ratio, पिछले साल के साथ" },
+  { k: "books", no: ["11", "13, 14"], en: "Books that are kept, where and with which software", hi: "कौन सी किताबें, कहाँ और किस software में" },
+  { k: "method", no: ["13", "15"], en: "Method of accounting", hi: "हिसाब रखने का तरीक़ा" },
+  { k: "stock", no: ["14", "16"], en: "How the goods at the end of the year are valued", hi: "साल के आख़िर के माल की क़ीमत कैसे लगाई" },
+  { k: "icds", no: ["13", "17, 18"], en: "Adjustments by the income computation standards (ICDS)", hi: "ICDS के हिसाब से बदलाव", ca: true },
+  { k: "fixed", no: ["12", "19"], en: "Profits in the accounts that are taxed at a fixed rate", hi: "हिसाब में वह मुनाफ़ा जिस पर तय दर से tax है", ca: true },
+  { k: "extra", no: ["16", "20, 21"], en: "Income that is not in the profit and loss account", hi: "कमाई जो profit and loss में नहीं आई", ca: true },
+  { k: "turned", no: ["15", "22"], en: "A machine or building turned into goods for sale", hi: "मशीन या building जो बेचने के माल में बदली", ca: true },
+  { k: "land", no: ["17", "23"], en: "Land or a building sold below its stamp duty value", hi: "ज़मीन या building जो stamp value से कम में बेची", ca: true },
+  { k: "wear", no: ["18", "36"], en: "Depreciation, block by block", hi: "घिसावट, block के हिसाब से" },
+  { k: "special", no: ["19", "34"], en: "Special deductions (new workers, preliminary expenses and others)", hi: "ख़ास छूटें (नए staff, शुरुआती ख़र्चे वग़ैरह)", ca: true },
+  { k: "provisions", no: ["20(a), 21(e) to (i)", "27(a)"], en: "Bonus paid as profit, gratuity, contingent liabilities", hi: "मुनाफ़े की जगह दिया bonus, gratuity, जो देना पक्का नहीं", ca: true },
+  { k: "pf", no: ["20(b)", "27(b)"], en: "The workers' part of PF and ESI, month by month", hi: "Staff के हिस्से का PF और ESI, महीने के हिसाब से" },
+  { k: "personal", no: ["21(a)", "27(c)"], en: "Capital and personal expenses, clubs, political advertising, CSR", hi: "पूँजी के और निजी ख़र्चे, club, राजनीतिक प्रचार, CSR", ca: true },
+  { k: "fines", no: ["21(a)", "28"], en: "Late fees, penalties and fines", hi: "Late fee, penalty और जुर्माना" },
+  { k: "notds", no: ["21(b)", "51"], en: "Expenses without TDS", hi: "बिना TDS वाले ख़र्चे" },
+  { k: "pay", no: ["21(c)", "27(d)"], en: "Interest and salary to partners above the limit", hi: "Partners का ब्याज और तनख़्वाह जो limit से ऊपर है", only: "firm" },
+  { k: "cash", no: ["21(d)", "30, 31"], en: "Expenses paid in cash, more than ₹10,000 to one person in a day", hi: "नक़द में दिए ख़र्चे, एक दिन में एक को ₹10,000 से ज़्यादा" },
+  { k: "exempt", no: ["21(h)", "26"], en: "Expenses for income that is free of tax", hi: "Tax से मुक्त कमाई पर हुआ ख़र्च", ca: true },
+  { k: "small", no: ["22", "33"], en: "Micro and small suppliers", hi: "Micro और small सप्लायर" },
+  { k: "relatives", no: ["23", "29"], en: "Payments to relatives and connected persons", hi: "रिश्तेदारों और जुड़े लोगों को दिया पैसा", ca: true },
+  { k: "credit", no: ["27(a)", "–"], en: "GST credit: at the start, received, used, left", hi: "GST credit: शुरू में, मिला, इस्तेमाल हुआ, बचा" },
+  { k: "dues", no: ["26", "32"], en: "PF, ESI, GST, TDS and TCS that stood unpaid on 31 March", hi: "PF, ESI, GST, TDS और TCS जो 31 मार्च को बाक़ी थे" },
+  { k: "earlier", no: ["27(b)", "35"], en: "Income or expenses of an earlier year", hi: "पहले के साल की कमाई या ख़र्चा" },
+  { k: "gifts", no: ["29A, 29B", "44"], en: "Money or things received without a price", hi: "बिना क़ीमत दिए मिला पैसा या चीज़", ca: true },
+  { k: "hundi", no: ["30", "24, 25"], en: "Loans on hundi", hi: "Hundi पर लिया उधार", ca: true },
+  { k: "abroad", no: ["30A to 30C, 43", "40 to 43"], en: "Dealings with companies of the group abroad", hi: "विदेश की जुड़ी company से लेन-देन", ca: true },
+  { k: "loans", no: ["31(a) to (e)", "45(a), (d)"], en: "Loans and deposits taken and paid back", hi: "लिए और लौटाए loan और deposit" },
+  { k: "receipts", no: ["31(ba) to (bd)", "45(b), (c)"], en: "₹2,00,000 or more received in cash", hi: "नक़द में मिले ₹2,00,000 या ज़्यादा" },
+  { k: "losses", no: ["32", "37"], en: "Losses and depreciation of earlier years", hi: "पिछले सालों का नुक़सान और घिसावट" },
+  { k: "deductions", no: ["33", "38"], en: "Deductions such as 80C and 80G", hi: "80C, 80G जैसी छूट", ca: true },
+  { k: "tds", no: ["34", "49, 50"], en: "TDS and TCS: numbers, amounts, statements, interest", hi: "TDS और TCS: नंबर, रक़म, statement, ब्याज" },
+  { k: "goods", no: ["35", "53"], en: "Quantities of the goods", hi: "माल की गिनती" },
+  { k: "dividend", no: ["36A", "48"], en: "Loans to a shareholder that count as dividend", hi: "Shareholder को दिया loan जो dividend माना जाता है", ca: true, only: "company" },
+  { k: "mat", no: ["–", "39"], en: "Credit for minimum tax (MAT)", hi: "MAT का credit", ca: true, only: "company" },
+  { k: "shares", no: ["–", "47"], en: "Shares that are not quoted", hi: "Share जो बाज़ार में नहीं बिकते", ca: true, only: "company" },
+  { k: "audits", no: ["37 to 39", "12"], en: "Cost audit and other audits", hi: "Cost audit और दूसरे audit", ca: true },
+  { k: "demand", no: ["41", "–"], en: "Demands and refunds under other tax laws", hi: "दूसरे tax क़ानूनों की माँग या refund", ca: true },
+  { k: "forms", no: ["42", "46"], en: "Statements for large cash dealings and buyers without PAN", hi: "बड़े नक़द लेन-देन और बिना PAN वाले ग्राहकों के statement", ca: true },
+  { k: "split", no: ["44", "52(b)"], en: "Expenses split by the supplier's GST registration", hi: "ख़र्चे, सप्लायर के GST registration के हिसाब से" },
+];
+
+/* ---------------- items of the return forms ---------------- */
+
+export type ItrForm = "ITR-3" | "ITR-4" | "ITR-5" | "ITR-6";
+/** Trading account and profit and loss: the number of an item in [ITR-3, ITR-5, ITR-6] of the assessment year 2026-27 (YEAR_LAW itr3, itr5,
+ *  itr6). Which account of the books goes to which item is this app's reading (lib/books-itr.ts), for the CA to check once. */
+export const ITR_PL = {
+  goods: { no: ["4A(i)", "4A(i)", "4A(i)"], en: "Sale of goods, without GST", hi: "माल की बिक्री, बिना GST" }, services: { no: ["4A(ii)", "4A(ii)", "4A(ii)"], en: "Sale of services", hi: "Service की बिक्री" }, operating: { no: ["4A(iii)", "4A(iii)", "4A(iii)"], en: "Other operating income", hi: "कारोबार की दूसरी कमाई" },
+  close: { no: ["5", "5", "5"], en: "Closing stock", hi: "आख़िर का माल" }, open: { no: ["7", "7", "7"], en: "Opening stock", hi: "शुरू का माल" }, purchases: { no: ["8", "8", "8"], en: "Purchases, less what went back", hi: "ख़रीद, लौटाया हुआ घटाकर" },
+  inward: { no: ["9(i)", "9(i)", "9(i)"], en: "Carriage inward", hi: "ख़रीद का भाड़ा" }, direct: { no: ["9(iii)", "9(iii)", "9(iii)"], en: "Other direct expenses", hi: "दूसरे सीधे ख़र्चे" }, taxes: { no: ["10", "10", "10"], en: "GST on purchases that does not come back", hi: "ख़रीद का GST जो वापस नहीं मिलता" }, gross: { no: ["12", "12", "12"], en: "Gross profit", hi: "Gross profit" },
+  commissionIn: { no: ["14(ii)", "14(ii)", "14(ii)"], en: "Commission received", hi: "मिला हुआ commission" }, interestIn: { no: ["14(iv)", "14(iv)", "14(iv)"], en: "Interest received", hi: "मिला हुआ ब्याज" }, assetGain: { no: ["14(v)", "14(v)", "14(v)"], en: "Profit on fixed assets sold", hi: "बेची गई मशीन, गाड़ी का फ़ायदा" }, otherIn: { no: ["14(xi)", "14(xi)", "14(xi)"], en: "Any other income", hi: "कोई और कमाई" }, credits: { no: ["15", "15", "15"], en: "Total of gross profit and other income", hi: "Gross profit और दूसरी कमाई का जोड़" },
+  outward: { no: ["16", "16", "16"], en: "Freight outward", hi: "भेजने का भाड़ा" }, power: { no: ["18", "18", "18"], en: "Power and fuel", hi: "बिजली और fuel" }, rents: { no: ["19", "19", "19"], en: "Rents", hi: "किराया" }, repairs: { no: ["20, 21", "20, 21", "20, 21"], en: "Repairs: building in 20, machinery in 21", hi: "मरम्मत: building की 20 में, मशीन की 21 में" },
+  wages: { no: ["22(i)", "22(i)", "22(i)"], en: "Salaries and wages", hi: "तनख़्वाह और मज़दूरी" }, pf: { no: ["22(vii)", "22(vii)", "22(vii)"], en: "Contribution to provident fund", hi: "PF में दुकान का हिस्सा" }, staff: { no: ["22(x)", "22(x)", "22(x)"], en: "Other benefits to employees", hi: "Staff को दूसरे फ़ायदे" }, insurance: { no: ["23(iv)", "23(iv)", "23(iv)"], en: "Other insurance (factory, shop, car)", hi: "बीमा (दुकान, गाड़ी वग़ैरह)" }, welfare: { no: ["24", "24", "24"], en: "Staff welfare", hi: "चाय-नाश्ता, staff का ख़र्च" },
+  ads: { no: ["29", "29", "29"], en: "Advertisement", hi: "प्रचार" }, commission: { no: ["30(ii)", "30(ii)", "30(ii)"], en: "Commission paid", hi: "दिया हुआ commission" }, fees: { no: ["32(ii)", "32(ii)", "32(ii)"], en: "Professional and technical fees", hi: "Professional fees" }, travel: { no: ["34", "34", "34"], en: "Travelling", hi: "आना-जाना" }, phone: { no: ["37", "37", "37"], en: "Telephone", hi: "फ़ोन और internet" }, rates: { no: ["44(ix)", "44(ix)", "44(ix)"], en: "Rates and taxes: any other", hi: "Licence, सरकारी fee" }, audit: { no: ["45", "45", "45"], en: "Audit fee", hi: "Audit fee" },
+  partnerPay: { no: ["–", "46", "–"], en: "Salary to partners", hi: "Partners की तनख़्वाह" }, other: { no: ["46", "47", "46"], en: "Other expenses", hi: "बाक़ी ख़र्चे" }, badDebts: { no: ["47", "48", "47"], en: "Bad debts", hi: "डूबा हुआ पैसा" }, before: { no: ["50", "51", "50"], en: "Profit before interest, depreciation and tax", hi: "ब्याज, घिसावट और tax से पहले का मुनाफ़ा" },
+  interest: { no: ["51(ii)", "52(ii)", "51(ii)"], en: "Interest paid", hi: "दिया हुआ ब्याज" }, wear: { no: ["52", "53", "52"], en: "Depreciation", hi: "घिसावट" }, net: { no: ["53", "54", "53"], en: "Net profit before tax", hi: "Tax से पहले का मुनाफ़ा" }, tax: { no: ["54", "55", "54"], en: "Provision for current tax", hi: "इस साल के tax का provision" }, after: { no: ["56", "57", "56"], en: "Profit after tax", hi: "Tax के बाद का मुनाफ़ा" },
+} as const satisfies Record<string, { no: readonly [string, string, string]; en: string; hi: string }>;
+/** Balance sheet: the number of an item in [ITR-3, ITR-4, ITR-5, ITR-6]; `side`: in ITR-3 and ITR-5 what is owed in the short run (`minus`)
+ *  comes off the money and goods instead of standing among the sources. */
+export const ITR_BS = {
+  capital: { side: "from", no: ["1a", "E11", "A-1A", "I-1A(ii)"], en: "Capital", hi: "पूँजी" }, reserves: { side: "from", no: ["1b", "E11", "A-1B", "I-1B"], en: "Reserves and surplus", hi: "Reserves और surplus" }, loans: { side: "from", no: ["2", "E12, E13", "A-2", "I-3A, I-4A"], en: "Loans: secured or not, from a bank or others", hi: "Loan: secured या नहीं, bank का या किसी और का" }, deferred: { side: "from", no: ["3", "E16", "A-3", "I-3B"], en: "Deferred tax liability", hi: "Deferred tax (देना)" }, advances: { side: "from", no: ["4", "E14", "A-4", "I-4C"], en: "Advances from customers and others", hi: "ग्राहकों के advance" },
+  creditors: { side: "minus", no: ["3d(i)A", "E15", "B-3D(i)A", "I-4B"], en: "Sundry creditors", hi: "सप्लायर को देना" }, owed: { side: "minus", no: ["3d(ii)C", "E16", "B-3D(i)F", "I-4C(x)"], en: "Other amounts to pay", hi: "बाक़ी देना" }, taxProv: { side: "minus", no: ["3d(ii)A", "E16", "B-3D(ii)A", "I-4D(ii)"], en: "Provision for income tax", hi: "Income tax का provision" }, prov: { side: "minus", no: ["3d(ii)C", "E16", "B-3D(ii)C", "I-3D, I-4D(v)"], en: "Other provisions", hi: "दूसरे provision" },
+  fixed: { side: "has", no: ["1a to 1c", "E18", "B-1A to 1C", "II-1A(i), (ii)"], en: "Fixed assets, after depreciation", hi: "मशीन, furniture, गाड़ी वग़ैरह, घिसावट के बाद" }, building: { side: "has", no: ["1d", "E18", "B-1D", "II-1A(iii)"], en: "Capital work in progress", hi: "जो अभी बन रहा है" }, investLong: { side: "has", no: ["2a", "E18a", "B-2A", "II-1B"], en: "Long-term investments", hi: "लंबे समय के निवेश" }, investShort: { side: "has", no: ["2b", "E18a", "B-2B", "II-2A"], en: "Short-term investments", hi: "एक साल के अंदर के निवेश" },
+  stock: { side: "has", no: ["3a(i)D", "E19", "B-3A(i)D", "II-2B(iv)"], en: "Stock of goods", hi: "माल का stock" }, debtors: { side: "has", no: ["3a(ii)", "E20", "B-3A(ii)", "II-2C"], en: "Sundry debtors", hi: "ग्राहकों से लेना" }, bank: { side: "has", no: ["3a(iii)B", "E21", "B-3A(iii)A", "II-2D(i)"], en: "Balance with banks", hi: "Bank में" }, cash: { side: "has", no: ["3a(iii)A", "E22", "B-3A(iii)B", "II-2D(iii)"], en: "Cash in hand", hi: "हाथ में नक़द" }, otherNow: { side: "has", no: ["3a(iv)", "E24", "B-3A(iv)", "II-2F"], en: "Other current assets", hi: "बाक़ी आने वाला पैसा" },
+  given: { side: "has", no: ["3b(i)", "E23", "B-3B(i)", "II-2E(ii)"], en: "Advances and loans given", hi: "दिए हुए advance और उधार" }, deposits: { side: "has", no: ["3b(ii)", "E23", "B-3B(ii)", "II-1D"], en: "Deposits given", hi: "दिए हुए deposit" }, taxes: { side: "has", no: ["3b(iii)", "E24", "B-3B(iii)", "II-2E(ii)"], en: "Balance with the tax authorities: GST credit, TDS, advance tax", hi: "सरकार के पास जमा: GST credit, TDS, advance tax" }, deferredHas: { side: "has", no: ["4b", "E24", "B-4B", "II-1C"], en: "Deferred tax asset", hi: "Deferred tax (लेना)" },
+} as const satisfies Record<string, { side: "from" | "minus" | "has"; no: readonly [string, string, string, string]; en: string; hi: string }>;
+/** Schedule BP of ITR-4: turnover by the way the money came, the income on it, GST; and the items that may not be left empty. */
+export const ITR4 = { bank: "E1a", cash: "E1b", rest: "E1c", six: "E2a", eight: "E2b", income: "E2c", prof: "E3", profIncome: "E4", gstin: "E9", outward: "E10", from: "E17", has: "E25", must: ["creditors", "stock", "debtors", "bank", "cash"] } as const;
+/** Part A "Other information" of ITR-3, ITR-5 and ITR-6: which item asks for what was not allowed. */
+export const ITR_OI = { notds: "8", partner: "8", cash: "9", dues: "10, 11", credit: "12", earlier: "15", small: "17" } as const;

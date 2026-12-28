@@ -112,6 +112,13 @@ const HELP: Record<string, Help> = {
     ["After every quarter your CA files a statement. “Quarters” has its figures as Excel, PDF and a text file.", "हर quarter के बाद CA एक statement file करते हैं। “Quarter” में उसके आँकड़े Excel, PDF और text file में हैं।"],
     ["The app neither deposits nor files anything. Let your CA check the rates.", "App ख़ुद न जमा करता है, न file। Rate अपने CA से जँचवाएँ।"],
   ] },
+  booksYear: { en: "Year end: income tax and audit", hi: "साल का अंत: income tax और audit", steps: [
+    ["Start with “What does not agree”: books against GST, bank and TDS. A tap opens the place where it is put right.", "पहले “क्या मेल नहीं खाता” देखें: किताबें बनाम GST, bank और TDS। दबाने पर वही जगह खुलती है जहाँ ठीक करना है।"],
+    ["“Details” asks what the books cannot know: other income, last year's loss, new or old regime.", "“ब्योरा” वह पूछता है जो किताबों में नहीं होता: दूसरी कमाई, पिछला नुक़सान, नई या पुरानी व्यवस्था।"],
+    ["“Income tax” shows how the profit becomes the taxable income, the tax on it, and how much advance tax is due by which day.", "“Income tax” दिखाता है कि मुनाफ़े से tax वाली कमाई कैसे बनी, उस पर कितना tax है, और किस तारीख़ तक कितना advance tax भरना है।"],
+    ["“ITR figures” and “Tax audit” are for your CA, as PDF and Excel too.", "“ITR के आँकड़े” और “Tax audit” आपके CA के लिए हैं, PDF और Excel में भी।"],
+    ["The app files nothing. The CA checks, corrects, files and signs.", "App कुछ file नहीं करता। जाँचना, सुधारना, भरना और sign करना CA का काम है।"],
+  ] },
   booksSetup: { en: "Settings of the books", hi: "बही-खाता की settings", steps: [
     ["Choose the first day, mostly 1 April, and write the cash and bank balance of that day.", "पहला दिन चुनें, ज़्यादातर 1 अप्रैल, और उस दिन का नक़द और bank balance लिखें।"],
     ["What customers owed and what you owed suppliers comes from your bills by itself.", "ग्राहकों से लेना और सप्लायर को देना आपके बिलों से अपने आप आता है।"],
