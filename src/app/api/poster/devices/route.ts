@@ -45,6 +45,6 @@ export async function DELETE(request: Request) {
   const token = cleanToken(b.token);
   if (!token) return NextResponse.json({ error: "Bad token." }, { status: 400 });
   // RLS: only my own row can go.
-  await restAsUser(me.token, `poster_devices?token=eq.${encodeURIComponent(token)}&user_id=eq.${me.id}`, { method: "DELETE" });
-  return NextResponse.json({ ok: true });
+  const r = await restAsUser(me.token, `poster_devices?token=eq.${encodeURIComponent(token)}&user_id=eq.${me.id}`, { method: "DELETE" });
+  return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Could not remove the device." }, { status: 500 });
 }

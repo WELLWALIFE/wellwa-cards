@@ -4,6 +4,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, forgetApi } from "@/lib/poster-client";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
+import { logOutHere } from "@/lib/push-here";
 import type { StaffTask } from "@/lib/staff";
 
 export type StaffInfo = { userId: string; ownerId: string; name: string; designation: string; phone: string; tasks: StaffTask[]; mustChange: boolean; business: string; paid: boolean; credits: number };
@@ -41,7 +42,7 @@ export function useStaffInfo(): StaffInfo | "off" | null {
 }
 /** Sign this phone out and leave nothing of the business behind. */
 export async function staffLogout() {
-  try { await getBrowserSupabase()?.auth.signOut({ scope: "local" }); } catch { /* already out */ }
+  await logOutHere("local");
   forgetStaffHere();
   window.location.replace("/login?staff=1");
 }

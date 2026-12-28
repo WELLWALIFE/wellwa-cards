@@ -6,12 +6,13 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ImagePlus, LoaderCircle, X } from "lucide-react";
 import { api, uploadImage } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
+import { ownKey } from "@/lib/local-reset";
 
 export type BrandChoice = { name: string; logo: string };
 type Saved = { name?: string; logo?: string; useLogo?: boolean; uploads?: string[]; custom?: string[] };
-const KEY = "reel.identity";
-const read = (): Saved => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } };
-const save = (x: Saved) => { try { localStorage.setItem(KEY, JSON.stringify({ ...read(), ...x })); } catch { /* private window */ } };
+const KEY = "reel.identity";     // kept for each login
+const read = (): Saved => { try { return JSON.parse(localStorage.getItem(ownKey(KEY)) || "{}"); } catch { return {}; } };
+const save = (x: Saved) => { try { localStorage.setItem(ownKey(KEY), JSON.stringify({ ...read(), ...x })); } catch { /* private window */ } };
 
 export function BrandPick({ hi, firm, brands, phone, onChange, corner = true }: { hi: boolean; firm: string; brands: string[]; phone: string; onChange: (c: BrandChoice) => void; corner?: boolean }) {
   const [logos, setLogos] = useState<{ url: string; label: string }[]>([]);

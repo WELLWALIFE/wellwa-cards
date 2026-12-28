@@ -1,17 +1,15 @@
 "use client";
 
-// One logout for everything: the app session, and the Business (partner panel) session on this same browser.
+// One logout for everything: the app session, this phone's notifications, and the Business (partner panel) session on this same browser.
 // Linked from the panel's own Log out and from the Me page.
 import { useEffect } from "react";
 import { LoaderCircle } from "lucide-react";
-import { getBrowserSupabase } from "@/lib/supabase/browser";
-import { endPartnerSession } from "@/lib/logout";
+import { logOutHere } from "@/lib/push-here";
 
 export default function LogoutPage() {
   useEffect(() => {
     (async () => {
-      try { await getBrowserSupabase()?.auth.signOut(); } catch { /* already out */ }
-      await endPartnerSession();
+      await logOutHere();
       window.location.replace("/login");
     })();
   }, []);

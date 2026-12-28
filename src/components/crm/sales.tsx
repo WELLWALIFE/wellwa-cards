@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LoaderCircle, Plus, Trash2, FileText, Send, Check, Users, Contact, Trophy, IndianRupee } from "lucide-react";
 import { api } from "@/lib/poster-client";
+import { ownKey } from "@/lib/local-reset";
 import { useShell, inputCls, Chip, BottomSheet, Avatar, StagePill, fmtDay, ago, type LeadPro } from "@/components/crm/shared";
 import { LINE } from "@/components/crm/settings-parts";
 
@@ -69,8 +70,8 @@ export function SaleSheet({ leadId, onClose, onSaved }: { leadId: string; onClos
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   /** Months between services (filter change, AMC visit); 0 = no reminder. Remembered on this phone for the next sale. */
-  const [service, setService] = useState<number>(() => { try { return Number(localStorage.getItem("akp-crm-service-months") || 0) || 0; } catch { return 0; } });
-  const pickService = (n: number) => { setService(n); try { localStorage.setItem("akp-crm-service-months", String(n)); } catch { /* ignore */ } };
+  const [service, setService] = useState<number>(() => { try { return Number(localStorage.getItem(ownKey("akp-crm-service-months")) || 0) || 0; } catch { return 0; } });
+  const pickService = (n: number) => { setService(n); try { localStorage.setItem(ownKey("akp-crm-service-months"), String(n)); } catch { /* ignore */ } };
   const sum = items.length ? total(items) : toPaise(amount);
   async function save() {
     if (sum <= 0 || busy) return; setBusy(true); setErr("");

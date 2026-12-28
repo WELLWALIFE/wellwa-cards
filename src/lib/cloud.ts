@@ -5,6 +5,7 @@ import { SITE_HOST } from "@/lib/site-url";
 // Every function is null-safe: without Supabase env vars the app stays in demo mode.
 
 import { getBrowserSupabase } from "./supabase/browser";
+import { logOutHere } from "./push-here";
 import { attribution } from "./track";
 import type { Card } from "./types";
 import { safeColor } from "./looks";
@@ -36,10 +37,7 @@ export async function getSessionUser(): Promise<{ id: string; email: string; nam
   return { id: data.user.id, email: data.user.email ?? "", name };
 }
 
-export async function signOut(): Promise<void> {
-  const sb = getBrowserSupabase();
-  if (sb) await sb.auth.signOut();
-}
+export const signOut = (): Promise<void> => logOutHere();
 
 /* ---------------- publish ---------------- */
 

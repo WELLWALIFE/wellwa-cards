@@ -14,11 +14,12 @@ import { useWorkspace } from "@/components/orders/orders-common";
 import { toCsv } from "@/lib/jewellery-reports";
 import { cleanCode, itemMatches, itemTitle, type ItemRow } from "@/lib/mobile";
 import { MsHelp } from "@/components/mobile/page-help";
+import { shopKey } from "@/lib/local-reset";
 
 type Item = ItemRow & { stock: number };
 type Unit = { imei1: string; item_id: string };
 type Kept = { counts: Record<string, number>; imeis: string[]; unknown: string[]; at: number };
-const KEY = (ws: string | null) => `ms.stocktake.${ws || "me"}`;
+const KEY = (ws: string | null) => (ws ? `ms.stocktake.${ws}` : shopKey("ms.stocktake.me"));
 const EMPTY: Kept = { counts: {}, imeis: [], unknown: [], at: 0 };
 
 export default function StockTake() {

@@ -30,8 +30,10 @@ export async function DELETE(request: Request) {
   if (!session) return NextResponse.json({ error: "Please log in." }, { status: 401 });
   const b = (await request.json().catch(() => ({}))) as { endpoint?: string };
   if (!b.endpoint) return NextResponse.json({ error: "endpoint required" }, { status: 400 });
-  await fetch(`${SUPA_URL}/rest/v1/push_subscriptions?endpoint=eq.${encodeURIComponent(b.endpoint)}&user_id=eq.${session.user.id}`, {
-    method: "DELETE", headers: serviceHeaders(),
+  // `removed`: 0 when this browser's notifications were another login's (a shared phone).
+  const r = await fetch(`${SUPA_URL}/rest/v1/push_subscriptions?endpoint=eq.${encodeURIComponent(b.endpoint)}&user_id=eq.${session.user.id}&select=endpoint`, {
+    method: "DELETE", headers: { ...serviceHeaders(), Prefer: "return=representation" },
   });
-  return NextResponse.json({ ok: true });
+  if (!r.ok) return NextResponse.json({ error: "could not remove" }, { status: 500 });
+  return NextResponse.json({ ok: true, removed: ((await r.json().catch(() => [])) as unknown[]).length });
 }

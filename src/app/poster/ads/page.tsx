@@ -15,6 +15,7 @@ import { HelpTip } from "@/components/poster/field-help";
 import { HELP_ADS } from "@/lib/help-texts";
 import { goBack } from "@/lib/nav-back";
 import { usePlan } from "@/lib/plan";
+import { ownKey } from "@/lib/local-reset";
 import { AccountPic } from "@/components/poster/social-connect";
 import { AD_BUDGET, GOALS, ALL_GOALS, LEADS_GOAL, roughResults, adStateOf, AD_STATE_TEXT, friendlyAdError, costPer, NEW_AD_ACCOUNT_URL, managerUrl } from "@/lib/ads-shared";
 import type { AdGoal, AdTargeting, AdAccountInfo, CampaignRow, CampaignLive } from "@/lib/ads-server";
@@ -39,7 +40,7 @@ const plusDays = (n: number) => new Date(Date.now() + n * 86400_000).toLocaleDat
 const extendedEnd = (end: string | null | undefined, extra: number) => { const now = new Date().getTime(); const cur = end ? Date.parse(end) : NaN; return dayText(new Date(Math.max(Number.isFinite(cur) ? cur : now, now) + extra * 86400_000).toISOString()); };
 const dayText = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) : "");
 
-const AD_DRAFT_KEY = "shubhora.adDraft.v1";
+const AD_DRAFT = "shubhora.adDraft.v1";
 type AdDraft = { at: number; step: number; creative: Creative; productId: string; goal: AdGoal; targeting: AdTargeting; placements: "auto" | "feeds" | "stories"; daily: number; days: number; startDate: string; copy: { primaryText: string; headline: string; description: string }; link: string; offer: string };
 
 export default function AdsPage() {
@@ -62,6 +63,7 @@ export default function AdsPage() {
   const [daily, setDaily] = useState<number>(AD_BUDGET.defaultDaily);
   const [days, setDays] = useState(5);
   const [startDate, setStartDate] = useState("");          // "" = as soon as it is switched on; else YYYY-MM-DD (10:00 IST)
+  const draftKey = useRef("");                             // where this login's half-made ad stands on this phone (another login has its own)
   // My ads → "Change money / days" panel for one ad (Ads v2).
   const [editing, setEditing] = useState<{ id: string; daily: number; extend: number } | null>(null);
   const [editErr, setEditErr] = useState("");
@@ -123,11 +125,12 @@ export default function AdsPage() {
 
   useEffect(() => { (async () => {
     if (!(await isLoggedIn())) { router.replace("/login?next=/poster/ads"); return; }
+    draftKey.current = ownKey(AD_DRAFT);
     loadAccounts(); loadMine();
     // A half-made ad comes back (the owner left to connect Facebook or to add money, then returned) — unless a video was handed in.
     if (!new URLSearchParams(window.location.search).get("job")) {
       try {
-        const d = JSON.parse(localStorage.getItem(AD_DRAFT_KEY) || "null") as AdDraft | null;
+        const d = JSON.parse(localStorage.getItem(draftKey.current) || "null") as AdDraft | null;
         if (d && Date.now() - d.at < 14 * 86400_000 && d.creative?.url) {
           setCreative(d.creative); setProductId(d.productId || ""); setGoal(d.goal); setTargeting(d.targeting); setPlacements(d.placements);
           setDaily(d.daily); setDays(d.days); setStartDate(d.startDate || ""); setCopy(d.copy); setLink(d.link || ""); setOffer(d.offer || ""); setStep(Math.min(4, Math.max(0, d.step)));
@@ -156,9 +159,9 @@ export default function AdsPage() {
   })(); }, [router, loadAccounts, loadMine]);
   // Keep the ad being made (Ads v2.1): leaving for Facebook / payment and coming back finds it as it was.
   useEffect(() => {
-    if (done || !creative?.url) return;
+    if (done || !creative?.url || !draftKey.current) return;
     const d: AdDraft = { at: Date.now(), step, creative, productId, goal, targeting, placements, daily, days, startDate, copy, link, offer };
-    try { localStorage.setItem(AD_DRAFT_KEY, JSON.stringify(d)); } catch { /* private mode */ }
+    try { localStorage.setItem(draftKey.current, JSON.stringify(d)); } catch { /* private mode */ }
   }, [done, step, creative, productId, goal, targeting, placements, daily, days, startDate, copy, link, offer]);
 
   // city search (typed)
@@ -240,7 +243,7 @@ export default function AdsPage() {
       } });
       if (!r.ok) { fail(r.data.error ? friendlyAdError(r.data.error, hi) : (hi ? "Ad नहीं बन पाई। फिर से कोशिश करें।" : "Could not make the ad. Please try again.")); return; }
       setDone({ managerUrl: r.data.managerUrl ?? "", status: r.data.status ?? "PAUSED", id: r.data.row?.id });
-      try { localStorage.removeItem(AD_DRAFT_KEY); } catch { /* */ }
+      try { localStorage.removeItem(draftKey.current); } catch { /* */ }
       loadMine();
     } catch { fail(hi ? "Internet नहीं चल रहा। फिर से कोशिश करें।" : "No internet. Please try again."); }
     finally { creating.current = false; setBusy(""); }
@@ -255,7 +258,7 @@ export default function AdsPage() {
     } catch { setStErr({ id, text: hi ? "Internet नहीं चल रहा। फिर से कोशिश करें।" : "No internet. Please try again." }); return false; }
     finally { setBusy(""); }
   }
-  function reset() { try { localStorage.removeItem(AD_DRAFT_KEY); } catch { /* */ } setStep(0); setCreative(null); setProductId(""); setCopy({ primaryText: "", headline: "", description: "" }); setDone(null); setUpErr(""); setCopyErr(""); setCreateErr(""); setStErr(null); setOffer(""); setStartDate(""); }
+  function reset() { try { localStorage.removeItem(draftKey.current); } catch { /* */ } setStep(0); setCreative(null); setProductId(""); setCopy({ primaryText: "", headline: "", description: "" }); setDone(null); setUpErr(""); setCopyErr(""); setCreateErr(""); setStErr(null); setOffer(""); setStartDate(""); }
   /** "Run again" (Ads v2): the same picture, goal, audience and words come back into the wizard at the money step — new dates, one check, go. */
   function runAgain(c: CampaignRow) {
     reset();

@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronDown, ChevronUp, ListChecks } from "lucide-react";
 import { DEFAULT_SETUP, type JobSetup } from "@/lib/jobs";
+import { shopKey } from "@/lib/local-reset";
 
 type Props = {
   hi: boolean; setup: JobSetup | undefined; staffCount: number; karigarCount: number; orderCount: number;
@@ -15,14 +16,14 @@ type Props = {
 };
 const KEY = "shubhora.orders-start";
 type Ticks = Record<string, boolean>;
-const read = (): Ticks => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") as Ticks; } catch { return {}; } };
+const read = (): Ticks => { try { return JSON.parse(localStorage.getItem(shopKey(KEY)) || "{}") as Ticks; } catch { return {}; } };
 
 export function StartList({ hi, setup, staffCount, karigarCount, orderCount, onNewOrder }: Props) {
   const T = (en: string, h: string) => (hi ? h : en);
   const [ticks, setTicks] = useState<Ticks>({});
   const [open, setOpen] = useState<boolean | null>(null);
   useEffect(() => { setTicks(read()); }, []);
-  const tick = (k: string, v: boolean) => { const n = { ...ticks, [k]: v }; setTicks(n); try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* private window */ } };
+  const tick = (k: string, v: boolean) => { const n = { ...ticks, [k]: v }; setTicks(n); try { localStorage.setItem(shopKey(KEY), JSON.stringify(n)); } catch { /* private window */ } };
 
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const flowChanged = !!setup && (!same(setup.steps.map((s) => s.name), DEFAULT_SETUP.steps.map((s) => s.name)) || setup.steps.some((s) => !!s.who));

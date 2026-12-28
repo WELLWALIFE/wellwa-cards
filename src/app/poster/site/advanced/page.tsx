@@ -16,6 +16,7 @@ import { api, isLoggedIn } from "@/lib/poster-client";
 import { fetchMyCardsStrict } from "@/lib/cloud";
 import { useT } from "@/lib/poster-i18n";
 import { goBack } from "@/lib/nav-back";
+import { ownKey } from "@/lib/local-reset";
 import { payPrefill } from "@/lib/pay-prefill";
 import { cardHomeShown } from "@/lib/site-url";
 import { AdvancedSwitch, type AdvState } from "@/components/poster/advanced-entry";
@@ -96,7 +97,7 @@ function writeTries(cardId: string, v: { n: number; jobs: string[] }) { try { lo
 function writeJson(key: string, value: unknown) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } }
 function dropKey(key: string) { try { localStorage.removeItem(key); } catch { /* private mode */ } }
 function readPending(): PendingPay | null {
-  try { const j = JSON.parse(localStorage.getItem(PAY_KEY) ?? "null") as Partial<PendingPay> | null; return j && j.orderId && j.paymentId && j.signature ? { orderId: j.orderId, paymentId: j.paymentId, signature: j.signature } : null; } catch { return null; }
+  try { const j = JSON.parse(localStorage.getItem(ownKey(PAY_KEY)) ?? "null") as Partial<PendingPay> | null; return j && j.orderId && j.paymentId && j.signature ? { orderId: j.orderId, paymentId: j.paymentId, signature: j.signature } : null; } catch { return null; }
 }
 
 const withAdvanced = (card: Card, res: Result): Card => wearAdvanced(card, res);
@@ -210,7 +211,7 @@ export default function AdvancedSitePage() {
   useEffect(() => { if (step !== "running") return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [step]);
 
   // A payment that is already on the account needs no confirming any more.
-  useEffect(() => { if (allowed && pending) { dropKey(PAY_KEY); setPending(null); } }, [allowed, pending]);
+  useEffect(() => { if (allowed && pending) { dropKey(ownKey(PAY_KEY)); setPending(null); } }, [allowed, pending]);
 
   const cardIdFromUrl = () => { try { return new URLSearchParams(window.location.search).get("card") ?? ""; } catch { return ""; } };
 
@@ -341,13 +342,13 @@ export default function AdvancedSitePage() {
     try {
       const v = await api<{ ok?: boolean; error?: string }>("/api/poster/pay/advanced", { method: "POST", json: rec });
       if (!v.ok || v.data.ok === false) {
-        if (v.status === 400) { dropKey(PAY_KEY); setPending(null); }      // the server refused this payment for good (signature / order): nothing to retry
+        if (v.status === 400) { dropKey(ownKey(PAY_KEY)); setPending(null); }      // the server refused this payment for good (signature / order): nothing to retry
         setPayErr(v.status === 400
           ? T("We could not match this payment to your account. If money was taken, please tell support.", "ये payment आपके account से मिल नहीं पाया। पैसे कटे हों तो support को बताएँ।")
           : T("We could not confirm the payment yet. Do not pay again: tap Confirm my payment in a moment. If money was taken, it is safe.", "Payment अभी confirm नहीं हुआ। दोबारा payment न करें: थोड़ी देर बाद “मेरा payment confirm करें” दबाएँ। पैसे कटे हों तो सुरक्षित हैं।"));
         return;
       }
-      dropKey(PAY_KEY); setPending(null);
+      dropKey(ownKey(PAY_KEY)); setPending(null);
       if (card) { writeTries(card.id, { n: 0, jobs: [] }); setUsed(0); }       // a new payment starts the three tries again
       setAllowed(true); setClosedReason(null); setPaidNote(true);
       await refreshAccess();
@@ -372,7 +373,7 @@ export default function AdvancedSitePage() {
         key: o.data.keyId, amount: o.data.amount, currency: o.data.currency, prefill: payPrefill(), name: "Shubhora", description: "Advanced website", order_id: o.data.orderId, theme: { color: "#0e9e90" },
         handler: (r: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
           const rec: PendingPay = { orderId: r.razorpay_order_id, paymentId: r.razorpay_payment_id, signature: r.razorpay_signature };
-          writeJson(PAY_KEY, rec); setPending(rec);       // kept before the confirmation is sent, so a lost answer can be retried
+          writeJson(ownKey(PAY_KEY), rec); setPending(rec);       // kept before the confirmation is sent, so a lost answer can be retried
           void confirmPay(rec);
         },
         modal: { ondismiss: () => setPayBusy(false) },

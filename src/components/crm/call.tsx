@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Phone, MessageCircle, LoaderCircle, Mic, Check, Copy, SkipForward, Sparkles, ClipboardPaste, UserPlus, X, AlertTriangle, ChevronDown, Search } from "lucide-react";
 import { api } from "@/lib/poster-client";
+import { ownKey } from "@/lib/local-reset";
 import { useShell, quickMoments, telLink, waLink, inputCls, Chip, Avatar, StagePill, BottomSheet, fmtWhen, type LeadPro, type Task, waClick, Stars, starsOf, LastCallBox, type LastCall, TempPill, tempOf, nextTemp, type Temp, TEMP_LOOK } from "@/components/crm/shared";
 import { OUTCOME_LABEL, STAGE_LABEL } from "@/components/crm/i18n";
 
@@ -22,13 +23,13 @@ const UNLOGGED_KEY = "akp-crm-unlogged-calls";
 const UNLOGGED_DAYS = 7;
 export function readUnlogged(): PendingCall[] {
   try {
-    const v = JSON.parse(localStorage.getItem(UNLOGGED_KEY) || "[]") as PendingCall[];
+    const v = JSON.parse(localStorage.getItem(ownKey(UNLOGGED_KEY)) || "[]") as PendingCall[];
     const cut = Date.now() - UNLOGGED_DAYS * 86400_000;
     return Array.isArray(v) ? v.filter((x) => x && x.leadId && x.startedAt > cut) : [];
   } catch { return []; }
 }
 function writeUnlogged(list: PendingCall[]) {
-  try { localStorage.setItem(UNLOGGED_KEY, JSON.stringify(list.slice(0, 30))); } catch { /* ignore */ }
+  try { localStorage.setItem(ownKey(UNLOGGED_KEY), JSON.stringify(list.slice(0, 30))); } catch { /* ignore */ }
   try { window.dispatchEvent(new Event("akp-crm-unlogged")); } catch { /* ignore */ }
 }
 export function addUnlogged(p: PendingCall) { writeUnlogged([p, ...readUnlogged().filter((x) => !(x.leadId === p.leadId && x.startedAt === p.startedAt))]); }

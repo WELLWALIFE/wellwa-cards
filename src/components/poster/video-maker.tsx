@@ -20,6 +20,7 @@ import { LoaderCircle, ChevronLeft, Download, Share2, Clapperboard, Trash2, Chec
 import { api, isLoggedIn, shareFile, downloadPoster, LANGS } from "@/lib/poster-client";
 import { AddCredits } from "@/components/poster/add-credits";
 import { confirmSpend } from "@/components/poster/confirm-spend";
+import { ownKey } from "@/lib/local-reset";
 import { goBack } from "@/lib/nav-back";
 import { useT } from "@/lib/poster-i18n";
 import { adCredits, proCredits } from "@/lib/media/ad-pricing";
@@ -79,7 +80,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
   // Pro video: how the product is really operated (owner, 27 Oct 2026: "display se nahi chalta, button se chalta hai").
   // The AI never guesses this; it is remembered per product on this phone.
   const [usage, setUsage] = useState("");
-  const DRAFT = `video.draft.${tier}`; const [draftReady, setDraftReady] = useState(false);
+  const DRAFT = `video.draft.${tier}`; const [draftReady, setDraftReady] = useState(false); const draftKey = useRef(""); // this login's own
   // The owner's own words (owner, 27 Oct 2026: "user kuch text likhe, AI usko perfect likhe, user check kare, phir bane").
   const [notes, setNotes] = useState(""); const [polishing, setPolishing] = useState(false);
   const [mine, setMine] = useState<Plan | null>(null); // the words before "Polish with AI", to go back to them
@@ -114,6 +115,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
     const search = new URLSearchParams(window.location.search);
     if (search.get("credits") || search.get("testimonial") || seeded) { const q = search.toString(); router.replace(`/poster/video/pro${q ? `?${q}` : ""}`); return; }
     if (!(await isLoggedIn())) { router.replace(`/login?next=/poster/video${real ? "/real" : ""}`); return; }
+    draftKey.current = ownKey(DRAFT);
     const [, pr, pp] = await Promise.all([
       refresh(),
       api<{ products?: MyProduct[] }>("/api/poster/products").catch(() => null),
@@ -124,7 +126,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
     if (p) { setProfileId(p.id ?? ""); setFirm(p.name); setPhone(p.phone || ""); setCategory(p.category || ""); }
     // Where the owner left off comes back after a refresh (owner, 27 Oct 2026: "jitna ban jaaye utna save hona chahiye").
     try {
-      const d = JSON.parse(localStorage.getItem(DRAFT) || "null") as Draft | null;
+      const d = JSON.parse(localStorage.getItem(draftKey.current) || "null") as Draft | null;
       if (d && Date.now() - (d.at || 0) < 3 * 86400_000) {
         if (d.productId && l.some((x) => x.id === d.productId)) setProductId(d.productId);
         setProduct(d.product ?? ""); setOffer(d.offer ?? ""); setNotes(d.notes ?? ""); setUsage(d.usage ?? ""); if (d.lang) setLang(d.lang);
@@ -143,9 +145,9 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
   // Every change is kept on this phone, so a refresh or a closed tab never loses the words, the pictures or the step.
   useEffect(() => {
     if (!draftReady) return;
-    const t = setTimeout(() => { try { localStorage.setItem(DRAFT, JSON.stringify({ at: Date.now(), stage, productId, product, offer, notes, usage, lang, length, look, voiceStyle, music, subs, photos, plan, editing, trackId, brand } satisfies Draft)); } catch { /* full or private */ } }, 400);
+    const t = setTimeout(() => { try { localStorage.setItem(draftKey.current, JSON.stringify({ at: Date.now(), stage, productId, product, offer, notes, usage, lang, length, look, voiceStyle, music, subs, photos, plan, editing, trackId, brand } satisfies Draft)); } catch { /* full or private */ } }, 400);
     return () => clearTimeout(t);
-  }, [draftReady, DRAFT, stage, productId, product, offer, notes, usage, lang, length, look, voiceStyle, music, subs, photos, plan, editing, trackId, brand]);
+  }, [draftReady, stage, productId, product, offer, notes, usage, lang, length, look, voiceStyle, music, subs, photos, plan, editing, trackId, brand]);
 
   const chosen = products.find((p) => p.id === productId);
   const name = (chosen?.name || product).trim();
@@ -212,7 +214,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
     setSubs(inp.captions !== "off"); setPhotos(inp.photos ?? []);
     setEditing(true); setErr(""); setTab("make"); setStage("review"); toTop();
   }
-  function again() { setStage("choose"); setPlan(null); setTrackId(""); setOffer(""); setNotes(""); setErr(""); setEditing(false); setMore(false); try { localStorage.removeItem(DRAFT); } catch { /* private window */ } toTop(); }
+  function again() { setStage("choose"); setPlan(null); setTrackId(""); setOffer(""); setNotes(""); setErr(""); setEditing(false); setMore(false); try { localStorage.removeItem(draftKey.current); } catch { /* private window */ } toTop(); }
   async function makeStill(i: number, visual: string, ph: string[]) {
     setStillBusy((m) => ({ ...m, [i]: true }));
     try {

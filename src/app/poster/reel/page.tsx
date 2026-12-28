@@ -19,6 +19,7 @@ import { confirmSpend } from "@/components/poster/confirm-spend";
 import { VideoFeedback } from "@/components/poster/video-feedback";
 import { goBack } from "@/lib/nav-back";
 import { useT } from "@/lib/poster-i18n";
+import { ownKey } from "@/lib/local-reset";
 import { REEL_KINDS as KINDS, type ReelKind } from "@/lib/reel-kinds";
 import { ReelMaking } from "@/components/poster/reel-making";
 import { BrandPick, type BrandChoice } from "@/components/poster/brand-pick";
@@ -99,7 +100,7 @@ export default function Reel() {
   const [gallery, setGallery] = useState<string[]>([]); const [more, setMore] = useState(false);
   // Hear before choosing (owner, 27 Oct 2026): one player for voice samples and music; tapping a chip picks it and plays it.
   const audio = useRef<HTMLAudioElement | null>(null); const [playing, setPlaying] = useState(""); const [allVoices, setAllVoices] = useState(false);
-  const [draftReady, setDraftReady] = useState(false);
+  const [draftReady, setDraftReady] = useState(false); const draftKey = useRef(""); /* this login's own half-made reel */
   const [subs, setSubs] = useState(true); /* the moving words (subtitles) under the picture */ const [editing, setEditing] = useState(false);
   // step 3 / 4
   const [trackId, setTrackId] = useState("");
@@ -124,6 +125,7 @@ export default function Reel() {
 
   useEffect(() => { (async () => {
     if (!(await isLoggedIn())) { router.replace("/login?next=/poster/reel"); return; }
+    draftKey.current = ownKey("reel.draft");
     const q = new URLSearchParams(window.location.search);
     const [, pr, pp] = await Promise.all([
       refresh(),
@@ -146,7 +148,7 @@ export default function Reel() {
     if (q.get("tab") === "mine") setTab("mine");
     // Where the owner left off comes back after a refresh (owner, 27 Oct 2026). A "Change & make again" link wins.
     if (!editId) try {
-      const d = JSON.parse(localStorage.getItem("reel.draft") || "null") as ReelDraft | null;
+      const d = JSON.parse(localStorage.getItem(draftKey.current) || "null") as ReelDraft | null;
       if (d && Date.now() - (d.at || 0) < 3 * 86400_000) {
         if (d.kind && KINDS.some((x) => x.k === d.kind)) setKind(d.kind);
         if (d.productId && (pr?.data.products ?? []).some((x) => x.id === d.productId)) setProductId(d.productId);
@@ -182,7 +184,7 @@ export default function Reel() {
   // Every change is kept on this phone, so a refresh never sends the owner back to step 1.
   useEffect(() => {
     if (!draftReady) return;
-    const t = setTimeout(() => { try { localStorage.setItem("reel.draft", JSON.stringify({ at: Date.now(), stage, kind, productId, note, lang, length, voiceStyle, music, subs, gallery, plan, editing, trackId, presenter, mode, ownText, fill, uploads } satisfies ReelDraft)); } catch { /* full or private */ } }, 400);
+    const t = setTimeout(() => { try { localStorage.setItem(draftKey.current, JSON.stringify({ at: Date.now(), stage, kind, productId, note, lang, length, voiceStyle, music, subs, gallery, plan, editing, trackId, presenter, mode, ownText, fill, uploads } satisfies ReelDraft)); } catch { /* full or private */ } }, 400);
     return () => clearTimeout(t);
   }, [draftReady, stage, kind, productId, note, lang, length, voiceStyle, music, subs, gallery, plan, editing, trackId, presenter, mode, ownText, fill, uploads]);
   useEffect(() => { if (!jobs.some(busyJob)) return; const t = setInterval(refresh, 5000); return () => clearInterval(t); }, [jobs]);
@@ -288,7 +290,7 @@ export default function Reel() {
     setGallery((g) => [...new Set([...scenes.map((s) => s.image).filter(Boolean), ...g])].slice(0, 8));
     setEditing(true); setErr(""); setTab("make"); setStage("review"); toTop();
   }
-  function again() { setStage("choose"); setPlan(null); setTrackId(""); setNote(""); setOwnText(""); setGallery([]); setUploads([]); setSceneErr({}); setErr(""); setEditing(false); setMore(false); try { localStorage.removeItem("reel.draft"); } catch { /* private window */ } toTop(); }
+  function again() { setStage("choose"); setPlan(null); setTrackId(""); setNote(""); setOwnText(""); setGallery([]); setUploads([]); setSceneErr({}); setErr(""); setEditing(false); setMore(false); try { localStorage.removeItem(draftKey.current); } catch { /* private window */ } toTop(); }
   function relength(n: number) { if (n === length || busy) return; setLength(n); writeWords(n); }
   const setScene = (i: number, p: Partial<Scene>) => setPlan((cur) => (cur ? { ...cur, scenes: cur.scenes.map((s, k) => (k === i ? { ...s, ...(p.image !== undefined && p.image !== s.image ? { focus: undefined } : {}), ...p } : s)) } : cur));
   /** The clip the engine would use for one line — free, nothing is paid yet. */

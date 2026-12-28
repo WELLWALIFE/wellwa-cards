@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { goBack } from "@/lib/nav-back";
 import { api, isLoggedIn } from "@/lib/poster-client";
+import { APP_TOKEN } from "@/lib/push-here";
 
 // When the page runs inside the Capacitor WebView (the Android app), wire the
 // hardware back button to in-app navigation, hide the splash once React is
@@ -34,7 +35,6 @@ async function loadPush(cap: Cap): Promise<PushPlugin | null> {
   } catch { return null; }
 }
 
-const REG_KEY = "akp-push-token";
 
 async function setupPush(cap: Cap, go: (url: string) => void): Promise<Sub[]> {
   const subs: Sub[] = [];
@@ -52,7 +52,7 @@ async function setupPush(cap: Cap, go: (url: string) => void): Promise<Sub[]> {
         let lang = "hi";
         try { lang = localStorage.getItem("akp-ui-lang") ?? "hi"; } catch { /* ignore */ }
         const r = await api("/api/poster/devices", { method: "POST", json: { token, platform: "android", lang } });
-        if (r.ok) { try { localStorage.setItem(REG_KEY, token); } catch { /* ignore */ } }
+        if (r.ok) { try { localStorage.setItem(APP_TOKEN, token); } catch { /* ignore */ } }
       } catch { /* ignore */ }
     }));
     subs.push(await push.addListener("registrationError", (e) => { console.warn("[push] registration failed", e); }));

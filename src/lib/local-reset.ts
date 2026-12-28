@@ -15,14 +15,34 @@
 //   - a draft or backup of ANOTHER account stayed on a shared phone for ever — dropStaleLocal() now removes them;
 //   - the list below missed keys (the website editor's preview, the chat editor's undo copy, the card editor's draft,
 //     the ad seed), so they survived a wipe.
+//
+// And one phone with two logins (28 Dec 2026, live check: another business's half-made ad, a scooter for Jaipur, stood in Wellwa's
+// "Boost an ad"; the same held for a half-made reel, the reel's logo, held bills and a bill waiting for the internet). What is kept here is
+// now one of three kinds, and local-reset.test.mjs reads the whole app: a new key has to be put into one of them, or be named there as the
+// phone's own (language, sound, the way the lists are shown).
+//   - dropped when another login comes in: PER_ACCOUNT_KEYS, PER_ACCOUNT_PREFIXES;
+//   - kept for each login or each shop under its own name: OWN_KEYS through ownKey(), SHOP_KEYS through shopKey();
+//   - written with the account's id from the start: PER_UID_PREFIXES.
 
 /** Browser storage that belongs to one account but is not scoped by account id where it is written. */
-export const PER_ACCOUNT_KEYS = ["akp-draft", "akp-video-draft", "akp-profile", "akp-crm-ws", "vcard-preview", "site-edit"];
+export const PER_ACCOUNT_KEYS = ["akp-draft", "akp-video-draft", "akp-profile", "akp-crm-ws", "vcard-preview", "site-edit",
+  "vcard-adv-preview", "site-choose", "site-taste-pick", "ms_general"];
+/** The same with something after the name: the preview of each design, each shop's item list for a day without internet. */
+export const PER_ACCOUNT_PREFIXES = ["vcard-adv-preview-", "site-choose-", "ms.items."];
+/** Half-made work with its time in it (`at`). */
+const DRAFTS = ["shubhora.adDraft.v1", "reel.draft", "video.draft.template", "video.draft.realistic"];
+/** What would be a loss is kept for each login, under `<name>:<login>`: the drafts, a name, logo or link given once for good, calls still to be
+ *  filled in, a payment that waits for its confirmation. */
+export const OWN_KEYS = [...DRAFTS, "reel.identity", "akp-google-review", "akp-crm-unlogged-calls", "akp-crm-service-months", "adv-pay-pending"];
+/** The same for a shop (`<name>:<shop>`), so its owner and its staff find it on the counter's phone: held bills, a stock count, the first steps. */
+export const SHOP_KEYS = ["ms_hold_v1", "ms.stocktake.me", "shubhora.mobile-start", "shubhora.orders-start"];
 /** Keys written as `<prefix><account id>…` (the card editor adds `-<card id>` and `:base` after the id). */
-const PER_UID_PREFIXES = ["onboard-draft:", "vcard-draft:", "vcard-form:", "vcard-products:", "ne-card-"];
+export const PER_UID_PREFIXES = ["onboard-draft:", "hello-draft:", "vcard-draft:", "vcard-form:", "vcard-products:", "ne-card-"];
 /** Keys written per card, not per account: the chat editor's undo copy holds a whole old card. */
-const PER_CARD_PREFIXES = ["card-undo:"];
-const SESSION_KEYS = ["setup-resume-hidden", "card-seed", "akp-ad-seed"];
+export const PER_CARD_PREFIXES = ["card-undo:"];
+/** This tab's only: gone when the tab moves to another account (Home's score, "already sent on once" and the call just made were the last one's). */
+export const SESSION_KEYS = ["setup-resume-hidden", "card-seed", "akp-ad-seed", "akp-photoshoot-snap", "akp-crm-pending-call", "home-health", "create.idea",
+  "shubhora.choose-seen", "shubhora.fresh-seen", "shubhora.order-seen", "shubhora.resume-seen", "vcard-make-edit"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const seenKey = (uid: string) => `shubhora.cleared:${uid}`;
@@ -34,6 +54,72 @@ function localKeys(): string[] {
   const out: string[] = [];
   for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k) out.push(k); }
   return out;
+}
+
+/** The login on this phone now, and the shop it works in (a staff login works in its owner's). Written by switchLogin(). */
+const LAST_USER = "shubhora.uid", LAST_SHOP = "shubhora.shop";
+const read = (k: string) => { try { return localStorage.getItem(k) ?? ""; } catch { return ""; } };
+export const loginNow = (): string => read(LAST_USER);
+export const shopNow = (): string => read(LAST_SHOP) || read(LAST_USER);
+
+/** `<name>:<who>`. What still stands under the bare name (written before 28 Dec 2026) is taken over once, by the account whose upload it
+ *  names: it could be another login's. */
+function keyFor(name: string, who: string): string {
+  if (!who) return name;
+  const k = `${name}:${who}`;
+  try {
+    const old = localStorage.getItem(name);
+    if (old !== null) {
+      const its = old.includes(who) ? k : `${name}:${/\/poster\/([0-9a-f-]{36})\//i.exec(old)?.[1] ?? who}`;
+      if (localStorage.getItem(its) === null) localStorage.setItem(its, old);
+      localStorage.removeItem(name);
+    }
+  } catch { /* storage full or off: the old one stays where it is */ }
+  return k;
+}
+/** Where this login's own copy stands (a name of OWN_KEYS). */
+export const ownKey = (name: string): string => keyFor(name, loginNow());
+/** Where the shop's copy stands (a name of SHOP_KEYS): the shop the person joined (`ws`), else their own. */
+export const shopKey = (name: string, ws?: string | null): string => keyFor(name, ws || shopNow());
+
+/** Bills made without internet (lib/mobile-offline.ts). Each says who made it and for which shop: no other login may send it as its own. */
+export const BILL_QUEUE = "ms.queue";
+type Waiting = { by?: string; shop?: string; body?: { as?: unknown } };
+function changeBills(change: (list: Waiting[]) => Waiting[]) {
+  let list: unknown = null;
+  try { list = JSON.parse(localStorage.getItem(BILL_QUEUE) ?? "null"); } catch { return; }
+  if (Array.isArray(list) && list.length) localStorage.setItem(BILL_QUEUE, JSON.stringify(change(list.filter(Boolean) as Waiting[])));
+}
+const billShop = (q: Waiting, own: string) => q.shop || (typeof q.body?.as === "string" ? q.body.as : own);
+
+/** A login came in on this phone (`shop`: the one it works in). When it is another than before, nothing of that one may be seen by it: what is
+ *  only passing goes, what would be a loss is put under its own name. True when it is another login. */
+export function switchLogin(uid: string, shop = uid): boolean {
+  let prev = "", was = "";
+  try { prev = localStorage.getItem(LAST_USER) ?? ""; was = localStorage.getItem(LAST_SHOP) || prev; } catch { return false; }
+  try {
+    if (prev === uid) { if (localStorage.getItem(LAST_SHOP) !== shop) localStorage.setItem(LAST_SHOP, shop); return false; }
+    if (prev) {
+      for (const k of OWN_KEYS) keyFor(k, prev);
+      for (const k of SHOP_KEYS) keyFor(k, was);
+      changeBills((list) => list.map((q) => (q.by ? q : { ...q, by: prev, shop: billShop(q, was) })));
+    }
+  } catch { /* storage full: what could not get its own name is dropped below or taken over later, as it was before */ }
+  try {
+    localStorage.setItem(LAST_USER, uid); localStorage.setItem(LAST_SHOP, shop);
+    for (const k of PER_ACCOUNT_KEYS) localStorage.removeItem(k);
+    for (const k of localKeys()) {
+      if (PER_ACCOUNT_PREFIXES.some((p) => k.startsWith(p))) localStorage.removeItem(k);
+      // A phone on which many people were signed up: half-made work nobody came back to for a month.
+      else if (DRAFTS.some((n) => k.startsWith(`${n}:`))) {
+        let at = 0;
+        try { at = Number((JSON.parse(localStorage.getItem(k) ?? "null") as { at?: number } | null)?.at) || 0; } catch { /* not readable: it goes */ }
+        if (Date.now() - at > 30 * 86_400_000) localStorage.removeItem(k);
+      }
+    }
+    sessionStorage.removeItem("card-seed");
+  } catch { /* private mode */ }
+  return true;
 }
 
 /** The account id inside a per-account key (`onboard-draft:<id>`, `ne-card-<id>-<card>`), or "" for any other key. */
@@ -67,7 +153,10 @@ export function dropStaleLocal(user: { id?: string; user_metadata?: Record<strin
     const seen = localStorage.getItem(seenKey(uid));
     if (seen && stamp <= seen) return false;
     for (const k of PER_ACCOUNT_KEYS) localStorage.removeItem(k);
-    for (const k of localKeys()) { if (uidIn(k).toLowerCase() === uid.toLowerCase() || PER_CARD_PREFIXES.some((p) => k.startsWith(p))) localStorage.removeItem(k); }
+    // Its own drafts, held bills and bills not sent yet belong to the account as it was before. (A payment waits on: that money is real.)
+    for (const k of [...OWN_KEYS, ...SHOP_KEYS]) if (k !== "adv-pay-pending") { localStorage.removeItem(k); localStorage.removeItem(`${k}:${uid}`); }
+    changeBills((list) => list.filter((q) => billShop(q, uid) !== uid));
+    for (const k of localKeys()) { if (uidIn(k).toLowerCase() === uid.toLowerCase() || [...PER_CARD_PREFIXES, ...PER_ACCOUNT_PREFIXES].some((p) => k.startsWith(p))) localStorage.removeItem(k); }
     for (const k of SESSION_KEYS) sessionStorage.removeItem(k);
     localStorage.setItem(seenKey(uid), stamp);
     return true;

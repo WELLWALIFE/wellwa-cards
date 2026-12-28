@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronUp, ListChecks } from "lucide-react";
+import { shopKey } from "@/lib/local-reset";
 
 /** "How to start" (owner, 26 Nov 2026: "Step 1, Step 2, Step 3… rahe to zyada better hai"): the order a new shop goes in, from the
  *  first setting to the things that then run by themselves. Each step opens its screen. */
@@ -21,7 +22,7 @@ export const MS_START: { en: string; hi: string; whyEn: string; whyHi: string; h
 
 const KEY = "shubhora.mobile-start";
 type Ticks = Record<string, boolean>;
-const read = (): Ticks => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") as Ticks; } catch { return {}; } };
+const read = (): Ticks => { try { return JSON.parse(localStorage.getItem(shopKey(KEY)) || "{}") as Ticks; } catch { return {}; } };
 
 /** `auto`: what the home screen already knows, per step (true = done). */
 export function MobileStartList({ hi, auto: auto0, q, general = false }: { hi: boolean; auto: boolean[]; q: string; general?: boolean }) {
@@ -33,7 +34,7 @@ export function MobileStartList({ hi, auto: auto0, q, general = false }: { hi: b
   const [ticks, setTicks] = useState<Ticks>({});
   const [open, setOpen] = useState<boolean | null>(null);
   useEffect(() => { setTicks(read()); }, []);
-  const tick = (k: string, v: boolean) => { const n = { ...ticks, [k]: v }; setTicks(n); try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* private window */ } };
+  const tick = (k: string, v: boolean) => { const n = { ...ticks, [k]: v }; setTicks(n); try { localStorage.setItem(shopKey(KEY), JSON.stringify(n)); } catch { /* private window */ } };
   const done = LIST.map((s, i) => !!auto[i] || !!ticks[s.en]);
   const doneN = done.filter(Boolean).length;
   const shown = open ?? doneN < LIST.length;

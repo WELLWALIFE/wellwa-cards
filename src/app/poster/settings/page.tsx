@@ -14,7 +14,7 @@ import { api, authHeaders, isLoggedIn, type Profile } from "@/lib/poster-client"
 import type { FactsResponse } from "@/lib/card-facts";
 import { readSitePackage } from "@/lib/site-package";
 import { useT, LangToggle } from "@/lib/poster-i18n";
-import { endPartnerSession } from "@/lib/logout";
+import { logOutHere } from "@/lib/push-here";
 import { SAAS_PLANS, type SaasTier } from "@/lib/billing";
 import { usernameOk, INTRODUCER_KEY, INTRODUCER_LEG_KEY } from "@/lib/username";
 import { ClaimUsername } from "@/components/poster/claim-username";
@@ -117,9 +117,8 @@ export default function MePage() {
   }, [partner]);
 
   async function logout() {
-    // One logout: the app session and the Business section's (partner panel) session on this browser.
-    try { await getBrowserSupabase()?.auth.signOut(); } catch { /* already out */ }
-    await endPartnerSession();
+    // One logout: this phone's notifications, the app session and the Business section's (partner panel) session on this browser.
+    await logOutHere();
     // replace: after logging out, Back must not return into the signed-in Me screen.
     router.replace("/login");
   }

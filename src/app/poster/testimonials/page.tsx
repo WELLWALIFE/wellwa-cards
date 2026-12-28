@@ -11,6 +11,7 @@ import { LoaderCircle, Plus, Trash2, Camera, Images, ChevronLeft, MessageCircle,
 import { api, isLoggedIn, uploadImage, type Profile } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
 import { useT } from "@/lib/poster-i18n";
+import { ownKey } from "@/lib/local-reset";
 import { goBack } from "@/lib/nav-back";
 
 type Testimonial = { id: string; customer_name: string; text: string; rating: number; city: string; photo_url: string | null; approved: boolean };
@@ -73,7 +74,7 @@ export default function TestimonialsPage() {
   useEffect(() => { (async () => {
     // Replace, not push: Back from the login page must not land here again and bounce straight back to it.
     if (!(await isLoggedIn())) { router.replace("/login?next=/poster/testimonials"); return; }
-    try { setGoogle(localStorage.getItem(GOOGLE_KEY) ?? ""); } catch { /* ignore */ }
+    try { setGoogle(localStorage.getItem(ownKey(GOOGLE_KEY)) ?? ""); } catch { /* ignore */ }
     const p = await api<{ profiles: Profile[] }>("/api/poster/profiles"); const list = p.data.profiles ?? [];
     const d = list.find((x) => x.is_default) ?? list[0]; if (d) setBiz(d.tagline || d.name || "");
     load();
@@ -121,7 +122,7 @@ export default function TestimonialsPage() {
     } catch { setRowErr({ id: t.id, text: s.delFail }); return; }
     load();
   }
-  function saveGoogle(v: string) { setGoogle(v); try { if (v) localStorage.setItem(GOOGLE_KEY, v); else localStorage.removeItem(GOOGLE_KEY); } catch { /* ignore */ } }
+  function saveGoogle(v: string) { setGoogle(v); try { if (v) localStorage.setItem(ownKey(GOOGLE_KEY), v); else localStorage.removeItem(ownKey(GOOGLE_KEY)); } catch { /* ignore */ } }
   /** The number, or null — and the "bad number" line goes under the button that was tapped (`say`). */
   function cleanPhone(say: (m: string) => void): string | null {
     const p = phone.replace(/\D/g, "").replace(/^0+/, "").replace(/^91(?=\d{10}$)/, "");

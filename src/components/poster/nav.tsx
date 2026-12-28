@@ -15,7 +15,7 @@ import { LogoMark } from "@/components/logo";
 import { initials } from "@/lib/initials";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { readSitePackage } from "@/lib/site-package";
-import { endPartnerSession } from "@/lib/logout";
+import { logOutHere } from "@/lib/push-here";
 import { ShareSheet } from "@/components/poster/share-links";
 import { useShopModules } from "@/components/poster/advanced-features";
 import { SideHide, SideShow } from "@/components/poster/side-toggle";
@@ -254,8 +254,7 @@ function SideAccount({ hi }: { hi: boolean }) {
     </div>
   ) : null;
   async function logout() {
-    try { await getBrowserSupabase()?.auth.signOut(); } catch { /* already out */ }
-    await endPartnerSession();
+    await logOutHere();
     router.replace("/login");
   }
   // Only a free account is named as such here (the plan context reads a running Standard / Premium as "pro"); the plan page has the rest.

@@ -4,6 +4,7 @@
 // Works in Chrome/Edge/Firefox on Android and computers; on iPhone only after "Add to Home Screen" (iOS 16.4+).
 import { useCallback, useEffect, useState } from "react";
 import { Bell, BellOff, LoaderCircle, X } from "lucide-react";
+import { forgetPush, pushIsMine, savePush } from "@/lib/push-here";
 
 type State = "loading" | "unsupported" | "ios-install" | "blocked" | "off" | "on";
 
@@ -27,7 +28,7 @@ export function usePush() {
     if (Notification.permission === "denied") { setState("blocked"); return; }
     const reg = await navigator.serviceWorker.getRegistration("/");
     const sub = await reg?.pushManager.getSubscription();
-    setState(sub && Notification.permission === "granted" ? "on" : "off");
+    setState(sub && Notification.permission === "granted" && await pushIsMine(sub) ? "on" : "off");
   }, []);
 
   useEffect(() => { refresh().catch(() => setState("unsupported")); }, [refresh]);
@@ -46,8 +47,7 @@ export function usePush() {
       const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
       await navigator.serviceWorker.ready;
       const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
-      const r = await fetch("/api/push/subscribe", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subscription: sub.toJSON() }) });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Could not turn on notifications.");
+      await savePush(sub);
       setState("on");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not turn on notifications."); }
     finally { setBusy(false); }
@@ -60,7 +60,7 @@ export function usePush() {
       const sub = await reg?.pushManager.getSubscription();
       if (sub) {
         await fetch("/api/push/subscribe", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) });
-        await sub.unsubscribe();
+        await sub.unsubscribe(); forgetPush();
       }
       setState("off");
     } catch { setError("Could not turn off notifications."); }

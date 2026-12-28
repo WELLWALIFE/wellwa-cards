@@ -22,6 +22,7 @@ import { OfflineBar } from "@/components/mobile/offline-bar";
 import { Receipt, STATES } from "@/components/mobile/receipt";
 import { gstinLooksWrong } from "@/lib/gst";
 import { enqueue, keepItems, keptItems, newClientId } from "@/lib/mobile-offline";
+import { shopKey } from "@/lib/local-reset";
 
 type Item = ItemRow & { stock: number };
 type Loaded = { items: Item[]; setup: MsSetup; access: MsAccess; store?: string | null; error?: string };
@@ -51,11 +52,11 @@ function NewBill() {
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
   const [cart, setCart] = useState<CL[]>([]);
-  // Bills kept aside while the next customer is served (this phone only).
+  // Bills kept aside while the next customer is served (this phone only, and this shop's: another business on the phone has its own).
   type Kept = { cart: CL[]; cust: { name: string; phone: string }; disc: string; notes: string; more?: typeof NO_MORE };
   const [held, setHeld] = useState<HeldBill<Kept>[]>([]);
-  useEffect(() => { try { setHeld(readHeld<Kept>(localStorage.getItem(HOLD_KEY))); } catch { /* storage off */ } }, []);
-  const keepHeld = (next: HeldBill<Kept>[]) => { setHeld(next); try { localStorage.setItem(HOLD_KEY, JSON.stringify(next)); } catch { /* storage off */ } };
+  useEffect(() => { try { setHeld(readHeld<Kept>(localStorage.getItem(shopKey(HOLD_KEY, ws.as)))); } catch { /* storage off */ } }, [ws.as]);
+  const keepHeld = (next: HeldBill<Kept>[]) => { setHeld(next); try { localStorage.setItem(shopKey(HOLD_KEY, ws.as), JSON.stringify(next)); } catch { /* storage off */ } };
   // Opened from a customer or from a small tool's record (?name=&phone=): the customer is already filled.
   const [cust, setCust] = useState(() => ({ name: (sp.get("name") ?? "").slice(0, 80), phone: (sp.get("phone") ?? "").replace(/\D/g, "").slice(-10) }));
   // Of this customer only: emptied with the bill (held, or kept without internet), or the next customer's bill carried the last one's GSTIN.
