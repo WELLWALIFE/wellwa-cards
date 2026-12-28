@@ -119,6 +119,13 @@ const HELP: Record<string, Help> = {
     ["“ITR figures” and “Tax audit” are for your CA, as PDF and Excel too.", "“ITR के आँकड़े” और “Tax audit” आपके CA के लिए हैं, PDF और Excel में भी।"],
     ["The app files nothing. The CA checks, corrects, files and signs.", "App कुछ file नहीं करता। जाँचना, सुधारना, भरना और sign करना CA का काम है।"],
   ] },
+  booksCompany: { en: "Papers of the company", hi: "Company के काग़ज़", steps: [
+    ["First fill in “The company” (CIN, day it was formed, office, auditor) and “People and shares”. Everything else is made from them.", "पहले “Company का ब्योरा” (CIN, किस दिन बनी, office, auditor) और “लोग और share” भरें। बाक़ी सब इन्हीं से बनता है।"],
+    ["“Dates” shows what has to be done by which day. Mark it when it is done.", "“तारीख़ें” बताता है कि क्या कब तक करना है। हो जाने पर निशान लगाएँ।"],
+    ["“Meetings”: choose what is decided, and the notice and the minutes are drafted, as PDF and Word.", "“Meetings”: क्या तय करना है वह चुनें, notice और minutes का मसौदा बन जाता है, PDF और Word में।"],
+    ["“Directors' report” asks its questions once; the report, the notes to the accounts and the forms use the answers.", "“Directors' report” अपने सवाल एक बार पूछता है; report, हिसाब के notes और forms में वही जवाब आते हैं।"],
+    ["These are drafts. Your CA or CS reads them and gives the forms on the MCA portal; the directors sign.", "ये मसौदे हैं। पढ़ना और MCA portal पर form देना CA या CS का काम है; sign directors करते हैं।"],
+  ] },
   booksSetup: { en: "Settings of the books", hi: "बही-खाता की settings", steps: [
     ["Choose the first day, mostly 1 April, and write the cash and bank balance of that day.", "पहला दिन चुनें, ज़्यादातर 1 अप्रैल, और उस दिन का नक़द और bank balance लिखें।"],
     ["What customers owed and what you owed suppliers comes from your bills by itself.", "ग्राहकों से लेना और सप्लायर को देना आपके बिलों से अपने आप आता है।"],

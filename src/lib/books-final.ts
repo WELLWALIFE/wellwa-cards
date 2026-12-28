@@ -71,7 +71,7 @@ const sumK = (ks: K[] | undefined) => add((ks ?? []).map((k) => k.p));
 export type FinalIn = {
   b: Books; accounts: BookAccount[]; place?: Placed; /** a supplier that is a micro or small enterprise */ small?: (party: string) => boolean;
   /** last year's profit and loss as typed, for the first year of the books */ last?: LastTyped | null;
-  /** a company: shares issued, for the earnings per share */ shares?: { now: number; was: number } | null;
+  /** a company: how many shares stand behind the profit of these days (lib/books-co.ts); `till`: last day of the newer year */ shares?: ((from: string, to: string, till: string) => number) | null;
 };
 const w = (en: string, hi: string): Say => ({ en, hi });
 /** The two names a person's account has: they owe us, or we owe them. */
@@ -224,7 +224,7 @@ const COSTS: Place[] = ["materials", "purchases", "change", "staff", "finance", 
 /** What is still to be taken off, in the words of a subtotal. */
 const STILL: Partial<Record<Place, Say>> = { exceptional: w("exceptional items", "ख़ास ख़र्चों"), extraordinary: w("extraordinary items", "असाधारण ख़र्चों"), partners: w("partners' remuneration", "partners की तनख़्वाह"), tax: w("tax", "tax") };
 const listOf = (xs: string[], and: string) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${and} ${xs[xs.length - 1]}`);
-function profitRows(e: Entity, L: Lines, all: boolean, was: boolean, shares: FinalIn["shares"]): FRow[] {
+function profitRows(e: Entity, L: Lines, all: boolean, was: boolean, eps: { now: number | null; was: number | null }): FRow[] {
   type V = { now: number; was: number | null };
   const rows: FRow[] = []; let r = 0; const of = (ps: Place[]): V => ({ now: add(ps.map((p) => L.get(p)?.now ?? 0)), was: was ? add(ps.map((p) => L.get(p)?.was ?? 0)) : null }), less = (a: V, b: V): V => ({ now: a.now - b.now, was: a.was === null ? null : a.was - (b.was ?? 0) }), there = (p: Place) => all || L.has(p), nil: V = { now: 0, was: was ? 0 : null };
   const line = (p: Place, ref: string, deep: 0 | 1, name: Say = nameOf(p, e)) => rows.push({ id: p, s: "line", ref, name: { en: name.en, hi: name.hi }, ...of([p]), in: deep, at: p, ...(L.get(p)?.kids.length ? { kids: L.get(p)?.kids } : {}) });
@@ -238,9 +238,9 @@ function profitRows(e: Entity, L: Lines, all: boolean, was: boolean, shares: Fin
     const step = (en: string, hi: string) => row("sum", before, `${en} ${title}`, hi, run), take = (p: Place) => { const ref = next(); line(p, ref, 0); run = less(run, of([p])); title = `(${before} − ${ref})`; before = next(); };
     step("Profit before exceptional and extraordinary items and tax", "मुनाफ़ा, ख़ास और असाधारण ख़र्चों और tax से पहले"); take("exceptional"); step("Profit before extraordinary items and tax", "मुनाफ़ा, असाधारण ख़र्चों और tax से पहले"); take("extraordinary"); step("Profit before tax", "Tax से पहले मुनाफ़ा");
     const t = next(); row("big", t, "Tax expense", "Income tax", null); line("tax", "(1)", 1); line("deferred", "(2)", 1); run = less(run, of(["tax", "deferred"])); const go = next(); row("sum", go, `Profit (Loss) for the period from continuing operations (${before} − ${t})`, "चलते काम का मुनाफ़ा", run);
-    const d1 = next(), d2 = next(), d3 = next(), end = next(), eps = next(); row("line", d1, "Profit/(loss) from discontinuing operations", "बंद किए काम का मुनाफ़ा या नुक़सान", nil); row("line", d2, "Tax expense of discontinuing operations", "बंद किए काम का tax", nil); row("sum", d3, `Profit/(loss) from discontinuing operations (after tax) (${d1} − ${d2})`, "बंद किए काम का मुनाफ़ा, tax के बाद", nil);
-    row("total", end, `Profit (Loss) for the period (${go} + ${d3})`, "इस साल का मुनाफ़ा (या नुक़सान)", run); row("big", eps, "Earnings per equity share", "हर share पर कमाई", null);
-    const per = (n: number | undefined, p: number | null) => (n && p !== null ? Math.round(p / n) : null); for (const [ref, en] of [["(1)", "Basic"], ["(2)", "Diluted"]]) rows.push({ id: `eps${ref}`, s: "line", ref, name: { en, hi: en }, now: per(shares?.now, run.now), was: per(shares?.was, run.was), in: 1, raw: true });
+    const d1 = next(), d2 = next(), d3 = next(), end = next(), share = next(); row("line", d1, "Profit/(loss) from discontinuing operations", "बंद किए काम का मुनाफ़ा या नुक़सान", nil); row("line", d2, "Tax expense of discontinuing operations", "बंद किए काम का tax", nil); row("sum", d3, `Profit/(loss) from discontinuing operations (after tax) (${d1} − ${d2})`, "बंद किए काम का मुनाफ़ा, tax के बाद", nil);
+    row("total", end, `Profit (Loss) for the period (${go} + ${d3})`, "इस साल का मुनाफ़ा (या नुक़सान)", run); row("big", share, "Earnings per equity share (in ₹)", "हर share पर कमाई (₹ में)", null);
+    for (const [ref, en] of [["(1)", "Basic"], ["(2)", "Diluted"]]) rows.push({ id: `eps${ref}`, s: "line", ref, name: { en, hi: en }, now: eps.now, was: was ? eps.was : null, in: 1, raw: true });
     return rows;
   }
   const steps = (["exceptional", "extraordinary", "partners", "tax"] as Place[]).filter((p) => L.has(p) || (p === "tax" && L.has("deferred")));
@@ -282,9 +282,11 @@ export function finalAccounts(x: FinalIn, y: number, to: string, q = 1): Final {
   const back = roundSheet(sheetCol(x, balWas, wasTo, plWas ? capitalRows(b, wasTo, plWas.after) : openCapital(b, balWas)), plWas?.after ?? 0, q, null), bs = back.size > 0;
   const now = roundSheet(sheetCol(x, bal, to, capitalRows(b, to, pl.after)), pl.after, q, back), typed = first && x.last && Object.values(x.last).some(Boolean) ? lastOf(x.last) : null;
   const sheet = merge(now, bs ? back : null), profit = merge(roundProfit(profitCol(x, pl), pl.after, q), plWas ? roundProfit(profitCol(x, plWas), plWas.after, q) : null, typed);
+  // Profit for one share: from the profit to the paisa, not from the rounded one.
+  const per = (p: number, a: string, z: string) => { const n = x.shares?.(a, z, to); return n ? Math.round(p / n) || 0 : null; }, lastAfter = typed ? add([...profit].map(([p, l]) => (PLACES[p].side === "in" ? 1 : -1) * (l.was ?? 0))) : null, eps = { now: per(pl.after, from, to), was: plWas ? per(plWas.after, wasFrom, wasTo) : lastAfter !== null ? per(lastAfter, wasFrom, wasTo) : null };
   const all = e === "company", out: Final = {
     year: y, from, to, entity: e, was: { from: wasFrom, to: wasTo, bs, pl: plWas ? "books" : typed ? "typed" : "none", part: !first && wasFrom > fyStart(y - 1) },
-    bs: sheetRows(e, sheet, all, bs), pl: profitRows(e, profit, all, !!plWas || !!typed, x.shares), open: openPoints(b, bal, y, to, pl.after),
+    bs: sheetRows(e, sheet, all, bs), pl: profitRows(e, profit, all, !!plWas || !!typed, eps), open: openPoints(x, bal, y, to, pl.after),
     gross: { sales: add(pl.sales.map((r) => r.p)), open: pl.open, bought: add(pl.purchases.map((r) => r.p)), direct: add(pl.direct.map((r) => r.p)), close: pl.close, gross: pl.gross },
   };
   // Note 1 says how the books are kept; the lines have theirs from 2 on, first the balance sheet.
@@ -296,14 +298,16 @@ function openCapital(b: Books, bal: Bal): Row[] {
   if (isOwn(b.setup.entity)) { const p = -balOf(bal, "capital") - balOf(bal, "drawings"), a = accOf(b, "capital"); return p ? [{ en: a.en, hi: a.hi, p, acc: "capital" }] : []; }
   return [...b.accs.values()].filter((a) => a.g === "capital" || a.g === "reserves").map((a) => ({ en: a.en, hi: a.hi, p: -balOf(bal, a.key), acc: a.key })).filter((r) => r.p);
 }
-function openPoints(b: Books, bal: Bal, y: number, to: string, profit: number): Say[] {
-  const out: Say[] = [], sus = balOf(bal, "suspense"), diff = balOf(bal, "open_diff"), rs = (p: number) => `₹${Math.round(Math.abs(p) / 100).toLocaleString("en-IN")}`;
+function openPoints(x: FinalIn, bal: Bal, y: number, to: string, profit: number): Say[] {
+  const { b } = x, out: Say[] = [], sus = balOf(bal, "suspense"), diff = balOf(bal, "open_diff"), rs = (p: number) => `₹${Math.round(Math.abs(p) / 100).toLocaleString("en-IN")}`;
   if (to < fyEnd(y)) out.push(w(`The year runs until 31 March ${y + 1}: these figures are up to today. Depreciation of the year and the count of goods come on that day.`, `साल 31 मार्च ${y + 1} तक है: ये आँकड़े आज तक के हैं। साल की घिसावट और माल की गिनती उसी दिन आएगी।`));
   if (sus) out.push(w(`${rs(sus)} is not sorted yet (account “To be sorted”).`, `${rs(sus)} अभी तय नहीं है (खाता “अभी तय नहीं”)।`));
   if (diff) out.push(w(`The opening balances differ by ${rs(diff)}.`, `शुरुआती balance में ${rs(diff)} का फ़र्क़ है।`));
   const cash = balOf(bal, "cash"), took = balOf(bal, "drawings");
   if (cash < 0) out.push(w(`Cash stands ${rs(cash)} below zero: something that came in is not written.`, `नक़द शून्य से ${rs(cash)} नीचे है: आया हुआ कुछ पैसा लिखा नहीं है।`));
   if (took > 0 && !isOwn(b.setup.entity)) out.push(b.setup.entity === "company" ? w(`${rs(took)} was taken out by the owner. In a company that is money to be given back: ask your CA.`, `मालिक ने ${rs(took)} निकाले हैं। कंपनी में यह पैसा लौटाना होता है: अपने CA से पूछें।`) : w(`${rs(took)} was taken out, but not written which partner took it.`, `${rs(took)} निकाले गए, पर किस partner ने, यह नहीं लिखा है।`));
+  const atTax = b.setup.entity === "company" ? x.accounts.filter((a) => a.kind === "asset" && (a.data as unknown as AssetData).way === "it" && balOf(bal, `asset:${a.id}`) > 0) : [];
+  if (atTax.length) { const few = atTax.slice(0, 3).map((a) => a.name).join(", "), more = atTax.length - 3; out.push(w(`${few}${more > 0 ? ` and ${more} more` : ""} lose value at the income-tax rates. A company's own accounts go by the years of use (Companies Act, Schedule II): change it under Settings, the income tax keeps its rates by itself.`, `${few}${more > 0 ? ` और ${more} और` : ""} की क़ीमत income tax की दर से घट रही है। कंपनी के अपने हिसाब में चीज़ की उम्र से घटती है (Companies Act, Schedule II): Settings में बदलें, income tax अपनी दर ख़ुद रखता है।`)); }
   if (isFirm(b.setup.entity) && profit && !b.partners.some((p) => p.share > 0)) out.push(w("The partners and their shares are not written in Settings, so the profit stands undivided.", "Settings में partners और उनका हिस्सा नहीं लिखा है, इसलिए मुनाफ़ा बँटा नहीं है।"));
   return out;
 }

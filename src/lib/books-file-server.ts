@@ -4,6 +4,9 @@ import "server-only";
 import { accOf, sideOf, type Entity } from "@/lib/books";
 import { agesOf } from "@/lib/books-ages";
 import { fyEnd, fyName, fyOf, isDay } from "@/lib/books-assets";
+import { averageShares, companyOf, directorsOn, ROLES } from "@/lib/books-co";
+import { coFacts } from "@/lib/books-co-facts";
+import { companyNotes } from "@/lib/books-co-notes";
 import { isSmall, marksOf } from "@/lib/books-disallow";
 import { finalAccounts, type Final, type FinalIn, type LastTyped } from "@/lib/books-final";
 import { isText, type Paper, type TextPart } from "@/lib/books-print";
@@ -24,18 +27,21 @@ export function askOf(sp: URLSearchParams, begin: string, today: string, entity:
 /** Last year's profit and loss as it was typed, for the first year of the books. */
 export const typedLast = (x: Loaded): LastTyped => (x.head.years.find((r) => r.year === fyOf(x.b.setup.begin) - 1)?.data.pl ?? {}) as LastTyped;
 export function finalIn(x: Loaded): FinalIn {
-  const marks = marksOf(x.b, x.head.parties); return { b: x.b, accounts: x.head.accounts, place: x.head.prefs.place, small: (party) => isSmall(marks.get(party)), last: typedLast(x) };
+  const marks = marksOf(x.b, x.head.parties), { moves } = companyOf(x.co ?? []);
+  return { b: x.b, accounts: x.head.accounts, place: x.head.prefs.place, small: (party) => isSmall(marks.get(party)), last: typedLast(x), ...(moves.length ? { shares: (from, to, till) => averageShares(moves, from, to, till) } : {}) };
 }
 export const finalFor = (x: Loaded, y: number, to: string, q: number): Final => finalAccounts(finalIn(x), y, to, q);
 /** The value typed for the goods on a 31 March, if that is the day. */
 export const saidStock = (x: Loaded, day: string): number | null => (day === fyEnd(fyOf(day)) ? x.head.years.find((r) => r.year === fyOf(day))?.stock_paise ?? null : null);
 
 export type Parts = (Report | TextPart)[];
-/** The complete final accounts: both statements, the notes and the lists that belong to them. */
+/** The complete final accounts: both statements, the notes and the lists that belong to them; for a company also its shares, ratios and the
+ *  points of Schedule III that no account shows, for a whole year or the running one until today. */
 export function finalParts(x: Loaded, y: number, to: string, unit: Unit): Parts {
   const f = finalFor(x, y, to, UNITS[unit].q), [bs, pl, notes] = finalReports(f, unit), acc = x.head.accounts;
   const ages = (["customers", "suppliers"] as const).map((k) => agesReport(agesOf(x.b, x.facts, k, to), k, unit)).filter((r) => r.rows.length > 1);
-  return [bs, pl, { key: "text", title: "Note 1. How these accounts are made", lines: basisNotes(f, acc, saidStock(x, to) !== null) }, notes, ...(wearRows(x.b, acc, f.from, to).length ? [wearReport(x.b, acc, f.from, to, unit)] : []), ...ages];
+  const more = x.b.setup.entity === "company" && to === yearSpan(y, x.b.setup.begin, x.b.today).to ? companyNotes(coFacts(x, "", y, finalIn(x)), finalIn(x), Math.max(1, ...[...f.bs, ...f.pl].map((r) => r.note ?? 0)) + 1) : [];
+  return [bs, pl, { key: "text", title: "Note 1. How these accounts are made", lines: basisNotes(f, acc, saidStock(x, to) !== null) }, notes, ...more, ...(wearRows(x.b, acc, f.from, to).length ? [wearReport(x.b, acc, f.from, to, unit)] : []), ...ages];
 }
 /** The tables of a question, with the name of the file; null = there is no such statement or account. */
 export function partsFor(x: Loaded, a: Ask, sheet: boolean): { parts: Parts; name: string } | null {
@@ -58,8 +64,10 @@ export function partsFor(x: Loaded, a: Ask, sheet: boolean): { parts: Parts; nam
 
 const SIGNS: Record<Entity, string> = { prop: "Proprietor", huf: "Karta", firm: "Partner", llp: "Designated Partner", company: "Director" };
 export function paperFor(x: Loaded, ms: MsSetup, today: string, parts: Parts): Paper {
-  const p = x.head.prefs, pan = p.pan || (ms.gstin.length === 15 ? ms.gstin.slice(2, 12) : "");
-  return { name: p.legal || ms.shopName || "The business", lines: [ms.address.replace(/\s*\n\s*/g, ", "), [ms.gstin && `GSTIN ${ms.gstin}`, pan && `PAN ${pan}`].filter(Boolean).join("   ")], today, parts, sign: parts.some((r) => !isText(r) && r.key === "bs") ? SIGNS[x.b.setup.entity] : "" };
+  const p = x.head.prefs, pan = p.pan || (ms.gstin.length === 15 ? ms.gstin.slice(2, 12) : ""), co = x.b.setup.entity === "company" ? p.co : undefined, sign = parts.some((r) => !isText(r) && r.key === "bs") ? SIGNS[x.b.setup.entity] : "";
+  // For a company the names of those who sign: two directors, the managing director first; one of a One Person Company.
+  const by = sign && co ? directorsOn(companyOf(x.co ?? []).people, today).slice(0, co.opc ? 1 : 2).map((d) => [d.name, `${d.dir ? ROLES[d.dir.role].en : sign}${d.dir?.din ? `, DIN ${d.dir.din}` : ""}`]) : [];
+  return { name: p.legal || ms.shopName || "The business", lines: [co?.office || ms.address.replace(/\s*\n\s*/g, ", "), [co?.cin && `CIN ${co.cin}`, ms.gstin && `GSTIN ${ms.gstin}`, pan && `PAN ${pan}`].filter(Boolean).join("   ")], today, parts, sign, ...(by.length ? { by } : {}) };
 }
 /** A name every phone and computer takes. */
 export const fileName = (shop: string, name: string, ext: string) => `${[shop, name].map((s) => s.normalize("NFKD").replace(/[^A-Za-z0-9 -]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean).join(" - ").slice(0, 110) || "books"}.${ext}`;

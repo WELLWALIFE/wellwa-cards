@@ -8,6 +8,7 @@ import type { Scope } from "@/lib/crm-server";
 import { buildBooks, FIXED, isMoneyAcc, newSetup, type Say, type Acc, type BookAccount, type Books, type BookSetup, type Facts, type OpenLine, type PartySide, type PurchaseRow, type VoucherRow } from "@/lib/books";
 import { acc, GROUPS, HEAD_OF, headOf, type GroupKey } from "@/lib/books-accounts";
 import { fyEnd, fyName, fyOf } from "@/lib/books-assets";
+import type { CoRow } from "@/lib/books-co";
 import { firstFree, lockedDay, locksOf, type Locks } from "@/lib/books-locks";
 import { isOff } from "@/lib/books-lock-server";
 import { sameUpTo } from "@/lib/books-months";
@@ -101,14 +102,14 @@ const voucherOf = ({ cancelled_at, ...x }: VRow): VoucherRow => ({ ...x, lines: 
 
 /** The columns are called as in lib/books-tds.ts. */
 export const T_COLS = "id,day,cut_day,entry,party,name,pan,type,kind,code,base_paise,rate_bp,tax_paise,flag,cert,how,note,data,ca,created_at,created_by_name";
-export type Loaded = { b: Books; facts: Facts; st: StockBook; head: Head };
+export type Loaded = { b: Books; facts: Facts; st: StockBook; head: Head; /** a company: its people, shares and meetings */ co?: CoRow[] };
 /** Everything the books are made of, and the books. The papers of before the first day are read only as far as something of them is
  *  still open: they come in as opening balances. */
 export async function loadBooks(o: string, ms: MsSetup, today: string, had?: Head): Promise<Loaded | "off" | null> {
   const head = had ?? (await headOf0(o, today)); if (!head || head === "off") return head;
   const own = `owner_id=eq.${o}`, day0 = head.setup.begin, at0 = from0(day0), month0 = day0.slice(0, 7);
   const paper = "id,kind,status,code,party_name,party_phone,party_gstin,lines,total_paise,meta,purchase_id,expense_id,bill_id,created_at";
-  const [bills, purchases, adv, vou, deb, cha, expenses, jobs, slips, items, units, vouchers, tds, gst] = await Promise.all([
+  const [bills, purchases, adv, vou, deb, cha, expenses, jobs, slips, items, units, vouchers, tds, gst, co] = await Promise.all([
     allRows<Facts["bills"][number]>(`ms_bills?${own}&kind=in.(sale,return)&status=neq.cancelled&or=(created_at.gte.${at0},updated_at.gte.${at0},balance_paise.gt.0)&select=id,kind,status,code,customer_name,customer_phone,customer_gstin,customer_state,lines,payments,discount_paise,total_paise,balance_paise,gst_on,created_at,ref_bill_id&order=created_at,id`),
     allRows<PurchaseRow>(`ms_purchases?${own}&status=eq.received&select=id,supplier_name,supplier_phone,supplier_gstin,bill_no,bill_date,created_at,total_paise,paid_paise,notes,gst,lines&order=created_at,id`),
     allRows<Facts["papers"][number]>(`ms_papers?${own}&kind=eq.receipt&status=neq.cancelled&meta->>advance=eq.true&select=${paper}&order=created_at,id`),
@@ -123,15 +124,18 @@ export async function loadBooks(o: string, ms: MsSetup, today: string, had?: Hea
     allRows<VRow>(`ms_book_vouchers?${own}&select=${V_COLS}&order=day,created_at,id`),
     allRows<TdsRow>(`ms_book_tds?${own}&cancelled_at=is.null&select=${T_COLS}&order=day,created_at,id`),
     restAsService<{ opening: unknown }[]>(`ms_gst_months?${own}&month=eq.${month0}&select=opening&limit=1`),
+    head.setup.entity === "company" ? companyRows(o) : [],
   ]);
-  if (!bills || !purchases || !adv || !vou || !deb || !cha || !expenses || !jobs || !slips || !items || !units || !vouchers || !tds) return null;
+  if (!bills || !purchases || !adv || !vou || !deb || !cha || !expenses || !jobs || !slips || !items || !units || !vouchers || !tds || !co) return null;
   const papers = [...adv, ...vou, ...deb, ...cha], st = stockBook({ bills, purchases, papers, goods: items, units, openJobs: jobs.filter((j) => !j.bill_id) });
   // The value the owner confirmed for 31 March wins over the one worked out from the stock list.
   const said = new Map(head.years.filter((y) => y.stock_paise !== null).map((y) => [fyEnd(y.year), y.stock_paise as number])), stockAt = (day: string) => said.get(day) ?? st.on(day).total;
   const g = gst.ok ? list(gst)[0] : undefined;
   const facts: Facts = { setup: head.setup, stateCode: ms.stateCode, today, bills, purchases, papers, expenses, jobs, slips, items: items.map((i) => ({ id: i.id, kind: i.kind })), accounts: head.accounts, vouchers: vouchers.map(voucherOf), opening: head.opening, moved: head.moves, gstOpening: g ? cleanHeads(g.opening) : null, known: head.parties, stockAt, locks: head.locks, tds: tds.map((r) => ({ ...r, data: r.data ?? {} })) };
-  return { b: buildBooks(facts), facts, st, head };
+  return { b: buildBooks(facts), facts, st, head, co };
 }
+/** Directors, shareholders, shares and meetings of a company (lib/books-co.ts). */
+export const companyRows = (o: string): Promise<CoRow[] | null> => allRows<CoRow>(`ms_book_company?owner_id=eq.${o}&cancelled_at=is.null&select=id,kind,day,data,created_at&order=created_at,id`);
 
 /** Would the books stand in every locked month as they do now, if this were changed? null = they could not be read. */
 export async function holds(o: string, ms: MsSetup, today: string, head: Head, next: Partial<Pick<Head, "setup" | "accounts" | "opening">>): Promise<boolean | null> {

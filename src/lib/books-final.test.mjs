@@ -55,8 +55,11 @@ test("a company has every line of Schedule III, the others only what is there", 
   assert.deepEqual(f.bs.filter((r) => r.s === "line" || r.s === "head").map((r) => r.ref), ["(a)", "(b)", "(c)", "(2)", "(a)", "(b)", "(c)", "(d)", "(a)", "(b)", "(A)", "(B)", "(c)", "(d)", "(a)", "(i)", "(ii)", "(iii)", "(iv)", "(b)", "(c)", "(d)", "(e)", "(a)", "(b)", "(c)", "(d)", "(e)", "(f)"]);
   assert.deepEqual(f.pl.map((r) => r.ref).filter((x) => /^[IVX]+$/.test(x)), ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI"]);
   assert.equal(f.pl.find((r) => r.ref === "XI").name.en, "Profit (Loss) for the period from continuing operations (IX − X)"); assert.ok(f.pl.filter((r) => r.raw).every((r) => r.now === null));
-  const s = F.finalAccounts({ ...co.x, shares: { now: 10000, was: 10000 } }, 2026, "2027-03-31"); assert.equal(s.pl.find((r) => r.raw).now, Math.round(s.pl.find((r) => r.ref === "XV").now / 10000));
+  const s = F.finalAccounts({ ...co.x, shares: () => 10000 }, 2026, "2027-03-31"); assert.equal(s.pl.find((r) => r.raw).now, Math.round(s.pl.find((r) => r.ref === "XV").now / 10000));
   const own = F.finalAccounts(SHOPS[0].x, 2026, "2027-03-31"); assert.ok(own.bs.concat(own.pl).filter((r) => r.s === "line").every((r) => r.now || r.was)); assert.equal(own.bs[0].name.en, "OWNER'S FUNDS AND LIABILITIES");
+  // A company's machines at the income-tax rates: the Companies Act goes by the years of use. The computer of the made-up shop does already.
+  const says = (f) => f.open.filter((s) => s.en.includes("Schedule II")).map((s) => s.en.split(" lose value")[0]); assert.deepEqual(says(f), ["Shop furniture, Van"]); assert.deepEqual(says(own), []);
+  const right = co.x.accounts.map((a) => (a.kind === "asset" ? { ...a, data: { ...a.data, way: "wdv" } } : a)); assert.deepEqual(says(F.finalAccounts({ ...co.x, accounts: right }, 2026, "2027-03-31")), []);
 });
 
 test("words and numbers of the lines", () => {

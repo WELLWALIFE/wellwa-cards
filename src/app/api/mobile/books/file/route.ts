@@ -1,11 +1,14 @@
 // A statement of the books as a file to download (docs/ca-books.md): GET ?what=final | ledger (&acc, &party) | day | trial | stock |
 // assets | owed | owing, for &y= a year or &from= and &to=, &f=pdf or xlsx; ?what=tally &part=masters | vouchers gives the XML for Tally;
 // ?what=match | tax | itr | audit: the year-end sheets; ?what=tds (register of the year) | tdsq (&form= &q= one statement, with &f=txt the text file for the department's program) | tds141.
+// ?what=co-report | co-meeting (&id= &p=) are papers of a company: &f=pdf or docx (Word); co-aoc4 | co-mgt7 | co-people are tables.
 // &unit= rupees | hundreds | thousands | lakhs for the printed final accounts. Seeing the books is enough; nothing is changed.
 import { NextResponse } from "next/server";
 import { rateLimited } from "@/lib/api-security";
 import { fyStart } from "@/lib/books-assets";
-import { askOf, fileName, paperFor, partsFor } from "@/lib/books-file-server";
+import { coFile } from "@/lib/books-co-server";
+import { coBook } from "@/lib/books-co-view";
+import { askOf, fileName, finalIn, paperFor, partsFor } from "@/lib/books-file-server";
 import { PDF_ROWS, printHtml, rowsOf, sheetsOf } from "@/lib/books-print";
 import { booksCtx, loadBooks } from "@/lib/books-server";
 import { tallyLedgers, tallyMasters, tallyVouchers } from "@/lib/books-tally";
@@ -14,12 +17,20 @@ import { fileNameTxt, hasFile, statementFile } from "@/lib/books-tds-file";
 import { challansFor } from "@/lib/books-tds-server";
 import { bookOf, filePayer, lastToken, statementOf, statsOf, tdsReports } from "@/lib/books-tds-view";
 import { isYearSheet, yearParts } from "@/lib/books-year-server";
+import { docHtml } from "@/lib/doc-blocks";
+import { docxOf } from "@/lib/doc-write";
 import { browserAvailable, htmlToPdf } from "@/lib/render-page";
 import { xlsxOf } from "@/lib/sheet-write";
 
 export const maxDuration = 60;
 const fail = (error: string, hi: string, status = 400) => NextResponse.json({ error, hi }, { status });
 const send = (body: Buffer | string, type: string, name: string) => new Response(typeof body === "string" ? body : new Uint8Array(body), { headers: { "content-type": type, "content-disposition": `attachment; filename="${name}"`, "cache-control": "private, no-store" } });
+
+/** From a page of HTML to the PDF; `other` = the file that can be taken instead. */
+async function pdfOf(html: string, name: string, other: string) {
+  if (!browserAvailable()) return fail(`The PDF cannot be made right now. Take the ${other} file.`, `PDF अभी नहीं बन सकती। ${other} file लें।`, 503);
+  const pdf = await htmlToPdf(html, { format: "A4" }); return pdf ? send(pdf, "application/pdf", name) : fail(`The PDF could not be made. Try again, or take the ${other} file.`, `PDF नहीं बनी। दोबारा कोशिश करें, या ${other} file लें।`, 502);
+}
 
 export async function GET(request: Request) {
   const sp = new URL(request.url).searchParams, c = await booksCtx(request, sp.get("as")); if (!c.ok) return c.res;
@@ -41,9 +52,12 @@ export async function GET(request: Request) {
     got = tdsReports(t, { what: a.what, y: a.y, q, form }); if (!got) return fail("There is nothing in this quarter.", "इस quarter में कुछ नहीं है।", 404);
   }
   if (isYearSheet(a.what)) { const cs = await challansFor(o); if (!cs) return fail("Could not load the books. Try again.", "हिसाब नहीं खुला। दोबारा कोशिश करें।", 502); got = await yearParts(o, setup, { x, tds: bookOf(x, cs) }, a.what, a.y); }
+  if (a.what.startsWith("co-")) {
+    const r = b.setup.entity === "company" ? coFile(coBook(x, setup, finalIn(x)), a.what, sp) : null; if (!r) return fail("This paper was not found.", "यह काग़ज़ नहीं मिला।", 404);
+    if ("doc" in r) return f === "docx" ? send(docxOf(r.doc), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", fileName(shop, r.name, "docx")) : pdfOf(docHtml(r.doc), fileName(shop, r.name, "pdf"), "Word"); got = r;
+  }
   got ??= partsFor(x, a, f === "xlsx"); if (!got) return fail("This account was not found.", "यह खाता नहीं मिला।", 404);
   const paper = paperFor(x, setup, today, got.parts); if (f === "xlsx") return send(xlsxOf(sheetsOf(paper)), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName(shop, got.name, "xlsx"));
   if (rowsOf(paper) > PDF_ROWS) return fail("Too long for a PDF. Choose fewer days, or take the Excel file.", "PDF के लिए बहुत लंबा है। कम दिन चुनें, या Excel file लें।");
-  if (!browserAvailable()) return fail("The PDF cannot be made right now. Take the Excel file.", "PDF अभी नहीं बन सकती। Excel file लें।", 503);
-  const pdf = await htmlToPdf(printHtml(paper), { format: "A4" }); return pdf ? send(pdf, "application/pdf", fileName(shop, got.name, "pdf")) : fail("The PDF could not be made. Try again, or take the Excel file.", "PDF नहीं बनी। दोबारा कोशिश करें, या Excel file लें।", 502);
+  return pdfOf(printHtml(paper), fileName(shop, got.name, "pdf"), "Excel");
 }

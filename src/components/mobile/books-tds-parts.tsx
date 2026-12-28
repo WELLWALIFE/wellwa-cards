@@ -12,13 +12,13 @@ import type { CutItem, PersonView } from "@/lib/books-tds-view";
 export type TdsD = BooksBase & { years: number[]; y: number; kinds: { key: string; say: Say; form: string }[]; tcs: { key: string; say: Say }[] };
 export type WithMoney = TdsD & { accounts: Acc[] };
 export type Tab = "todo" | "list" | "challans" | "quarters" | "people" | "mine";
-export type Run = { busy: string; note: { ok: boolean; text: string } | null; run: (key: string, body: Record<string, unknown>, done?: string) => Promise<boolean> };
+export type Run = { busy: string; note: { ok: boolean; text: string } | null; run: (key: string, body: Record<string, unknown>, done?: string) => Promise<boolean>; /** takes the note away, when another part of the page opens */ clear: () => void };
 
 /** One change at a time. What came of it stands above the list, because the line that was open is often gone by then. */
 export function useRun(save: BooksApi["save"], path = "/tds"): Run {
   const [busy, setBusy] = useState(""), [note, setNote] = useState<Run["note"]>(null);
   const run: Run["run"] = async (key, body, done) => { if (busy) return false; setBusy(key); setNote(null); const err = await save(path, body); setBusy(""); setNote(err ? { ok: false, text: err } : done ? { ok: true, text: done } : null); return !err; };
-  return { busy, note, run };
+  return { busy, note, run, clear: () => setNote(null) };
 }
 export const Note = ({ r }: { r: Run }) => (r.note ? <p role={r.note.ok ? "status" : "alert"} className={`rounded-xl border px-3 py-2 text-[13px] font-semibold ${r.note.ok ? "border-good/40 bg-good/10" : "border-danger/40 bg-danger/5 text-danger"}`}>{r.note.text}</p> : null);
 export const Empty = ({ children }: { children: ReactNode }) => <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{children}</p>;

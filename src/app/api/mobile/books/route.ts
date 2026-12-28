@@ -9,6 +9,8 @@ import { MOVABLE, isMoneyAcc, sideOf, type Warn } from "@/lib/books";
 import { fyOf, fyStart, isDay } from "@/lib/books-assets";
 import { openCount } from "@/lib/books-bank-server";
 import { asksFor, notesOf } from "@/lib/books-ca-server";
+import { coBook, datesView } from "@/lib/books-co-view";
+import { finalIn } from "@/lib/books-file-server";
 import { accsOf, baseOf, booksCtx, byOf, cancelVoucher, failSay, headOf0, leaveTrace, loadBooks, saveSpend, saveVoucher, setMoves, stopDay, voucherById, writeBooks } from "@/lib/books-server";
 import { lockedPaper } from "@/lib/books-locks";
 import { cleanVoucher, isSay, isSpend } from "@/lib/books-setup";
@@ -36,7 +38,9 @@ export async function GET(request: Request) {
       const id = (sp.get("id") ?? "").slice(0, 160), entry = entryView(b, id), [hand, notes] = await Promise.all([/^voucher:/.test(id) ? voucherById(o, id.slice(8)) : null, notesOf(o, id)]); if (!entry && !hand) return gone();
       return NextResponse.json({ ...base, entry, hand: hand && { id: hand.id, code: hand.code, by: hand.created_by_name, at: hand.created_at, ca: hand.ca, cancelled: hand.cancelled }, accounts: [...b.accs.values()], notes: notes ?? [] });
     }
-    default: { const home = homeView(b, setup.gstOn, st), [n, asks, cs] = await Promise.all([openCount(o, begin), asksFor(o, base.ca), challansFor(o)]), tds = cs ? todoCount(todoOf(bookOf(x, cs), setup, base.free)) : 0; if (tds) home.fix.unshift({ key: "tds", n: tds }); if (n) home.fix.unshift({ key: "bank", n }); return NextResponse.json({ ...base, home, asks }); }
+    default: { const home = homeView(b, setup.gstOn, st), [n, asks, cs] = await Promise.all([openCount(o, begin), asksFor(o, base.ca), challansFor(o)]), tds = cs ? todoCount(todoOf(bookOf(x, cs), setup, base.free)) : 0; // The dates of a company only when somebody has begun with its page: before that the app would guess.
+      if (b.setup.entity === "company" && (head.prefs.co?.born || x.co?.length)) { const v = datesView(coBook(x, setup, finalIn(x))), n = v.late + v.soon; if (n) home.fix.unshift({ key: "company", n }); }
+      if (tds) home.fix.unshift({ key: "tds", n: tds }); if (n) home.fix.unshift({ key: "bank", n }); return NextResponse.json({ ...base, home, asks }); }
   }
 }
 

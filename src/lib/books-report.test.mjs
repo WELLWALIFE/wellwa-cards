@@ -58,9 +58,26 @@ test("the notes explain every line of the statements to the last rupee, in every
 
 test("the printed document: nothing unescaped, all pages there, places for signatures only, never 'audited' as a claim", () => {
   const x = SHOPS[1], f = F.finalAccounts({ b: x.b, accounts: x.accounts }, 2026, YEAR[1], 100), basis = R.basisNotes(f, x.accounts, true), nasty = 'TEST <b>"Shop" & Sons', paper = { name: nasty, lines: ["1 TEST Road", "GSTIN 07TEST"], today: "2027-04-10", parts: [...R.finalReports(f, "rupees").slice(0, 2), { key: "text", title: "1. How these accounts are made", lines: basis }, R.finalReports(f, "rupees")[2], ...every(x).slice(0, 9)], sign: "Partner" }, html = P.printHtml(paper);
-  assert.ok(!html.includes("<b>\"Shop\"") && html.includes("TEST &lt;b&gt;&quot;Shop&quot; &amp; Sons")); assert.equal(html.match(/<section/g).length, paper.parts.length); assert.equal(html.match(/class="sign"/g).length, 2); assert.equal(html.match(/<section class="wide"/g).length, 1);
+  assert.ok(!html.includes("<b>\"Shop\"") && html.includes("TEST &lt;b&gt;&quot;Shop&quot; &amp; Sons")); assert.equal(html.match(/<section/g).length, paper.parts.length); assert.equal(html.match(/class="sign"/g).length, 2); assert.equal(html.match(/<section class="wide/g).length, 1);
+  // Short parts share a page: one name at the top and one line at the foot for each run of them; the name in the margin is safe in a style sheet.
+  const own = html.split(/(?=<section)/).slice(1), runs = own.filter((s) => !/^<section class="[^"]*next/.test(s)).length; assert.ok(runs < own.length && runs > 3, `${runs} of ${own.length}`); assert.equal(html.match(/class="head"/g).length, runs); assert.equal(html.match(/Not audited/g).length, runs); assert.ok(html.includes('content:"TEST \\3c b\\3e \\22 Shop\\22  & Sons"')); assert.ok(!html.includes("NAME"));
   assert.equal((html.match(/<tr/g) ?? []).length, (html.match(/<\/tr>/g) ?? []).length); assert.ok(!/undefined|NaN|\[object/.test(html)); for (const m of html.match(/.{0,8}audited/gi)) assert.match(m, /not audited/i); assert.ok(!/\bfiled\b/i.test(html)); assert.equal(P.rowsOf(paper), sum(paper.parts.map((p) => (p.key === "text" ? p.lines.length : p.rows.length))));
   assert.ok(basis.some((l) => l.includes("income-tax rates")) && basis.some((l) => l.includes("counted and entered")));
+});
+
+test("a printed column is as wide as its longest number, and a table that does not fit stands across the page", () => {
+  const col = (en, k, w) => ({ en, hi: en, k, w }), one = (n, p) => ({ key: "x", title: { en: "x", hi: "x" }, sub: { en: "", hi: "" }, notes: [], cols: [col("Date", "day", 13), col("Name", "text", 30), ...Array.from({ length: n }, (_, i) => col(`A${i}`, "money", 15))], rows: [{ c: ["2026-12-28", "TEST", ...Array(n).fill(p)] }] });
+  const at = (x) => { const h = P.printHtml({ name: "TEST", lines: [], today: "2026-12-28", parts: [x], sign: "" }); return { wide: h.includes('<section class="wide"'), of: [...h.matchAll(/<th style="width:([\d.]+)%"/g)].map((m) => Number(m[1])) }; }, all = (xs) => xs.reduce((a, x) => a + x, 0);
+  const small = at(one(5, 12_345_00)), large = at(one(5, 99_99_99_999_00)), many = at(one(7, 99_99_99_999_00));
+  assert.deepEqual(small.of, [13, 30, 15, 15, 15, 15, 15].map((w) => Number(((w / 118) * 100).toFixed(2)))); assert.equal(small.wide, false);
+  assert.ok(large.of.slice(2).every((p) => (p / 100) * 188 > 25.5), String(large.of)); assert.ok(large.of[1] < small.of[1] && large.of[1] > small.of[1] * 0.69); assert.ok(Math.abs(all(large.of) - 100) < 0.1); assert.equal(large.wide, false);
+  assert.equal(many.wide, true); assert.ok(Math.abs(all(many.of) - 100) < 0.1);
+});
+
+test("a heading with nothing beside it runs on to the edge of the table, one with a sum stays in its column", () => {
+  const col = (en, k, w) => ({ en, hi: en, k, w }), row = (c, s) => ({ c, s }), x = { key: "x", title: { en: "x", hi: "x" }, sub: { en: "", hi: "" }, notes: [], cols: [col("No.", "num", 6), col("Name", "text", 40), col("Day", "day", 13), col("Amount", "money", 20)], rows: [row([null, "TEST alone", null, null], "head"), row([null, "TEST with a sum", null, 500], "head"), row([1, "TEST line", null, null])] };
+  const h = P.printHtml({ name: "TEST", lines: [], today: "2026-12-28", parts: [x], sign: "" }), rows = [...h.matchAll(/<tr( class="[^"]*")?>(<td.*?)<\/tr>/g)].map((m) => m[2]);
+  assert.deepEqual(rows.map((r) => [(r.match(/<td/g) ?? []).length, /colspan="3"[^>]*>TEST alone/.test(r)]), [[2, true], [4, false], [4, false]]);
 });
 
 test("the Excel file, read back: the same amounts to the paisa", async () => {

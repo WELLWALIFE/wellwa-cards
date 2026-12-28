@@ -9,7 +9,9 @@ import { checkLinks } from "@/lib/books-bank";
 import { reconView, type KeptLine } from "@/lib/books-bank-view";
 import type { NoteView } from "@/lib/books-ca";
 import { monthRows, monthsFor, notesOf, traceOf } from "@/lib/books-ca-server";
-import { finalParts, paperFor, partsFor, type Ask, type Parts } from "@/lib/books-file-server";
+import { coPack } from "@/lib/books-co-server";
+import { coBook } from "@/lib/books-co-view";
+import { finalIn, finalParts, paperFor, partsFor, type Ask, type Parts } from "@/lib/books-file-server";
 import { accOf, sideOf, trialByAcc, trialOf } from "@/lib/books";
 import { isMonthKey } from "@/lib/books-locks";
 import { isOver, monthsOf } from "@/lib/books-months";
@@ -24,6 +26,7 @@ import { factsFor, YEAR_SHEETS, yearParts } from "@/lib/books-year-server";
 import { challansFor } from "@/lib/books-tds-server";
 import { bookOf, tdsOfYear } from "@/lib/books-tds-view";
 import { aboutOf } from "@/lib/books-view";
+import { docxOf } from "@/lib/doc-write";
 import { rows3b } from "@/lib/gst";
 import { closedMonths } from "@/lib/gst-filing-server";
 import { gstMonth } from "@/lib/gst-server";
@@ -47,7 +50,7 @@ export async function* packFiles(p: Pack, extra: Extra): AsyncGenerator<ZipFile>
   const rows = (await monthRows(o)) ?? [], months = monthsOf(span.from, span.to), gstOn = ms.gstOn || facts.purchases.some((r) => r.gst);
   // Names of the photos first: the registers say which of them belongs to which line.
   const nameOf = new Map<string, string[]>(), photos = extra.photos.map((f) => { const n = (nameOf.get(f.entry)?.length ?? 0) + 1, name = `${f.day ?? "no date"} ${f.title || "paper"}${n > 1 ? ` ${n}` : ""}.${extOf(f.name)}`.replace(/[/\\]/g, "-"); nameOf.set(f.entry, [...(nameOf.get(f.entry) ?? []), name]); return { f, name }; }), papers = (entry: string) => (nameOf.get(entry) ?? []).join("; ");
-  yield { name: "READ ME.txt", data: readMe({ name: top.name, lines: top.lines, year: fyName(y), from: daySay(span.from).en, to: daySay(span.to).en, today: daySay(today).en, over: `${y + 1}-03-31` < today, locked: months.filter((m) => rows.some((r) => r.month === m && r.locked_at)).length, months: months.length, gst: gstOn, photos: photos.length, docs: extra.docs.length }) };
+  yield { name: "READ ME.txt", data: readMe({ name: top.name, lines: top.lines, year: fyName(y), from: daySay(span.from).en, to: daySay(span.to).en, today: daySay(today).en, over: `${y + 1}-03-31` < today, locked: months.filter((m) => rows.some((r) => r.month === m && r.locked_at)).length, months: months.length, gst: gstOn, company: b.setup.entity === "company", photos: photos.length, docs: extra.docs.length }) };
 
   /* 1 the statements */
   yield xl(`1 Final accounts/Final accounts ${fyName(y)}`, sheets("final")); await rest();
@@ -93,6 +96,12 @@ export async function* packFiles(p: Pack, extra: Extra): AsyncGenerator<ZipFile>
   const [view, notes, trace] = await Promise.all([monthsFor(o, x), notesOf(o), traceOf(o, 1000)]), get = new Map(b.entries.map((e) => [e.id, e])); if (!view || !notes || !trace) missing.push("Months, questions or the history: could not be read.");
   const over = (view ?? []).filter((m) => months.includes(m.month) && (isOver(m.month, today) || m.n > 0)), asked = (notes ?? []).filter((n) => !n.day || (n.day >= span.from && n.day <= span.to)).map((n): NoteView => { const e = get.get(n.entry); return { ...n, now: e ? aboutOf(b, e) : null }; });
   yield xl("8 Checks and questions", [monthsSheet(over), ...(asked.length ? [notesSheet(asked)] : []), ...(trace?.length ? [historySheet(trace)] : [])]);
+
+  /* 11 a company's own papers, before the photos, which may be many */
+  if (b.setup.entity === "company") {
+    const { docs, sheets: tables } = coPack(coBook(x, ms, finalIn(x)), y), used = new Map<string, number>(); for (const t of tables) { yield xl(`11 Company papers/${t.name}`, sheetsOf(paper(t.parts))); await rest(); }
+    for (const d of docs) { const n = (used.get(d.name) ?? 0) + 1; used.set(d.name, n); yield { name: `11 Company papers/${d.name.replace(/[/\\]/g, "-")}${n > 1 ? ` ${n}` : ""}.docx`, data: docxOf(d), plain: true }; await rest(); }
+  }
 
   /* 9 and 10 the papers themselves, one after the other */
   let size = 0; const file = async (folder: string, name: string, path: string): Promise<ZipFile | null> => {

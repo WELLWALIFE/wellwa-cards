@@ -74,15 +74,17 @@ function Show({ id, done }: { id: string; done: boolean }) {
             <div className={card}><span className={lab}>{T("What kind of expense is it?", "यह किस तरह का ख़र्च है?")}</span>
               <AccPick label={T("What kind of expense is it?", "यह किस तरह का ख़र्च है?")} accs={pickable(d.accounts, d.entity).filter((a) => !isMoneyAcc(a.key) && !sideOf(a.key) && a.g !== "gst")} all first={[]} value={e.head} set={(k) => void put("head", k)} ui={ui} />
               <p className="text-[12px] text-muted">{T("“Taken out by the owner” for what was spent at home.", "घर के लिए ख़र्च हुआ हो तो “मालिक ने निकाला” चुनें।")}</p></div>)}
-          {d.write && e.day >= TDS_FROM && ["expense", "purchase", "hand"].includes(e.src) && !h?.cancelled && <Link href={`${BOOKS}/tds?entry=${encodeURIComponent(id)}${amp}`} className={plainBtn}>{T("TDS on this payment", "इस भुगतान पर TDS")}</Link>}
-          {(d.write || (d.ca && h?.ca)) && !shut && h && !h.cancelled && (why === null ? <button type="button" onClick={() => setWhy("")} className={`${plainBtn} text-danger`}>{T("Cancel this entry", "यह entry रद्द करें")}</button> : (
-            <div className={card}>
-              <label className="block"><span className={lab}>{T("Why is it cancelled?", "रद्द क्यों कर रहे हैं?")}</span><input value={why} maxLength={200} onChange={(ev) => setWhy(ev.target.value)} className={`${small} min-h-11 w-full`} /></label>
-              <div className="flex flex-wrap gap-2"><button type="button" disabled={!why.trim() || !!busy} onClick={() => void cancel()} className={`${plainBtn} text-danger`}>{busy === "cancel" && <LoaderCircle className="h-4 w-4 animate-spin" />}{T("Cancel the entry", "Entry रद्द करें")}</button><button type="button" onClick={() => setWhy(null)} className={plainBtn}>{T("Keep it", "रहने दें")}</button></div>
-            </div>))}
+          <div className="flex flex-wrap items-start gap-2">
+            {d.write && e.day >= TDS_FROM && ["expense", "purchase", "hand"].includes(e.src) && !h?.cancelled && <Link href={`${BOOKS}/tds?entry=${encodeURIComponent(id)}${amp}`} className={plainBtn}>{T("TDS on this payment", "इस भुगतान पर TDS")}</Link>}
+            {(d.write || (d.ca && h?.ca)) && !shut && h && !h.cancelled && (why === null ? <button type="button" onClick={() => setWhy("")} className={`${plainBtn} text-danger`}>{T("Cancel this entry", "यह entry रद्द करें")}</button> : (
+              <div className={`${card} w-full`}>
+                <label className="block"><span className={lab}>{T("Why is it cancelled?", "रद्द क्यों कर रहे हैं?")}</span><input value={why} maxLength={200} onChange={(ev) => setWhy(ev.target.value)} className={`${small} min-h-11 w-full`} /></label>
+                <div className="flex flex-wrap gap-2"><button type="button" disabled={!why.trim() || !!busy} onClick={() => void cancel()} className={`${plainBtn} text-danger`}>{busy === "cancel" && <LoaderCircle className="h-4 w-4 animate-spin" />}{T("Cancel the entry", "Entry रद्द करें")}</button><button type="button" onClick={() => setWhy(null)} className={plainBtn}>{T("Keep it", "रहने दें")}</button></div>
+              </div>))}
+            {(d.write || d.ca) && <AskBox ui={ui} ca={d.ca} entry={id} save={save} />}
+          </div>
           {(note || (busy && busy !== "cancel")) && <p role="status" className="text-[13px] font-semibold text-muted">{busy ? T("Saving …", "Save हो रहा है …") : note}</p>}
           {d.notes.length > 0 && <ul className="space-y-2">{d.notes.map((n) => <NoteCard key={n.id} n={n} ui={ui} ca={d.ca} may={d.write || d.ca} save={save} inEntry />)}</ul>}
-          {(d.write || d.ca) && <AskBox ui={ui} ca={d.ca} entry={id} save={save} />}
         </>
       )}
     </BooksShell>

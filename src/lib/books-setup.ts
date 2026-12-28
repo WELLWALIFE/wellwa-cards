@@ -3,6 +3,7 @@
 import { ENTITIES, FIXED, GROUPS, isMoneyAcc, isOwn, nameKey, OWN_ACCS, sideOf, type Acc, type BookAccount, type Entity, type GroupKey, type Say, type VoucherKind, type VoucherLine } from "@/lib/books-accounts";
 import type { BookSetup, OpenLine, Past } from "@/lib/books";
 import { cleanAsset, cleanLoan, fyEnd, fyName, fyOf, fyStart, isDay } from "@/lib/books-assets";
+import { cleanCo, type CoPrefs } from "@/lib/books-co";
 import { FILE_STATES } from "@/lib/books-law";
 import { inr } from "@/lib/jewellery";
 
@@ -16,7 +17,7 @@ export const okTan = (v: string) => /^[A-Z]{4}[0-9]{5}[A-Z]$/.test(v);
 /** For the TDS statements: who signs for the business, and its address in the pieces the form wants. */
 export type TdsPrefs = { person: string; role: string; ppan: string; flat: string; road: string; area: string; district: string; /** the state's GST number */ state: string; pin: string; email: string; phone: string; /** a profession, not a business: the smaller turnover limit */ prof: boolean; /** accounts whose expenses never have TDS, by the owner's word */ no: string[] };
 /** Kept in ms_books.setup. */
-export type BookPrefs = Pick<BookSetup, "modes" | "main" | "unknown"> & { tds?: TdsPrefs; /** the same for locked months (keepPast) */ past?: Past[]; /** name on the statements, when it is not the shop's */ legal: string; pan: string; tan: string; /** accounts put on another line of the balance sheet or the profit and loss (lib/books-final.ts checks them) */ place: Record<string, string> };
+export type BookPrefs = Pick<BookSetup, "modes" | "main" | "unknown"> & { tds?: TdsPrefs; /** a company's own details */ co?: CoPrefs; /** the same for locked months (keepPast) */ past?: Past[]; /** name on the statements, when it is not the shop's */ legal: string; pan: string; tan: string; /** accounts put on another line of the balance sheet or the profit and loss (lib/books-final.ts checks them) */ place: Record<string, string> };
 const WAYS = ["upi", "card", "bank", "cheque"] as const;
 const cleanWays = (v: unknown): Omit<Past, "to"> => {
   const x = obj(v), m = obj(x.modes), id = (k: unknown) => (typeof k === "string" && /^[A-Za-z0-9-]{1,40}$/.test(k) ? k : ""), modes: Past["modes"] = {};
@@ -37,7 +38,7 @@ export function cleanTds(v: unknown): TdsPrefs {
 export function cleanPrefs(v: unknown): BookPrefs {
   const x = obj(v), past = (Array.isArray(x.past) ? x.past : []).slice(0, 60).flatMap((p) => { const to = obj(p).to; return isDay(to) ? [{ to, ...cleanWays(p) }] : []; }).sort((a, b) => (a.to < b.to ? -1 : 1));
   const pan = cleanPan(x.pan), tan = cleanPan(x.tan), place = Object.fromEntries(Object.entries(obj(x.place)).filter((e): e is [string, string] => /^[a-z_]{2,20}(:[A-Za-z0-9-]{1,40})?$/.test(e[0]) && typeof e[1] === "string" && /^[a-z_]{2,20}$/.test(e[1])).slice(0, 300));
-  return { ...cleanWays(x), ...(past.length ? { past } : {}), ...(x.tds ? { tds: cleanTds(x.tds) } : {}), legal: txt(x.legal, 120), pan: okPan(pan) ? pan : "", tan: okTan(tan) ? tan : "", place };
+  return { ...cleanWays(x), ...(past.length ? { past } : {}), ...(x.tds ? { tds: cleanTds(x.tds) } : {}), ...(x.co ? { co: cleanCo(x.co) } : {}), legal: txt(x.legal, 120), pan: okPan(pan) ? pan : "", tan: okTan(tan) ? tan : "", place };
 }
 export const cleanEntity = (v: unknown): Entity => ENTITIES.find((e) => e.key === v)?.key ?? "prop";
 /** The books begin on a 1 April, or later in the year for a new business; at most five years back, never after today. */

@@ -48,7 +48,7 @@ export function ledgerReport(b: Books, acc: string, party: string | null, from: 
   const line = (what: Say, dr: number | null, cr: number | null, bal: number | null, s?: ReportRow["s"]): ReportRow => ({ c: [null, what, null, null, dr, cr, bal === null ? null : Math.abs(bal), bal === null ? null : drCr(bal)], ...(s ? { s } : {}) });
   return {
     key: "ledger", title, sub: spanSay(from, to), notes: [],
-    cols: [col("Date", "तारीख़", "day", 13), col("Particulars", "किस बात का", "text", 44), col("Voucher", "Voucher", "text", 12), col("No.", "नंबर", "text", 15), money ? col("Money in (Dr)", "आया (Dr)", "money", 15) : col("Debit", "Debit", "money", 15), money ? col("Money out (Cr)", "गया (Cr)", "money", 15) : col("Credit", "Credit", "money", 15), col("Balance", "Balance", "money", 15), col("", "", "text", 5)],
+    cols: [col("Date", "तारीख़", "day", 14), col("Particulars", "किस बात का", "text", 43), col("Voucher", "Voucher", "text", 12), col("No.", "नंबर", "text", 15), money ? col("Money in (Dr)", "आया (Dr)", "money", 15) : col("Debit", "Debit", "money", 15), money ? col("Money out (Cr)", "गया (Cr)", "money", 15) : col("Credit", "Credit", "money", 15), col("Balance", "Balance", "money", 15), col("", "", "text", 5)],
     rows: [
       line(w("Opening balance", "शुरू का balance"), null, null, l.open, "sum"),
       ...l.rows.map((r): ReportRow => ({ c: [r.e.day, withWho(entryTitle(r.e, name), who && r.e.who === who.en ? "" : r.e.who), r.e.kind, r.e.no, r.p > 0 ? r.p : null, r.p < 0 ? -r.p : null, Math.abs(r.bal), drCr(r.bal)], href: r.e.href })),
@@ -160,12 +160,14 @@ export function openReport(a: Ages, key: "customers" | "suppliers"): Report {
 const wasBs = (f: Final): Column[] => (f.was.bs ? [{ ...atSay(f.was.to), k: "money", w: 17 }] : []), wasPl = (f: Final): Column[] => { const s = spanSay(f.was.from, f.was.to); return f.was.pl === "none" ? [] : [{ ...(f.was.part || f.from.slice(5) !== "04-01" ? s : w(`Year ended ${daySay(f.was.to).en}`, `${daySay(f.was.to).hi} तक का साल`)), k: "money", w: 17 }]; };
 const nowPl = (f: Final): Say => (f.from.slice(5) === "04-01" && f.to.slice(5) === "03-31" ? w(`Year ended ${daySay(f.to).en}`, `${daySay(f.to).hi} तक का साल`) : spanSay(f.from, f.to));
 const STYLE: Partial<Record<FRow["s"], ReportRow["s"]>> = { big: "head", part: "head", head: "head", sum: "sum", total: "total" };
-function statement(rows: FRow[], was: boolean): ReportRow[] {
-  return rows.map((r) => ({ c: [r.ref, r.name, r.note ? String(r.note) : null, r.now, ...(was ? [r.was] : [])], ...(STYLE[r.s] ? { s: STYLE[r.s] } : {}), ...(r.in ? { in: r.in } : {}) }));
+function statement(rows: FRow[], was: boolean, unit: Unit): ReportRow[] {
+  // Earnings per share stay in rupees and paise, whatever the unit of the paper is.
+  const cell = (r: FRow, p: number | null) => (r.raw && p && unit !== "paise" ? moneyText(p) : p);
+  return rows.map((r) => ({ c: [r.ref, r.name, r.note ? String(r.note) : null, cell(r, r.now), ...(was ? [cell(r, r.was)] : [])], ...(STYLE[r.s] ? { s: STYLE[r.s] } : {}), ...(r.in ? { in: r.in } : {}) }));
 }
 /** The balance sheet, the profit and loss, and the notes to both. Amounts are already rounded for `unit` (finalAccounts' `q`). */
 export function finalReports(f: Final, unit: Unit): Report[] {
-  const a = wasBs(f), p = wasPl(f), one = (en: string, hi: string, sub: Say, now: Say, was: Column[], rows: FRow[], key: string): Report => ({ key, title: w(en, hi), sub, unit, notes: [], cols: [col("", "", "text", 6), col("Particulars", "क्या", "text", 58), col("Note", "Note", "text", 6), { ...now, k: "money", w: 17 }, ...was], rows: statement(rows, was.length > 0) });
+  const a = wasBs(f), p = wasPl(f), one = (en: string, hi: string, sub: Say, now: Say, was: Column[], rows: FRow[], key: string): Report => ({ key, title: w(en, hi), sub, unit, notes: [], cols: [col("", "", "text", 6), col("Particulars", "क्या", "text", 58), col("Note", "Note", "text", 6), { ...now, k: "money", w: 17 }, ...was], rows: statement(rows, was.length > 0, unit) });
   const notes: ReportRow[] = [];
   for (const [rows, was] of [[f.bs, a.length > 0], [f.pl, p.length > 0]] as [FRow[], boolean][]) for (const r of rows) {
     if (!r.note || !r.kids) continue; const cell = (k: Pick<FKid, "now" | "was">) => [k.now, was ? k.was : null];

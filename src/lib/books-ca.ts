@@ -3,6 +3,7 @@
 import type { Say } from "@/lib/books-accounts";
 import { fyName } from "@/lib/books-assets";
 import { endOf, isMonthKey, monthSay } from "@/lib/books-locks";
+import { coTrace } from "@/lib/books-co-trace";
 import { TAX_SAY } from "@/lib/books-tax-in";
 import type { About } from "@/lib/books-view";
 import { inr } from "@/lib/jewellery";
@@ -58,6 +59,6 @@ export function traceSay(t: Pick<TraceRow, "what" | "month" | "note" | "data">):
       if (t.note === "before") return { title: d.on ? say(`A payment of tax counted for the year before ${y}`, `Tax का एक payment ${y} से पिछले साल में गिना`) : say(`A payment of tax counted for ${y} again`, `Tax का एक payment फिर ${y} में गिना`), more: null };
       return { title: say(`Income tax details of ${y} changed`, `${y} का income tax वाला ब्योरा बदला`), more: names.length ? say(names.map((n) => n.en).join(" · "), names.map((n) => n.hi).join(" · ")) : null };
     }
-    default: return { title: both(t.what) as Say, more: both(t.note) };
+    default: return coTrace(t.what, t.note, d) ?? { title: both(t.what) as Say, more: both(t.note) };
   }
 }

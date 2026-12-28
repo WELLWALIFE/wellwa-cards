@@ -46,7 +46,7 @@ export function AskBox({ ui, ca, entry, save, said }: { ui: Ui; ca: boolean; /**
   const send = async () => { if (busy || !text?.trim()) return; setBusy(true); setErr(""); const e = await save("/ca", { action: "ask", entry, text }); setBusy(false); if (e) { setErr(e); return; } setText(null); said?.(); };
   if (text === null) return <button type="button" onClick={() => setText("")} className={plainBtn}><MessageCircleQuestion className="h-4 w-4" aria-hidden />{ca ? T("Ask the owner", "मालिक से पूछें") : T("Ask your CA", "CA से पूछें")}</button>;
   return (
-    <div className={`${tile} space-y-2`}>
+    <div className={`${tile} w-full space-y-2`}>
       <label className="block"><span className={lab}>{ca ? T("Your question to the owner", "मालिक से आपका सवाल") : T("Your question to your CA", "CA से आपका सवाल")}</span><textarea autoFocus rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} className={`${small} mt-1 w-full`} /></label>
       <div className="flex flex-wrap gap-2"><button type="button" disabled={busy || !text.trim()} onClick={() => void send()} className={mainBtn}>{busy && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden />}{T("Ask", "पूछें")}</button><button type="button" onClick={() => setText(null)} className={`${plainBtn} min-h-11`}>{T("Leave it", "रहने दें")}</button></div>
       {err && <p role="alert" className="text-[13px] font-semibold text-danger">{err}</p>}

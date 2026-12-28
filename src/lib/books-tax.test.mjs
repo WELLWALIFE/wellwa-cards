@@ -34,7 +34,7 @@ test("a salary: nothing up to 12,75,000 a year", () => {
   assert.equal(T.salaryTax(rs(50000)), 0); assert.equal(T.round10(rs(12344)), rs(12340)); assert.equal(T.round10(rs(12345)), rs(12350));
 });
 test("every figure of law has its source and the day it was read", () => {
-  for (const s of [...Object.values(LAW.LAW), ...Object.values(LAW.TDS_LAW), ...Object.values(LAW.TAX_LAW)]) { assert.match(s.url, /^https:\/\//); assert.match(s.read, /^2026-\d\d-\d\d$/); assert.ok(["official", "two"].includes(s.how)); }
+  for (const s of [...Object.values(LAW.LAW), ...Object.values(LAW.TDS_LAW), ...Object.values(LAW.TAX_LAW), ...Object.values(LAW.CO_LAW)]) { assert.match(s.url, /^https:\/\//); assert.match(s.read, /^2026-\d\d-\d\d$/); assert.ok(["official", "two"].includes(s.how)); }
   const codes = LAW.TDS_KINDS.flatMap((k) => (k.code ? [k.code.own, k.code.other] : [])); for (const no of ["1007", "1010", "1025", "1036"]) assert.ok(!codes.includes(no), `${no} stands in no official list`);
   assert.equal(new Set(LAW.TDS_KINDS.map((k) => k.key)).size, LAW.TDS_KINDS.length); assert.equal(new Set(LAW.TCS_KINDS.map((k) => k.code)).size, LAW.TCS_KINDS.length); assert.ok(LAW.TDS_KINDS.every((k) => (k.form === "140") === !!k.code && k.hi && k.en && k.at));
   assert.equal(LAW.FILE_STATES.length, 36); assert.equal(new Set(LAW.FILE_STATES.map((s) => s.gst)).size, 36); assert.equal(LAW.FILE_STATES.find((s) => s.name === "Haryana").no, "12"); assert.equal(LAW.FILE_STATES.find((s) => s.name === "Maharashtra").no, "19"); assert.ok(!LAW.FILE_STATES.some((s) => s.no === "08"));

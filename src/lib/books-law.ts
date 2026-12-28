@@ -308,3 +308,73 @@ export const ITR_BS = {
 export const ITR4 = { bank: "E1a", cash: "E1b", rest: "E1c", six: "E2a", eight: "E2b", income: "E2c", prof: "E3", profIncome: "E4", gstin: "E9", outward: "E10", from: "E17", has: "E25", must: ["creditors", "stock", "debtors", "bank", "cash"] } as const;
 /** Part A "Other information" of ITR-3, ITR-5 and ITR-6: which item asks for what was not allowed. */
 export const ITR_OI = { notds: "8", partner: "8", cash: "9", dues: "10, 11", credit: "12", earlier: "15", small: "17" } as const;
+
+/* ---------------- the year of a private company: meetings, forms, papers ---------------- */
+// "Within n days of" a meeting is counted in two ways, one day apart (Delhi High Court of 27 January 2025; Supreme Court of 26 August 2013).
+// The app shows the earlier day everywhere: the day of the meeting plus n - 1. A Bill that changes company law (Corporate Laws (Amendment)
+// Bill, 2026) was before Parliament when this was read: look again before every release.
+export const CO_LAW = {
+  small: { title: "Small company: G.S.R. 880(E) of 1 December 2025 with section 2(85) of the Companies Act, 2013", url: "https://egazette.gov.in/writeReadData/2025/268124.pdf", read: "2026-12-28", how: "official" },
+  agm: { title: "Companies Act, 2013, section 96: the yearly meeting of the members", url: "https://indiacode.gov.in/handle/123456789/514826", read: "2026-12-28", how: "official" },
+  aoc4: { title: "Companies Act, 2013, section 137: accounts to the Registrar (AOC-4)", url: "https://indiacode.gov.in/handle/123456789/515136", read: "2026-12-28", how: "official" },
+  mgt7: { title: "Companies Act, 2013, section 92: annual return (MGT-7, MGT-7A)", url: "https://indiacode.gov.in/handle/123456789/514782", read: "2026-12-28", how: "official" },
+  adt1: { title: "Companies Act, 2013, section 139: appointment of the auditor (ADT-1)", url: "https://indiacode.gov.in/handle/123456789/515139", read: "2026-12-28", how: "official" },
+  days: { title: "Delhi High Court, 27 January 2025, W.P.(C) 16085/2023: AOC-4 after a meeting on 30 September is due on 29 October", url: "https://delhihighcourt.nic.in/app/showFileJudgment/NBK27012025CW160312023_110651.pdf", read: "2026-12-28", how: "official" },
+  more: { title: "Ministry of Corporate Affairs, General Circular 05/2026 of 24 October 2026: more time for AOC-4 and MGT-7 of 2025-26 (copy and three reports)", url: "https://blog.saginfotech.com/wp-content/uploads/2026/10/mca-due-date-general-circular.pdf", read: "2026-12-28", how: "two" },
+  fee: { title: "Companies (Registration Offices and Fees) Second Amendment Rules, 2018: 100 rupees a day", url: "https://indiacode.gov.in/handle/123456789/508741", read: "2026-12-28", how: "official" },
+  board: { title: "Companies Act, 2013, section 173: meetings of the Board", url: "https://indiacode.gov.in/handle/123456789/537732", read: "2026-12-28", how: "official" },
+  ss1: { title: "Secretarial Standard SS-1, meetings of the Board, in force since 1 April 2024", url: "https://icsis3-console.icsi.edu:9002/icsi-prod/media/cms_uploads/ss-1-1-2024.pdf", read: "2026-12-28", how: "official" },
+  ss2: { title: "Secretarial Standard SS-2, general meetings, in force since 1 April 2024", url: "https://icsis3-console.icsi.edu:9002/icsi-prod/media/cms_uploads/ss-2-1-2024.pdf", read: "2026-12-28", how: "official" },
+  minutes: { title: "Companies Act, 2013, section 118: minutes within 30 days", url: "https://indiacode.gov.in/handle/123456789/515070", read: "2026-12-28", how: "official" },
+  notice: { title: "Companies Act, 2013, section 101: 21 clear days' notice to the members", url: "https://indiacode.gov.in/handle/123456789/514882", read: "2026-12-28", how: "official" },
+  report: { title: "Companies Act, 2013, section 134: accounts and the Board's report", url: "https://indiacode.gov.in/handle/123456789/515133", read: "2026-12-28", how: "official" },
+  rule8: { title: "Companies (Accounts) Rules, 2014, rules 8 and 8A, with the changes up to 14 July 2025 (consolidated copy, compared with the gazette pages)", url: "https://ca2013.com/rule-8-companies-accounts-rules2014/", read: "2026-12-28", how: "two" },
+  forms: { title: "Forms AOC-4, AOC-2 and the two Extracts of 14 July 2025, G.S.R. 357(E) (two copies of the gazette)", url: "https://ca2013.com/wp-content/uploads/2025/06/MCA-Notification-regarding-Companies-Accounts-Second-Amendment-Rules-2025-dated-30.05.2025.pdf", read: "2026-12-28", how: "two" },
+  form7a: { title: "Forms MGT-7A and MGT-7 of 14 July 2025, G.S.R. 358(E) (copy of the gazette and a second text)", url: "https://ca2013.com/wp-content/uploads/2025/06/Eform-MGT-7A-30.05.20205.pdf", read: "2026-12-28", how: "two" },
+  dpt3: { title: "Companies (Acceptance of Deposits) Rules, 2014, rule 16: DPT-3 by 30 June", url: "https://ca2013.com/rule-16-companies-acceptance-of-deposits-rules-2014/", read: "2026-12-28", how: "two" },
+  msme1: { title: "S.O. 2751(E) of 15 July 2024: half-yearly return MSME-1", url: "https://egazette.gov.in/writeReadData/2024/255437.pdf", read: "2026-12-28", how: "official" },
+  kyc: { title: "G.S.R. 943(E) of 31 December 2025: KYC of directors every third year", url: "https://egazette.gov.in/writeReadData/2025/268970.pdf", read: "2026-12-28", how: "official" },
+  begin: { title: "Companies Act, 2013, section 10A: INC-20A before the business begins", url: "https://indiacode.gov.in/handle/123456789/538123", read: "2026-12-28", how: "official" },
+  demat: { title: "G.S.R. 802(E) of 27 October 2023, rule 9B: shares of a private company that is not small in demat form", url: "https://egazette.gov.in/writeReadData/2023/249772.pdf", read: "2026-12-28", how: "official" },
+  ratios: { title: "ICAI, Guidance Note on Division I of Schedule III (January 2022): how the ratios are worked out", url: "https://resource.cdn.icai.org/68981clcgc55147-gnd1.pdf", read: "2026-12-28", how: "official" },
+  dir12: { title: "Companies Act, 2013, section 170(2): change among the directors (DIR-12)", url: "https://indiacode.gov.in/handle/123456789/515173", read: "2026-12-28", how: "official" },
+  mgt14: { title: "Companies Act, 2013, section 117: special resolutions to the Registrar (MGT-14)", url: "https://indiacode.gov.in/handle/123456789/515059", read: "2026-12-28", how: "official" },
+  dividend: { title: "Companies Act, 2013, sections 123 to 127: dividend within 30 days (123(4): the bank account; 127: the days)", url: "https://indiacode.gov.in/handle/123456789/515125", read: "2026-12-28", how: "official" },
+  deposits: { title: "Companies (Acceptance of Deposits) Rules, 2014, rule 2: whose loans are no deposits", url: "https://ca2013.com/rule-2-companies-acceptance-of-deposits-rules-2014/", read: "2026-12-28", how: "two" },
+} satisfies Record<string, LawSource>;
+/** Not above either of these (paid-up capital; turnover of the year before), not public, no holding or subsidiary company. */
+export const SMALL_CO = { capital: 1000 * L, sales: 10_000 * L };
+/** Days: forms after the members' meeting; for a One Person Company, which has none, from the end of the year; at the start of a company;
+ *  minutes and notices. */
+export const CO_DAYS = { aoc4: 30, mgt7: 60, adt1: 15, opcAoc4: 180, opcMgt7: 240, begin: 180, board: 30, auditor: 30, kept: 30, draft: 15, notice: 7, post: 2, members: 21, pas6: 60, dir12: 30, mgt14: 30, dividend: 30, divBank: 5 };
+/** The yearly meeting of the members: months after the end of the first year, of every later one, and at most after the last meeting. */
+export const AGM = { first: 9, later: 6, gap: 15 };
+/** Board meetings. Small company or OPC: one in each half of the calendar year, `apart` days between them. Others: `year` of them, never more than `most` days between two. */
+export const BOARD = { apart: 90, year: 4, most: 120 };
+/** Additional fee for AOC-4 and MGT-7 / MGT-7A: so much a day for each form, without an upper limit. */
+export const CO_FEE = 100_00;
+/** Years for which a circular gave more time without that fee. After it the fee counts from the day of the Act. */
+export const CO_MORE: Record<number, { aoc4: string; mgt7: string }> = { 2025: { aoc4: "2026-12-31", mgt7: "2027-01-31" } };
+/** Directors' KYC: by 30 June after every third year; holds for a KYC or a DIN from this day on. */
+export const CO_KYC = { from: "2025-04-01", last: "06-30", every: 3 };
+/** Bills of micro and small enterprises older than this go into MSME-1. */
+export const MSME1_DAYS = 45;
+/** Limits above which more is asked for: CSR, certificate MGT-8, a company secretary, CARO, the auditor's word on internal controls. */
+export const CO_LIMITS = { csr: { worth: 50_000 * L, sales: 100_000 * L, profit: 500 * L }, mgt8: { capital: 1000 * L, sales: 5000 * L }, secretary: 1000 * L, caro: { own: 100 * L, loans: 100 * L, income: 1000 * L }, ifc: { sales: 5000 * L, loans: 2500 * L } };
+/** Named in the note on the share capital: whoever holds more than 5 %. A ratio that moved by more than 25 % is explained. */
+export const HOLDER_BP = 500, RATIO_BP = 2500;
+/** What the texts leave open, what depends on the company's own articles, and what the app does not watch. The page names it under "The company". */
+export const CO_CHECK: Say[] = [
+  { en: "The days after a meeting are counted from the meeting's own day, because two courts count differently. The date shown is the safe one.", hi: "Meeting के बाद के दिन उसी दिन से गिने हैं, क्योंकि दो अदालतों ने अलग-अलग गिना है। दिखाई गई तारीख़ सुरक्षित वाली है।" },
+  { en: "Small company: capital up to ₹10 crore and sales of the year before up to ₹100 crore. From which year the new limits count, the rule does not say.", hi: "Small company: capital ₹10 करोड़ तक और पिछले साल की बिक्री ₹100 करोड़ तक। नई सीमाएँ किस साल से गिनी जाएँ, नियम में साफ़ नहीं है।" },
+  { en: "A small company with sales of ₹50 crore or more: the rule asks for the certificate MGT-8, but the short form MGT-7A has no place for it.", hi: "₹50 करोड़ या ज़्यादा बिक्री वाली small company: नियम MGT-8 certificate माँगता है, पर छोटे form MGT-7A में उसकी जगह नहीं है।" },
+  { en: "One Person Company: the law names no day for MGT-7A. The earliest possible one is shown.", hi: "One Person Company: MGT-7A की तारीख़ क़ानून में साफ़ नहीं है। सबसे पहली वाली दिखाई गई है।" },
+  { en: "A director whose last KYC was before April 2025: the sources differ on the next day. The state of the DIN on the MCA portal decides.", hi: "जिस director की पिछली KYC अप्रैल 2025 से पहले की है: अगली तारीख़ पर जानकारी अलग-अलग मिलती है। MCA portal पर DIN की हालत देखें।" },
+  { en: "The first auditor, named by the Board: whether ADT-1 has to be given for that is not clear in the law.", hi: "Board का चुना पहला auditor: उसके लिए ADT-1 देना है या नहीं, क़ानून में साफ़ नहीं है।" },
+  { en: "When only the function of a director changes, for instance from additional director to director, the app does not remind of DIR-12.", hi: "Director का सिर्फ़ पद बदले, जैसे additional director से director, तो app DIR-12 की याद नहीं दिलाता।" },
+  { en: "Contract with a related party: the draft says that the interested director was not there for that item. For a private company the law allows more.", hi: "अपनों के साथ contract: मसौदे में लिखा है कि जिस director का हित है वे उस बात पर बाहर रहे। Private company को क़ानून इससे ज़्यादा छूट देता है।" },
+  { en: "The company's own articles may say something else on notice, quorum and proxies. The drafts follow the Act and the Secretarial Standards.", hi: "Notice, quorum और proxy पर company के अपने articles में कुछ और लिखा हो सकता है। मसौदे Act और Secretarial Standards से चलते हैं।" },
+  { en: "A company that is not small: from which half-year PAS-6 is due for its demat shares, and whether it may stop once it is small again.", hi: "जो company small नहीं है: demat share का PAS-6 किस छह महीने से देना है, और फिर small हो जाए तो रुक सकता है या नहीं।" },
+  { en: "Suppliers who only buy and sell: whether the 45 days and MSME-1 hold for them is not settled.", hi: "जो सप्लायर सिर्फ़ ख़रीद-बिक्री करते हैं: 45 दिन और MSME-1 का नियम उन पर लगता है या नहीं, यह तय नहीं है।" },
+  { en: "A Bill that changes company law was before Parliament on 28 December 2026. See whether it has become law.", hi: "Company law बदलने वाला एक Bill 28 दिसंबर 2026 को संसद में था। देखें कि वह क़ानून बना या नहीं।" },
+];

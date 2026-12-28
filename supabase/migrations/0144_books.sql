@@ -336,6 +336,28 @@ create index if not exists ms_book_challans_day_idx on public.ms_book_challans (
 create unique index if not exists ms_book_challans_no_idx on public.ms_book_challans (owner_id, bsr, serial, day) where bsr <> '' and cancelled_at is null;
 create unique index if not exists ms_book_challans_client_idx on public.ms_book_challans (owner_id, client_id) where client_id is not null;
 
+-- A private company behind the books (lib/books-co.ts): its directors and shareholders, what happened to its shares, and its meetings with
+-- their agenda and who came. Notice, minutes, report and the figures for the forms are made from these when somebody asks for them.
+create table if not exists public.ms_book_company (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  kind text not null check (kind in ('person', 'shares', 'meeting')),
+  -- shares: the day they were given or moved; meeting: its day; person: empty
+  day date,
+  data jsonb not null default '{}'::jsonb,
+  client_id text,
+  created_by uuid,
+  created_by_name text not null default '',
+  updated_by_name text not null default '',
+  cancelled_at timestamptz,
+  cancelled_by_name text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (kind = 'person' or day is not null)
+);
+create index if not exists ms_book_company_idx on public.ms_book_company (owner_id, kind, day);
+create unique index if not exists ms_book_company_client_idx on public.ms_book_company (owner_id, client_id) where client_id is not null;
+
 alter table public.ms_books enable row level security;
 alter table public.ms_book_accounts enable row level security;
 alter table public.ms_book_vouchers enable row level security;
@@ -352,6 +374,7 @@ alter table public.ms_book_notes enable row level security;
 alter table public.ms_book_files enable row level security;
 alter table public.ms_book_tds enable row level security;
 alter table public.ms_book_challans enable row level security;
+alter table public.ms_book_company enable row level security;
 revoke all on public.ms_books, public.ms_book_accounts, public.ms_book_vouchers, public.ms_book_moves, public.ms_book_parties, public.ms_book_cheques, public.ms_book_years,
-  public.ms_bank_files, public.ms_bank_lines, public.ms_book_rules, public.ms_book_months, public.ms_book_trace, public.ms_book_notes, public.ms_book_files, public.ms_book_tds, public.ms_book_challans
+  public.ms_bank_files, public.ms_bank_lines, public.ms_book_rules, public.ms_book_months, public.ms_book_trace, public.ms_book_notes, public.ms_book_files, public.ms_book_tds, public.ms_book_challans, public.ms_book_company
   from anon, authenticated;

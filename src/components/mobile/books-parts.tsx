@@ -32,7 +32,7 @@ export function useBooks<D extends { ready: boolean }>(path: string, query = "")
     try {
       const r = await api<D & Answer>(url, { fresh: true });
       if (!r.ok) { setBad({ url, err: (hi && r.data?.hi) || r.data?.error || "Could not load." }); return; }
-      setBad(null); setGot({ url, d: r.data });
+      const kind = (r.data as Partial<BooksBase>).entity; if (kind) seen.entity = kind; setBad(null); setGot({ url, d: r.data });
     } catch { setBad({ url, err: hi ? "इंटरनेट नहीं है।" : "No internet." }); }
   }, [url, hi]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) router.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`); })(); }, [router]);
@@ -48,16 +48,18 @@ export function useBooks<D extends { ready: boolean }>(path: string, query = "")
 }
 export type BooksApi = ReturnType<typeof useBooks>;
 
-export type At = "home" | "bank" | "dues" | "reports" | "tds" | "year" | "ca" | "setup";
+export type At = "home" | "bank" | "dues" | "reports" | "tds" | "year" | "company" | "ca" | "setup";
 const MENU: { at: At; href: string; en: string; hi: string }[] = [
-  { at: "home", href: "", en: "Overview", hi: "एक नज़र में" }, { at: "bank", href: "/bank", en: "Bank", hi: "Bank" }, { at: "dues", href: "/dues", en: "Dues", hi: "लेना-देना" }, { at: "reports", href: "/reports", en: "Reports", hi: "Reports" }, { at: "tds", href: "/tds", en: "TDS", hi: "TDS" }, { at: "year", href: "/year", en: "Year end", hi: "साल का अंत" }, { at: "ca", href: "/ca", en: "CA", hi: "CA" }, { at: "setup", href: "/setup", en: "Settings", hi: "Settings" },
+  { at: "home", href: "", en: "Overview", hi: "एक नज़र में" }, { at: "bank", href: "/bank", en: "Bank", hi: "Bank" }, { at: "dues", href: "/dues", en: "Dues", hi: "लेना-देना" }, { at: "reports", href: "/reports", en: "Reports", hi: "Reports" }, { at: "tds", href: "/tds", en: "TDS", hi: "TDS" }, { at: "year", href: "/year", en: "Year end", hi: "साल का अंत" }, { at: "company", href: "/company", en: "Company", hi: "Company" }, { at: "ca", href: "/ca", en: "CA", hi: "CA" }, { at: "setup", href: "/setup", en: "Settings", hi: "Settings" },
 ];
 export const BOOKS = "/poster/mobile/books";
 const COLS: Record<number, string> = { 5: "grid-cols-5", 6: "grid-cols-3", 9: "grid-cols-5" };
+/** What kind of business was open last: the menu of a company keeps its extra line while the next page loads. Set when an answer comes. */
+const seen: { entity: Entity | null } = { entity: null };
 
 /** The frame of every page of the books. The parts below stand only when the answer is there. */
-export function BooksShell({ at, title, help, x, children }: { at: At; title?: Say; help: string; x: Pick<BooksApi, "ui" | "ws" | "err" | "load"> & { d: { ready: boolean; ca?: boolean } | null }; children: ReactNode }) {
-  const { ui, ws, d, err, load } = x, { T, hi, q } = ui, g = useGeneral();
+export function BooksShell({ at, title, help, x, children }: { at: At; title?: Say; help: string; x: Pick<BooksApi, "ui" | "ws" | "err" | "load"> & { d: { ready: boolean; ca?: boolean; entity?: Entity } | null }; children: ReactNode }) {
+  const { ui, ws, d, err, load } = x, { T, hi, q } = ui, g = useGeneral(), company = at === "company" || (d ? d.entity : seen.entity) === "company", menu = MENU.filter((m) => m.at !== "company" || company);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
@@ -66,8 +68,8 @@ export function BooksShell({ at, title, help, x, children }: { at: At; title?: S
         <WorkspaceSwitch as={ws.as} setAs={ws.setAs} teams={ws.teams} hi={hi} />
       </div>
       <h1 className="text-lg font-bold print:hidden">{title ? S(title, hi) : T("Books for your CA", "बही-खाता (CA के लिए)")} <span className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-bold text-amber-800">{T("NEW — check with your CA", "नया — CA से जँचवाएँ")}</span></h1>
-      <nav aria-label={T("Parts of the books", "बही-खाता के हिस्से")} className={`grid ${COLS[MENU.length] ?? "grid-cols-4"} gap-1 rounded-2xl border border-border bg-surface p-1 print:hidden sm:flex sm:flex-wrap`}>
-        {MENU.map((m) => <Link key={m.at} href={`${BOOKS}${m.href}${q}`} aria-current={m.at === at ? "page" : undefined} className={`inline-flex min-h-11 items-center justify-center rounded-xl px-1 text-center text-[13px] font-semibold leading-tight sm:whitespace-nowrap sm:px-4 sm:text-sm ${m.at === at ? "bg-brand-soft text-brand-ink" : "text-muted"}`}>{hi ? m.hi : m.en}</Link>)}
+      <nav aria-label={T("Parts of the books", "बही-खाता के हिस्से")} className={`grid ${COLS[menu.length] ?? "grid-cols-4"} gap-1 rounded-2xl border border-border bg-surface p-1 print:hidden sm:flex sm:flex-wrap`}>
+        {menu.map((m) => <Link key={m.at} href={`${BOOKS}${m.href}${q}`} aria-current={m.at === at ? "page" : undefined} className={`inline-flex min-h-11 items-center justify-center rounded-xl px-1 text-center text-[13px] font-semibold leading-tight sm:whitespace-nowrap sm:px-4 sm:text-sm ${m.at === at ? "bg-brand-soft text-brand-ink" : "text-muted"}`}>{hi ? m.hi : m.en}</Link>)}
       </nav>
       <MsHelp k={help} />
       {err ? <ErrNote err={err} again={() => void load()} tight /> : !d ? <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>

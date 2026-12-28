@@ -5,7 +5,7 @@
 import type { Entity, Say } from "@/lib/books-accounts";
 import { fyName } from "@/lib/books-assets";
 import { FILE_PAYER, FILE_STATES, TDS_CHECK } from "@/lib/books-law";
-import { daySay, spanSay, type Cell, type Column, type Report, type ReportRow } from "@/lib/books-report";
+import { daySay, moneyText, spanSay, type Cell, type Column, type Report, type ReportRow } from "@/lib/books-report";
 import { okPan, okTan, type TdsPrefs } from "@/lib/books-setup";
 import { kindName, kindOf, type Challan, type Cut, type Statement, type TdsForm } from "@/lib/books-tds";
 
@@ -84,7 +84,7 @@ export function registerReport(cuts: Cut[], challans: Challan[], from: string, t
   const by = new Map(challans.map((c) => [c.id, c])), rows = cuts.filter((c) => c.day >= from && c.day <= to);
   return {
     key: "tds", title: say("TDS and TCS register", "TDS और TCS का register"), sub: spanSay(from, to), notes: checks(),
-    cols: [col("Date", "तारीख़", "day", 12), col("Name", "नाम", "text", 26), col("PAN", "PAN", "text", 13), col("For", "किस बात का", "text", 32), col("Code", "Code", "text", 7), col("Amount", "रकम", "money", 15), col("Rate", "Rate", "text", 8), col("Tax", "Tax", "money", 13), col("Kept back on", "कब काटा", "day", 12), col("Challan (BSR / date / no.)", "Challan (BSR / तारीख़ / नंबर)", "text", 26), col("Remark", "टिप्पणी", "text", 22)],
+    cols: [col("Date", "तारीख़", "day", 13), col("Name", "नाम", "text", 26), col("PAN", "PAN", "text", 16), col("For", "किस बात का", "text", 30), col("Code", "Code", "text", 7), col("Amount", "रकम", "money", 15), col("Rate", "Rate", "text", 8), col("Tax", "Tax", "money", 13), col("Kept back on", "कब काटा", "day", 13), col("Challan (BSR / date / no.)", "Challan (BSR / तारीख़ / नंबर)", "text", 32), col("Remark", "टिप्पणी", "text", 16)],
     rows: [...rows.map((c): ReportRow => ({ c: [c.day, c.name, c.pan || say("not given", "नहीं दिया"), kindName(c.kind), c.code, c.paise, rate(c.bp), c.tax, c.tax ? c.cut_day : null, c.tax ? challanNo(by.get(c.challan)) || say("not deposited", "जमा नहीं") : null, note(c)] })), { c: [null, say("Total", "जोड़"), null, null, null, total(rows.map((c) => c.paise)), null, total(rows.map((c) => c.tax)), null, null, null], s: "total" }],
   };
 }
@@ -100,7 +100,8 @@ export function challanReport(challans: Challan[], cuts: Cut[], from: string, to
 export function statementReport(s: Statement, y: number): Report {
   const rows: ReportRow[] = [], open = s.rows.filter((r) => r.tax > 0 && !r.challan); let n = 0;
   const put = (r: Cut, c: Challan | null) => rows.push({ c: [++n, r.pan || "PANNOTAVBL", r.name, r.code, r.day, r.paise, r.tax || null, r.tax ? r.cut_day : null, r.form === "138" ? null : rate(r.bp), c && r.tax ? r.tax : null, r.flag || null, r.cert || null] });
-  for (const g of groupsOf(s)) { const t = g.c ? `Challan ${challanNo(g.c)}: tax ${two(g.c.tax_paise)}, interest ${two(g.c.interest_paise)}, fee ${two(g.c.fee_paise)}, other ${two(g.c.other_paise)}` : "Nil challan"; rows.push({ c: [null, null, t, ...Array<Cell>(9).fill(null)], s: "head" }); for (const r of g.rows) put(r, g.c); }
+  const sum = (p: number) => (p ? moneyText(p) : "0");
+  for (const g of groupsOf(s)) { const t = g.c ? `Challan ${challanNo(g.c)}: tax ${sum(g.c.tax_paise)}, interest ${sum(g.c.interest_paise)}, fee ${sum(g.c.fee_paise)}, other ${sum(g.c.other_paise)}` : "Nil challan"; rows.push({ c: [null, null, t, ...Array<Cell>(9).fill(null)], s: "head" }); for (const r of g.rows) put(r, g.c); }
   if (open.length) { rows.push({ c: [null, null, say("Not deposited yet", "अभी जमा नहीं"), ...Array<Cell>(9).fill(null)], s: "head" }); for (const r of open) put(r, null); }
   return {
     key: `form${s.form}`, title: say(`${FORM_SAY[s.form].en}, quarter ${s.q}, tax year ${fyName(y)}`, `${FORM_SAY[s.form].hi}, quarter ${s.q}, tax year ${fyName(y)}`), sub: spanSay(s.from, s.to),
@@ -114,7 +115,7 @@ export function form141Report(cuts: Cut[], challans: Challan[], from: string, to
   const by = new Map(challans.map((c) => [c.id, c])), rows = cuts.filter((c) => c.form === "141" && c.day >= from && c.day <= to);
   return {
     key: "form141", title: say(FORM_SAY["141"].en, FORM_SAY["141"].hi), sub: spanSay(from, to), notes: [say("Challan and statement in one: typed on the income-tax site for each person, within 30 days after the end of the month in which the tax was kept back.", "Challan और statement एक ही: income-tax की site पर हर व्यक्ति के लिए, जिस महीने tax काटा उसके ख़त्म होने के 30 दिन के अंदर।"), ...checks()],
-    cols: [col("Date", "तारीख़", "day", 12), col("Name", "नाम", "text", 28), col("PAN", "PAN", "text", 13), col("For", "किस बात का", "text", 34), col("Section", "धारा", "text", 16), col("Amount", "रकम", "money", 15), col("Rate", "Rate", "text", 8), col("Tax", "Tax", "money", 13), col("Kept back on", "कब काटा", "day", 12), col("Deposited", "जमा", "text", 24)],
+    cols: [col("Date", "तारीख़", "day", 13), col("Name", "नाम", "text", 28), col("PAN", "PAN", "text", 15), col("For", "किस बात का", "text", 32), col("Section", "धारा", "text", 16), col("Amount", "रकम", "money", 15), col("Rate", "Rate", "text", 8), col("Tax", "Tax", "money", 13), col("Kept back on", "कब काटा", "day", 13), col("Deposited", "जमा", "text", 24)],
     rows: [...rows.map((c): ReportRow => ({ c: [c.day, c.name, c.pan || say("not given", "नहीं दिया"), kindName(c.kind), kindOf(c.kind)?.at ?? "", c.paise, rate(c.bp), c.tax, c.cut_day, challanNo(by.get(c.challan)) || say("not deposited", "जमा नहीं")] })), { c: [null, say("Total", "जोड़"), null, null, null, total(rows.map((c) => c.paise)), null, total(rows.map((c) => c.tax)), null, null], s: "total" }],
   };
 }

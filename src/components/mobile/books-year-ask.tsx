@@ -2,12 +2,12 @@
 // "Details" on the page "Year end" (docs/ca-books.md): what the income tax asks for and the books cannot know. The owner or the CA types it
 // once for a year, and everything is saved with one button. Which questions stand here follows from who owns the business: one person, HUF,
 // firm, LLP or company. Kept in ms_book_years.data.tax (lib/books-tax-in.ts); every change stays in the history of the books.
-import { useState, type ReactNode } from "react";
-import { Plus, X } from "lucide-react";
+import { useState } from "react";
+import { Add, Chips, Off, Part, Tick } from "@/components/mobile/books-form-parts";
 import { paiseIn, S, type BooksApi, type Ui } from "@/components/mobile/books-parts";
 import { box, Field, Hint, Note, Spin, useRun } from "@/components/mobile/books-tds-parts";
 import type { YearD } from "@/components/mobile/books-year-parts";
-import { card, chipOf, dayOf, lab, mainBtn, money, plainBtn } from "@/components/mobile/gst-parts";
+import { dayOf, lab, mainBtn, money } from "@/components/mobile/gst-parts";
 import { FieldTip } from "@/components/field-tip";
 import { isFirm, isOwn, type Say } from "@/lib/books-accounts";
 import { fyEnd, fyName, fyStart, type AssetData } from "@/lib/books-assets";
@@ -25,17 +25,10 @@ const toForm = (t: TaxIn): Form => ({ ...t, off: str(t.off), loss: str(t.loss), 
 const fromForm = (f: Form) => ({ ...f, off: paiseIn(f.off), loss: paiseIn(f.loss), wear: paiseIn(f.wear), early: paiseIn(f.early), cut: paiseIn(f.cut), expect: f.expect.trim() ? paiseIn(f.expect) : null, form168: f.form168.trim() ? paiseIn(f.form168) : null, other: f.other.map((r) => ({ ...r, p: paiseIn(r.p) })), adj: f.adj.map((r) => ({ what: r.what, p: (r.minus ? -1 : 1) * Math.abs(paiseIn(r.p)) })), paid: f.paid.map((r) => ({ day: r.day, p: paiseIn(r.p) })), blocks: Object.fromEntries(Object.entries(f.blocks).filter(([, p]) => p.trim()).map(([k, p]) => [k, paiseIn(p)])) });
 
 type Tools = { f: Form; put: (v: Partial<Form>) => void; ui: Ui; d: AskD };
-const Part = ({ title, children }: { title: string; children: ReactNode }) => <section className={`${card} space-y-3`}><h2 className="text-sm font-bold">{title}</h2>{children}</section>;
-const Tick = ({ on, set, children }: { on: boolean; set: (v: boolean) => void; children: ReactNode }) => <label className="flex min-h-10 items-start gap-2 text-[13px]"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" /><span>{children}</span></label>;
-function Chips<K extends string>({ label, tip, of, at, set, ui }: { label: string; tip?: Say; of: [K, string, string][]; at: K; set: (k: K) => void; ui: Ui }) {
-  return <div role="group" aria-label={label}><span className={lab}>{label}{tip && <FieldTip lang={ui.lang} en={tip.en} hi={tip.hi} />}</span><div className="mt-1 flex flex-wrap gap-2">{of.map(([k, en, hi]) => <button key={k || "none"} type="button" aria-pressed={at === k} onClick={() => set(k)} className={chipOf(at === k)}>{ui.T(en, hi)}</button>)}</div></div>;
-}
 /** An amount in rupees. `minus`: it may be below zero, so the phone shows the whole keyboard. */
 function Money({ k, label, tip, minus, x }: { k: Text; label: string; tip?: Say; minus?: boolean; x: Tools }) {
   return <Field ui={x.ui} label={label} tip={tip}><input {...(minus ? {} : { inputMode: "decimal" as const })} value={x.f[k]} onChange={(e) => x.put({ [k]: e.target.value })} className={box} /></Field>;
 }
-const Add = ({ say, go }: { say: string; go: () => void }) => <button type="button" onClick={go} className={plainBtn}><Plus className="h-4 w-4" aria-hidden />{say}</button>;
-const Off = ({ say, go }: { say: string; go: () => void }) => <button type="button" aria-label={say} onClick={go} className="grid h-11 w-9 shrink-0 place-items-center text-muted"><X className="h-4 w-4" aria-hidden /></button>;
 
 export function AskTab({ d, ui, save }: { d: AskD; ui: Ui; save: BooksApi["save"] }) {
   const { T } = ui, r = useRun(save, "/year"), [f, setF] = useState(() => toForm(d.ask.t)), x: Tools = { f, put: (v) => setF((was) => ({ ...was, ...v })), ui, d }, may = d.write || d.ca;

@@ -42,8 +42,9 @@ a difference to be put right.
   salaries and loans.
 - `/poster/mobile/books/tds` **TDS** (step 5, below).
 - `/poster/mobile/books/year` **Year end** (step 6, below).
+- `/poster/mobile/books/company` **Company** (step 7, below): only when the business is a private limited company.
 - `/poster/mobile/books/ca` **CA** (step 4, below).
-- `/poster/mobile/books/setup` the first day, bank accounts, loans, machines, partners, own accounts, PAN.
+- `/poster/mobile/books/setup` the first day, bank accounts, loans, machines, partners, own accounts, name and PAN.
 
 ### Bank
 
@@ -90,7 +91,7 @@ One list; `?r=` opens one report, for a year (1 April to 31 March) and up to a d
 | Depreciation | per machine: income-tax rate on the value left, or the years of the Companies Act (`books-law.ts`); it is written on 31 March or on the day of sale, so a running year has none yet |
 | Loans within a year / later | from the plan of the EMIs; a loan without EMI as chosen in Settings ("within a year, or whenever they ask" / "later") |
 | Micro and small suppliers | from the mark on the supplier (Dues → the supplier → "Micro or small enterprise?") |
-| Earnings per share | empty until the shares are entered (company step) |
+| Earnings per share | profit after tax by the average number of shares of the year, from "Company" → "People and shares"; empty until the shares are written there |
 | Money the owner of a company took out | a short-term loan given by the company, never less capital: the CA has to look at it |
 
 The files are in English. The PDF of a year has the balance sheet, profit and loss, note 1 (how the accounts are made), the notes, depreciation and
@@ -118,7 +119,8 @@ the details of the year for the income tax (with the ticks on cash payments and 
   return); the page says that it is filed and can be locked now. A lock closes it for GST too.
 - **File of the year**: one ZIP, written while it is sent: final accounts, every account, cash and bank books, day book, customers and suppliers one by one,
   lists by age, the four sheets of the year end, goods, machines, GST month by month, bank lines with what each one is, registers of sales, purchases, expenses and salaries, the files for Tally,
-  months with their ticks, questions, history, the photos added to purchases and expenses, and the documents kept in the app. What could not be put in is
+  months with their ticks, questions, history, the photos added to purchases and expenses, the documents kept in the app, and for a company the folder "11 Company papers"
+  (report, notices and minutes as Word files, lists of shareholders and directors, figures for the two yearly forms). What could not be put in is
   named in `NOT IN HERE.txt`.
 - **What was changed**: ticks, locks, opened months, accounts and first-day balances that were changed, by whom and when.
 
@@ -184,6 +186,38 @@ Five parts, one at a time (`?r=`), for a year of the books; each has PDF and Exc
 | Depreciation | blocks from the machines and furniture of the books; the value of 1 April typed from the last return goes first |
 | Advance tax paid | entries on "Advance income tax paid", and payments typed under Details |
 
+### Company
+
+Only for a private limited company (also a One Person Company, OPC). Six parts, one at a time (`?r=`). All papers are **drafts in English**, as PDF and as Word file; what is still missing is
+marked yellow in the paper and named on the page. The app gives nothing to the Registrar, sends nothing and signs nothing.
+
+- **Dates**: what has to be done by which day: Board meetings, the yearly members' meeting (AGM), AOC-4, MGT-7A or MGT-7, ADT-1, DPT-3, MSME-1, PAS-6 (only when the company is not small), KYC of the
+  directors, DIR-12 and MGT-14 after a decision, paying out a dividend, and the first steps of a new company. Each with its rule, the days left, the extra time of a circular, and the fee of ₹100 a day once it
+  is late. It is done when somebody writes the day and the number of the receipt; that can be taken back. The Overview has one line with the number of late and near ones.
+- **People and shares**: directors (DIN, days in office, KYC), shareholders, relatives; first shares, new ones, bonus shares, transfers and buy-back. Who holds how many shares on any day comes from this register; nobody can
+  give away more than they have. List of shareholders and directors of any day and the register of movements, as PDF and Excel.
+- **Meetings**: Board meeting, AGM, another members' meeting. One chooses what is decided (21 kinds, from "Approve the accounts" and "Loan from a bank" to own words); notice, notes, resolutions and minutes
+  come from that, with the names, shares, auditor and figures that stand in the app. It says when the notice has to go out, when there is no quorum, when the consent to a shorter notice is
+  needed (its draft is there) and by when the minutes have to be written.
+- **Directors' report**: the draft of the year. What only people know is asked once, with the usual answer beside it; the same answers go into the notes to the accounts and into the forms. Every part can be
+  replaced by own words.
+- **Forms**: the figures for AOC-4 and MGT-7A / MGT-7 in the order of the forms, in full rupees, with a list of what is missing and where it is typed; PDF and Excel. The CA or CS fills in the forms on the site of the Ministry.
+- **The company**: CIN, day of incorporation, registered office, shares, work, auditor, whose money the loans are. Typed once, it stands on every paper. At the end: "What your CA or CS should check" (`CO_CHECK`).
+
+For a company the final accounts carry more notes: share capital with who holds it, the eleven ratios with last year and the reason of a large change, the additional regulatory information, dues to micro and small
+enterprises. The CA's login may do all of it like the owner; every change stands in the history. A locked month does not stop these papers: they change no figure of the books.
+Kept in `ms_books.setup.co` (the company), `ms_book_company` (people, shares, meetings) and `ms_book_years.data.co` (the answers of a year).
+
+| Figure | Where it comes from |
+|---|---|
+| Days, limits, fee, numbers of the rules | `books-law.ts` only (`CO_LAW`, `CO_DAYS`, `SMALL_CO` …), with the source and the day it was read |
+| Last day of a form | the day of the meeting that was held and n − 1 days; no meeting yet: its own last day, marked as a guess |
+| Small company or not | paid-up capital and the sales of the year before; a group company never; the CA's own word goes first |
+| Accounts in the report and the forms | the final accounts of the books; what was typed for the year before |
+| Meetings and who came | the meetings marked as held |
+| Pay of a director | the salary slips of the same name, until somebody types the sum |
+| Loans by lender | the loans of the books, the lender from the name of the account or as chosen under "The company" |
+
 ### Who may open them
 
 Who may open them: the owner; a CA login; a person of the shop with the rights "reports" and "cost price" may look; with "expenses" also write.
@@ -197,7 +231,9 @@ Who may open them: the owner; a CA login; a person of the shop with the rights "
 that the other pages of the shop ask), `books-ca-server.ts`, `books-paper-server.ts` (photos), `books-pack.ts`, `books-pack-server.ts`, `zip-stream.ts` (the file of the year), `books-setup.ts` (what may be saved), `sheet-read.ts` (CSV, XLS, XLSX and what banks call Excel), `books-bank-read.ts` (a
 statement's columns and lines), `books-bank.ts` (proposals, reconciliation), `books-bank-view.ts`, `books-bank-server.ts`, `books-view.ts` and `books-words.ts` (as the screens show it), `books-tds.ts` (whom TDS applies to, how much, rows, deposits, statements), `books-tds-dates.ts`, `books-tds-book.ts` (TDS in the
 double entry), `books-tds-file.ts` (Excel, PDF and the text file), `books-tds-view.ts`, `books-tds-server.ts`, `books-tax.ts` (income tax of a year), `books-tax-in.ts` (what is typed for a year), `books-disallow.ts`, `books-blocks.ts`, `books-turnover.ts`, `books-income.ts`, `books-advance.ts` (from the profit to
-the tax), `books-year-facts.ts` (everything of a year at once), `books-match.ts`, `books-itr.ts`, `books-audit.ts`, `books-year-view.ts`, `books-year-server.ts`, `books-law.ts` (**every
+the tax), `books-year-facts.ts` (everything of a year at once), `books-match.ts`, `books-itr.ts`, `books-audit.ts`, `books-year-view.ts`, `books-year-server.ts`, `books-co.ts` (a company, its people, shares and meetings), `books-co-dates.ts`,
+`books-co-facts.ts` (what all papers of a year stand on), `books-co-items.ts` (what a meeting decides), `books-co-papers.ts` (notice, minutes, consent), `books-co-asks.ts`, `books-co-report.ts` (directors' report), `books-co-notes.ts` (notes to the
+accounts, lists of people), `books-co-forms.ts` (AOC-4, MGT-7A), `books-co-words.ts`, `books-co-trace.ts`, `books-co-view.ts`, `books-co-server.ts`, `doc-blocks.ts` and `doc-write.ts` (a paper of words for screen, PDF and Word), `books-law.ts` (**every
 rate, limit, form number and date of law, with its source**), `books-server.ts` and `books-money.ts` (database), `src/app/api/mobile/books/`.
 Tests: `src/lib/books*.test.mjs` on a made-up shop (`books-sample.mjs`) and a database in memory made from the migrations (`books-db.mjs`).
 
@@ -227,8 +263,12 @@ Year end: on made-up businesses of all five kinds the items of the return are th
 every difference has its reason; taxes, instalments, interest, block values and limits were worked out by hand for the tests; the CA and the owner ticking at the same moment write once; the same in a
 real Postgres. The PDFs were printed with Chrome and looked at.
 
+Company: with a made-up private company, a One Person Company and one that is not small; days, holdings, earnings per share, attendance and two of the eleven ratios were worked out by hand for the tests; every kind of
+decision was written into a notice and into minutes; the same tap twice writes once, two people who answer at the same moment lose nothing; the same in a real Postgres. The Word files (report, notice and minutes) were opened in Word 16 without a repair message. Every
+kind of printed sheet of all seven steps was made as a PDF with the PC's Chrome and looked at page by page; the columns now follow the longest number, so that amounts of crores and dates are never cut.
+
 **Not** tested: with a real shop's data or on the live site; the migration on the real database; **a real bank's own statement file** (none was
-at hand: the layouts are made after what banks are known to give).
+at hand: the layouts are made after what banks are known to give); a CA's own sign-in with a real account (the logins of the checks were made up).
 
 **The text file for the TDS statement in the department's own checking program (FVU 1.2)**: it is made after the official layout of 22 July 2026, but the program was not run;
 the CA checks it there before filing. The Excel file has the same figures for typing them into the department's return program.
@@ -246,8 +286,19 @@ For the income tax the CA has to look at everything on "Year end" before a retur
 income of 2026-27 are not out yet, so the item numbers are those of the forms for 2025-26); suppliers who only trade, for whom it is not settled whether the rule for micro and small enterprises holds;
 whether a low profit needs an audit in 2026-27 (the page puts it as a question); additional depreciation of makers, brought-forward losses and capital gains, which are only taken over as typed.
 
-For the owner: rule 46(8) wants books that are kept on a computer to be open in India at any time, with a daily copy on a server in India. The audit sheet therefore asks where the
-server of Shubhora and its daily copy stand. **This has to be answered by the owner once** (then it can be written into the sheet).
+For a company the CA or CS has to look at the points under "The company" → "What your CA or CS should check", and above all:
+
+- the words of every draft: they are the app's own, on the words of the Act and of the Secretarial Standards; the company's articles may ask for something else (notice, quorum, proxies). The easier rules
+  for private companies hold only when the company has given its accounts and annual return in time;
+- the days and years that the texts leave open: whether the day of a meeting counts, from which year the limits of the small company hold (₹10 crore capital, ₹100 crore sales), MGT-8 for a small company with sales of
+  ₹50 crore, MGT-7A of an OPC, KYC of directors whose last one is from before April 2025, ADT-1 for the first auditor, PAS-6;
+- what the app does not remind of: DIR-12 when only the function of a director changes, PAS-3 for new shares (only a hint, without a day), charges on assets for a loan (CHG-1), stamp duty on share certificates;
+- rates of depreciation: a company's own accounts go by the years of use (Schedule II). When a machine stands at the income-tax rates, the page says so under "Not final yet".
+
+A Bill that changes the company law was before Parliament on 28 December 2026: read `CO_LAW` again before a release.
+
+For the owner, once: AOC-4 asks for the place and the internet address of the server that keeps the books of a company, and rule 46(8) wants books that are kept on a computer to be open in India at any time, with a daily copy on a server in India. The audit sheet and the figures for AOC-4 therefore ask where the
+server of Shubhora and its daily copy stand. **This has to be answered by the owner once** (then it can be written into both).
 
 Known limits of TDS: salaries are worked out with the new tax regime only; Form 138 of the last quarter has no text file (its layout is not published), only Excel; payments to people
 abroad are left to the CA (Form 144); goods sent back are not taken off the amount; the older cash summary of the shop still shows the whole expense when tax was kept back from it.
