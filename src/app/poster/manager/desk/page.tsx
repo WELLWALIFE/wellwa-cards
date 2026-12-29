@@ -22,6 +22,7 @@ import { ManagerTeam } from "@/components/poster/manager-team";
 import { ManagerLearn } from "@/components/poster/manager-learn";
 import { ManagerPartner } from "@/components/poster/manager-partner";
 import { ManagerRules } from "@/components/poster/manager-rules";
+import { ManagerBrowserHistory } from "@/components/poster/manager-browser";
 import { nextStep, setupState } from "@/lib/ai-manager-setup";
 import { MGR_DESK, MGR_SETUP, MGR_TALK, deskTab, needsCount, type DeskTab } from "@/lib/manager-place";
 import type { MgrDept, MgrMoney } from "@/lib/ai-manager";
@@ -266,6 +267,10 @@ export default function ManagerDeskPage() {
 
       {/* Installation and service by city (round 8, migration 0123) */}
       {d.round8 && <ManagerJobs people={d.people} tasks={d.tasks} now={now} busy={busy} act={act} startOpen={d.depts.some((x) => x.kind === "service") || d.people.some((p) => !!p.cities)} />}
+
+      {/* What the live-window browser did on other websites (migration 0156; nothing is drawn while it is off and unused) */}
+      <ManagerBrowserHistory />
+
 
       {/* Customer complaints */}
       {d.round6 && active.length > 0 && (() => {

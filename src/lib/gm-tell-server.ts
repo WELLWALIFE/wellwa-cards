@@ -27,8 +27,9 @@ import { partnerSpeak } from "@/lib/partner-server";
 import { calendarLink, type Draft, type WriteWant } from "@/lib/gm-help-calc";
 import { outsideOf } from "@/lib/outside-help";
 import type { WebAnswer } from "@/lib/web-ask";
+import { TASKS_A_DAY, type Can, type StartOut } from "@/lib/live-browser";
 import {
-  BIZ_NAMES, BIZ_STORE, PLACE_NAMES, ROUTER_SYSTEM, STAGES, atIso, billLine, billPhone, cleanPhone, cleanRouted, clip, istDay, modeName, norm, nowLine, paiseOf, pick, priceText, routerInput, rs, sayNone, sayWhich, screenLink,
+  BIZ_NAMES, BIZ_STORE, PLACE_NAMES, STAGES, atIso, billLine, billPhone, cleanPhone, cleanRouted, clip, istDay, modeName, norm, nowLine, paiseOf, pick, priceText, routerInput, routerSystem, rs, sayNone, sayWhich, screenLink,
   bizValue, daySay, daysBetween, showPhone, siteWarnings, stars, splitPay, stageName, taskName, whenSay, withRupee,
   type BillType, type BizField, type Link, type Picked, type Place, type ReplyPlan, type Plan, type Reply, type Result, type Shown, type Status, type TellCard, type Want,
 } from "@/lib/gm-tell-calc";
@@ -77,6 +78,9 @@ export type Hands = {
   seoFacts: () => Promise<SeoFacts | null>;
   /** The title and the description Google shows, written from the facts only (the AI writes; nothing is saved). The raw answer, or null. */
   seoWords: (f: SeoFacts & { about: string; products: string[] }, lang: string) => Promise<unknown>;
+  /** The live-window browser (src/lib/live-browser.ts): is it on for this shop, start a job on another website, and one line on the job
+   *  that runs now. Left out = not there: the AI is not offered it. */
+  browse?: { can: () => Promise<Can>; start: (job: string, site: string) => Promise<StartOut>; progress: () => Promise<string> };
 };
 /** What it knows when a sentence comes: the talk before (src/lib/mgr-talk.ts) and its notes about the owner (partner-talk.ts; null = that
  *  table is not there yet). */
@@ -720,19 +724,32 @@ function billSum(lines: { itemId: string; qty: number; price: number }[], discou
   return { total: t.total, gross: t.gross, combo: combo.off };
 }
 
-/** One sentence of the owner's: an answer, a question back, where to do it, or the cards that wait for a yes. */
+/** One sentence of the owner's: an answer, a question back, where to do it, or the cards that wait for a yes. While the live browser
+ *  works on another website, every answer begins with one line on how that job stands (browserProgress). */
 export async function tellSay(ctx: Ctx, said: string, prev?: { said: string; asked: string } | null, mem?: Mem | null): Promise<Reply> {
+  const { hands } = ctx;
+  const progress = hands.browse ? await hands.browse.progress().catch(() => "") : "";
+  const reply = await tellOne(ctx, said, prev, mem);
+  if (!progress) return reply;
+  if (reply.kind === "cards") return { ...reply, notes: [{ text: progress }, ...reply.notes] };
+  // The job itself was just started: its own answer says so.
+  if (reply.kind === "text" && reply.browser) return reply;
+  return { ...reply, text: `${progress}\n\n${reply.text}` };
+}
+async function tellOne(ctx: Ctx, said: string, prev?: { said: string; asked: string } | null, mem?: Mem | null): Promise<Reply> {
   const { ownerId, hi, hands } = ctx;
-  const [card, products, shop, team, crm] = await Promise.all([cardRow(ownerId), productsOf(ownerId), hands.shop(), hands.team(), hands.crm()]);
+  const [card, products, shop, team, crm, canBrowse] = await Promise.all([cardRow(ownerId), productsOf(ownerId), hands.shop(), hands.team(), hands.crm(), hands.browse ? hands.browse.can().catch((): Can => "not-ready") : Promise.resolve<Can>("no-key")]);
   const items = shop.open ? shop.items.map(itemTitle) : [];
   const input = routerInput({ now: nowLine(), business: String(card?.data?.company || card?.data?.name || "").slice(0, 80), products: products.filter((p) => p.active !== false).map((p) => p.name),
     items, itemsLeft: Math.max(0, items.length - 150), team: team.people.map((p) => p.name), stages: crm.names }, said, prev, mem ? { talk: talkText(mem.talk), notes: (mem.notes ?? []).map((n) => n.text) } : null);
+  // The browser is offered to the AI only while the key and the shop's switch are both on (src/lib/live-browser.ts).
+  const system = routerSystem(canBrowse === "on");
   // No answer from the AI at all (it is down, or its account has no balance) is not "I did not follow": the owner would say it again and again.
-  let heard = await hands.route(ROUTER_SYSTEM, input).catch(() => null);
+  let heard = await hands.route(system, input).catch(() => null);
   if (heard === null || heard === undefined) return { kind: "text", text: T(hi, "मेरा AI अभी जवाब नहीं दे रहा, इसलिए मैं यह बात समझ नहीं पाया। थोड़ी देर में फिर बोलें। बार-बार ऐसा हो तो Shubhora की टीम को बताएँ।", "My AI is not answering right now, so I could not read this. Tell me again in a little while. If it keeps happening, tell the Shubhora team.") };
   let routed = cleanRouted(heard);
   // Not placed: the stronger AI thinks about it once before the owner is told that it was not understood.
-  if (routed.kind === "none") { const again = await hands.route(ROUTER_SYSTEM, input, true).catch(() => null); if (again) { heard = again; routed = cleanRouted(again); } }
+  if (routed.kind === "none") { const again = await hands.route(system, input, true).catch(() => null); if (again) { heard = again; routed = cleanRouted(again); } }
   // A lasting fact said along with work or a question is kept (talk goes to the friend, who keeps its own).
   if (mem?.notes && (routed.kind === "do" || routed.kind === "answer")) {
     const said2 = (heard as { remember?: unknown }).remember, notes = (Array.isArray(said2) ? said2 : []).map(cleanNote).filter(Boolean).slice(0, 2);
@@ -780,6 +797,32 @@ export async function tellSay(ctx: Ctx, said: string, prev?: { said: string; ask
       const x = outsideOf(routed.key);
       return x ? { kind: "text", text: T(hi, `${x.hi}: ${x.fee[1]}। आपकी जानकारी copy करने के लिए तैयार है, कागज़ और steps भी लिखे हैं। Site पर आख़िरी Submit आपको दबाना होगा।`, `${x.en}: ${x.fee[0]}. Your details are ready to copy, with the papers and the steps. The last Submit on their site is yours.`), link: { href: `/poster/outside?key=${x.key}`, label: hi ? x.hi : x.en }, open: true }
         : { kind: "text", text: T(hi, "Registration और listing की सारी sites यहाँ हैं, आपकी जानकारी copy करने के लिए तैयार:", "All the sites for registrations and listings are here, with your details ready to copy:"), link: screenLink("outside", hi), open: true };
+    }
+    // The live-window browser: the job is started at once (nothing of the owner's records changes; the owner watches and can stop it),
+    // its window comes under the answer. Not on, or refused by a rule: said plainly, nothing is started.
+    case "browse": {
+      const setup = { href: "/poster/manager/setup#browser", label: T(hi, "Live browser", "Live browser") };
+      if (canBrowse !== "on" || !hands.browse) return { kind: "text", text: canBrowse === "no-key" ? T(hi, "दूसरी websites पर काम करने वाला live browser अभी चालू नहीं है: यह Shubhora के browser account के बाद चालू होगा (क़रीब ₹500 महीना)।", "The live browser that works on other websites is not switched on yet: it comes after Shubhora's browser account (about ₹500 a month).")
+        : canBrowse === "not-ready" ? T(hi, "Live browser अभी चालू किया जा रहा है (database का एक step बाकी है)।", "The live browser is being switched on (one database step is pending).")
+        : T(hi, "दूसरी websites पर काम करने के लिए पहले Setup में ‘Live browser’ चालू करें। फिर मैं वहाँ काम करूँगा और आप देखते रहेंगे।", "To work on other websites, first switch ‘Live browser’ on in Setup. Then I do it there while you watch."), link: setup, ...(canBrowse === "off" ? { open: true as const } : {}) };
+      const out = await hands.browse.start(routed.job, routed.site).catch((): StartOut => ({ ok: false, why: "provider" }));
+      if (out.ok) {
+        const t = out.task;
+        return { kind: "text", text: T(hi, `🌐 Browser खोल दिया है${t.site ? ` — ${t.site}` : ""}। नीचे की window में देखते रहें। Password, OTP और payment: उसी window में आप ख़ुद लिखेंगे, मुझे कभी नहीं मिलते। रोकना हो तो लाल Stop दबाएँ।`, `🌐 The browser is open${t.site ? ` — ${t.site}` : ""}. Watch it in the window below. Password, OTP and payment: you type them yourself in that window; I never see them. The red Stop ends it.`),
+          browser: { id: t.id, job: t.job, site: t.site, live_url: t.live_url, status: t.status, result: t.result, steps: t.steps, started_at: t.started_at, ended_at: t.ended_at, cost_estimate: t.cost_estimate } };
+      }
+      const WHY: Record<Exclude<StartOut, { ok: true }>["why"], [string, string]> = {
+        "no-key": ["Live browser अभी चालू नहीं है: यह Shubhora के browser account के बाद चालू होगा।", "The live browser is not switched on yet: it comes after Shubhora's browser account."],
+        "not-ready": ["Live browser अभी चालू किया जा रहा है (database का एक step बाकी है)।", "The live browser is being switched on (one database step is pending)."],
+        off: ["पहले Setup में ‘Live browser’ चालू करें।", "First switch ‘Live browser’ on in Setup."],
+        secret: ["इस काम में password, OTP, PIN या card / खाते का नंबर है। मैं ये कभी नहीं लेता: काम बिना उनके बताएँ, वो आप window में ख़ुद लिखेंगे।", "This job has a password, an OTP, a PIN or a card / account number in it. I never take those: tell me the job without them, you type them in the window yourself."],
+        bank: ["Bank की site पर मैं काम नहीं करता। वह आप ख़ुद ही करें।", "I do not work on a bank's site. Please do that yourself."],
+        limit: [`आज के ${TASKS_A_DAY} browser काम हो चुके। कल फिर।`, `Today's ${TASKS_A_DAY} browser jobs are used up. Tomorrow again.`],
+        busy: ["एक काम browser पर चल रहा है। पहले वह पूरा होने दें या Stop दबाएँ।", "One job is running in the browser. Let it finish first, or press Stop."],
+        provider: ["Browser अभी खुल नहीं पाया। थोड़ी देर में फिर बोलें।", "The browser could not be opened just now. Tell me again in a little while."],
+        empty: ["क्या करना है, थोड़ा खुलकर बताएँ।", "Tell me a little more of what to do there."],
+      };
+      return { kind: "text", text: T(hi, ...WHY[out.why]), ...(out.why === "off" ? { link: setup, open: true as const } : {}) };
     }
     case "do": {
       const made: { plan: Plan; card: TellCard }[] = [], notes: { text: string; link?: Link }[] = [];

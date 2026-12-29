@@ -10,9 +10,10 @@ import { ArrowDown, AudioLines, Check, ChevronDown, ClipboardList, Copy, Downloa
 import { api, downloadPoster, shareFile } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import type { ProductSync } from "@/lib/card-products";
-import type { Link as GoTo, Reply, Result, Shown } from "@/lib/gm-tell-calc";
+import type { BrowserView, Link as GoTo, Reply, Result, Shown } from "@/lib/gm-tell-calc";
 import type { Draft } from "@/lib/gm-help-calc";
 import { TellDraft } from "@/components/poster/tell-draft";
+import { BrowserLive } from "@/components/poster/manager-browser";
 import { MGR_DESK, MGR_SETUP, underHref } from "@/lib/manager-place";
 import { cardsAloud, inHindi, yesNo } from "@/lib/voice-text";
 import { MANAGER, isOwnName, useManagerName } from "@/components/poster/manager-name";
@@ -60,7 +61,7 @@ function useKeyboard(on: boolean): number {
 type Act = "yes" | "no" | "undo" | "keep" | "drop";
 /** One thing the owner said in this visit, and what came back. `full`: with what was said before, while a question is being answered.
  *  `aloud`: what is spoken of the answer. `under`: the screen it opened, or did not open because something was typed there. */
-type Turn = { key: number; said: string; full: string; busy?: boolean; text?: string; link?: GoTo; ask?: string; ids?: string[]; notes?: { text: string; link?: GoTo }[]; aloud?: string; under?: { how: Under; label: string }; draft?: Draft; sources?: GoTo[] };
+type Turn = { key: number; said: string; full: string; busy?: boolean; text?: string; link?: GoTo; ask?: string; ids?: string[]; notes?: { text: string; link?: GoTo }[]; aloud?: string; under?: { how: Under; label: string }; draft?: Draft; sources?: GoTo[]; /** a job the live browser started: its window */ browser?: BrowserView };
 /** "opened": the screen now stands under the popup. "same": it stood there already. "kept": the owner has typed on the screen under it, so that one stays. */
 export type Under = "opened" | "same" | "kept";
 
@@ -188,7 +189,7 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
     const under = href && to ? { how: onOpen(href), label: to.label } : undefined;
     const aloud = [rep.kind === "cards" ? [...rep.rows.filter((x) => x.status !== "waiting").map((x) => x.result?.text ?? ""), cardsAloud(rep.rows.filter((x) => x.status === "waiting").map((x) => x.card), rep.notes.map((n) => n.text), inHi)].filter(Boolean).join("\n") : rep.text, under ? underSay(under, inHi) : ""].filter(Boolean).join("\n");
     const done = (patch: Partial<Turn>) => setTurns((t) => t.map((x) => (x.key === key ? { ...x, busy: false, aloud, under, ...patch } : x)));
-    if (rep.kind === "text") done({ text: rep.text, ...(rep.link ? { link: rep.link } : {}), ...(rep.draft ? { draft: rep.draft } : {}), ...(rep.sources?.length ? { sources: rep.sources } : {}) });
+    if (rep.kind === "text") done({ text: rep.text, ...(rep.link ? { link: rep.link } : {}), ...(rep.draft ? { draft: rep.draft } : {}), ...(rep.sources?.length ? { sources: rep.sources } : {}), ...(rep.browser ? { browser: rep.browser } : {}) });
     else if (rep.kind === "ask") done({ ask: rep.text });
     else { setRows((m) => ({ ...m, ...Object.fromEntries(rep.rows.map((x) => [x.id, x])) })); done({ ids: rep.rows.map((x) => x.id), notes: rep.notes }); rep.rows.forEach(follow); }
     if (live.current) out.say(aloud, String(key));
@@ -290,6 +291,7 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
     [T("From the internet", "Internet से"), T("“what do others take for (item) in my city?”, “look at this website and tell me: (address)”", "“मेरे शहर में दूसरे (सामान) कितने का देते हैं?”, “ये website देखकर बताओ: (पता)”")],
     [T("Mail, message, letter", "Mail, message, चिट्ठी"), T("“write a mail to the bank: …”, “write a message to the supplier: …”, “put the meeting in my calendar”", "“बैंक को mail लिखो: …”, “supplier को message लिखो: …”, “meeting calendar में डालो”")],
     [T("Google and other sites", "Google और दूसरी sites"), T("“make my Google profile”, “help me with Udyam”, “list me on IndiaMART”", "“मेरी Google profile बनाओ”, “Udyam में मदद करो”, “IndiaMART पर डालना है”")],
+    [T("Live browser (when on in Setup)", "Live browser (Setup में चालू हो तो)"), T("“put my shop on JustDial”, “download the GST return from the portal”: it works on that site while you watch; passwords and OTP you type yourself", "“JustDial पर मेरी दुकान डालो”, “portal से GST return download करो”: वो उस site पर काम करेगा, आप देखेंगे; password और OTP आप ख़ुद लिखेंगे")],
     [T("Questions", "सवाल"), T("“who owes us money?”, “what is low in stock?”, “whose work is late?”", "“किससे पैसे लेने हैं?”, “कौन सा माल कम है?”, “किसका काम देर से है?”")],
   ];
 
@@ -439,6 +441,7 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
               {t.text && <div className={bubble}><p className="whitespace-pre-wrap">{t.text.replace(/\*/g, "")}</p>{t.under && <UnderRow u={t.under} hi={hi} onShrink={onShrink} />}{t.link && (!t.under || t.under.how === "kept") && <p className="mt-2"><Go to={t.link} /></p>}
                 {t.sources && <div className="mt-3 border-t border-border pt-2.5"><p className="mb-1.5 text-[11px] text-muted">{T("Seen on these pages. Prices there can change.", "इन पेजों पर देखा। वहाँ के दाम बदल सकते हैं।")}</p><div className="flex flex-wrap gap-1.5">{t.sources.map((x) => <a key={x.href} href={x.href} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex min-h-8 max-w-full items-center rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-brand-ink"><span className="truncate">{x.label}</span></a>)}</div></div>}</div>}
               {t.draft && <TellDraft draft={t.draft} hi={hi || inHindi(t.said)} />}
+              {t.browser && <BrowserLive view={t.browser} hi={hi || inHindi(t.said)} />}
               {t.ask && <div className={bubble}><p>{t.ask}</p>{t === asked && <button type="button" onClick={() => { out.stop(); setTurns((all) => all.map((x) => (x.key === t.key ? { ...x, ask: undefined, aloud: undefined, text: T("Left it.", "ठीक है, छोड़ दिया।") } : x))); }} className="mt-1 min-h-9 text-xs font-semibold text-muted underline">{T("Leave it", "रहने दो")}</button>}</div>}
               {/* What could not be done comes first: under two tall cards it would be missed. */}
               {(t.notes ?? []).map((n, i) => <div key={i} className={bubble}><p>{n.text}</p>{t.under && <UnderRow u={t.under} hi={hi} onShrink={onShrink} />}{n.link && (!t.under || t.under.how === "kept") && <p className="mt-2"><Go to={n.link} /></p>}</div>)}

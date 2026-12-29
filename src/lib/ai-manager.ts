@@ -29,7 +29,7 @@ import { partnerReady, partnerSpeak, ringReplies, scheduleSelf } from "@/lib/par
 import { autoStopFor } from "@/lib/customer-send";
 import { nearYear } from "@/lib/near-year";
 
-export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string; morning_hour: number; cmd_read_until: string | null; attendance: boolean; paid_leaves: number; salary_month: string | null; att_proof?: string; self_day?: string | null; line_phone?: string; watch?: Watch };
+export type MgrSettings = { owner_id: string; enabled: boolean; checkin_hour: number; report_hour: number; approval_limit: number; owner_phone: string; lang: string; morning_hour: number; cmd_read_until: string | null; attendance: boolean; paid_leaves: number; salary_month: string | null; att_proof?: string; self_day?: string | null; line_phone?: string; watch?: Watch; /** the live-window browser may work on other websites (migration 0156; src/lib/live-browser.ts) */ live_browser?: boolean };
 export type MgrUnit = { id: string; owner_id: string; name: string; about: string; lat?: number | null; lng?: number | null };
 export type MgrSelf = SelfItem;
 export type MgrPerson = { id: string; owner_id: string; unit_id: string | null; name: string; phone: string; role: string; duties: string; checkin: boolean; active: boolean; read_until: string | null; morning_day?: string | null; salary?: number; week_off?: number; ot_rate?: number; lang?: string; cities?: string; jobs_only?: boolean; created_at?: string };

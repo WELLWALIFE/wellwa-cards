@@ -86,6 +86,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
   { key: "team", emoji: "🧑‍🤝‍🧑", en: "Staff & salary", hi: "Staff और salary", tools: [
     t("/poster/staff", "👷", "Add staff", "Staff जोड़ें", "Add your staff, tick their work, give each one a login", "Staff जोड़ें, काम पर tick करें, हर एक को login दें"),
     t("/poster/manager", "📋", "AI Manager", "AI Manager", "Gives work to your staff on WhatsApp and checks it got done", "Staff को WhatsApp पर काम देता है और देखता है कि हुआ या नहीं"),
+    t("/poster/manager/setup#browser", "🌐", "Live browser", "Live browser", "The AI works on JustDial or any site while you watch; passwords stay yours","AI आपके देखते हुए IndiaMART, JustDial या किसी भी site पर काम करे; password आपके पास"),
     ...biz("team"),
   ] },
   { key: "office", emoji: "🗄️", en: "Office & set-up", hi: "दफ़्तर और set-up", tools: [
