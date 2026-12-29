@@ -3,7 +3,7 @@
 // (Call · WhatsApp · Task · Note · Booking · Payment), the next action, then Chat (the existing thread, embedded),
 // Activity (one timeline: messages, notes, calls, tasks, bookings) and Details (the profile).
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Phone, MessageCircle, CalendarClock, StickyNote, CalendarPlus, LoaderCircle, Plus, ExternalLink, Check, Mic, UserPlus, ReceiptText, BookOpen, ChevronDown, MoreHorizontal } from "lucide-react";
+import { ArrowLeft, Bot, Phone, MessageCircle, CalendarClock, StickyNote, CalendarPlus, LoaderCircle, Plus, ExternalLink, Check, Mic, UserPlus, ReceiptText, BookOpen, ChevronDown, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { usePlan } from "@/lib/plan";
 import { useShopModules } from "@/components/poster/advanced-features";
@@ -28,7 +28,7 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
   const [data, setData] = useState<Full | null>(null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<"chat" | "activity" | "details" | "sales">(initialTab);
-  const [sheet, setSheet] = useState<"" | "task" | "note" | "stage" | "sale">("");
+  const [sheet, setSheet] = useState<"" | "task" | "note" | "stage" | "sale" | "aicall">("");
   /** A call made outside this app (from WhatsApp, the phone's own dialer): its outcome written here so it is in the CRM too. */
   const [logAt, setLogAt] = useState(0);
   const [tplOpen, setTplOpen] = useState(false);
@@ -123,6 +123,7 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
             {waDigits.length >= 11 && <button type="button" onClick={saveContact} className={extra}><UserPlus className="h-4 w-4 shrink-0 text-brand" />{L.hi ? "Number save करें" : "Save number"}</button>}
             <Link href="/poster/leads?tab=bookings" className={extra}><CalendarPlus className="h-4 w-4 shrink-0 text-brand" />{L.book}</Link>
             {bill && <Link href={`/poster/mobile/ledger?phone=${ten}`} className={extra}><BookOpen className="h-4 w-4 shrink-0 text-lead" />{hiUi ? "खाता" : "Khaata"}</Link>}
+            {l.phone && <button type="button" onClick={() => setSheet("aicall")} className={extra}><Bot className="h-4 w-4 shrink-0 text-ai" />{L.hi ? "AI से call करवाएँ" : "AI calls this customer"}</button>}
             <PersonalButton lead={l} onDone={onBack} className="min-h-11 rounded-xl border border-border px-3 text-left" />
           </div>
         )}
@@ -177,6 +178,7 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
 
       {sheet === "task" && <TaskSheet leadId={id} onClose={() => setSheet("")} onSaved={() => load(true)} />}
       {sheet === "note" && <NoteSheet onClose={() => setSheet("")} onSave={async (n) => { const ok = await patch({ note: n }); if (ok) setSheet(""); }} />}
+      {sheet === "aicall" && <AiCallSheet leadId={l.id} onClose={() => setSheet("")} onDone={() => load(true)} />}
       {sheet === "stage" && (
         <BottomSheet title={L.stage} onClose={() => setSheet("")}>
           <div className="flex flex-wrap gap-2">{STAGES.map((s) => <Chip key={s.key} on={l.status === s.key || (s.key === "converted" && l.status === "won")} tone={s.key === "converted" ? "good" : s.key === "lost" ? "danger" : "brand"} onClick={async () => { const ok = await patch({ status: s.key }); if (ok) setSheet(s.key === "converted" ? "sale" : ""); }}>{STAGE_LABEL[s.key][L.lang]}</Chip>)}</div>
@@ -184,6 +186,41 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
         </BottomSheet>
       )}
     </div>
+  );
+}
+
+/** The words of an AI call (phone AI), folded until tapped. */
+function Transcript({ turns }: { turns: { role: string; text: string }[] }) {
+  const { L } = useShell();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-1">
+      <button type="button" onClick={() => setOpen((v) => !v)} className="text-xs font-semibold text-brand-ink underline">{open ? (L.hi ? "बातचीत छिपाएँ" : "Hide transcript") : (L.hi ? `बातचीत पढ़ें (${turns.length})` : `Read transcript (${turns.length})`)}</button>
+      {open && <ul className="mt-1 space-y-1 rounded-xl bg-surface2 p-2">{turns.map((t, i) => <li key={i} className={t.role === "ai" ? "text-muted" : "text-ink"}><span className="font-semibold">{t.role === "ai" ? "AI" : L.hi ? "ग्राहक" : "Customer"}:</span> {t.text}</li>)}</ul>}
+    </div>
+  );
+}
+
+/** "AI calls this customer" (phone AI, lib/phone-ai.ts): pick why; the server refuses when the shop's phone AI is off or outside its hours. */
+function AiCallSheet({ leadId, onClose, onDone }: { leadId: string; onClose: () => void; onDone: () => void }) {
+  const { L, as } = useShell();
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [ok, setOk] = useState("");
+  const purposes: [string, string, string][] = [["payment", "Payment reminder", "Payment याद दिलाना"], ["appointment", "Appointment confirmation", "Appointment की पुष्टि"], ["followup", "Follow-up", "Follow-up"], ["feedback", "Ask for feedback", "Feedback पूछना"]];
+  const go = async (purpose: string) => {
+    setBusy(true); setErr(""); setOk("");
+    const r = await api<{ attempt?: number; error?: string; attempts?: number }>("/api/crm/phone-ai/call", { method: "POST", json: { lead_id: leadId, purpose, as: as ?? undefined } });
+    setBusy(false);
+    if (r.ok) { setOk(L.hi ? `AI call कर रहा है (कोशिश ${r.data.attempt ?? 1})।` : `The AI is calling (try ${r.data.attempt ?? 1}).`); onDone(); return; }
+    const e = r.data.error ?? "";
+    setErr(e === "off" || e === "being switched on" ? (L.hi ? "Phone AI बंद है — CRM → Phone AI में चालू करें।" : "Phone AI is off — switch it on in CRM → Phone AI.") : e === "hours" ? (L.hi ? "दुकान के तय घंटों के बाहर — AI अभी call नहीं करता।" : "Outside the shop's hours — the AI does not call now.") : e === "attempts" ? (L.hi ? "इस काम के लिए 7 दिन में तय कोशिशें हो चुकीं।" : "The tries for this purpose in 7 days are used up.") : e === "stopped" ? (L.hi ? "इस ग्राहक को messages/calls बंद हैं।" : "Messages and calls to this customer are stopped.") : e || L.failed);
+  };
+  return (
+    <BottomSheet title={L.hi ? "AI से call करवाएँ" : "AI calls this customer"} onClose={onClose}>
+      <p className="text-xs text-muted">{L.hi ? "दुकान के अपने number से AI call करेगा, वजह बताएगा और सुनेगा। बातें और recording यहीं दिखेंगी।" : "The AI calls from the shop's own number, says why, and listens. The words and the recording show here."}</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">{purposes.map(([k, en, hi]) => <button key={k} type="button" disabled={busy} onClick={() => go(k)} className="min-h-11 rounded-xl border border-border bg-surface px-3 text-sm font-semibold text-ink disabled:opacity-60">{L.hi ? hi : en}</button>)}</div>
+      {err && <p role="alert" className="mt-3 text-xs text-danger">{err} {err.includes("Phone AI") && <Link href="/poster/crm/phone-ai" className="font-semibold underline">{L.hi ? "खोलें →" : "Open →"}</Link>}</p>}
+      {ok && <p role="status" className="mt-3 text-xs text-good">{ok}</p>}
+    </BottomSheet>
   );
 }
 
@@ -220,7 +257,8 @@ function Activity({ items, openTasks, onChanged }: { items: TimelineItem[]; open
               <span className={`absolute -left-[15px] top-1.5 h-2 w-2 rounded-full ${x.kind === "call" ? "bg-brand" : x.kind === "message" ? "bg-good" : x.kind === "task" || x.kind === "task_done" ? "bg-lead" : "bg-border"}`} />
               <p className={`text-ink${x.data?.lines ? " whitespace-pre-line break-words" : ""}`}>{x.icon} {x.kind === "call" ? (OUTCOME_LABEL[x.text]?.[L.lang] ?? x.text) : x.kind === "message" ? L.messages(parseInt(x.text, 10) || 0) : x.text}{x.kind === "task" && x.data?.due_at ? ` · ${fmtWhen(String(x.data.due_at), L.hi)}` : ""}</p>
               {x.sub && x.kind !== "task" && <p className="text-muted">{x.sub}</p>}
-              {x.kind === "call" && typeof x.data?.recording_url === "string" && x.data.recording_url && <audio controls src={x.data.recording_url} className="mt-1 h-8 w-full" />}
+              {x.kind === "call" && typeof x.data?.recording_url === "string" && x.data.recording_url && <audio controls preload="none" src={x.data.recording_url} className="mt-1 h-8 w-full" />}
+              {x.kind === "call" && Array.isArray(x.data?.transcript) && (x.data.transcript as unknown[]).length > 0 && <Transcript turns={x.data.transcript as { role: string; text: string }[]} />}
               <p className="text-xs text-faint">{ago(x.at, L.hi)}</p>
             </li>
           ))}
