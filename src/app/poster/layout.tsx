@@ -22,6 +22,7 @@ import { DesktopWidth } from "@/components/poster/desktop-width";
 import { OwnerOnly, StaffChrome } from "@/components/staff/staff-shell";
 import { PcTitlebar } from "@/components/pc/titlebar";
 import { PaySpeaker } from "@/components/mobile/pay-speaker";
+import { SetupNextBar } from "@/components/poster/setup-next-bar";
 
 export const metadata: Metadata = {
   title: "Shubhora",
@@ -53,6 +54,8 @@ export default function PosterLayout({ children }: { children: React.ReactNode }
           <div data-chrome className="contents"><StaffChrome /></div>
           <main className="app-main flex-1 pb-24 px-4 pt-4" style={{ paddingTop: "calc(max(0.6rem, env(safe-area-inset-top)) + 2.9rem + var(--help-banner, 0px))" }}><div className="app-page"><div data-chrome className="contents"><BackBar /></div><OwnerOnly><div data-chrome className="contents"><PlanStrip /></div></OwnerOnly>{children}</div><OwnerOnly><div data-chrome className="contents"><DesktopOnly><SetupResume variant="float" /></DesktopOnly></div></OwnerOnly></main>
           <OwnerOnly><div data-chrome className="contents"><PosterNav /></div></OwnerOnly>
+          {/* Opened from the Set-up page: "Back to Set-up" and "Next: …" above the tabs (components/poster/setup-next-bar.tsx, 29 Dec 2026). */}
+          <OwnerOnly><SetupNextBar /></OwnerOnly>
           {/* ONE floating button on every screen (26 Dec 2026): AI Manager, Help, Share my screen and, on a phone, Finish set-up, in one
               small place at the bottom right (components/poster/float-dock.tsx). On a phone the "Finish setup" bar above is not drawn
               (DesktopOnly): it is a choice in that button. The owner's login only; hidden inside another screen (data-chrome). */}

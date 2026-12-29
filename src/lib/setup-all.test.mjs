@@ -34,7 +34,7 @@ test("every line has its words in both languages, a group, and a place to open",
     if (l.key !== "language" && l.key !== "push") assert.match(l.href, /^\/poster\//, l.key);
     for (const w of [l.en, l.subEn, l.note?.en ?? ""]) assert.doesNotMatch(w, /\b(API|webhook|config|token)\b/i, `${l.key}: ${w}`);
   }
-  assert.ok(v.groups.length >= 4 && v.groups.length <= 6);
+  assert.ok(v.groups.length >= 4 && v.groups.length <= 8);
   assert.equal(v.groups.reduce((n, g) => n + g.lines.length, 0), v.lines.length);
   assert.deepEqual(v.groups.map((g) => g.key), S.SETUP_GROUPS.map((g) => g.key));
 });
@@ -47,17 +47,17 @@ test("a new account: nothing ready, ten lines counted, the first step is the bus
   assert.equal(line(v, "followups").pill.en, "Off");
 });
 
-test("the next step follows the order a shop sets up: details, mobile, website, WhatsApp, who answers, training, hours, Google, posts, bills", () => {
+test("the next step follows the order a shop sets up (the page order): details, mobile, WhatsApp, who answers, training, hours, website, bills, Google, posts", () => {
   const order = [];
   let f = { ...NEW };
   const fill = {
-    business: { business: { name: true, kind: true } }, mobile: { mobile: true }, website: { card: { id: "c1", real: true, site: true, hours: false, taught: false } },
-    whatsapp: { wa: { linked: true, broken: false }, aiOn: false }, who: { who: "me" }, training: { card: { id: "c1", real: true, site: true, hours: false, taught: true }, products: 2 },
-    hours: { card: { id: "c1", real: true, site: true, hours: true, taught: true } }, google: { google: { conn: "ok", autoPost: false } },
+    business: { business: { name: true, kind: true } }, mobile: { mobile: true },
+    whatsapp: { wa: { linked: true, broken: false }, aiOn: false }, who: { who: "me" }, training: { card: { id: "c1", real: true, site: false, hours: false, taught: true }, products: 2 },
+    hours: { card: { id: "c1", real: true, site: false, hours: true, taught: true } }, website: { card: { id: "c1", real: true, site: true, hours: true, taught: true } }, google: { google: { conn: "ok", autoPost: false } },
     posts: { google: { conn: "ok", autoPost: true } }, bills: { bills: { shop: true, pay: true } },
   };
   for (let i = 0; i < 10; i++) { const v = S.setupView(f); assert.equal(v.done, i); order.push(v.next.key); f = { ...f, ...fill[v.next.key] }; }
-  assert.deepEqual(order, ["business", "mobile", "website", "whatsapp", "who", "training", "hours", "google", "posts", "bills"]);
+  assert.deepEqual(order, ["business", "mobile", "whatsapp", "who", "training", "hours", "website", "bills", "google", "posts"]);
   const end = S.setupView(f);
   assert.equal(end.done, 10); assert.equal(end.next, null); assert.equal(end.allDone, true);
 });

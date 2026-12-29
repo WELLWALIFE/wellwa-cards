@@ -13,6 +13,7 @@ import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { useSetup } from "@/lib/use-setup";
 import { SPEAK_KEYS, speakWord, type SetupLine, type Speak } from "@/lib/setup-all";
+import { rememberFrom } from "@/components/poster/setup-next-bar";
 
 const TONE = { good: "bg-good/10 text-good", grey: "bg-surface2 text-muted", amber: "bg-amber-soft text-amber" } as const;
 const BTN = "inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-xl border border-border bg-surface px-3 text-sm font-semibold";
@@ -51,7 +52,8 @@ export default function SetupAllPage() {
       if (push.state !== "on" && push.state !== "off") return null;
       return <button type="button" disabled={push.busy} onClick={() => void (push.state === "on" ? push.disable() : push.enable())} className={BTN}>{push.busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : push.state === "on" ? T("Turn off", "बंद करें") : T("Turn on", "चालू करें")}</button>;
     }
-    return <Link href={l.href} className={BTN}>{T(l.button.en, l.button.hi)} <ChevronRight className="h-4 w-4 text-muted" /></Link>;
+    // The screen it opens gets the "Back to Set-up · Next: …" bar (components/poster/setup-next-bar.tsx).
+    return <Link href={l.href} onClick={() => rememberFrom(l.key)} className={BTN}>{T(l.button.en, l.button.hi)} <ChevronRight className="h-4 w-4 text-muted" /></Link>;
   }
   const row = (l: SetupLine) => (
     <li key={l.key} id={`set-${l.key}`} className={`scroll-mt-24 p-3.5 ${go === l.key ? "bg-brand-soft/60" : ""}`}>
@@ -94,7 +96,7 @@ export default function SetupAllPage() {
               <p className="mt-0.5 text-2xl font-bold">{T(`${view.done} of ${view.total}`, `${view.total} में से ${view.done}`)}</p>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/25"><div className="h-full rounded-full bg-white" style={{ width: `${view.total ? Math.round((view.done / view.total) * 100) : 0}%` }} /></div>
               {view.next ? (
-                <Link href={view.next.href} className="mt-3 flex min-h-12 items-center gap-3 rounded-xl bg-white px-3.5 py-2.5 text-ink">
+                <Link href={view.next.href} onClick={() => view.next && rememberFrom(view.next.key)} className="mt-3 flex min-h-12 items-center gap-3 rounded-xl bg-white px-3.5 py-2.5 text-ink">
                   <span className="text-xl" aria-hidden>{view.next.emoji}</span>
                   <span className="min-w-0 flex-1"><span className="block text-xs font-semibold text-muted">{T("Next step", "अगला काम")}</span><span className="block text-sm font-bold">{T(view.next.en, view.next.hi)}</span></span>
                   <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
@@ -117,7 +119,7 @@ export default function SetupAllPage() {
 
       {view.groups.map((g) => (
         <section key={g.key} className="space-y-1.5">
-          <h2 className="px-1 text-xs font-bold uppercase tracking-wide text-muted">{T(g.en, g.hi)}</h2>
+          <h2 className="flex items-center justify-between px-1 text-xs font-bold uppercase tracking-wide text-muted">{T(g.en, g.hi)}{ready && g.lines.some((l) => l.counted || l.state !== "none") && <span className="font-semibold normal-case tracking-normal">{T(`${g.lines.filter((l) => l.done).length} of ${g.lines.filter((l) => l.state !== "none").length} done`, `${g.lines.filter((l) => l.state !== "none").length} में से ${g.lines.filter((l) => l.done).length} हो गए`)}</span>}</h2>
           <ul className="divide-y divide-border rounded-2xl border border-border bg-surface">{g.lines.map(row)}</ul>
         </section>
       ))}
