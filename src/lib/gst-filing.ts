@@ -77,11 +77,14 @@ export type R1In = {
   /** what was typed for an e-way bill or e-invoice (HSN and unit by line), by bill id */ gov?: Record<string, unknown>;
   /** the HSN code an item has now, by item id: for bills made before it was filled in */ hsn?: Record<string, string>;
   /** the bills that goods came back from, by bill id */ from?: Record<string, { total: number }>;
+  /** bills with a live e-invoice made from the app (ms_bills.einv, migration 0149), by bill id */ einv?: Record<string, true>;
 };
 export type R1 = {
   month: string; gstin: string; /** nothing was sold and nothing came back */ nil: boolean; json: Record<string, unknown>; secs: Partial<Record<SecKey, Sec>>;
   /** what the portal will put into GSTR-3B from this: 3.1(a), 3.1(c), 3.2 */ tax: Amt; zero: number; far: { pos: string; taxable: number; igst: number }[];
   stops: Fix[]; looks: Fix[];
+  /** the bills the portal fills into GSTR-1 by itself (they have an e-invoice), by their numbers */
+  auto: string[];
 };
 
 /** What must be right before any return: the settings and the month. */
@@ -135,7 +138,8 @@ export function gstr1Of(x: R1In): R1 {
 
     // One row for each rate; what was sold at 0% goes into table 8 only.
     const by = new Map<number, { taxable: number; gst: number }>(), src = b.ref_bill_id ? cleanGov(x.gov?.[b.ref_bill_id]) : null, gov = cleanGov(x.gov?.[b.id]);
-    if (gov.num.irn && !back) irn.push(b.code);
+    // An e-invoiced bill (its IRN typed in, or made from the app): the portal fills it into GSTR-1 by itself, so it is marked.
+    if ((gov.num.irn || x.einv?.[b.id]) && !back) irn.push(b.code);
     d.lines.forEach((l, i) => {
       const gst = taxOf(l), line = b.lines[i], kept = gov.items[i] ?? { hsn: "", unit: "" }, was = back && src ? src.items[line.ref ?? -1] : undefined;
       if (!RATES.includes(l.bp)) rates.add(l.bp);
@@ -202,7 +206,7 @@ export function gstr1Of(x: R1In): R1 {
     ...(goods.length ? { hsn: { ...(hsnB2b.length ? { hsn_b2b: hsnB2b } : {}), ...(hsnB2c.length ? { hsn_b2c: hsnB2c } : {}) } } : {}),
     ...(live && docs.length ? { doc_issue: { doc_det: docs.map(({ doc_num, docs: d }) => ({ doc_num, docs: d })) } } : {}),
   };
-  return { month: x.month, gstin, nil: !live, json, secs, tax, zero: zeroSum, far: [...farBy.values()].filter((f) => f.taxable || f.igst).sort((a, b) => a.pos.localeCompare(b.pos)), stops, looks };
+  return { month: x.month, gstin, nil: !live, json, secs, tax, zero: zeroSum, far: [...farBy.values()].filter((f) => f.taxable || f.igst).sort((a, b) => a.pos.localeCompare(b.pos)), stops, looks, auto: irn };
 }
 /** The file for the GST portal (Returns Dashboard, PREPARE OFFLINE). It is only uploaded there; filing is a step of its own. */
 export function gstr1File(r: R1): { name: string; text: string; tooBig: boolean } {

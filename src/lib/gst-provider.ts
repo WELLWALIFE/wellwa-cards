@@ -12,6 +12,7 @@ import "server-only";
 // "sandbox" = Sandbox by Quicko, written from its public documentation on 28 Dec 2026 (developer.sandbox.co.in: file GSTR-1, file
 // GSTR-3B, nil returns, taxpayer session, track returns). It has NOT been tried with an account yet; the tests use a stand-in.
 // Its own design carries the OTP and the PAN in the address of two calls, so no address is ever written to a log here.
+import crypto from "node:crypto";
 import type { ReturnKind } from "@/lib/gst-filing";
 
 export type Answer<T> = { ok: true; data: T } | { ok: false; /** the GST system's own code, or one of ours: SESSION, BUSY, READY, LIMIT, PROVIDER, NET */ code: string; message: string; /** false = no clear answer came: it may have been done all the same */ sure: boolean };
@@ -158,6 +159,173 @@ function sandbox(env: Env): GstProvider {
     },
   };
 }
+
+/* ---------------- e-invoice and e-way bill with the shop's own credentials ---------------- */
+// (owner, 29 Dec 2026). These two are not Shubhora's account but the shop's: every GSTIN registers its own API user on einvoice1.gst.gov.in
+// under the GSP it chose, and the GSP gives a client id / secret and two addresses (one for the e-invoice system, one for the e-way bill
+// system). The shapes below are the government's own (NIC e-invoice API 1.03 with auth 1.04, e-way bill API 1.03), which the GSPs pass
+// through unchanged (Sandbox, MasterGST, GSTZen, Vayana, Cygnet, TaxPro, Alankit … each with its own address). Written from the public
+// documentation on einv-apisandbox.nic.in and docs.ewaybillgst.gov.in, 29 Dec 2026, and NOT yet tried against a real site: every name on
+// the wire is in the table NIC below, so a name the site refuses is changed in one place. The shop's secrets never go to a browser or a log.
+
+export type GspCreds = { provider: string; irpUrl: string; ewbUrl: string; clientId: string; clientSecret: string; username: string; password: string; gstin: string; /** the public key (PEM) the site gives for its sandbox or its production */ pubkey: string; test: boolean };
+export interface EinvProvider {
+  test: boolean;
+  /** Generate IRN. body = the schema 1.1 object (lib/einvoice.ts, irnPayload). Code 2150 = this bill has an IRN already (ask irnByDoc). */
+  irn(body: Raw): Promise<Answer<Raw>>;
+  /** The IRN of a bill the site already knows, by its number and date (DD/MM/YYYY). */
+  irnByDoc(typ: "INV" | "CRN", no: string, dmy: string): Promise<Answer<Raw>>;
+  cancelIrn(body: Raw): Promise<Answer<Raw>>;
+  /** The e-way bill of a bill that has an IRN, made by the e-invoice system; and cancelled there. */
+  ewbByIrn(body: Raw): Promise<Answer<Raw>>;
+  cancelEwbByIrn(body: Raw): Promise<Answer<Raw>>;
+  /** The e-way bill system on its own (a bill without an IRN): make, change the vehicle, cancel. */
+  ewb(body: Raw): Promise<Answer<Raw>>;
+  vehicle(body: Raw): Promise<Answer<Raw>>;
+  cancelEwb(body: Raw): Promise<Answer<Raw>>;
+}
+
+/** Every name on the wire, in one place. */
+const NIC = {
+  irp: {
+    auth: "/eivital/v1.04/auth", irn: "/eicore/v1.03/Invoice", cancel: "/eicore/v1.03/Invoice/Cancel", byDoc: "/eicore/v1.03/Invoice/irnbydocdetails", ewb: "/eiewb/v1.03/ewaybill", cancelEwb: "/eiewb/v1.03/ewayapi/canewb",
+    // headers: the GSP's pair, then the shop's
+    head: { id: "client_id", secret: "client_secret", gstin: "Gstin", user: "user_name", token: "AuthToken" },
+    // the login: user name plain; password and the one-time AES key encrypted with the site's public key (RSA, PKCS#1 v1.5); the whole as base64 JSON in Data
+    authBody: { user: "UserName", pass: "Password", appKey: "AppKey", force: "ForceRefreshAccessToken" },
+    // every answer: Status 1 = yes; Data = base64 of the AES-256-ECB answer (the login's with the AppKey, the rest with the Sek); ErrorDetails [{ ErrorCode, ErrorMessage }]
+    answer: { status: "Status", data: "Data", errors: "ErrorDetails", code: "ErrorCode", message: "ErrorMessage", token: "AuthToken", sek: "Sek", expiry: "TokenExpiry", info: "InfoDtls" },
+    // the query of irnByDoc
+    byDocQuery: { typ: "doctype", no: "docnum", day: "docdate" },
+  },
+  ewb: {
+    auth: "/v1.03/authenticate", api: "/v1.03/ewayapi", actions: { make: "GENEWAYBILL", vehicle: "VEHEWB", cancel: "CANEWB" },
+    head: { id: "client-id", secret: "client-secret", gstin: "gstin", token: "authtoken" },
+    authBody: { action: "action", accessToken: "ACCESSTOKEN", user: "username", pass: "password", appKey: "app_key" },
+    // every answer: status "1" = yes; data = base64 of the AES-256-ECB answer (with the sek); error = base64 JSON { errorCodes: "123,456" }
+    answer: { status: "status", data: "data", error: "error", codes: "errorCodes", token: "authtoken", sek: "sek", expiry: "expiry" },
+    body: { action: "action", data: "data" },
+  },
+} as const;
+
+const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64");
+const rsa = (pem: string, text: string) => crypto.publicEncrypt({ key: pem, padding: crypto.constants.RSA_PKCS1_PADDING }, Buffer.from(text, "utf8")).toString("base64");
+const aesEnc = (key: Buffer, text: string) => { const c = crypto.createCipheriv("aes-256-ecb", key, null); return Buffer.concat([c.update(text, "utf8"), c.final()]).toString("base64"); };
+const aesDec = (key: Buffer, text: string) => { const d = crypto.createDecipheriv("aes-256-ecb", key, null); return Buffer.concat([d.update(Buffer.from(text, "base64")), d.final()]); };
+/** The site's answer: JSON, or base64 of JSON (both are seen). */
+function parsed(buf: Buffer): Raw | null {
+  const t = buf.toString("utf8");
+  for (const s of [t, Buffer.from(t, "base64").toString("utf8")]) { try { const v = JSON.parse(s); if (v && typeof v === "object") return v as Raw; } catch { /* the other way */ } }
+  return null;
+}
+/** "2026-12-29 16:30:00" (India time) → ms; a token is good for about six hours. */
+const expiryMs = (v: unknown) => { const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)/.exec(str(v)); const t = m ? Date.parse(`${m[1]}T${m[2]}+05:30`) : NaN; return Number.isNaN(t) ? Date.now() + 5 * 3600_000 : t; };
+type Session = { token: string; sek: Buffer; until: number };
+const sessions = new Map<string, Session>();
+/** Why a site said no, in one code: its own, or LOGIN (user name / password / client pair), PROVIDER (the GSP), NET, HTTPnnn. */
+const LOGIN_CODES = /^(10\d\d|1[0-2]\d)$/;   // e-invoice: 1001–1099 are the login and the client pair; e-way bill: 100–129
+
+function nic(c: GspCreds): EinvProvider {
+  const I = NIC.irp, E = NIC.ewb, log = (name: string, code: string) => console.error("[einvoice]", name, code);
+  const no = (name: string, code: string, message: string, sure: boolean): Answer<Raw> => { log(name, code); return { ok: false, code, message: message.slice(0, 300), sure } };
+  /** One HTTP call; only its name and the code of its answer may reach the log. */
+  async function http(name: string, url: string, method: "GET" | "POST", headers: Record<string, string>, body?: unknown): Promise<{ status: number; json: Raw } | Answer<Raw>> {
+    try {
+      const r = await fetch(url, { method, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30_000), headers: { "content-type": "application/json", ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      if (r.status === 401 || r.status === 403) return no(name, "PROVIDER", "", true);
+      if (r.status === 429) return no(name, "LIMIT", "", true);
+      if (r.status >= 500) return no(name, `HTTP${r.status}`, "", false);
+      const json = obj(await r.json().catch(() => null)); if (!r.ok && !Object.keys(json).length) return no(name, `HTTP${r.status}`, "", true);
+      return { status: r.status, json };
+    } catch { return no(name, "NET", "", false); }
+  }
+  const isNo = (x: unknown): x is Answer<Raw> => !!x && typeof x === "object" && "ok" in (x as Raw);
+
+  /* the e-invoice system */
+  const irpHead = (s?: Session) => ({ [I.head.id]: c.clientId, [I.head.secret]: c.clientSecret, [I.head.gstin]: c.gstin, ...(s ? { [I.head.user]: c.username, [I.head.token]: s.token } : {}) });
+  const irpErrors = (j: Raw) => { const e = Array.isArray(j[I.answer.errors]) ? (j[I.answer.errors] as unknown[]).map(obj) : []; return { code: str(e[0]?.[I.answer.code]) || "?", message: e.map((x) => str(x[I.answer.message])).filter(Boolean).join("; ") }; };
+  async function irpLogin(name: string): Promise<Session | Answer<Raw>> {
+    const key = `irp|${c.irpUrl}|${c.gstin}|${c.username}`, had = sessions.get(key);
+    if (had && had.until > Date.now() + 60_000) return had;
+    const appKey = crypto.randomBytes(32);
+    let data: string;
+    try { data = b64(JSON.stringify({ [I.authBody.user]: c.username, [I.authBody.pass]: rsa(c.pubkey, c.password), [I.authBody.appKey]: rsa(c.pubkey, appKey.toString("base64")), [I.authBody.force]: false })); }
+    catch { return no(name, "KEY", "", true); }
+    const r = await http(`${name} login`, `${c.irpUrl}${I.auth}`, "POST", irpHead(), { [I.answer.data]: data }); if (isNo(r)) return r;
+    if (str(r.json[I.answer.status]) !== "1") { const e = irpErrors(r.json); return no(`${name} login`, LOGIN_CODES.test(e.code) ? "LOGIN" : e.code, e.message, true); }
+    let got: Raw | null = null, sek: Buffer | null = null;
+    try { got = parsed(aesDec(appKey, str(r.json[I.answer.data]))); sek = got ? aesDec(appKey, str(got[I.answer.sek])) : null; } catch { got = null; }
+    if (!got || !sek || sek.length !== 32 || !str(got[I.answer.token])) return no(`${name} login`, "?", "", true);
+    const s = { token: str(got[I.answer.token]), sek, until: expiryMs(got[I.answer.expiry]) }; sessions.set(key, s); return s;
+  }
+  async function irp(name: string, path: string, body?: Raw, query?: Record<string, string>): Promise<Answer<Raw>> {
+    for (let n = 0; n < 2; n++) {
+      const s = await irpLogin(name); if (isNo(s)) return s;
+      const r = await http(name, `${c.irpUrl}${path}${query ? `?${new URLSearchParams(query)}` : ""}`, body === undefined ? "GET" : "POST", irpHead(s), body === undefined ? undefined : { [I.answer.data]: aesEnc(s.sek, b64(JSON.stringify(body))) });
+      if (isNo(r)) return r;
+      if (str(r.json[I.answer.status]) === "1") { let d: Raw | null = null; try { d = parsed(aesDec(s.sek, str(r.json[I.answer.data]))); } catch { d = null; } return d ? { ok: true, data: d } : no(name, "?", "", false); }
+      const e = irpErrors(r.json);
+      // 1005: the token is over → log in once more. 2150: this bill has an IRN already (the duplicate's numbers ride along in InfoDtls).
+      if (e.code === "1005" && n === 0) { sessions.delete(`irp|${c.irpUrl}|${c.gstin}|${c.username}`); continue; }
+      if (e.code === "2150") { const info = Array.isArray(r.json[I.answer.info]) ? (r.json[I.answer.info] as unknown[]).map(obj) : []; return { ok: false, code: "2150", message: JSON.stringify(info.map((x) => x.Desc ?? x)), sure: true }; }
+      return no(name, LOGIN_CODES.test(e.code) ? "LOGIN" : e.code, e.message, true);
+    }
+    return no(name, "SESSION", "", true);
+  }
+
+  /* the e-way bill system */
+  const ewbHead = (s?: Session) => ({ [E.head.id]: c.clientId, [E.head.secret]: c.clientSecret, [E.head.gstin]: c.gstin, ...(s ? { [E.head.token]: s.token } : {}) });
+  const ewbError = (j: Raw) => { let codes = ""; try { codes = str(parsed(Buffer.from(str(j[E.answer.error]), "base64"))?.[E.answer.codes]); } catch { codes = ""; } return codes || str(j[E.answer.error]) || "?"; };
+  async function ewbLogin(name: string): Promise<Session | Answer<Raw>> {
+    const key = `ewb|${c.ewbUrl}|${c.gstin}|${c.username}`, had = sessions.get(key);
+    if (had && had.until > Date.now() + 60_000) return had;
+    const appKey = crypto.randomBytes(32);
+    let body: Raw;
+    try { body = { [E.authBody.action]: E.authBody.accessToken, [E.authBody.user]: c.username, [E.authBody.pass]: rsa(c.pubkey, c.password), [E.authBody.appKey]: rsa(c.pubkey, appKey.toString("base64")) }; }
+    catch { return no(name, "KEY", "", true); }
+    // The government's own page writes this call as a GET with a body; a GET cannot carry one from here, and the GSPs take a POST.
+    const r = await http(`${name} login`, `${c.ewbUrl}${E.auth}`, "POST", ewbHead(), body); if (isNo(r)) return r;
+    if (str(r.json[E.answer.status]) !== "1") { const code = ewbError(r.json); return no(`${name} login`, LOGIN_CODES.test(code.split(",")[0]) ? "LOGIN" : code, "", true); }
+    let sek: Buffer | null = null; try { sek = aesDec(appKey, str(r.json[E.answer.sek])); } catch { sek = null; }
+    if (!sek || sek.length !== 32 || !str(r.json[E.answer.token])) return no(`${name} login`, "?", "", true);
+    const s = { token: str(r.json[E.answer.token]), sek, until: expiryMs(r.json[E.answer.expiry]) }; sessions.set(key, s); return s;
+  }
+  async function ewb(name: string, action: string, body: Raw): Promise<Answer<Raw>> {
+    for (let n = 0; n < 2; n++) {
+      const s = await ewbLogin(name); if (isNo(s)) return s;
+      const r = await http(name, `${c.ewbUrl}${E.api}?${E.body.action}=${action}`, "POST", ewbHead(s), { [E.body.action]: action, [E.body.data]: aesEnc(s.sek, b64(JSON.stringify(body))) });
+      if (isNo(r)) return r;
+      if (str(r.json[E.answer.status]) === "1") { let d: Raw | null = null; try { d = parsed(aesDec(s.sek, str(r.json[E.answer.data]))); } catch { d = null; } return d ? { ok: true, data: d } : no(name, "?", "", false); }
+      const code = ewbError(r.json);
+      // 238: the token is over → log in once more.
+      if (/^238(,|$)/.test(code) && n === 0) { sessions.delete(`ewb|${c.ewbUrl}|${c.gstin}|${c.username}`); continue; }
+      return no(name, LOGIN_CODES.test(code.split(",")[0]) ? "LOGIN" : code, "", true);
+    }
+    return no(name, "SESSION", "", true);
+  }
+
+  return {
+    test: c.test,
+    irn: (body) => irp("irn", I.irn, body),
+    irnByDoc: (typ, docNo, dmy) => irp("irn by doc", I.byDoc, undefined, { [I.byDocQuery.typ]: typ, [I.byDocQuery.no]: docNo, [I.byDocQuery.day]: dmy }),
+    cancelIrn: (body) => irp("cancel irn", I.cancel, body),
+    ewbByIrn: (body) => irp("ewb by irn", I.ewb, body),
+    cancelEwbByIrn: (body) => irp("cancel ewb by irn", I.cancelEwb, body),
+    ewb: (body) => ewb("ewb", E.actions.make, body),
+    vehicle: (body) => ewb("vehicle", E.actions.vehicle, body),
+    cancelEwb: (body) => ewb("cancel ewb", E.actions.cancel, body),
+  };
+}
+
+const EINV_PROVIDERS: Record<string, (c: GspCreds) => EinvProvider> = { nic };
+export const EINV_PROVIDER_NAMES = Object.keys(EINV_PROVIDERS);
+/** null = these credentials are not whole: direct e-invoicing is off for this shop. */
+export function einvProvider(c: GspCreds | null): EinvProvider | null {
+  if (!c || !Object.hasOwn(EINV_PROVIDERS, c.provider) || !/^https:\/\/[a-z0-9.-]+(\/[^\s?#]*)?$/i.test(c.irpUrl) || !c.clientId || !c.clientSecret || !c.username || !c.password || !/^[0-9]{2}[0-9A-Z]{13}$/.test(c.gstin) || !/BEGIN (RSA )?PUBLIC KEY/.test(c.pubkey)) return null;
+  return EINV_PROVIDERS[c.provider](c);
+}
+/** For the tests only: forget every token. */
+export const forgetEinvSessions = () => sessions.clear();
 
 /* ---------------- which one, if any ---------------- */
 

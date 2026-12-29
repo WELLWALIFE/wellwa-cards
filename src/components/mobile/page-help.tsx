@@ -132,6 +132,12 @@ const HELP: Record<string, Help> = {
     ["Add bank accounts, loans, machines and furniture under their own names above.", "Bank खाते, loan, मशीन और furniture ऊपर अपनी-अपनी list में जोड़ें।"],
     ["Last year's balance sheet from your CA has all these figures.", "ये सारे आँकड़े CA की पिछले साल की balance sheet में होते हैं।"],
   ] },
+  gstGsp: { en: "E-invoice set-up (your GSP)", hi: "E-invoice का set-up (आपका GSP)", steps: [
+    ["Choose a GST Suvidha Provider (GSP) and open an account with it; it gives a client id, a client secret and two addresses.", "कोई GST Suvidha Provider (GSP) चुनकर उसके यहाँ account खोलें; वह client id, client secret और दो address देता है।"],
+    ["On einvoice1.gst.gov.in make an API user under that GSP: a user name and a password. Write both here, once.", "einvoice1.gst.gov.in पर उसी GSP के नीचे API user बनाएँ: user name और password। दोनों यहाँ एक बार लिखें।"],
+    ["Start with the sandbox: nothing real is made. Switch to production when your CA says yes.", "पहले sandbox से शुरू करें: कुछ असली नहीं बनता। CA की हाँ पर production करें।"],
+    ["Then every bill has “Make the e-invoice now” and “Make the e-way bill now”.", "फिर हर बिल पर “अभी e-invoice बनाएँ” और “अभी e-way bill बनाएँ” आ जाता है।"],
+  ] },
   gstFile: { en: "E-way bill and e-invoice", hi: "E-way bill और e-invoice", steps: [
     ["Fill in what is marked as missing. The app remembers your own address.", "जो बाकी दिखे वह भरें। आपका अपना पता app याद रखता है।"],
     ["Download the file and upload it yourself on the government site.", "File download करें और सरकारी site पर ख़ुद upload करें।"],

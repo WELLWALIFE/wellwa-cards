@@ -94,9 +94,10 @@ export async function returnsOf(o: string, setup: MsSetup, month: string, today:
   const m = await gstMonth(o, setup, month); if (m === null || m === "off") return m;
   const r = monthRange(month), span = `owner_id=eq.${o}&kind=in.(sale,return)&created_at=gte.${from0(r.from)}&created_at=lt.${from0(`${addMonths(month, 1)}-01`)}`;
   const src = [...new Set(m.bills.flatMap((b) => (b.kind === "return" && b.ref_bill_id ? [b.ref_bill_id] : [])))];
-  const [all, govs] = await Promise.all([
+  const [all, govs, einv] = await Promise.all([
     allRows<NumberRow & { status: string }>(`ms_bills?${span}&select=kind,number,code,fin_year,status&order=created_at,id`),
     allRows<{ id: string; gov: unknown }>(`ms_bills?${span}&gov=not.is.null&select=id,gov&order=created_at,id`),
+    einvFlags(o, span),
   ]);
   if (!all.ok || !govs.ok) return null;
   const gov: Record<string, unknown> = Object.fromEntries(govs.rows.map((g) => [g.id, g.gov])), from: Record<string, { total: number }> = {};
@@ -109,7 +110,7 @@ export async function returnsOf(o: string, setup: MsSetup, month: string, today:
   const need = [...new Set(m.bills.flatMap((b) => (b.lines ?? []).filter((l) => l.itemId && !okHsn((l.hsn ?? "").replace(/\D/g, ""))).map((l) => l.itemId)))], hsn: Record<string, string> = {};
   for (let i = 0; i < need.length; i += 100) for (const it of await itemsByIds(o, need.slice(i, i + 100))) hsn[it.id] = it.hsn;
   const base = { month, today, gstOn: setup.gstOn, gstin: setup.gstin, stateCode: setup.stateCode };
-  const r1 = gstr1Of({ ...base, bills: m.bills, numbers: all.rows.map((n) => ({ kind: n.kind, number: n.number, code: n.code, fin_year: n.fin_year, cancelled: n.status === "cancelled" })), gov, hsn, from });
+  const r1 = gstr1Of({ ...base, bills: m.bills, numbers: all.rows.map((n) => ({ kind: n.kind, number: n.number, code: n.code, fin_year: n.fin_year, cancelled: n.status === "cancelled" })), gov, hsn, from, einv });
   return { r1, r3: gstr3bOf({ ...base, sum: m.sum, r1, file: !!m.row?.docs }) };
 }
 
@@ -173,22 +174,29 @@ export async function saveSeller(o: string, seller: Seller): Promise<boolean> {
   return !!(await changeCrm(o, (crm) => ({ ...crm, msGst: cleanSeller(seller) })));
 }
 
-export type GovSource = { doc: GovDoc; saved: unknown; cancelled: boolean; mine: boolean; back: string; write: (gov: Gov) => Promise<boolean> };
+export type GovSource = { id: string; doc: GovDoc; saved: unknown; cancelled: boolean; mine: boolean; back: string; write: (gov: Gov) => Promise<boolean>; /** the GSTR-1 mark of a live e-invoice (ms_bills.einv, migration 0149); a challan has none */ flag: (einv: boolean) => Promise<boolean> };
 /** A bill, a credit note or a challan that this person may open. "off" = migration 0143 is not run yet (bills only). */
 export async function govSource(scope: Scope, setup: MsSetup, access: MsAccess, of: { bill?: unknown; paper?: unknown }): Promise<GovSource | "off" | null> {
   const o = scope.ownerId;
   if (isUuid(of.paper)) {
     const p = await paperById(o, of.paper);
     if (!p || p.kind !== "challan" || !mayOpen(access, scope, p)) return null;
-    return { doc: docOfPaper(p, setup), saved: p.meta.gov ?? null, cancelled: p.status === "cancelled", mine: mayMake(access, "challan"), back: `/poster/mobile/papers/${p.id}`, write: async (gov) => !!(await claimPaper(p, { meta: { ...p.meta, gov } })) };
+    return { id: p.id, doc: docOfPaper(p, setup), saved: p.meta.gov ?? null, cancelled: p.status === "cancelled", mine: mayMake(access, "challan"), back: `/poster/mobile/papers/${p.id}`, write: async (gov) => !!(await claimPaper(p, { meta: { ...p.meta, gov } })), flag: async () => true };
   }
   if (!isUuid(of.bill)) return null;
   const b = await billById(o, of.bill);
   if (!b || (b.kind !== "sale" && b.kind !== "return") || (!msHas(access, "reports") && b.created_by !== scope.userId)) return null;
   const [g, ref] = await Promise.all([restAsService<{ gov: unknown }[]>(`ms_bills?id=eq.${b.id}&owner_id=eq.${o}&select=gov`), b.ref_bill_id ? billById(o, b.ref_bill_id) : null]);
   if (!g.ok) return "off";
-  return { doc: docOfBill(b, setup, ref ? { code: ref.code, day: istDate(ref.created_at) } : undefined), saved: list(g)[0]?.gov ?? null, cancelled: b.status === "cancelled", mine: msHas(access, "bill"), back: `/poster/mobile/bill/${b.id}`,
-    write: async (gov) => (await restAsService(`ms_bills?id=eq.${b.id}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ gov }) })).ok };
+  return { id: b.id, doc: docOfBill(b, setup, ref ? { code: ref.code, day: istDate(ref.created_at) } : undefined), saved: list(g)[0]?.gov ?? null, cancelled: b.status === "cancelled", mine: msHas(access, "bill"), back: `/poster/mobile/bill/${b.id}`,
+    write: async (gov) => (await restAsService(`ms_bills?id=eq.${b.id}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ gov }) })).ok,
+    flag: async (einv) => (await restAsService(`ms_bills?id=eq.${b.id}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ einv }) }).catch(() => ({ ok: false }))).ok };
+}
+/** The bills of a span that carry a live e-invoice (ms_bills.einv). {} before migration 0149, or when it could not be read: the mark in
+ *  gov.num.irn still stands. */
+export async function einvFlags(o: string, span: string): Promise<Record<string, true>> {
+  const r = await restAsService<{ id: string }[]>(`ms_bills?${span}&einv=is.true&select=id&limit=1000`).catch(() => null);
+  return r?.ok ? Object.fromEntries(list(r).map((b) => [b.id, true as const])) : {};
 }
 /** The address typed last time for the same customer (by GSTIN; a customer without one is typed again). */
 export async function govBefore(o: string, gstin: string): Promise<unknown> {

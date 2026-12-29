@@ -64,6 +64,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
     t("/poster/mobile/recurring", "🔁", "Repeat bills", "बार-बार वाले बिल", "Fees and rent bills made and sent by themselves on their day", "Fees और किराये के बिल अपने दिन पर खुद बनकर चले जाते हैं"),
     t("/poster/mobile/reports", "📈", "Reports, GST & profit", "Reports, GST और मुनाफ़ा", "Sale, profit, GST and files for your CA and Tally", "बिक्री, मुनाफ़ा, GST और CA / Tally के लिए files"),
     t("/poster/mobile/gst", "🏛️", "GST", "GST", "What to pay, credit on purchases, GSTR-2B match, returns and files for your CA", "कितना भरना है, ख़रीद का credit, GSTR-2B मिलान, return और CA की files"),
+    t("/poster/mobile/gst/gsp", "🔏", "E-invoice & e-way bill", "E-invoice और e-way bill", "IRN, QR and e-way bill from any bill in one tap, through your own GSP", "किसी भी बिल से एक tap में IRN, QR और e-way bill, आपके अपने GSP से"),
     t("/poster/mobile/books", "📚", "Books for your CA", "बही-खाता (CA के लिए)", "Cash, bank, dues, TDS, balance sheet and what your CA needs for the income tax", "नक़द, bank, लेना-देना, TDS, balance sheet और income tax के लिए CA को जो चाहिए"),
     t("/poster/mobile/repairs", "🔧", "Repair jobs", "Repair के काम", "What came for repair, what is ready, what is late", "क्या repair के लिए आया, क्या तैयार है, क्या देर से है"),
     t("/poster/mobile/sound", "🔔", "Payment sound", "Payment की आवाज़", "The phone says it aloud when a payment comes in; today's total", "पैसा आते ही फ़ोन बोलकर बताता है; आज का जोड़"),
