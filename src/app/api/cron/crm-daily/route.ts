@@ -13,16 +13,46 @@ import { businessOf, cardOf, hindiCard, sendCustomer, stopAllOn } from "@/lib/cu
 import { istToday } from "@/lib/bookings";
 import { DEFAULT_PREFS, type CrmPrefs } from "@/lib/crm-pro";
 import { watched } from "@/lib/job-runs";
+import { speedCheck, waitingWords } from "@/lib/crm-ahead";
 
 export const maxDuration = 285;
+
+/** ?job=speed, every 10 minutes: new leads of the last day that nobody has answered after the owner's minutes (owner_prefs.crm.speed_minutes,
+ *  0 = off) → one push to the person they are assigned to, else the owner, once per lead; and first_response_at is written for the answered
+ *  ones (migration 0154; without the column the write fails quietly and the nudge still goes). */
+async function speedJob(): Promise<Record<string, number>> {
+  const owners = list(await restAsService<{ owner_id: string; crm: Partial<CrmPrefs> | null }[]>("owner_prefs?select=owner_id,crm&limit=5000")).map((o) => ({ id: o.owner_id, minutes: Math.max(0, Number(o.crm?.speed_minutes) || 0) })).filter((o) => o.minutes > 0);
+  const out: Record<string, number> = { owners: owners.length, answered: 0, nudged: 0 };
+  const since = new Date(Date.now() - 86400_000).toISOString();
+  for (const o of owners) {
+    try {
+      const fresh = list(await restAsService<{ id: string; phone: string; name: string; created_at: string; assigned_to: string | null; first_response_at?: string | null; source: string }[]>(`leads?owner_id=eq.${o.id}&status=eq.new&created_at=gte.${enc(since)}&select=id,phone,name,created_at,assigned_to,first_response_at,source&limit=300`));
+      if (!fresh.length) continue;
+      const [outs, calls] = await Promise.all([
+        restAsService<{ phone: string; sent_at: string }[]>(`wa_messages?owner_id=eq.${o.id}&direction=eq.out&sent_at=gte.${enc(since)}&select=phone,sent_at&limit=3000`),
+        restAsService<{ lead_id: string; started_at: string }[]>(`crm_calls?owner_id=eq.${o.id}&started_at=gte.${enc(since)}&select=lead_id,started_at&limit=3000`),
+      ]);
+      const r = speedCheck(fresh, list(outs).map((x) => ({ phone: x.phone, at: x.sent_at })), list(calls).map((x) => ({ lead_id: x.lead_id, at: x.started_at })), o.minutes);
+      for (const a of r.answered) { await restAsService(`leads?id=eq.${a.id}&owner_id=eq.${o.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ first_response_at: a.at }) }).catch(() => null); out.answered += 1; }
+      for (const l of r.waiting) {
+        const who = l.name || l.phone, wait = waitingWords(l.created_at, true);
+        const ok = await notify(l.assigned_to || o.id, "new_lead", { title: `⏱️ ${who} — ${wait} से कोई जवाब नहीं`, body: `नया lead (${l.source}) अभी तक नहीं उठाया गया। एक call या message कर दें।`, path: `/poster/crm?lead=${l.id}`, ref: `speed:${l.id}`, channels: ["push"] }).catch(() => null);
+        if (ok) out.nudged += 1;
+      }
+    } catch (e) { console.error("[crm-daily speed]", o.id.slice(0, 8), (e as Error).message); }
+  }
+  return out;
+}
 const list = <T,>(r: { data: T[] | null }): T[] => (Array.isArray(r.data) ? r.data : []);
 const enc = encodeURIComponent;
 
-export const GET = watched((r) => `crm-daily-${new URL(r.url).searchParams.get("job") === "morning" ? "morning" : "evening"}`, async function GET(request: Request) {
+const jobOf = (r: Request) => { const j = new URL(r.url).searchParams.get("job"); return j === "morning" || j === "speed" ? j : "evening"; };
+export const GET = watched((r) => `crm-daily-${jobOf(r)}`, async function GET(request: Request) {
   if (!process.env.CRON_KEY || request.headers.get("x-cron-key") !== process.env.CRON_KEY) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!serviceConfigured()) return NextResponse.json({ error: "service key missing" }, { status: 503 });
   const u = new URL(request.url);
-  const job = u.searchParams.get("job") === "morning" ? "morning" : "evening";
+  const job = jobOf(request);
+  if (job === "speed") return NextResponse.json(await speedJob());
   const dParam = u.searchParams.get("date") ?? "";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(dParam) && !Number.isNaN(Date.parse(`${dParam}T00:00:00+05:30`)) ? dParam : istToday();
   const owners = list(await restAsService<{ owner_id: string; crm: Partial<CrmPrefs> | null }[]>("owner_prefs?select=owner_id,crm&limit=5000")).map((o) => ({ id: o.owner_id, p: { ...DEFAULT_PREFS, ...(o.crm ?? {}) } }));
