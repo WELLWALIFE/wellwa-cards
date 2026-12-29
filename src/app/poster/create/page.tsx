@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Camera, Clapperboard, FileText, Film, Images, Lock, Megaphone, MessageSquareQuote, MonitorPlay, Newspaper, PenLine, Send, Sparkles, Type, UploadCloud, Wand2 } from "lucide-react";
+import { CalendarDays, Camera, Clapperboard, FileText, Film, Images, Lock, Megaphone, MessageSquareQuote, MonitorPlay, Music, Newspaper, PenLine, Send, Sparkles, Sticker, Type, UploadCloud, Wand2 } from "lucide-react";
 import { useT } from "@/lib/poster-i18n";
 import { usePlan } from "@/lib/plan";
 import { CreditsPill } from "@/components/poster/credits-pill";
@@ -17,7 +17,7 @@ import { reelCredits } from "@/lib/media/ad-pricing";
 const ICON: Record<string, typeof Sparkles> = {
   today: Sparkles, idea: PenLine, month: CalendarDays, review: MessageSquareQuote,
   reel: Film, product: Clapperboard, words: Type, pro: Wand2, long: MonitorPlay, own: UploadCloud,
-  shoot: Camera, print: FileText, text: Send, blog: Newspaper, ad: Megaphone,
+  shoot: Camera, print: FileText, text: Send, blog: Newspaper, ad: Megaphone, stickers: Sticker, jingle: Music,
 };
 const TONE: Record<string, string> = {
   post: "from-[#ec4899] to-[#f472b6]", video: "from-[#7c3aed] to-[#a78bfa]", photo: "from-[#b45309] to-[#f59e0b]", write: "from-[#2f5bf5] to-[#5b7cff]",

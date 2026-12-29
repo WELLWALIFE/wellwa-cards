@@ -39,6 +39,8 @@ export const TOOL_GROUPS: ToolGroup[] = [
     t("/poster/explainer", "🎞️", "Long video", "लंबा video", "A 5–10 minute video that explains your product or course", "5–10 मिनट का video जो आपका product या course समझाए"),
     t("/poster/photoshoot", "📸", "Product photoshoot", "Product photoshoot", "One plain photo becomes four good photos", "एक सादी photo से चार अच्छी photos"),
     t("/poster/ads", "🚀", "Run an ad", "Ad चलाएँ", "Run a Facebook / Instagram ad in five easy steps", "Facebook / Instagram पर ad, पाँच आसान कदम में"),
+    t("/poster/stickers", "🏷️", "WhatsApp stickers", "WhatsApp stickers", "Your logo and colour on the lines you send every day — free", "रोज़ की बातें आपके logo और रंग में sticker बनकर — free"),
+    t("/poster/jingle", "🎵", "Brand jingle", "Brand jingle", "A 10–20 second tune of your shop: for reels, ringtone, caller tune", "आपकी दुकान की 10–20 सेकंड की धुन: reels, ringtone, caller tune"),
     t("/poster/library", "🗂️", "All my work", "मेरा सारा काम", "Every poster, photo and video you made, in one place", "आपका बनाया हर poster, photo और video एक जगह"),
   ] },
   { key: "customers", emoji: "🤝", en: "WhatsApp & customers", hi: "WhatsApp और ग्राहक", tools: [

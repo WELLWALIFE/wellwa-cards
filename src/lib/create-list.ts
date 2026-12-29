@@ -4,6 +4,7 @@
 // Prices come from the price list, never typed here. The logo maker is left out on purpose (owner, 22 Sep 2026: not good enough to show).
 // Pure; tested in create-list.test.mjs. The screen: app/poster/create/page.tsx.
 import { adCredits, proCredits, reelCredits, EXPLAINER_CREDITS_PER_MIN } from "@/lib/media/ad-pricing";
+import { JINGLE_CREDITS } from "@/lib/jingle";
 
 export type Make = {
   key: string; href: string; en: string; hi: string; noteEn: string; noteHi: string;
@@ -28,6 +29,7 @@ export const MAKE_GROUPS: MakeGroup[] = [
     m("idea", "/poster/idea", "Poster from my idea", "अपने idea से poster", "Write one line, the AI makes it", "एक line लिखें, AI बना देगा", n(IDEA_CREDITS), "posters"),
     m("month", "/poster/calendar", "A whole month's posts", "पूरे महीने के posts", "The AI writes them, you change any", "AI लिख देता है, आप बदलें", NONE),
     m("review", "/poster/testimonials", "Poster from a review", "Review से poster", "What a customer said, as a poster", "ग्राहक की तारीफ़, poster पर", NONE),
+    m("stickers", "/poster/stickers", "WhatsApp stickers", "WhatsApp stickers", "Your daily lines, logo and colour", "रोज़ की बातें, logo और रंग में", FREE),
   ] },
   { key: "video", en: "Video", hi: "Video", items: [
     m("reel", "/poster/reel", "Reel / Status", "Reel / Status", "Words, voice and music ready in one tap", "एक tap में शब्द, आवाज़, music तैयार", n(reelCredits(REEL_SECONDS))),
@@ -35,6 +37,7 @@ export const MAKE_GROUPS: MakeGroup[] = [
     m("words", "/poster/text-video", "Video from my words", "अपने शब्दों से video", "You write it, the AI speaks it", "आप लिखें, AI बोलेगा", from(adCredits(10))),
     m("pro", "/poster/video/real", "Pro video", "Pro video", "The AI films every scene", "AI हर scene film करता है", from(proCredits(10))),
     m("long", "/poster/explainer", "Long video", "लंबा video", "5–10 minutes that explain your work", "5–10 मिनट, काम समझाने वाला", [`${EXPLAINER_CREDITS_PER_MIN} credits/min`, `${EXPLAINER_CREDITS_PER_MIN} credits/मिनट`]),
+    m("jingle", "/poster/jingle", "Brand jingle", "Brand jingle", "Your tune for reels and ringtone", "Reels और ringtone के लिए धुन", n(JINGLE_CREDITS)),
     m("own", "/poster/social?tab=facebook", "Post my phone's video", "Phone का video post करें", "Your own video on Facebook, Instagram", "अपना video Facebook, Instagram पर", FREE),
   ] },
   { key: "photo", en: "Photo & print", hi: "Photo और print", items: [

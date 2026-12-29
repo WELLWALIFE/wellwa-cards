@@ -68,6 +68,8 @@ export type SendPayload =
   | { imageUrl: string; caption?: string }
   | { videoUrl: string; caption?: string }
   | { documentUrl: string; fileName?: string; caption?: string }
+  /** A WhatsApp sticker (a 512×512 WebP of the shop's pack, lib/stickers.ts); it carries no caption. */
+  | { stickerUrl: string }
   | { template: string; lang: string; components?: unknown[] }
   /** A menu the customer taps: up to 3 reply buttons (20 letters each), or a list of up to 10 rows (24 letters each). */
   | { interactive: { body: string; buttons?: string[]; rows?: string[]; button?: string } }
@@ -81,6 +83,7 @@ export async function sendCloud(acc: Pick<CloudAccount, "access_token" | "phone_
   else if ("imageUrl" in p) Object.assign(body, { type: "image", image: { link: p.imageUrl, caption: p.caption?.slice(0, 1024) || undefined } });
   else if ("videoUrl" in p) Object.assign(body, { type: "video", video: { link: p.videoUrl, caption: p.caption?.slice(0, 1024) || undefined } });
   else if ("documentUrl" in p) Object.assign(body, { type: "document", document: { link: p.documentUrl, filename: p.fileName?.slice(0, 80) || "document.pdf", caption: p.caption?.slice(0, 1024) || undefined } });
+  else if ("stickerUrl" in p) Object.assign(body, { type: "sticker", sticker: { link: p.stickerUrl } });
   else if ("askNumber" in p) Object.assign(body, { type: "interactive", interactive: { type: "request_contact_info", body: { text: p.askNumber.slice(0, 1024) }, action: { name: "request_contact_info" } } });
   else if ("interactive" in p) {
     const text = p.interactive.body.slice(0, 1024);

@@ -7,7 +7,7 @@ const KNOWN: [RegExp, string, string, string][] = [
   [/^purchase/, "💳", "Credits bought", "Credits ख़रीदे"], [/^welcome/, "🎁", "Welcome bonus", "Welcome bonus"], [/^(manual|admin|franchise|grant|topup|bonus)/, "🎁", "Added by Shubhora", "Shubhora ने जोड़े"],
   [/^partner/, "🎁", "Partner bonus", "Partner bonus"], [/^(monthly|plan|subscription)/, "💎", "Plan credits", "Plan के credits"],
   [/^poster-remake/, "🎨", "Poster change", "Poster में बदलाव"], [/^idea-post/, "💡", "Post from my idea", "Idea से post"], [/^photoshoot/, "📸", "Product photoshoot", "Product photoshoot"],
-  [/^reel/, "🎬", "Reel", "Reel"], [/^explainer/, "🗣️", "Long video", "लंबा video"], [/^(ad-|ad$|banner)/, "🎥", "Product video / ad", "Product video / ad"],
+  [/^reel/, "🎬", "Reel", "Reel"], [/^jingle/, "🎵", "Brand jingle", "Brand jingle"], [/^explainer/, "🗣️", "Long video", "लंबा video"], [/^(ad-|ad$|banner)/, "🎥", "Product video / ad", "Product video / ad"],
   [/write-again/, "✍️", "AI rewrite", "AI से दोबारा लिखा"], [/(site|website)/, "🌐", "Website photo / AI", "Website photo / AI"], [/product/, "🛍️", "Product photo", "Product photo"],
   [/logo/, "🎯", "Logo", "Logo"], [/premium-design/, "🎨", "Premium design", "Premium design"], [/ai-card/, "📇", "AI card", "AI card"],
 ];
