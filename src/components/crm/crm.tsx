@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   Search, Plus, Phone, MessageCircle, ArrowLeft, Send, Sparkles, LoaderCircle, X, Zap, Tag, CalendarClock,
   ChevronDown, ExternalLink, Bot, User, RefreshCw, Trash2, Pencil, Columns3, List, BellRing, IndianRupee, Check,
-  Paperclip, Link2, BarChart3, Users, MoreVertical, Download, Upload, Copy, UserCheck, GitBranch, Plug, ArrowRight,
+  Paperclip, Link2, BarChart3, Users, MoreVertical, Download, Upload, Copy, UserCheck, GitBranch, Plug, ArrowRight, ShoppingBag,
 } from "lucide-react";
 import { api, authHeaders } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
@@ -424,6 +424,15 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
     if (failed && !sentLabels.length) setErr((e) => e || "Send failed.");
     else if (failed) setErr((e) => e || `${failed} could not be sent — tap send again for the rest.`);
   }
+  /** "Send my catalogue": the products as a tap-list (official number) or as text (QR number); api/crm/catalogue. */
+  async function sendCatalogue() {
+    if (busy) return; setBusy("send"); setErr("");
+    const r = await api<{ ok: boolean; text: string; error?: string }>("/api/crm/catalogue", { method: "POST", json: { lead_id: id, as: ctx.as ?? undefined } }).catch(() => null);
+    setBusy("");
+    if (!r || !r.ok) { setErr(r?.data?.error || "Could not send the catalogue."); return; }
+    setMsgs((m) => [...(m ?? []), { id: `tmp-${Date.now()}`, direction: "out", sender: "owner", kind: "text", text: r.data.text, sent_at: new Date().toISOString() } as Msg]);
+    setTimeout(() => load(true), 1500);
+  }
   async function suggest(hint?: string, from?: "ai") {
     if (busy) return; setBusy("ai"); setErr(""); setAiErr("");
     const r = await api<{ text: string; error?: string }>("/api/crm/ai", { method: "POST", json: { lead_id: id, as: ctx.as ?? undefined, action: "suggest", hint } });
@@ -586,6 +595,7 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
           <button type="button" onClick={() => setLinksOpen((o) => !o)} className={`rounded-xl p-2 hover:bg-surface2 ${linksOpen ? "text-brand" : "text-muted"}`} aria-label="Send a link"><Link2 className="h-5 w-5" /></button>
           <button type="button" onClick={onTemplates} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-surface2" aria-label="Quick replies"><Zap className="h-5 w-5" /></button>
           <button type="button" onClick={() => setPay(true)} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-surface2" aria-label="Payment request"><IndianRupee className="h-5 w-5" /></button>
+          <button type="button" disabled={!!busy || !canSend} onClick={() => sendCatalogue()} title="Send my catalogue" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-surface2 disabled:opacity-40" aria-label="Send my catalogue"><ShoppingBag className="h-5 w-5" /></button>
           <button type="button" disabled={!!busy} onClick={() => suggest()} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-ai hover:bg-surface2 disabled:opacity-50" aria-label="AI reply">{busy === "ai" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}</button>
           <textarea ref={taRef} data-crm-reply={canSend ? "on" : "off"} value={text} onChange={(e) => setText(e.target.value)} rows={Math.min(5, Math.max(1, text.split("\n").length))}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } }}
