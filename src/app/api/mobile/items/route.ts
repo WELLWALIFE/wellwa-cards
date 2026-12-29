@@ -1,16 +1,20 @@
 // Items: GET every item with its stock (counted qty, or IMEIs in stock for a serial item) — the bill screen keeps this list and
-// searches it on the phone; ?imei= finds one unit for the scan box; ?units=<item id> lists an item's IMEIs.
+// searches it on the phone; ?imei= finds one unit for the scan box; ?units=<item id> lists an item's IMEIs; ?batches=<item id> its
+// batches, ?batch=<batch id> one batch with its item, ?expiry=1 the expiring list (migration 0147).
 // POST: add or change an item ({id?…}), or { action: "adjust", id, qty, note } to correct a count, or { action: "units", id, imeis }
-// to add IMEIs by hand (opening stock).
+// to add IMEIs by hand (opening stock), { action: "batch", id, batch_no, mfg_date, expiry_date, qty, cost, mrp } to add a batch by hand,
+// { action: "batch_out", batch_id, qty, reason } to take pieces of a batch out (expired, thrown away) without a paper.
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
-import { ITEM_COLS, UNIT_COLS, cleanCode, cleanItemFields, validImei, type ItemRow, type UnitRow } from "@/lib/mobile";
-import { branchQtys, hideCost, itemsOf, msCtx, msDenied, msHas, qtyAdd, qtyAt, unitByImei, unitCounts } from "@/lib/mobile-server";
+import { ITEM_COLS, UNIT_COLS, cleanBatchFields, cleanCode, cleanItemFields, expiryBuckets, itemTitle, validImei, type BatchRow, type ItemRow, type UnitRow } from "@/lib/mobile";
+import { batchById, batchIn, batchQtyAdd, batchReady, batchesOf, branchQtys, hideCost, itemById, itemFieldsFor, itemsByIds, itemsOf, msCtx, msDenied, msHas, qtyAdd, qtyAt, unitByImei, unitCounts } from "@/lib/mobile-server";
 import { stopKind } from "@/lib/books-lock-server";
-import { isUuid } from "@/lib/jewellery-server";
+import { istDay, isUuid } from "@/lib/jewellery-server";
 import { productAsItem } from "@/lib/biz";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
+const hideBatch = (b: BatchRow, can: boolean): BatchRow => (can ? b : { ...b, cost: 0 });
+const NOT_YET = "Batches are not switched on for this account yet (the database is being updated). Please try again in a while.";
 
 export async function GET(request: Request) {
   const sp = new URL(request.url).searchParams;
@@ -21,7 +25,7 @@ export async function GET(request: Request) {
   if (imei !== null) {
     const u = await unitByImei(scope.ownerId, imei);
     if (!u) return NextResponse.json({ error: `${cleanCode(imei, 20)} is not in your stock.` }, { status: 404 });
-    const item = list(await restAsService<ItemRow[]>(`ms_items?id=eq.${u.item_id}&owner_id=eq.${scope.ownerId}&select=${ITEM_COLS}&limit=1`))[0];
+    const item = await itemById(scope.ownerId, u.item_id);
     return NextResponse.json({ unit: msHas(access, "cost") ? u : { ...u, cost_paise: 0 }, item: item ? hideCost(item, access) : null });
   }
   const of = sp.get("units");
@@ -29,6 +33,27 @@ export async function GET(request: Request) {
     if (!isUuid(of)) return NextResponse.json({ error: "Not found." }, { status: 404 });
     const units = list(await restAsService<UnitRow[]>(`ms_units?owner_id=eq.${scope.ownerId}&item_id=eq.${of}&select=${UNIT_COLS}&order=created_at.desc&limit=2000`));
     return NextResponse.json({ units: units.map((u) => (msHas(access, "cost") ? u : { ...u, cost_paise: 0 })) });
+  }
+  const cost = msHas(access, "cost");
+  const forItem = sp.get("batches");
+  if (forItem !== null) {
+    if (!isUuid(forItem)) return NextResponse.json({ error: "Not found." }, { status: 404 });
+    return NextResponse.json({ ready: await batchReady(), today: istDay(), batches: (await batchesOf(scope.ownerId, [forItem])).map((b) => hideBatch(b, cost)) });
+  }
+  const oneBatch = sp.get("batch");
+  if (oneBatch !== null) {
+    const b = await batchById(scope.ownerId, oneBatch), item = b ? await itemById(scope.ownerId, b.item_id) : null;
+    if (!b || !item) return NextResponse.json({ error: "That batch was not found." }, { status: 404 });
+    return NextResponse.json({ batch: hideBatch(b, cost), item: hideCost(item, access) });
+  }
+  if (sp.get("expiry") === "1") {
+    // The expiring list: every batch with pieces on the shelf and an expiry, in its bucket, with its item's name.
+    const ready = await batchReady(), today = istDay();
+    const batches = ready ? (await batchesOf(scope.ownerId, undefined, true)).filter((b) => b.expiry_date) : [];
+    const items = await itemsByIds(scope.ownerId, batches.map((b) => b.item_id));
+    const name = (b: BatchRow) => { const it = items.find((i) => i.id === b.item_id); return it ? itemTitle(it) : "—"; };
+    const rows = batches.map((b) => ({ ...hideBatch(b, cost), item: name(b) }));
+    return NextResponse.json({ ready, today, ...expiryBuckets(rows, today) });
   }
   if (sp.get("instock") === "1") {
     const units = list(await restAsService<{ imei1: string; item_id: string }[]>(`ms_units?owner_id=eq.${scope.ownerId}&status=eq.in_stock&select=imei1,item_id&limit=20000`));
@@ -70,7 +95,7 @@ export async function POST(request: Request) {
       const it = productAsItem(p);
       if (!it || have.has(it.name.toLowerCase())) continue;
       have.add(it.name.toLowerCase());
-      rows.push({ ...cleanItemFields({ name: it.name, brand: it.brand, price_paise: it.price_paise, mrp_paise: it.mrp_paise, serial: false }), owner_id: o, qty: 0 });
+      rows.push({ ...(await itemFieldsFor(cleanItemFields({ name: it.name, brand: it.brand, price_paise: it.price_paise, mrp_paise: it.mrp_paise, serial: false }))), owner_id: o, qty: 0 });
     }
     if (rows.length) { const r = await restAsService("ms_items", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(rows) }); if (!r.ok) return NextResponse.json({ error: "Could not bring them in. Please try again." }, { status: 500 }); }
     return NextResponse.json({ added: rows.length, found: prods.length });
@@ -83,7 +108,7 @@ export async function POST(request: Request) {
     const have = new Set(old.map((x) => x.name.trim().toLowerCase())); const codes = new Set(old.map((x) => (x.barcode ?? "").trim()).filter(Boolean));
     const rows: Record<string, unknown>[] = [];
     for (const r of asked) {
-      const f = cleanItemFields({ ...(r && typeof r === "object" ? r : {}), kind: "accessory", serial: false });
+      const f = await itemFieldsFor(cleanItemFields({ ...(r && typeof r === "object" ? r : {}), kind: "accessory", serial: false }));
       if (!f.name || have.has(f.name.toLowerCase())) continue;
       have.add(f.name.toLowerCase());
       if (f.barcode && codes.has(f.barcode)) f.barcode = ""; else if (f.barcode) codes.add(f.barcode);
@@ -97,8 +122,37 @@ export async function POST(request: Request) {
     if (delta) await qtyAdd(o, it.id, delta, undefined, place);
     return delta !== 0;
   };
-  const one = async (id: string) => list(await restAsService<ItemRow[]>(`ms_items?id=eq.${id}&owner_id=eq.${o}&select=${ITEM_COLS}&limit=1`))[0] ?? null;
+  const one = (id: string) => itemById(o, id);
 
+  if (b.action === "batch") {
+    // A batch the shop already has (opening stock of it): its pieces are added to the item's count too, like opening stock.
+    if (!(await batchReady())) return NextResponse.json({ error: NOT_YET }, { status: 503 });
+    const it = isUuid(b.id) ? await one(b.id) : null;
+    if (!it || it.serial || it.kind === "service") return NextResponse.json({ error: "Pick a counted item." }, { status: 400 });
+    if (!it.track_batch) return NextResponse.json({ error: "Switch on “track batch and expiry” for this item first." }, { status: 400 });
+    const f = cleanBatchFields(b);
+    if (!f.batch_no && !f.expiry_date) return NextResponse.json({ error: "Type the batch number or the expiry date." }, { status: 400 });
+    if (!f.qty) return NextResponse.json({ error: "Type how many pieces of this batch you have." }, { status: 400 });
+    if (!msHas(access, "cost")) f.cost = it.cost_paise;
+    const id = await batchIn(o, it.id, f, null);
+    if (!id) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 500 });
+    await qtyAdd(o, it.id, f.qty, undefined, place);
+    return NextResponse.json({ ok: true, id, batches: (await batchesOf(o, [it.id])).map((x) => hideBatch(x, msHas(access, "cost"))) });
+  }
+  if (b.action === "batch_out") {
+    // Pieces of a batch leave without a paper (expired and thrown away, or sent back without a debit note): the batch and the item's
+    // count both go down, the reason stays on the batch. For the books this is a count corrected by hand, as on the Items screen.
+    const bt = await batchById(o, b.batch_id);
+    if (!bt) return NextResponse.json({ error: "That batch was not found." }, { status: 404 });
+    const n = Math.round(Number(b.qty));
+    if (!Number.isFinite(n) || n <= 0 || n > bt.qty) return NextResponse.json({ error: `Type how many go out (up to ${bt.qty}).` }, { status: 400 });
+    const reason = String(b.reason ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || "Expired";
+    await batchQtyAdd(o, bt.id, -n);
+    await qtyAdd(o, bt.item_id, -n, undefined, place);
+    const day = istDay();
+    await restAsService(`ms_batches?id=eq.${bt.id}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ note: `${bt.note ? `${bt.note} · ` : ""}${n} out on ${day}: ${reason} (${access.name})`.slice(-400) }) }).catch(() => undefined);
+    return NextResponse.json({ ok: true, qty: bt.qty - n });
+  }
   if (b.action === "adjust") {
     const it = isUuid(b.id) ? await one(b.id) : null;
     if (!it || it.serial) return NextResponse.json({ error: "Pick a counted item." }, { status: 400 });
@@ -160,7 +214,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ added: fresh.length, already: had });
   }
 
-  const f = cleanItemFields(b);
+  const f = await itemFieldsFor(cleanItemFields(b));
   if (!f.name) return NextResponse.json({ error: "Type the item's name." }, { status: 400 });
   if (!msHas(access, "cost")) delete (f as Partial<typeof f>).cost_paise;
   if (f.barcode) {
@@ -170,16 +224,18 @@ export async function POST(request: Request) {
   if (isUuid(b.id)) {
     const it = await one(b.id);
     if (!it) return NextResponse.json({ error: "Not found." }, { status: 404 });
-    // An item does not switch between counted and IMEI once it has stock (its history would not add up).
+    // An item does not switch between counted and IMEI once it has stock (its history would not add up). Batches can be switched on
+    // any time (the batches start from the next purchase); off only while no batch has pieces, so no bill would name a batch that is gone.
+    if (it.track_batch && "track_batch" in f && !f.track_batch && (await batchesOf(o, [it.id], true)).length) return NextResponse.json({ error: "This item still has pieces in batches. Sell or take them out first, then switch batches off." }, { status: 400 });
     const patch = { ...f, serial: it.serial, kind: it.serial ? it.kind : f.kind, ...(typeof b.active === "boolean" ? { active: b.active } : {}), updated_at: now };
     if ((patch.kind === "service") !== (it.kind === "service")) { const stop = await stopKind(o, it.id); if (stop) return stop; }
-    const r = await restAsService<ItemRow[]>(`ms_items?id=eq.${it.id}&owner_id=eq.${o}&select=${ITEM_COLS}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(patch) });
-    const next = list(r)[0];
+    const r = await restAsService<{ id: string }[]>(`ms_items?id=eq.${it.id}&owner_id=eq.${o}&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(patch) });
+    const next = list(r)[0] ? await one(it.id) : null;
     return next ? NextResponse.json({ item: hideCost(next, access) }) : NextResponse.json({ error: "Could not save." }, { status: 500 });
   }
   const open = f.serial ? 0 : Math.max(0, Math.min(1e6, Math.round(Number(b.qty) || 0)));
-  const r = await restAsService<ItemRow[]>(`ms_items?select=${ITEM_COLS}`, { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...f, owner_id: o, qty: open }) });
-  const made = list(r)[0];
+  const r = await restAsService<{ id: string }[]>("ms_items?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...f, owner_id: o, qty: open }) });
+  const made = list(r)[0] ? await one(list(r)[0].id) : null;
   // Opening stock typed in a branch belongs to that branch.
   if (made && multi && place && open) await restAsService("rpc/ms_store_qty_add", { method: "POST", body: JSON.stringify({ p_owner: o, p_item: made.id, p_store: place, p_delta: open }) });
   return made ? NextResponse.json({ item: { ...hideCost(made, access), stock: made.qty } }) : NextResponse.json({ error: "Could not save. Please try again." }, { status: 500 });

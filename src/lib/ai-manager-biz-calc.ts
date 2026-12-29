@@ -12,13 +12,15 @@ export type BizRaw = {
   purchases: { id: string; supplier_name: string; total_paise: number; paid_paise: number; bill_date: string | null; created_at: string; status: string; lines: Line[] }[];
   items: { id: string; name: string; brand: string; model: string; variant: string; kind: string; qty: number; low_qty: number; serial: boolean }[];
   units: { item_id: string }[];
+  /** batches with pieces on the shelf and an expiry (migration 0147); none where the table is not there yet */
+  batches?: { item_id: string; batch_no: string; expiry_date: string | null; qty: number }[];
   expenses: { day: string; category: string; amount_paise: number; note: string }[];
   leads: { id: string; name: string; phone: string; status: string; created_at: string; next_follow_up: string | null }[];
   todos: { title: string; due_at: string; lead: { name: string } | null }[];
   sales: { id: string; items: Line[]; amount_paise: number; paid_paise: number; sold_at: string; lead: { name: string; phone: string } | null }[];
   quotes: { number: string; total_paise: number; created_at: string; lead: { name: string } | null }[];
 };
-export const NO_BIZ: BizRaw = { bills: [], unpaid: [], purchases: [], items: [], units: [], expenses: [], leads: [], todos: [], sales: [], quotes: [] };
+export const NO_BIZ: BizRaw = { bills: [], unpaid: [], purchases: [], items: [], units: [], batches: [], expenses: [], leads: [], todos: [], sales: [], quotes: [] };
 
 const rs = (paise: number) => Math.round((Number(paise) || 0) / 100);
 export const istDay = (iso: string) => new Date(new Date(iso).getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
@@ -26,6 +28,18 @@ const last10 = (v: string | null | undefined) => String(v ?? "").replace(/\D/g, 
 export const itemName = (x: { name: string; brand: string; model: string; variant: string }) => [x.name || [x.brand, x.model].filter(Boolean).join(" "), x.variant].filter(Boolean).join(" ").trim();
 /** What is in stock now: serial goods are counted by their pieces, the rest by the number kept on the item. */
 export const inStock = (raw: BizRaw) => raw.items.filter((i) => i.kind !== "service").map((i) => ({ id: i.id, name: itemName(i), left: i.serial ? raw.units.filter((u) => u.item_id === i.id).length : Number(i.qty) || 0, low: Number(i.low_qty) || 0 }));
+/** Batches that have expired, and those that expire within 30 days of `day`, each with its item's name (lib/mobile.ts has the buckets;
+ *  this is the manager's short list). */
+export function expiring(raw: BizRaw, day: string): { expired: { name: string; batch: string; expiry: string; left: number }[]; soon: { name: string; batch: string; expiry: string; left: number }[] } {
+  const at = Date.parse(`${day}T00:00:00Z`), out = { expired: [] as { name: string; batch: string; expiry: string; left: number }[], soon: [] as { name: string; batch: string; expiry: string; left: number }[] };
+  for (const b of [...(raw.batches ?? [])].sort((x, y) => ((x.expiry_date ?? "") < (y.expiry_date ?? "") ? -1 : 1))) {
+    if (!(Number(b.qty) > 0) || !b.expiry_date) continue;
+    const days = Math.round((Date.parse(`${b.expiry_date}T00:00:00Z`) - at) / 86_400_000), it = raw.items.find((i) => i.id === b.item_id);
+    const row = { name: it ? itemName(it) : "—", batch: b.batch_no, expiry: b.expiry_date, left: Number(b.qty) || 0 };
+    if (days < 0) out.expired.push(row); else if (days <= 30) out.soon.push(row);
+  }
+  return out;
+}
 
 export type Period = { bills: number; sale: number; returned: number; profit: number; items: { name: string; qty: number }[]; crm_sales: number; crm_sale_amount: number; purchases: number; purchase_amount: number; expenses: number; expense_by: Record<string, number>; new_leads: number };
 export function period(raw: BizRaw, from: string, to: string): Period {
@@ -66,6 +80,7 @@ export function bizFigures(raw: BizRaw, day: string, now: number) {
     customers_owe: { total: total(owed), bills: owed.length, list: owed.slice(0, 15) }, we_owe_suppliers: { total: total(toPay), list: toPay.slice(0, 15) },
     ordered_not_received: raw.purchases.filter((p) => p.status === "ordered").slice(0, 10).map((p) => ({ supplier: p.supplier_name, amount: rs(p.total_paise), items: (p.lines ?? []).map((l) => `${l.name ?? ""} × ${l.qty ?? 1}`).slice(0, 5) })),
     stock: stock.slice(0, 80).map(({ name, left, low }) => ({ name, left, low })), stock_low: stock.filter((x) => x.low > 0 && x.left <= x.low).map(({ name, left }) => ({ name, left })),
+    stock_expiring: expiring(raw, day),
     leads: { not_contacted: lead.fresh.length, not_contacted_names: lead.fresh.slice(0, 10).map((l) => l.name || l.phone), follow_up_late: lead.late.length, follow_up_late_names: lead.late.slice(0, 10).map((l) => l.name || l.phone), calls_late: raw.todos.length },
     quotes_waiting: raw.quotes.slice(0, 10).map((q) => ({ number: q.number, customer: q.lead?.name ?? "", amount: rs(q.total_paise), since: istDay(q.created_at) })),
   };

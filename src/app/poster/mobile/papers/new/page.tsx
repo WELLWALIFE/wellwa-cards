@@ -1,6 +1,7 @@
 "use client";
 // A new paper: goods (proforma, order, challan, debit note) or money (receipt, voucher). ?from=paper|bill|quote|copy:<id> fills it from
-// the paper before; ?name=&phone= from a customer. Totals are shown as the server will work them out (lib/papers.ts).
+// the paper before; ?name=&phone= from a customer; ?batch=<id> (a debit note from the Expiry view) fills one batch to send back.
+// Totals are shown as the server will work them out (lib/papers.ts).
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -9,7 +10,7 @@ import { FieldTip } from "@/components/field-tip";
 import { STATES } from "@/components/mobile/receipt";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { inr, paiseOf } from "@/lib/jewellery";
-import { EXPENSE_CATS, billTotals, buyerState, cleanCode, itemMatches, itemTitle, stateAfterGstin, storeName, type BillRow, type ItemRow, type MsSetup } from "@/lib/mobile";
+import { EXPENSE_CATS, batchLabel, billTotals, buyerState, cleanCode, itemMatches, itemTitle, stateAfterGstin, storeName, type BatchRow, type BillRow, type ItemRow, type MsSetup } from "@/lib/mobile";
 import { newClientId } from "@/lib/mobile-offline";
 import type { MsAccess } from "@/lib/mobile-types";
 import { PAY_MODES, PURPOSES, isPaperKind, paperDef, type Draft, type PaperKind, type PaperMeta, type PaperRow } from "@/lib/papers";
@@ -19,7 +20,7 @@ import { ErrNote } from "@/components/poster/err-note";
 
 type Item = ItemRow & { stock: number };
 type Loaded = { items: Item[]; setup: MsSetup; access: MsAccess; error?: string };
-type Row = { key: string; itemId: string; name: string; qty: string; price: string; disc: string; gstBp: number; serial: boolean; imei: string; stock: number | null; hsn: string; ref?: number };
+type Row = { key: string; itemId: string; name: string; qty: string; price: string; disc: string; gstBp: number; serial: boolean; imei: string; stock: number | null; hsn: string; ref?: number; batchId?: string; batchNo?: string; expiry?: string };
 type Pur = { id: string; supplier_name: string; supplier_phone: string; supplier_gstin?: string; bill_no: string; total_paise: number; paid_paise: number; status?: string; created_at: string };
 const MODES: Record<string, [string, string]> = { cash: ["Cash", "Cash"], upi: ["UPI", "UPI"], bank: ["Bank", "Bank"], cheque: ["Cheque", "Cheque"], card: ["Card", "Card"] };
 const rup = (p: number) => (p ? String(p / 100) : "");
@@ -31,7 +32,7 @@ function NewPaper() {
   const T = (en: string, h: string) => (hi ? h : en);
   const ws = useWorkspace(), asQ = ws.q ? `?${ws.q}` : "", amp = ws.q ? `?${ws.q}&` : "?";
   const k = sp.get("kind"), kind: PaperKind = isPaperKind(k) && k !== "po" && k !== "grn" ? k : "challan", def = paperDef(kind);
-  const from = sp.get("from") ?? "", debit = kind === "debit", supplier = def.side === "supplier";
+  const from = sp.get("from") ?? "", debit = kind === "debit", supplier = def.side === "supplier", batchQ = debit ? sp.get("batch") ?? "" : "";
   const [d, setD] = useState<Loaded | null>(null);
   const [err, setErr] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
@@ -56,7 +57,7 @@ function NewPaper() {
   useEffect(() => { (async () => {
     if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`); return; }
     try {
-      const [a, b, c] = await Promise.all([api<Loaded>(`/api/mobile/items${asQ}`, { fresh: true }), from ? api<{ draft?: Draft; error?: string }>(`/api/mobile/papers${amp}draft=${encodeURIComponent(from)}`, { fresh: true }) : null, supplier ? api<{ purchases?: Pur[] }>(`/api/mobile/purchases${asQ}`, { fresh: true }) : null]);
+      const [a, b, c, bt] = await Promise.all([api<Loaded>(`/api/mobile/items${asQ}`, { fresh: true }), from ? api<{ draft?: Draft; error?: string }>(`/api/mobile/papers${amp}draft=${encodeURIComponent(from)}`, { fresh: true }) : null, supplier ? api<{ purchases?: Pur[] }>(`/api/mobile/purchases${asQ}`, { fresh: true }) : null, batchQ ? api<{ batch?: BatchRow; item?: ItemRow; error?: string }>(`/api/mobile/items${amp}batch=${encodeURIComponent(batchQ)}`, { fresh: true }).catch(() => null) : null]);
       if (!a.ok) { setErr(a.data?.error || "Could not load."); return; }
       if (b && !b.ok) { setErr(b.data?.error || "Could not load."); return; }
       setD(a.data); setPurs((c?.ok ? c.data.purchases ?? [] : []).filter((x) => !x.status || x.status === "received"));
@@ -64,12 +65,19 @@ function NewPaper() {
       if (f) {
         setP({ name: f.party_name, phone: f.party_phone.replace(/\D/g, "").slice(-10), gstin: f.party_gstin, state: f.party_state, address: f.party_address, ship: f.ship_to });
         setM((x) => ({ ...x, ...Object.fromEntries(Object.entries(f.meta).filter(([, v]) => v)) })); setNotes(f.notes); setDisc(rup(f.discount_paise)); setStore(f.store); setFromCode(f.from_code); setSrc(f.from);
-        setRows(f.lines.map((l) => { const it = a.data.items.find((i) => i.id === l.itemId); return { key: `r${++seq}`, itemId: l.itemId, name: l.name, qty: String(l.qty), price: rup(l.price), disc: rup(l.discount), gstBp: l.gstBp, serial: !!it?.serial, imei: l.imei ?? "", stock: it && it.kind !== "service" ? it.stock : null, hsn: l.hsn, ref: l.ref }; }));
+        setRows(f.lines.map((l) => { const it = a.data.items.find((i) => i.id === l.itemId); return { key: `r${++seq}`, itemId: l.itemId, name: l.name, qty: String(l.qty), price: rup(l.price), disc: rup(l.discount), gstBp: l.gstBp, serial: !!it?.serial, imei: l.imei ?? "", stock: it && it.kind !== "service" ? it.stock : null, hsn: l.hsn, ref: l.ref, ...(l.batchId ? { batchId: l.batchId, batchNo: l.batchNo, expiry: l.expiry } : {}) }; }));
       }
+      // One batch to send back (from the Expiry view): its pieces at its cost, and the purchase it came with, when known.
+      const bb = bt?.ok ? bt.data.batch : undefined, bi = bt?.ok ? bt.data.item : undefined;
+      if (bb && bi) {
+        const it = a.data.items.find((i) => i.id === bi.id) ?? bi;
+        setRows([{ key: `r${++seq}`, itemId: it.id, name: itemTitle(it), qty: String(Math.max(1, bb.qty)), price: rup(bb.cost || it.cost_paise), disc: "", gstBp: it.gst_bp, serial: false, imei: "", stock: "stock" in it ? (it as Item).stock : null, hsn: it.hsn, batchId: bb.id, batchNo: bb.batch_no, expiry: bb.expiry_date ?? "" }]);
+        if (bb.purchase_id) { setPurId(bb.purchase_id); const pu = (c?.ok ? c.data.purchases ?? [] : []).find((y) => y.id === bb.purchase_id); if (pu) setP((x) => ({ ...x, name: pu.supplier_name, phone: pu.supplier_phone.replace(/\D/g, "").slice(-10), gstin: pu.supplier_gstin ?? "" })); }
+      } else if (batchQ) setNote(T("That batch was not found. Add the item below.", "वो batch नहीं मिला। नीचे item जोड़ें।"));
     } catch { setErr(T("No internet.", "इंटरनेट नहीं है।")); }
   })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asQ, from, router]);
+  }, [asQ, from, router, batchQ]);
   // A receipt: the bills this customer still owes on.
   const ten = p.phone.replace(/\D/g, "").slice(-10);
   useEffect(() => {
@@ -80,7 +88,7 @@ function NewPaper() {
   }, [kind, ten, amp]);
 
   const found = useMemo(() => (d && q.trim() ? d.items.filter((i) => i.active && itemMatches(i, q)).slice(0, 30) : []), [d, q]);
-  const lines = rows.map((r) => ({ itemId: r.itemId, name: r.name.trim(), hsn: r.hsn, qty: r.serial && kind !== "order" && kind !== "proforma" ? 1 : Math.max(1, Math.round(Number(r.qty)) || 1), price: paiseOf(r.price), discount: paiseOf(r.disc), gstBp: r.gstBp, imei: cleanCode(r.imei, 20), unitId: "", warrantyMonths: 0, cost: 0, ...(r.ref === undefined ? {} : { ref: r.ref }) }));
+  const lines = rows.map((r) => ({ itemId: r.itemId, name: r.name.trim(), hsn: r.hsn, qty: r.serial && kind !== "order" && kind !== "proforma" ? 1 : Math.max(1, Math.round(Number(r.qty)) || 1), price: paiseOf(r.price), discount: paiseOf(r.disc), gstBp: r.gstBp, imei: cleanCode(r.imei, 20), unitId: "", warrantyMonths: 0, cost: 0, ...(r.ref === undefined ? {} : { ref: r.ref }), ...(r.batchId ? { batchId: r.batchId, ...(r.batchNo ? { batchNo: r.batchNo } : {}), ...(r.expiry ? { expiry: r.expiry } : {}) } : {}) }));
   const totals = billTotals({ lines, payments: [], discountPaise: paiseOf(disc), customerState: buyerState(p.gstin, p.state) }, { gstOn: !!d?.setup.gstOn, stateCode: d?.setup.stateCode ?? "" });
   const goes = kind === "challan" || debit;
   const add = (i: Item) => {
@@ -157,7 +165,7 @@ function NewPaper() {
         <section className="space-y-2">
           {rows.map((r, i) => (
             <div key={r.key} className="space-y-1.5 rounded-2xl border border-border bg-surface p-2.5">
-              <div className="flex items-start justify-between gap-2">{r.itemId ? <p className="text-sm font-semibold">{r.name}</p> : <input className={`${small} min-w-0 flex-1`} aria-label={T("Item", "item")} value={r.name} onChange={(e) => change(r.key, { name: e.target.value })} />}
+              <div className="flex items-start justify-between gap-2">{r.itemId ? <p className="text-sm font-semibold">{r.name}{batchLabel(r) && <span className="block text-[12px] font-normal text-muted">{batchLabel(r)}</span>}</p> : <input className={`${small} min-w-0 flex-1`} aria-label={T("Item", "item")} value={r.name} onChange={(e) => change(r.key, { name: e.target.value })} />}
                 <button type="button" aria-label={T("Remove", "हटाएँ")} onClick={() => setRows((x) => x.filter((y) => y.key !== r.key))} className="grid h-10 w-10 shrink-0 place-items-center text-muted"><Trash2 className="h-4 w-4" /></button></div>
               <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
                 {r.serial && goes ? <label className="flex items-center gap-1">IMEI / serial <input className={`${small} w-44 font-mono`} value={r.imei} onChange={(e) => change(r.key, { imei: e.target.value })} /></label>

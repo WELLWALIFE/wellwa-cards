@@ -265,8 +265,12 @@ export type ItemRow = {
   id: string; owner_id: string; kind: ItemKind; name: string; brand: string; model: string; variant: string; category: string;
   hsn: string; gst_bp: number; price_paise: number; mrp_paise: number; cost_paise: number; barcode: string;
   qty: number; low_qty: number; fits: string[]; serial: boolean; warranty_months: number; active: boolean; created_at: string; updated_at: string;
+  /** counted item kept batch by batch, each with its expiry (migration 0147; medicines, food, cosmetics). `qty` stays the whole stock. */
+  track_batch: boolean;
 };
 export const ITEM_COLS = "id,owner_id,kind,name,brand,model,variant,category,hsn,gst_bp,price_paise,mrp_paise,cost_paise,barcode,qty,low_qty,fits,serial,warranty_months,active,created_at,updated_at";
+/** The same with the batch switch — read with a fall-back to ITEM_COLS where migration 0147 has not run (lib/mobile-server.ts readItems). */
+export const ITEM_COLS_BATCH = `${ITEM_COLS},track_batch`;
 export type UnitStatus = "in_stock" | "sold" | "returned" | "demo";
 export type UnitRow = { id: string; owner_id: string; item_id: string; imei1: string; imei2: string; serial_no: string; status: UnitStatus; cost_paise: number; purchase_id: string | null; bill_id: string | null; sold_at: string | null; created_at: string; store: string };
 export const UNIT_COLS = "id,owner_id,item_id,imei1,imei2,serial_no,status,cost_paise,purchase_id,bill_id,sold_at,created_at,store";
@@ -298,6 +302,8 @@ export function cleanItemFields(b: Record<string, unknown>) {
     price_paise: int(b.price_paise, 0, 1e11, 0), mrp_paise: int(b.mrp_paise, 0, 1e11, 0), cost_paise: int(b.cost_paise, 0, 1e11, 0),
     barcode: cleanCode(b.barcode), low_qty: int(b.low_qty, 0, 100000, 0), fits: cleanFits(b.fits), serial,
     warranty_months: int(b.warranty_months, 0, 120, 0),
+    // Only a counted thing has batches: a phone is one IMEI at a time, a service has no stock.
+    track_batch: !serial && kind !== "service" && b.track_batch === true,
   };
 }
 
@@ -323,6 +329,9 @@ export type BillLine = {
   cost: number;
   /** on a return (credit note): which line of the original bill this is */
   ref?: number;
+  /** the batch these pieces come from (an item that tracks batches, migration 0147): its row, its number and its expiry (yyyy-mm-dd),
+   *  printed on the bill. Absent on every line of an item without batches — nothing of theirs changes. */
+  batchId?: string; batchNo?: string; expiry?: string;
 };
 export type LineAmounts = { gross: number; net: number; taxable: number; gst: number };
 /** One line: qty × price − discount is what the customer pays; the tax sits inside it when GST is on. */
@@ -379,6 +388,10 @@ export function cleanLine(v: unknown): BillLine {
     qty: int(x.qty, 1, 9999, 1), price: int(x.price, 0, 1e11, 0), discount: int(x.discount, 0, 1e11, 0), gstBp: int(x.gstBp, 0, 2800, 1800),
     imei: cleanCode(x.imei, 20), unitId: /^[0-9a-f-]{36}$/i.test(String(x.unitId ?? "")) ? String(x.unitId) : "",
     warrantyMonths: int(x.warrantyMonths, 0, 120, 0), cost: int(x.cost, 0, 1e11, 0),
+    // A batch only when it is named: a line without one stays exactly the line it was.
+    ...(/^[0-9a-f-]{36}$/i.test(String(x.batchId ?? "")) ? { batchId: String(x.batchId) } : {}),
+    ...(txt(x.batchNo, 40) ? { batchNo: txt(x.batchNo, 40) } : {}),
+    ...(isDay(x.expiry) ? { expiry: String(x.expiry) } : {}),
   };
 }
 
@@ -453,15 +466,83 @@ export function returnLines(bill: Pick<BillRow, "lines" | "payments" | "discount
 
 /* ---------------- purchases ---------------- */
 
-export type PurchaseLine = { itemId: string; name: string; qty: number; cost: number; imeis: string[] };
+/** The batch the goods of one purchase line came in as (an item that tracks batches): number, dates and the printed MRP (paise). */
+export type PurchaseBatch = { batch_no: string; mfg_date: string; expiry_date: string; mrp: number };
+export type PurchaseLine = { itemId: string; name: string; qty: number; cost: number; imeis: string[]; batch?: PurchaseBatch };
 export function cleanPurchaseLine(v: unknown): PurchaseLine | null {
   const x = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const itemId = /^[0-9a-f-]{36}$/i.test(String(x.itemId ?? "")) ? String(x.itemId) : "";
   if (!itemId) return null;
   const imeis = [...new Set((Array.isArray(x.imeis) ? x.imeis : []).map((i) => cleanCode(i, 20)).filter(Boolean))].slice(0, 500);
   const qty = imeis.length || int(x.qty, 0, 100000, 0);
-  return qty ? { itemId, name: txt(x.name, 120), qty, cost: int(x.cost, 0, 1e11, 0), imeis } : null;
+  if (!qty) return null;
+  const batch = cleanPurchaseBatch(x.batch);
+  return { itemId, name: txt(x.name, 120), qty, cost: int(x.cost, 0, 1e11, 0), imeis, ...(batch ? { batch } : {}) };
 }
+/** A batch typed on a purchase line; null when nothing of it was typed (the line has no batch). */
+export function cleanPurchaseBatch(v: unknown): PurchaseBatch | null {
+  const x = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const b = { batch_no: txt(x.batch_no, 40), mfg_date: isDay(x.mfg_date) ? String(x.mfg_date) : "", expiry_date: isDay(x.expiry_date) ? String(x.expiry_date) : "", mrp: int(x.mrp, 0, 1e11, 0) };
+  return b.batch_no || b.mfg_date || b.expiry_date || b.mrp ? b : null;
+}
+
+/* ---------------- batches and expiry (migration 0147) ---------------- */
+
+/** One batch of a counted item: what is on the shelf of it now, when it expires, what one cost. */
+export type BatchRow = { id: string; owner_id: string; item_id: string; batch_no: string; mfg_date: string | null; expiry_date: string | null; qty: number; cost: number; mrp: number; purchase_id: string | null; note: string; created_at: string };
+export const BATCH_COLS = "id,owner_id,item_id,batch_no,mfg_date,expiry_date,qty,cost,mrp,purchase_id,note,created_at";
+const isDay = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+/** A batch typed by hand (opening stock, or the Items screen): number, dates, pieces, cost and MRP in paise. */
+export function cleanBatchFields(b: Record<string, unknown>) {
+  return { batch_no: txt(b.batch_no, 40), mfg_date: isDay(b.mfg_date) ? String(b.mfg_date) : null, expiry_date: isDay(b.expiry_date) ? String(b.expiry_date) : null, qty: int(b.qty, 0, 1_000_000, 0), cost: int(b.cost, 0, 1e11, 0), mrp: int(b.mrp, 0, 1e11, 0) };
+}
+/** Whole days from `today` (yyyy-mm-dd) to the expiry: 0 = today, below 0 = expired, null = no expiry written. */
+export const daysToExpiry = (expiry: string | null | undefined, today: string): number | null => (isDay(expiry) ? Math.round((Date.parse(`${expiry}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : null);
+/** "Exp 03/2027" the way a strip prints it. */
+export const expiryWord = (expiry: string | null | undefined): string => (isDay(expiry) ? `Exp ${expiry!.slice(5, 7)}/${expiry!.slice(0, 4)}` : "");
+/** What a bill line says of its batch, under the item's name: "Batch B123 · Exp 03/2027". */
+export const batchLabel = (l: Pick<BillLine, "batchNo" | "expiry">): string => [l.batchNo ? `Batch ${l.batchNo}` : "", expiryWord(l.expiry)].filter(Boolean).join(" · ");
+
+/** The batches of one item in the order a bill takes them: FIRST EXPIRY FIRST OUT — the one that expires soonest first, a batch
+ *  with no expiry after every dated one, the oldest first among equals. An expired batch is never taken by itself (it is sold only
+ *  when the counter picks it on purpose); an empty batch is not in the list. */
+export function fefoOrder<T extends Pick<BatchRow, "qty" | "expiry_date" | "created_at">>(batches: T[], today: string): T[] {
+  return batches.filter((b) => b.qty > 0 && (daysToExpiry(b.expiry_date, today) ?? 0) >= 0)
+    .sort((a, b) => (a.expiry_date ?? "9999") < (b.expiry_date ?? "9999") ? -1 : (a.expiry_date ?? "9999") > (b.expiry_date ?? "9999") ? 1 : a.created_at < b.created_at ? -1 : 1);
+}
+export type BatchPick = { batchId: string; batchNo: string; expiry: string; qty: number };
+/** `qty` pieces from the batches, FEFO. More than the batches hold → the rest comes with no batch (the bill still saves, as a count
+ *  below zero does today). */
+export function pickBatches<T extends Pick<BatchRow, "id" | "batch_no" | "qty" | "expiry_date" | "created_at">>(batches: T[], qty: number, today: string): { picks: BatchPick[]; left: number } {
+  const picks: BatchPick[] = []; let left = Math.max(0, Math.round(qty));
+  for (const b of fefoOrder(batches, today)) { if (left <= 0) break; const n = Math.min(left, b.qty); picks.push({ batchId: b.id, batchNo: b.batch_no, expiry: b.expiry_date ?? "", qty: n }); left -= n; }
+  return { picks, left };
+}
+/** One line of a bill becomes one line per batch it is taken from; the line's discount is shared by the pieces, to the paisa. */
+export function splitByBatches(line: BillLine, picks: BatchPick[], left: number): BillLine[] {
+  const parts = [...picks.map((p) => ({ ...p, batch: true })), ...(left > 0 ? [{ batchId: "", batchNo: "", expiry: "", qty: left, batch: false }] : [])];
+  if (!parts.length) return [line];
+  const total = parts.reduce((a, p) => a + p.qty, 0), disc = Math.max(0, line.discount); let given = 0;
+  return parts.map((p, i) => {
+    const share = i === parts.length - 1 ? disc - given : Math.round((disc * p.qty) / total); given += share;
+    const { batchId, batchNo, expiry, ...rest } = line; void batchId; void batchNo; void expiry;
+    return { ...rest, qty: p.qty, discount: share, ...(p.batch ? { batchId: p.batchId, ...(p.batchNo ? { batchNo: p.batchNo } : {}), ...(p.expiry ? { expiry: p.expiry } : {}) } : {}) };
+  });
+}
+/** The expiring list: batches with pieces on the shelf, by how soon they expire. `expired` = the day has passed; the others = within
+ *  30 / 60 / 90 days of today (each batch in one bucket only). Batches without an expiry are not in it. Soonest first in each. */
+export type ExpiryBuckets<T> = { expired: T[]; d30: T[]; d60: T[]; d90: T[] };
+export function expiryBuckets<T extends Pick<BatchRow, "qty" | "expiry_date">>(batches: T[], today: string): ExpiryBuckets<T> {
+  const out: ExpiryBuckets<T> = { expired: [], d30: [], d60: [], d90: [] };
+  for (const b of [...batches].sort((a, b) => ((a.expiry_date ?? "") < (b.expiry_date ?? "") ? -1 : 1))) {
+    if (b.qty <= 0) continue;
+    const d = daysToExpiry(b.expiry_date, today); if (d === null) continue;
+    if (d < 0) out.expired.push(b); else if (d <= 30) out.d30.push(b); else if (d <= 60) out.d60.push(b); else if (d <= 90) out.d90.push(b);
+  }
+  return out;
+}
+/** How many batches expire within 30 days and how many have expired — the one line on Home and in the AI Manager's report. */
+export const expiryCounts = <T extends Pick<BatchRow, "qty" | "expiry_date">>(batches: T[], today: string): { expired: number; soon: number } => { const b = expiryBuckets(batches, today); return { expired: b.expired.length, soon: b.d30.length }; };
 
 /* ---------------- day close ---------------- */
 

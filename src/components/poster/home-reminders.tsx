@@ -1,12 +1,12 @@
 "use client";
 // The reminders under Today's work: one list for what used to be six cards on Home (order and how many: lib/home-remind.ts).
 //   red    what is broken now (the same list as Automations and Connections, issuesOf)
-//   amber  a date that has passed, no logo, no new photo for six weeks, notifications off on this phone
-//   plain  dates coming up, udhaar to collect, items running low
+//   amber  a date that has passed, no logo, no new photo for six weeks, notifications off on this phone, stock that has expired
+//   plain  dates coming up, udhaar to collect, items running low, stock expiring within 30 days
 // "Connect Facebook / Instagram" is not here: the Connections line of the set-up box says it.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Bell, CalendarClock, ChevronDown, ImagePlus, LoaderCircle, Package, Volume2, Wallet, X } from "lucide-react";
+import { AlertTriangle, Bell, CalendarClock, ChevronDown, Hourglass, ImagePlus, LoaderCircle, Package, Volume2, Wallet, X } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { usePlan } from "@/lib/plan";
@@ -28,7 +28,8 @@ export function HomeReminders({ hi, ch, logo }: { hi: boolean; ch: ReturnType<ty
   const T = (en: string, h: string) => (hi ? h : en);
   const plan = usePlan(), shop = useShopModules(), push = usePush();
   const [soon, setSoon] = useState<Soon[]>([]);
-  const [shopNow, setShopNow] = useState<{ due?: { count: number; paise: number }; low?: unknown[]; today_in?: { count: number; paise: number } | null } | null>(null);
+  type ShopNow = { due?: { count: number; paise: number }; low?: unknown[]; expiring?: { expired: number; soon: number }; today_in?: { count: number; paise: number } | null };
+  const [shopNow, setShopNow] = useState<ShopNow | null>(null);
   const [photoOld, setPhotoOld] = useState(false);   // a product photo exists and the newest is over 6 weeks old
   const [all, setAll] = useState(false);
   const [, bump] = useState(0);
@@ -41,7 +42,7 @@ export function HomeReminders({ hi, ch, logo }: { hi: boolean; ch: ReturnType<ty
   const bills = shop.mobile || (!plan.loading && plan.plan !== "free");
   useEffect(() => {
     if (!bills) return;
-    void api<{ due?: { count: number; paise: number }; low?: unknown[]; today_in?: { count: number; paise: number } | null }>("/api/mobile").then((r) => { if (r.ok) setShopNow(r.data); }).catch(() => undefined);
+    void api<ShopNow>("/api/mobile").then((r) => { if (r.ok) setShopNow(r.data); }).catch(() => undefined);
   }, [bills]);
 
   const nice = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(hi ? "hi-IN" : "en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -63,6 +64,11 @@ export function HomeReminders({ hi, ch, logo }: { hi: boolean; ch: ReturnType<ty
   if (came && came.count > 0) rows.push({ key: "came", tone: "plain", I: Volume2, text: T(`Came in today: ₹${Math.round(came.paise / 100).toLocaleString("en-IN")}`, `आज आया: ₹${Math.round(came.paise / 100).toLocaleString("en-IN")}`), sub: T(`${came.count} payment${came.count === 1 ? "" : "s"} · the phone can say each one aloud`, `${came.count} payment · फ़ोन हर एक को बोलकर बता सकता है`), act: T("Open", "खोलें"), href: "/poster/mobile/sound" });
   if (due > 0) rows.push({ key: "due", tone: "plain", I: Wallet, text: T(`Udhaar to collect: ₹${Math.round(due / 100).toLocaleString("en-IN")}`, `उधार लेना बाक़ी: ₹${Math.round(due / 100).toLocaleString("en-IN")}`), sub: T(`${shopNow!.due!.count} bills · remind in one tap`, `${shopNow!.due!.count} बिल · एक tap में याद दिलाएँ`), act: T("Open", "खोलें"), href: "/poster/mobile/bills" });
   if (low > 0) rows.push({ key: "low", tone: "plain", I: Package, text: T(`Running low: ${low}${low >= 50 ? "+" : ""} items`, `माल कम है: ${low}${low >= 50 ? "+" : ""} items`), sub: T("To order again", "दोबारा मँगाने हैं"), act: T("Open", "खोलें"), href: "/poster/mobile/items" });
+  // Expiry (migration 0147): one line — what has expired is to be done (sent back or thrown away); what expires soon is good to know.
+  const ex = shopNow?.expiring, expired = ex?.expired ?? 0, soon = ex?.soon ?? 0;
+  if (expired + soon > 0) rows.push({ key: "expiry", tone: expired > 0 ? "amber" : "plain", I: Hourglass,
+    text: expired > 0 ? T(`Expired stock: ${expired} ${expired === 1 ? "batch" : "batches"}${soon ? ` · ${soon} more within 30 days` : ""}`, `Expiry निकल गई: ${expired} batch${soon ? ` · ${soon} और 30 दिन में` : ""}`) : T(`Expiring within 30 days: ${soon} ${soon === 1 ? "batch" : "batches"}`, `30 दिन में expiry: ${soon} batch`),
+    sub: expired > 0 ? T("Send back to the supplier or take out of stock", "सप्लायर को लौटाएँ या स्टॉक से निकालें") : T("Sell these first", "इन्हें पहले बेचें"), act: T("Open", "खोलें"), href: "/poster/mobile/items?view=expiry" });
 
   const show = shownReminders(rows, all);
   if (!show.rows.length) return null;

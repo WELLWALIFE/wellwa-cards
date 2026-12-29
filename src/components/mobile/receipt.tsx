@@ -1,7 +1,7 @@
 // The printable mobile-shop bill: a 58 / 80 mm thermal slip or an A5 / A4 sheet (Settings → paper). The same component draws the
 // shop's copy and the customer's link (/mb). Cost and profit are never drawn.
 import { inr, inWords } from "@/lib/jewellery";
-import { billInputOf, billTitle, billTotals, lineAmounts, pointsEarned, validUpi, type BillRow, type MsSetup } from "@/lib/mobile";
+import { batchLabel, billInputOf, billTitle, billTotals, lineAmounts, pointsEarned, validUpi, type BillRow, type MsSetup } from "@/lib/mobile";
 import { tOf } from "@/lib/langs";
 import { GovNumbers } from "@/components/mobile/gov-print";
 import { UpiQr } from "@/components/mobile/upi-qr";
@@ -52,6 +52,7 @@ function Slip({ bill, setup, shop, qr, gov, lang }: { bill: BillRow; setup: MsSe
             <tr key={i} className="border-b border-dashed border-neutral-400 align-top">
               <td className="py-0.5 pr-1">{l.name}{bill.gst_on && l.hsn ? <span className="opacity-70"> · HSN {l.hsn}</span> : null}
                 {l.imei && <span className="block">IMEI {l.imei}</span>}
+                {batchLabel(l) && <span className="block">{batchLabel(l)}</span>}
                 {l.warrantyMonths > 0 && <span className="block opacity-80">Warranty {l.warrantyMonths} months</span>}
                 {l.discount > 0 && <span className="block opacity-80">Disc − {inr(l.discount)}</span>}</td>
               <td className="pl-2 text-right">{l.qty}</td><td className="whitespace-nowrap pl-2 text-right">{inr(l.price)}</td><td className="whitespace-nowrap pl-2 text-right font-semibold">{inr(lineAmounts(l, false).net)}</td>
@@ -184,6 +185,7 @@ function Sheet({ bill, setup, shop, qr, look, gov, lang }: { bill: BillRow; setu
               <td className={c}>{i + 1}</td>
               <td className={c}>{l.name}
                 {l.imei && <span className="block opacity-80">IMEI {l.imei}</span>}
+                {batchLabel(l) && <span className="block opacity-80">{batchLabel(l)}</span>}
                 {l.warrantyMonths > 0 && <span className="block opacity-80">Warranty {l.warrantyMonths} months</span>}
                 {l.discount > 0 && <span className="block opacity-80">Discount − {inr(l.discount)}</span>}</td>
               {gst && <td className={c}>{l.hsn || "—"}</td>}

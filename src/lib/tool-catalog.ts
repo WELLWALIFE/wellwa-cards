@@ -61,6 +61,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
     t("/poster/mobile/bills", "💰", "All bills & udhaar", "सारे बिल और उधार", "Who has to pay how much, with one-tap reminders", "किसे कितना देना है, एक tap में याद दिलाएँ"),
     t("/poster/mobile/ledger", "📔", "Customer account (khaata)", "ग्राहक का खाता", "Every bill and payment of one customer, with the balance", "एक ग्राहक का हर बिल और जमा, बाक़ी के साथ"),
     t("/poster/mobile/items", "📦", "Items & stock", "Items और stock", "What you have, what is running low", "क्या माल है, क्या ख़त्म होने वाला है"),
+    t("/poster/mobile/items?view=expiry", "⏳", "Expiry alerts", "Expiry alerts", "Batches that expire in 30/60/90 days, or have expired", "कौन सा batch 30/60/90 दिन में expire होगा, कौन सा हो चुका"),
     t("/poster/mobile/purchase", "🛒", "Purchases", "ख़रीद", "What you bought from whom, and what you still owe", "किससे क्या ख़रीदा, और कितना देना बाक़ी है"),
     t("/poster/mobile/expenses", "💸", "Expenses", "ख़र्चे", "Rent, electricity, salary, tea — written in seconds", "किराया, बिजली, तनख़्वाह, चाय — सेकंडों में लिखें"),
     t("/poster/mobile/recurring", "🔁", "Repeat bills", "बार-बार वाले बिल", "Fees and rent bills made and sent by themselves on their day", "Fees और किराये के बिल अपने दिन पर खुद बनकर चले जाते हैं"),

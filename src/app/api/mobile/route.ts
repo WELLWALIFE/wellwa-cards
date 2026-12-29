@@ -1,8 +1,8 @@
 // Mobile shop home: today's close (sale, money by mode, profit), money due, low stock and the latest bills — one call.
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
-import { BILL_COLS, dayClose, type BillRow } from "@/lib/mobile";
-import { hideBillCost, itemsOf, msCtx, msHas, shopOf, unitCounts } from "@/lib/mobile-server";
+import { BILL_COLS, dayClose, expiryCounts, type BillRow } from "@/lib/mobile";
+import { batchesOf, hideBillCost, itemsOf, msCtx, msHas, shopOf, unitCounts } from "@/lib/mobile-server";
 import { asksFor } from "@/lib/books-ca-server";
 import { isCa, seeBooks } from "@/lib/books-server";
 import { addAdvances } from "@/lib/papers";
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   const seeExp = all || msHas(access, "expense");
   const monthStart = new Date(`${today.slice(0, 7)}-01T00:00:00+05:30`).toISOString();
   const target = access.agentId ? setup.staff[access.agentId]?.target ?? 0 : 0;
-  const [touched, recent, due, items, units, shop, jobRows, exp, mine30] = await Promise.all([
+  const [touched, recent, due, items, units, shop, jobRows, exp, mine30, batches] = await Promise.all([
     restAsService<BillRow[]>(`ms_bills?owner_id=eq.${scope.ownerId}&kind=in.(sale,return)&updated_at=gte.${from}${mine}&select=${BILL_COLS}&limit=5000`),
     restAsService<BillRow[]>(`ms_bills?owner_id=eq.${scope.ownerId}${mine}&select=${BILL_COLS}&order=created_at.desc&limit=15`),
     all ? restAsService<{ balance_paise: number }[]>(`ms_bills?owner_id=eq.${scope.ownerId}&kind=eq.sale&status=eq.open&balance_paise=gt.0&select=balance_paise&limit=5000`) : Promise.resolve({ data: [] as { balance_paise: number }[] }),
@@ -36,6 +36,8 @@ export async function GET(request: Request) {
     seeExp ? restAsService<{ amount_paise: number }[]>(`ms_expenses?owner_id=eq.${scope.ownerId}&day=eq.${day}${all ? "" : `&created_by=eq.${scope.userId}`}&select=amount_paise&limit=1000`).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
     // A staff login's own sale this month, against the target the owner set.
     !access.owner ? restAsService<{ total_paise: number; kind: string }[]>(`ms_bills?owner_id=eq.${scope.ownerId}&created_by=eq.${scope.userId}&kind=in.(sale,return)&status=neq.cancelled&created_at=gte.${monthStart}&select=total_paise,kind&limit=5000`).catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+    // Batches with pieces on the shelf, for the expiry line (none before migration 0147).
+    msHas(access, "stock") ? batchesOf(scope.ownerId, undefined, true).catch(() => []) : Promise.resolve([]),
   ]);
   // An advance is money of the day it came, even before its bill is made.
   const close = addAdvances(dayClose(list(touched), day), (await openAdvances(scope.ownerId, "", from)).filter((p) => all || p.created_by === scope.userId), day);
@@ -53,6 +55,8 @@ export async function GET(request: Request) {
   const dueRows = list(due as { data: { balance_paise: number }[] | null });
   return NextResponse.json({
     shop, setup, access, today, day, close, jobs, seeJobs, items: items.length, low: low.slice(0, 50),
+    // Batches that have expired, and those that expire within 30 days — one line on Home (lib/mobile.ts expiryCounts).
+    expiring: expiryCounts(batches, today),
     due: { count: dueRows.length, paise: dueRows.reduce((a, b) => a + Number(b.balance_paise || 0), 0) },
     recent: list(recent).map((b) => hideBillCost(b, access)),
     expenses: seeExp ? list(exp as { data: { amount_paise: number }[] | null }).reduce((a, e) => a + e.amount_paise, 0) : null,
