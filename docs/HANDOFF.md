@@ -2143,7 +2143,8 @@ karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
 ## 29 Dec 2026 (night, 2): the Long video speaks with the ElevenLabs voices too
 The owner wants the launch promo made by the app itself with the paid ElevenLabs voices. `/api/media/explainer` now accepts the six `el-*` keys of `reel-voices.ts` beside the Gemini styles (bridge/media-worker.mjs `ttsLine` already routed them), and the Long video screen lists them first. Nothing else changed.
 
-## 30 Dec 2026: one Set-up, in order, with a start and a finish. BUILT, NOT YET DEPLOYED
+## 30 Dec 2026: one Set-up, in order, with a start and a finish. LIVE 30 Dec 2026, 02:10 IST (726a396e, with the sticker repair e048e0ad)
+Seen live in @Next_Level (look only): 23 of 42 done, 13 parts, next step Google Maps link, no console error. The stickers shown there are the OLD pictures: the owner presses "Make the stickers again (free)" to get the repaired ones; Share / Save as PNG not pressed yet.
 Owner: "one place, systematic: what first, what then; the AI Manager should help to fill it; easy to understand; and when everything is
 filled in that one place, everything starts." The three lists are one now (docs/SETUP-PLAN.md has the thinking):
 - **The registry** `src/lib/setup-all.ts`: 14 headings (12 numbered steps, then "settings you change any time"), every line with why, what to keep at
