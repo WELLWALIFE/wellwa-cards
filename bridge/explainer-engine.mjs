@@ -17,7 +17,8 @@ import os from "node:os";
 import sharp from "sharp";
 import { FPS, DELIVERY_V, DELIVERY_A, MASTER_AF, DUCK, MUSIC_VOL, MUSIC_SOLO, SAFE } from "./caption-engine.mjs";
 import { planShots, understandScript, reviewOrders } from "./shotlist.mjs";
-import { pacing, splitSentences, packBeats, allocatePictures, quantise, measureBeats, trimSilence, MAX_SHOTS_PER_SOURCE } from "./explainer-beats.mjs";
+import { pacing, splitSentences, packBeats, allocatePictures, quantise, measureBeats, trimSilence, headSilence, MAX_SHOTS_PER_SOURCE } from "./explainer-beats.mjs";
+import { stripTags } from "./eleven.mjs";
 import { buildShots, stillShot, wordCardPng, lastFrame } from "./explainer-shots.mjs";
 import { findClip } from "./stock-reel.mjs";
 import { makePicture, pictureStats, resetPictureStats, pictureCostRupees } from "./explainer-picture.mjs";
@@ -225,9 +226,16 @@ export async function slide(file, { W, H, accent, kicker = "", heading = "", foo
   }
   layers.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${grad}<rect width="${W}" height="${H}" fill="url(#shade)"/></svg>`), top: 0, left: 0 });
 
-  const size = Math.round(W * (big ? (vertical ? 0.088 : 0.055) : vertical ? 0.068 : 0.044));
-  const perLine = Math.max(10, Math.round((W - pad * 2) / (size * (hasDev(heading) ? 0.62 : 0.55))));
+  let size = Math.round(W * (big ? (vertical ? 0.088 : 0.055) : vertical ? 0.068 : 0.044));
+  const perLineAt = (s) => Math.max(10, Math.round((W - pad * 2) / (s * (hasDev(heading) ? 0.62 : 0.55))));
+  // The opening title (owner, 29 Dec 2026: "heading sahi se nahi likhi, center bhi nahi"): on one line when shrinking
+  // to 70% gets it there, never broken after "1 AI"; the block is centred when the words are the whole picture.
+  if (big && !photoBuf) while ([...heading].length > perLineAt(size) && size > Math.round(W * 0.038)) size = Math.round(size * 0.94);
+  const perLine = perLineAt(size);
   const lines = wrap(heading, perLine).slice(0, 5);
+  const centred = !photoBuf;
+  const tx = centred ? Math.round(W / 2) : pad;
+  const anchor = centred ? ' text-anchor="middle"' : "";
   const step = Math.round(size * 1.26);
   // With no photo the words ARE the picture, so the block sits in the middle of the frame instead of hugging the top.
   if (!photoBuf) {
@@ -235,12 +243,12 @@ export async function slide(file, { W, H, accent, kicker = "", heading = "", foo
     textTop = Math.max(topSafe + Math.round(H * 0.04), Math.round((H - botSafe - blockH) / 2));
   }
   let body = "";
-  if (kicker) body += `<text x="${pad}" y="${textTop}" font-family="${LAT}" font-size="${Math.round(size * 0.4)}" font-weight="700" fill="#ffffff" opacity="0.7" letter-spacing="3">${esc(kicker.toUpperCase())}</text>`;
+  if (kicker) body += `<text x="${tx}" y="${textTop}"${anchor} font-family="${LAT}" font-size="${Math.round(size * 0.4)}" font-weight="700" fill="#ffffff" opacity="0.7" letter-spacing="3">${esc(kicker.toUpperCase())}</text>`;
   const firstBaseline = textTop + (kicker ? Math.round(size * 0.9) : 0) + size;
   lines.forEach((l, i) => {
-    body += `<text x="${pad}" y="${firstBaseline + i * step}" font-family="${fam(l)}" font-size="${size}" font-weight="800" fill="#ffffff">${esc(l)}</text>`;
+    body += `<text x="${tx}" y="${firstBaseline + i * step}"${anchor} font-family="${fam(l)}" font-size="${size}" font-weight="800" fill="#ffffff">${esc(l)}</text>`;
   });
-  if (lines.length) body += `<rect x="${pad}" y="${firstBaseline + (lines.length - 1) * step + Math.round(size * 0.55)}" width="${Math.round(W * 0.07)}" height="6" rx="3" fill="${accent}"/>`;
+  if (lines.length) body += `<rect x="${centred ? Math.round(W / 2 - W * 0.035) : pad}" y="${firstBaseline + (lines.length - 1) * step + Math.round(size * 0.55)}" width="${Math.round(W * 0.07)}" height="6" rx="3" fill="${accent}"/>`;
   if (footer) body += `<text x="${pad}" y="${H - botSafe + Math.round(H * 0.045)}" font-family="${fam(footer)}" font-size="${Math.round(W * 0.028)}" font-weight="600" fill="#ffffff" opacity="0.92">${esc(footer)}</text>`;
   layers.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${body}</svg>`), top: 0, left: 0 });
 
@@ -315,6 +323,11 @@ export async function processExplainer(job, H) {
     // The paragraphs: from the last build when there was one (an edit, or a retry after a finished build), so
     // that paragraph 4 is still paragraph 4; from the text otherwise.
     let parts = prior?.paragraphs?.length ? applyEditsToParts(prior, edit) : splitScript(inp.script || "");
+    // AUDIO TAGS (owner, 29 Dec 2026): "[thoughtful]", "<break time=\"0.7s\" />" in the text are direction for the voice.
+    // The voice gets the paragraphs as typed; every other step (pictures, headings, subtitles, the saved paragraphs)
+    // sees them stripped. An edit re-render works from the saved, stripped paragraphs — the tags were spoken once.
+    const spokenParts = parts.slice();
+    parts = parts.map(stripTags);
     // No text but a recording: the recording IS the script. It is transcribed below and cut into paragraphs at
     // the speaker's own long pauses; every later step (planner, headings, subtitles) runs on that transcript.
     const autoScript = !parts.length && !!inp.voiceUrl;
@@ -486,10 +499,22 @@ export async function processExplainer(job, H) {
       let sec;
       if (voice) {
         try {
-          await H.ttsLine(parts[i], path.join(dir, `vo-${i}-raw.wav`), inp.voiceStyle || "warm", lang, null);
+          await H.ttsLine(spokenParts[i] ?? parts[i], path.join(dir, `vo-${i}-raw.wav`), inp.voiceStyle || "warm", lang, null);
           // The voice engine leaves 0.2-0.6s of silence on each end. Left in, every measured boundary after it
           // lands in the wrong place, and the video slowly slides away from the voice.
-          sec = await trimSilence(ff, path.join(dir, `vo-${i}-raw.wav`), path.join(dir, `vo-${i}.wav`));
+          const rawWav = path.join(dir, `vo-${i}-raw.wav`);
+          // Words on the clock from the voice engine itself (ElevenLabs leaves vo-N-raw.words.json): moved onto the
+          // trimmed file's clock and saved under the name the subtitle step looks for, so nothing has to listen again.
+          try {
+            const wf = path.join(dir, `vo-${i}-raw.words.json`);
+            if (fs.existsSync(wf)) {
+              const head = headSilence(rawWav);
+              const words = JSON.parse(fs.readFileSync(wf, "utf8")).map((w) => ({ text: w.text, start: Math.max(0, w.start - head), end: Math.max(0, w.end - head) })).filter((w) => w.end > w.start || w.end === 0);
+              if (words.length) { fs.writeFileSync(path.join(dir, `vo-${i}.words.json`), JSON.stringify(words)); await keep(path.join(dir, `vo-${i}.words.json`)); log(`line ${i + 1}: ${words.length} words timed by the voice engine`); }
+              fs.rmSync(wf, { force: true });
+            }
+          } catch (e) { log(`line ${i + 1}: voice-engine words not used (${e?.message ?? e})`); }
+          sec = await trimSilence(ff, rawWav, path.join(dir, `vo-${i}.wav`));
           fs.rm(path.join(dir, `vo-${i}-raw.wav`), { force: true }, () => {});
         }
         catch (e) { log(`tts failed on part ${i + 1}: ${e?.message ?? e}`); throw new Error("The voice could not be recorded — your credits have been returned."); }
@@ -524,7 +549,7 @@ export async function processExplainer(job, H) {
     // boundaries inside it come from the words actually spoken. Three at a time — they are network calls.
     // Single-sentence paragraphs need no boundary, but their word timing still feeds the subtitles.
     const paraWords = new Map();      // paragraph → transcript words (its own clock, from 0)
-    if (!ownVoice && voice && H.FAL_KEY) {
+    if (!ownVoice && voice) {   // words saved by the voice engine are read first; fal listens only where there are none
       await patch({ progress: { text: "Listening to the voice…" } });
       const todo = parts.map((_, p) => p);
       for (let k = 0; k < todo.length; k += 3) {

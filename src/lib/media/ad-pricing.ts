@@ -37,8 +37,11 @@ export const packsFor = (subscribed: boolean) => (subscribed ? CREDIT_PACKS : PA
 export const EXPLAINER_MAX_MIN = 10;
 export const EXPLAINER_CREDITS_PER_MIN = 10;
 /** Indian speech in these videos runs at about 150 words a minute; the text itself decides the length. */
+/** Audio tags for the voice ("[thoughtful]", "<break time=\"0.7s\" />") are never spoken, so they are not words (keep in step with bridge/eleven.mjs TAG_RE). */
+export const TAG_RE = /\[(?:[a-z][a-z \-]{1,28})\]|<break\s+time="[0-9.]+s"\s*\/>/gi;
+export const stripTags = (text: string): string => String(text || "").replace(TAG_RE, " ").replace(/[ \t]{2,}/g, " ").trim();
 export const explainerMinutes = (text: string): number => {
-  const words = String(text || "").trim().split(/\s+/).filter(Boolean).length;
+  const words = stripTags(text).split(/\s+/).filter(Boolean).length;
   return words ? Math.min(EXPLAINER_MAX_MIN, Math.max(0.5, words / 150)) : 0;
 };
 export const explainerCredits = (text: string): number => {

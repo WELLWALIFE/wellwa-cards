@@ -6,7 +6,7 @@ import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useT } from "@/lib/poster-i18n";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft, Clapperboard, Download, ImagePlus, LoaderCircle, Mic, Pencil, Share2, Sparkles, X, Trash2 } from "lucide-react";
+import { ChevronLeft, Clapperboard, Download, ImagePlus, LoaderCircle, Mic, Pencil, Share2, Sparkles, X, Trash2, Volume2, Square } from "lucide-react";
 import { api, isLoggedIn, uploadImage, shareFile, downloadPoster, LANGS, uploadAudio } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
 import { AddCredits } from "@/components/poster/add-credits";
@@ -16,14 +16,14 @@ import { goBack } from "@/lib/nav-back";
 import { VideoSteps, CostLine } from "@/components/poster/video-steps";
 import { EXPLAINER_MAX_MIN, explainerCredits, explainerMinutes } from "@/lib/media/ad-pricing";
 import { EXPLAINER_CREDITS_PER_MIN } from "@/lib/media/ad-pricing";
-import { EL_VOICES } from "@/lib/reel-voices";
+import { EL_VOICES, AUDIO_TAGS, EL_KEYS } from "@/lib/reel-voices";
 
 type Job = { id: string; kind?: string; status: string; output_url: string | null; error: string | null; created_at: string; cost?: number; progress?: { text?: string } | null; input?: { title?: string } };
 type MyProduct = { id: string; name: string; photo_url: string | null; photos?: { url: string; role?: string }[] };
 type BrandProfile = { id: string; name: string; phone?: string | null; logo_url?: string | null; is_default?: boolean; layout?: { accent?: string } };
 const MUSIC = [["", "No music"], ["calm-ambient", "Calm"], ["inspiring-motivational", "Inspiring"], ["upbeat-corporate", "Upbeat"], ["indian-sitar", "Indian"], ["festive-diwali", "Festive"]] as const;
 // The ElevenLabs voices first (the same six the reel offers, 29 Dec 2026), then the app's own.
-const VOICES: readonly (readonly [string, string])[] = [...EL_VOICES.map((v) => [v.key, v.en] as const), ["warm", "Warm (man)"], ["warmf", "Warm (woman)"], ["bright", "Bright"], ["calm", "Calm"]];
+const VOICES: readonly (readonly [string, string])[] = [...EL_VOICES.map((v) => [v.key, v.en] as const), ["warm", "Warm (man)"], ["warmf", "Warm (woman)"], ["clear", "Clear"], ["calm", "Calm"]];
 const OFFLINE = "No internet — please try again.";
 const MONEY_BACK = "Your credits have been returned.";
 function failLine(raw: string | null | undefined): string {
@@ -73,6 +73,26 @@ export default function LongVideo() {
   // textErr: why "Make my video" did nothing for want of words — shown right under the words box (where the owner is taken), not down at the button.
   const [textErr, setTextErr] = useState("");
   const textErrRef = useRef<HTMLParagraphElement | null>(null);
+  const scriptRef = useRef<HTMLTextAreaElement | null>(null);
+  // Every voice has a short sample at /voices/<key>.mp3 (public/voices) — tap a voice to hear it (owner, 29 Dec 2026).
+  const sample = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState("");
+  function hear(key: string) {
+    if (!sample.current) { sample.current = new Audio(); sample.current.onended = () => setPlaying(""); }
+    if (playing === key) { sample.current.pause(); setPlaying(""); return; }
+    sample.current.src = `/voices/${key}.mp3`; sample.current.currentTime = 0;
+    sample.current.play().then(() => setPlaying(key)).catch(() => setPlaying(""));
+  }
+  useEffect(() => () => { sample.current?.pause(); }, []);
+  /** Drops an audio tag where the cursor is in the words box (owner, 29 Dec 2026: "कहाँ रुकना है, कहाँ thoughtful"). */
+  function insertTag(tag: string) {
+    const el = scriptRef.current;
+    const at = el ? el.selectionStart ?? script.length : script.length;
+    const before = script.slice(0, at), after = script.slice(at);
+    const next = `${before}${before && !/\s$/.test(before) ? " " : ""}${tag} ${after.replace(/^\s+/, "")}`.slice(0, 9000);
+    setScript(next);
+    requestAnimationFrame(() => { if (el) { el.focus(); const p = Math.min(next.length, at + tag.length + 2); el.setSelectionRange(p, p); } });
+  }
   const [needCredits, setNeedCredits] = useState<number | null>(null);
   const [credits, setCredits] = useState<number | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -230,7 +250,7 @@ export default function LongVideo() {
         )}
         <input className={inp} placeholder="Title on the first slide (optional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={70} />
         <div>
-          <textarea className={`${inp} min-h-56 leading-relaxed`} placeholder={ownVoice
+          <textarea ref={scriptRef} className={`${inp} min-h-56 leading-relaxed`} placeholder={ownVoice
               ? "Optional — we listen to your recording and write the words down ourselves.\n\nPaste the text here only if you want the exact spellings of names and brands in the subtitles."
               : "What do you want to say?\n\nLeave a blank line between topics — each one becomes a slide.\n\nExample:\nNamaste, I am Rajesh from Sharma Sweets.\n\nWe have been making fresh sweets since 2012…"}
             value={script} onChange={(e) => { setScript(e.target.value.slice(0, 9000)); setTextErr(""); }} />
@@ -262,7 +282,14 @@ export default function LongVideo() {
               <button type="button" onClick={() => { setOwnVoice(""); setOwnVoiceName(""); setOwnSeconds(0); setTextErr(""); }} className="shrink-0 text-muted" aria-label="Remove"><X className="h-4 w-4" /></button>
             </div>
           ) : (
-            <div className="flex flex-wrap gap-1.5">{VOICES.map(([k, l]) => <button key={k} type="button" onClick={() => setVoiceStyle(k)} className={chip(voiceStyle === k)}>{l}</button>)}</div>
+            <div className="flex flex-wrap gap-1.5">{VOICES.map(([k, l]) => <button key={k} type="button" onClick={() => { setVoiceStyle(k); hear(k); }} className={`${chip(voiceStyle === k)} inline-flex items-center gap-1`}>{playing === k ? <Square className="h-3 w-3 fill-current" /> : <Volume2 className="h-3 w-3" />}{l}</button>)}</div>
+          )}
+          {!ownVoice && <p className="mt-1 text-[11px] text-muted">Tap a voice to hear it. The first six are ElevenLabs voices; they also follow the direction tags below.</p>}
+          {!ownVoice && (EL_KEYS as readonly string[]).includes(voiceStyle) && (
+            <div className="mt-2 rounded-lg border border-border bg-surface2 px-2.5 py-2">
+              <p className="mb-1 text-[11px] font-semibold text-muted">Direction for the voice — tap to drop it where your cursor is in the text. Nobody hears the tag; the voice follows it. Subtitles never show it.</p>
+              <div className="flex flex-wrap gap-1.5">{AUDIO_TAGS.map((t) => <button key={t.tag} type="button" onClick={() => insertTag(t.tag)} className="rounded-full border border-border px-2.5 py-1 text-[11px]">{t.hi} · {t.en}</button>)}</div>
+            </div>
           )}
           <label className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-brand-ink">
             {busy === "voice" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />}

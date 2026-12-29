@@ -153,6 +153,20 @@ const wavSeconds = (file, rate = 24000, bytesPerSample = 2, channels = 1) => {
  * Trim the lead-in and tail the voice engine leaves on every line (0.2-0.6s), and report the real length.
  * Untrimmed, that padding is exactly what makes a measured boundary land in the wrong place.
  */
+/** Seconds of near-silence at the head of a 16-bit mono wav — what trimSilence() cuts there (it keeps 0.05 s), so
+ *  word times measured on the raw file can be moved onto the trimmed one. Same threshold as trimSilence: -40 dB peak. */
+export function headSilence(wav, { rate = 24000, keep = 0.05 } = {}) {
+  try {
+    const buf = fs.readFileSync(wav);
+    const data = buf.indexOf("data"); const off = data >= 0 ? data + 8 : 44;
+    const limit = Math.round(32767 / 100);   // -40 dB
+    for (let i = off; i + 1 < buf.length; i += 2) {
+      if (Math.abs(buf.readInt16LE(i)) > limit) return Math.max(0, (i - off) / 2 / rate - keep);
+    }
+  } catch { /* unreadable: no shift */ }
+  return 0;
+}
+
 export async function trimSilence(ff, src, out, { rate = 24000 } = {}) {
   const AF = "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-40dB:detection=peak,areverse,"
     + "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-40dB:detection=peak,areverse";

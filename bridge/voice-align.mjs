@@ -36,14 +36,16 @@ export const whisperLang = (lang) => (String(lang || "").toLowerCase().startsWit
  * `wav` is any audio file ffmpeg can read; it is compressed to 16 kHz mono before it leaves the server.
  */
 export async function transcribeWords(wav, { falKey, ff, lang = "hi", log = () => {}, dir, tag = "align", upload = null }) {
-  if (!falKey || !wav || !fs.existsSync(wav)) return null;
+  if (!wav || !fs.existsSync(wav)) return null;
   const work = dir || path.dirname(wav);
   const mp3 = path.join(work, `${tag}.mp3`);
   const cache = path.join(work, `${tag}.words.json`);
+  // Words already on file (an earlier listen, or the voice engine's own timing) need no key and no call.
   try {
     const saved = JSON.parse(fs.readFileSync(cache, "utf8"));
     if (Array.isArray(saved) && saved.length) return saved;
   } catch { /* not transcribed yet */ }
+  if (!falKey) return null;
   try {
     if (!fs.existsSync(mp3) || fs.statSync(mp3).size < 1000) {
       await ff(["-y", "-loglevel", "error", "-i", wav, "-ac", "1", "-ar", "16000", "-b:a", "48k", mp3]);

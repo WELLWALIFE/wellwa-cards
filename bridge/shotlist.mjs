@@ -160,6 +160,16 @@ HOW TO CHOOSE. This is the whole job. The left-hand side is what a real rejected
 - Two shots in a row must never share a "frame" and never repeat a "subject".
 - Choose whichever frame SHOWS THIS LINE best. There is no quota: if the line is about a person doing something,
   show that person. People belong in this film and most lines are about people.
+- WHEN THE LINE NAMES A KIND OF WORKER OR A JOB — a designer, an accountant, a receptionist, a developer, a
+  shopkeeper, the staff, a CA, a delivery boy — the picture IS that one Indian person at that exact work, with the
+  tools of that trade in frame ("a woman at a drawing tablet, a half-finished festival poster on her screen, out
+  of focus"; "a man at a desk stacked with GST files, a calculator under his hand"; "a receptionist with a phone
+  to her ear, pen on a bookings diary"). A receipt printer or a tidy counter for "designer" is WRONG: it shows a
+  shop, not the job. Frame "person" or "hands" for these lines, never "object".
+- WHEN THE LINE PROMISES THAT SOFTWARE DOES THE WORK ("makes the poster itself", "answers every customer at night",
+  "the bill is ready in a minute"), show the RESULT in the owner's world — the finished thing or the freed person —
+  not an abstract screen: the printed bill in a customer's hand, the owner pulling the shutter down at dusk while a
+  phone glows on the counter, the morning shop with the day's poster already up on its glass door.
   The one thing that is never allowed is the old failure — a group posed for the camera, a meeting, a team
   smiling at the lens, people arranged in a row for the picture. One person, absorbed in one real task, looking
   at the task and not at us.

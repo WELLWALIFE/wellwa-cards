@@ -32,7 +32,7 @@ import * as CAPTION from "./caption-engine.mjs";
 import { nativeScript } from "./tts-script.mjs";
 import { runStoryboard, runAnimate, sweepV2 } from "./ad-v2.mjs";
 import { processStockReel } from "./stock-reel.mjs";
-import { isEleven, elevenPcm, elevenReady } from "./eleven.mjs";
+import { isEleven, elevenPcm, elevenReady, keepTags, stripTags } from "./eleven.mjs";
 import { processExplainer } from "./explainer-engine.mjs";
 import { runJingleJob } from "./jingle-job.mjs";
 import { guardedFetch, originOf } from "./url-guard.mjs";
@@ -339,10 +339,16 @@ async function elevenOnce(text, voiceId, lang) {
 async function ttsLine(text, outWav, voice = "warm", lang = "", glossary = null, model = undefined) {
   // The reel's ElevenLabs voices (owner, 25 Dec 2026). A failure is thrown: the reel then reads EVERY line with the spare Gemini voice.
   if (isEleven(voice)) {
-    const pcm = await elevenPcm(await nativeScript(text, lang, GEMINI, glossary), voice, lang);
+    // Audio tags ([thoughtful], <break …/>) are direction for the voice: kept out of the Devanagari rewrite, handed to
+    // ElevenLabs as written. The words come back on the clock and are left beside the wav (<name>.words.json) for the
+    // subtitles — the long video reads that file instead of paying a second service to listen.
+    const said = await keepTags(text, (plain) => nativeScript(plain, lang, GEMINI, glossary));
+    const { pcm, words } = await elevenPcm(said, voice, lang, { withWords: true });
     writeFileSync(outWav, Buffer.concat([wavHeader(pcm.length), pcm]));
+    try { if (words.length) writeFileSync(outWav.replace(/\.wav$/, "") + ".words.json", JSON.stringify(words)); } catch { /* subtitles then fall back to letter count */ }
     return pcm.length / (24000 * 2);
   }
+  text = stripTags(text);   // the Gemini voices would read "[thoughtful]" aloud
   if (ELEVEN_KEY && ELEVEN_VOICES[voice]) {
     try {
       const said = await nativeScript(text, lang, GEMINI, glossary); // the same Devanagari + glossary step, so names are said right
