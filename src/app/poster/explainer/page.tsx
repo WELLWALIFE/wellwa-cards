@@ -6,7 +6,7 @@ import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useT } from "@/lib/poster-i18n";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft, Clapperboard, Download, Eraser, ImagePlus, LoaderCircle, Mic, Pencil, Share2, Sparkles, X, Trash2, Volume2, Square, Wand2, WifiOff } from "lucide-react";
+import { ChevronLeft, Clapperboard, Download, Eraser, ImagePlus, LoaderCircle, Mic, Pencil, Share2, Sparkles, X, Trash2, Volume2, Square, Wand2, WifiOff, Type, Music, BadgeCheck, ChevronRight, Check } from "lucide-react";
 import { api, isLoggedIn, uploadImage, shareFile, downloadPoster, LANGS, uploadAudio } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
 import { AddCredits } from "@/components/poster/add-credits";
@@ -30,6 +30,9 @@ const TAG_SPLIT = /(\[(?:[a-z][a-z \-]{1,28})\]|<break\s+time="[0-9.]+s"\s*\/>)/
 const MOODS = [["expressive", "Expressive — more feeling"], ["natural", "Natural"], ["steady", "Steady — same tone"]] as const;
 // Everything the owner filled in is kept on this device, so a refresh or a lost connection changes nothing (owner, 29 Dec 2026).
 const DRAFT_KEY = "sh-longvideo-draft-v1";
+// The five parts as raised tabs (owner, 29 Dec 2026: "टैब्स टाइप बनाइए, उभरा हुआ लगे" — one flat page looked printed).
+const TABS = [["Words", Type], ["Voice", Mic], ["Pictures", ImagePlus], ["Sound", Music], ["Logo", BadgeCheck]] as const;
+const RAISED = "rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)]";
 const MONEY_BACK = "Your credits have been returned.";
 function failLine(raw: string | null | undefined): string {
   const e = String(raw ?? "").toLowerCase();
@@ -69,7 +72,9 @@ export default function LongVideo() {
   // The logo on the video: the chosen business's own logo unless the owner uploads another one or switches it off —
   // a video may be about anything, not only the business signed in (owner, 29 Dec 2026).
   const [showLogo, setShowLogo] = useState(true);
+  const [tab, setTab] = useState(0);
   const [logoOwn, setLogoOwn] = useState("");
+  const [logoBad, setLogoBad] = useState("");   // a logo file that no longer opens is not shown and not sent
   const [endCard, setEndCard] = useState(true);
   const [endLine, setEndLine] = useState("");
   const [tagBusy, setTagBusy] = useState(false);
@@ -94,6 +99,7 @@ export default function LongVideo() {
   const [textErr, setTextErr] = useState("");
   const textErrRef = useRef<HTMLParagraphElement | null>(null);
   const scriptRef = useRef<HTMLTextAreaElement | null>(null);
+  const tabsRef = useRef<HTMLDivElement | null>(null);
   // Every voice has a short sample at /voices/<key>.mp3 (public/voices) — tap a voice to hear it (owner, 29 Dec 2026).
   const sample = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState("");
@@ -134,7 +140,8 @@ export default function LongVideo() {
   const cost = useMemo(() => (audioMinutes ? Math.max(20, Math.ceil(audioMinutes) * 10) : explainerCredits(script)), [script, audioMinutes]);
   const words = stripTags(script).split(/\s+/).filter(Boolean).length;
   const tagCount = (script.match(TAG_SPLIT) || []).length;
-  const logoUrl = showLogo ? (logoOwn || brand?.logo_url || "") : "";
+  const logoPick = logoOwn || brand?.logo_url || "";
+  const logoUrl = showLogo && logoPick !== logoBad ? logoPick : "";
   const live = jobs.find((j) => j.status === "queued" || j.status === "running") ?? null;
   const tooLong = ownVoice ? ownSeconds > EXPLAINER_MAX_MIN * 60 + 30 : minutes >= EXPLAINER_MAX_MIN && words > EXPLAINER_MAX_MIN * 170;
   const canMake = ownVoice ? ownSeconds >= 5 : words >= 25;
@@ -182,7 +189,9 @@ export default function LongVideo() {
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ script, title, lang, voiceStyle, music, musicOn, mood, captions, autoTags, wide, photos, showLogo, logoOwn, endCard, endLine })); } catch { /* storage full or blocked */ }
   }, [drafted, script, title, lang, voiceStyle, music, musicOn, mood, captions, autoTags, wide, photos, showLogo, logoOwn, endCard, endLine]);
   // The words box grows with the text, so the coloured tags behind it always sit exactly under their words.
-  useEffect(() => { const el = scriptRef.current; if (!el) return; el.style.height = "auto"; el.style.height = `${Math.max(224, el.scrollHeight)}px`; }, [script, ready]);
+  useEffect(() => { const el = scriptRef.current; if (!el) return; el.style.height = "auto"; el.style.height = `${Math.max(224, el.scrollHeight)}px`; }, [script, ready, tab]);
+  useEffect(() => { if (textErr) setTab(0); }, [textErr]);
+  useEffect(() => { if (voiceErr) setTab(1); }, [voiceErr]);
 
   async function addLogo(file: File | null) {
     if (!file) return;
@@ -301,7 +310,24 @@ export default function LongVideo() {
   if (!ready) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const inp = "w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm outline-none focus:border-brand";
   const box = "w-full rounded-lg border px-3 py-2.5 text-sm leading-relaxed outline-none min-h-56";
-  const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs ${on ? "border-brand bg-brand-soft text-brand-ink font-semibold" : "border-border"}`;
+  const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs transition ${on ? "border-brand bg-brand-soft text-brand-ink font-semibold shadow-[0_3px_8px_-3px_rgba(47,91,245,0.45)]" : "border-border bg-surface shadow-[0_1px_2px_rgba(20,30,80,0.08)] hover:border-brand/50"}`;
+  const panel = (i: number) => (tab === i ? `${RAISED} space-y-4 p-4` : "hidden");
+  const tabDone = [canMake && !tooLong, true, true, true, true];
+  const go = (i: number) => { setTab(i); tabsRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }); };
+  const head = (i: number, title: string, sub: string) => (
+    <div className="flex items-center gap-2.5">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl grad-brand text-sm font-bold text-white shadow-[0_6px_14px_-6px_rgba(47,91,245,0.7)]">{i + 1}</span>
+      <div className="min-w-0"><h2 className="text-base font-bold leading-tight">{title}</h2><p className="text-[11px] text-muted">{sub}</p></div>
+    </div>
+  );
+  const nav = (i: number) => (
+    <div className="flex items-center justify-between border-t border-border pt-3">
+      {i > 0 ? <button type="button" onClick={() => go(i - 1)} className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3.5 py-2 text-xs font-semibold shadow-[0_1px_2px_rgba(20,30,80,0.08)]"><ChevronLeft className="h-4 w-4" /> Back</button> : <span />}
+      {i < TABS.length - 1
+        ? <button type="button" onClick={() => go(i + 1)} className="inline-flex items-center gap-1 rounded-full grad-brand px-4 py-2 text-xs font-semibold text-white shadow-[0_8px_16px_-8px_rgba(47,91,245,0.8)]">Next: {TABS[i + 1][0]} <ChevronRight className="h-4 w-4" /></button>
+        : <span className="text-[11px] font-semibold text-brand-ink">All set — press Make below</span>}
+    </div>
+  );
 
   return (
     <div className="space-y-4">
@@ -317,16 +343,30 @@ export default function LongVideo() {
           <span><b>No internet right now.</b> Nothing is lost: what you typed is saved on this device, and a video that is being made carries on at our end. This page catches up by itself when the internet is back.</span></p>
       )}
       {live && (
-        <div className="space-y-1 rounded-xl border border-brand bg-brand-soft p-3">
+        <div className="space-y-1 rounded-2xl border border-brand bg-brand-soft p-3.5 shadow-[0_12px_24px_-14px_rgba(47,91,245,0.6)]">
           <p className="flex items-center gap-2 text-sm font-semibold text-brand-ink"><LoaderCircle className="h-4 w-4 animate-spin" /> Your video is being made{live.input?.title ? ` — ${live.input.title}` : ""}</p>
           <p className="text-xs text-brand-ink">{live.progress?.text || (live.status === "queued" ? "Waiting to start…" : "Working on it…")}</p>
           <p className="text-[11px] text-muted">It is made at our end, not on this device. Refresh, close this page or lose the internet — it carries on, and it will be here under Your videos.</p>
         </div>
       )}
 
+      <div ref={tabsRef} role="tablist" aria-label="Parts of the video" className="grid scroll-mt-3 grid-cols-5 gap-1 rounded-2xl bg-surface2 p-1.5 shadow-[inset_0_2px_6px_rgba(20,30,80,0.12)]">
+        {TABS.map(([label, Icon], i) => (
+          <button key={label} type="button" role="tab" aria-selected={tab === i} onClick={() => setTab(i)}
+            className={`relative flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-[11px] font-semibold transition sm:flex-row sm:justify-center sm:gap-1.5 sm:text-xs ${tab === i
+              ? "-translate-y-0.5 bg-surface text-brand-ink shadow-[0_10px_18px_-8px_rgba(24,40,110,0.45)] ring-1 ring-brand/30"
+              : "text-muted hover:bg-surface/60"}`}>
+            <Icon className={`h-4 w-4 ${tab === i ? "text-brand" : ""}`} />
+            <span>{label}</span>
+            {i === 0 && tabDone[0] && <Check className="absolute right-1 top-1 h-3 w-3 text-brand" />}
+            {tab === i && <span className="absolute inset-x-3 -bottom-0.5 h-0.5 rounded-full grad-brand" />}
+          </button>
+        ))}
+      </div>
+
       {/* 1 — WORDS */}
-      <section className="space-y-3 rounded-xl border border-border p-3">
-        <h2 className="text-sm font-bold">1 · What the video says</h2>
+      <section className={panel(0)}>
+        {head(0, "What the video says", "Type it or paste it. A blank line starts a new topic.")}
         <input className={inp} placeholder="Title on the opening card (optional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={70} />
         <div>
           <div className="relative">
@@ -349,7 +389,7 @@ export default function LongVideo() {
         </div>
 
         {!ownVoice && (
-          <div className="rounded-lg border border-border bg-surface2 p-2.5">
+          <div className="rounded-xl border border-border bg-surface2 p-3 shadow-[inset_0_1px_3px_rgba(20,30,80,0.08)]">
             <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold">
               <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={autoTags} onChange={(e) => setAutoTags(e.target.checked)} />
               Direct the voice — where to pause, think, get excited
@@ -372,11 +412,12 @@ export default function LongVideo() {
             ) : <p className="mt-1 text-[11px] text-muted">Off — the voice reads your text plainly. Any direction left in the text is ignored.</p>}
           </div>
         )}
+        {nav(0)}
       </section>
 
       {/* 2 — VOICE */}
-      <section className="space-y-3 rounded-xl border border-border p-3">
-        <h2 className="text-sm font-bold">2 · Voice</h2>
+      <section className={panel(1)}>
+        {head(1, "Voice", "Who speaks, in which language, and how.")}
         <div><p className="mb-1 text-xs font-semibold text-muted">Language</p><div className="flex flex-wrap gap-1.5">{LANGS.map((l) => <button key={l.key} type="button" onClick={() => setLang(l.key)} className={chip(lang === l.key)}>{l.label}</button>)}</div></div>
         <div>
           <p className="mb-1 text-xs font-semibold text-muted">Who speaks <span className="font-normal">— tap to hear</span></p>
@@ -402,11 +443,12 @@ export default function LongVideo() {
           {voiceErr && <p className="mt-1.5 rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger">{voiceErr}</p>}
           {ownVoice && <p className="mt-1 text-[11px] text-muted">Your recording is the voice, so the video is as long as your recording. We write down what you said and match the pictures to it.</p>}
         </div>
+        {nav(1)}
       </section>
 
       {/* 3 — PICTURES */}
-      <section className="space-y-3 rounded-xl border border-border p-3">
-        <h2 className="text-sm font-bold">3 · Pictures</h2>
+      <section className={panel(2)}>
+        {head(2, "Pictures", "The AI makes them. Your own photos are optional.")}
         <p className="text-xs text-muted">The AI makes a new picture for each thing you say. Add photos only if you want your own shop, product or people to appear.</p>
         <div className="flex flex-wrap gap-2">
           {photos.map((u, i) => (
@@ -425,11 +467,12 @@ export default function LongVideo() {
         </div>
         {productUrls.some((u) => !photos.includes(u)) && <button type="button" onClick={() => setPhotos([...new Set([...photos, ...productUrls])].slice(0, 12))} className="text-xs font-semibold text-brand-ink underline">Add my product photos from My Shop</button>}
         {photoErr && <p className="rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger">{photoErr}</p>}
+        {nav(2)}
       </section>
 
       {/* 4 — SOUND, SUBTITLES, SHAPE */}
-      <section className="space-y-3 rounded-xl border border-border p-3">
-        <h2 className="text-sm font-bold">4 · Music, subtitles, shape</h2>
+      <section className={panel(3)}>
+        {head(3, "Music, subtitles, shape", "Tick what you want in the video.")}
         <div>
           <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={musicOn} onChange={(e) => setMusicOn(e.target.checked)} /> Music under the voice</label>
           {musicOn && <div className="mt-1.5 flex flex-wrap gap-1.5">{MUSIC.map(([k, l]) => <button key={k} type="button" onClick={() => setMusic(k)} className={chip(music === k)}>{l}</button>)}</div>}
@@ -439,11 +482,12 @@ export default function LongVideo() {
           <button type="button" onClick={() => setWide(true)} className={chip(wide)}>Wide — YouTube, laptop</button>
           <button type="button" onClick={() => setWide(false)} className={chip(!wide)}>Tall — WhatsApp, Reels</button>
         </div><p className="mt-1 text-[11px] text-muted">The pictures are made in this shape, so pick it before you start.</p></div>
+        {nav(3)}
       </section>
 
       {/* 5 — LOGO AND ENDING */}
-      <section className="space-y-3 rounded-xl border border-border p-3">
-        <h2 className="text-sm font-bold">5 · Logo and ending</h2>
+      <section className={panel(4)}>
+        {head(4, "Logo and ending", "Whose video it is, and how it closes.")}
         {profiles.length > 1 && (
           <div>
             <p className="mb-1 text-xs font-semibold text-muted">Whose logo and colour?</p>
@@ -453,7 +497,7 @@ export default function LongVideo() {
         <div className="flex items-center gap-3">
           <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-white">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {logoUrl ? <img src={logoUrl} alt="Logo" className="h-full w-full object-contain" /> : <span className="text-[10px] text-muted">No logo</span>}
+            {logoUrl ? <img src={logoUrl} alt="Logo" onError={() => setLogoBad(logoUrl)} className="h-full w-full object-contain" /> : <span className="text-[10px] text-muted">No logo</span>}
           </span>
           <div className="min-w-0 flex-1 space-y-1">
             <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={showLogo} onChange={(e) => setShowLogo(e.target.checked)} /> Show a logo on the video</label>
@@ -464,6 +508,7 @@ export default function LongVideo() {
             </div>
           </div>
         </div>
+        {showLogo && !!logoPick && logoPick === logoBad && <p className="text-[11px] font-semibold text-danger">This logo file could not be opened. Tap &quot;Use a different logo&quot; and upload it again.</p>}
         <p className="text-[11px] text-muted">The video can be about anything — your own business or somebody else&apos;s. Put the logo that belongs to it.</p>
         <div>
           <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={endCard} onChange={(e) => setEndCard(e.target.checked)} /> Ending card — logo on top, one line under it</label>
@@ -472,18 +517,19 @@ export default function LongVideo() {
             <p className="mt-1 text-[11px] text-muted">Your last sentence is spoken over this card. Left empty, the card shows the title.</p>
           </>}
         </div>
+        {nav(4)}
       </section>
 
       {/* MAKE */}
-      <div className="space-y-3 rounded-xl border border-border p-3">
-        <p className="text-xs text-muted">
-          <b>You are making:</b> {ownVoice ? "your own recording" : `${VOICES.find(([k]) => k === voiceStyle)?.[1] ?? "voice"}${autoTags ? ", directed" : ""}`} · {photos.length ? `AI pictures + ${photos.length} of your photos` : "AI pictures"} · {musicOn ? `${MUSIC.find(([k]) => k === music)?.[1] ?? ""} music` : "no music"} · {captions ? "subtitles" : "no subtitles"} · {wide ? "wide" : "tall"} · {logoUrl ? "logo" : "no logo"}{endCard ? " · ending card" : ""}
+      <div className={`${RAISED} space-y-3 p-4 ring-1 ring-brand/15`}>
+        <p className="text-xs leading-relaxed text-muted">
+          <b className="text-brand-ink">You are making:</b> {ownVoice ? "your own recording" : `${VOICES.find(([k]) => k === voiceStyle)?.[1] ?? "voice"}${autoTags ? ", directed" : ""}`} · {photos.length ? `AI pictures + ${photos.length} of your photos` : "AI pictures"} · {musicOn ? `${MUSIC.find(([k]) => k === music)?.[1] ?? ""} music` : "no music"} · {captions ? "subtitles" : "no subtitles"} · {wide ? "wide" : "tall"} · {logoUrl ? "logo" : "no logo"}{endCard ? " · ending card" : ""}
         </p>
         {makeErr && <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{makeErr}</p>}
         {needCredits !== null && <AddCredits onDone={() => { setNeedCredits(null); setMakeErr(""); refresh(); }} />}
         <CostLine hi={false} cost={cost} balance={credits} range={cost > 0 ? `${cost} credits (${EXPLAINER_CREDITS_PER_MIN} a minute, at least 20)` : "20 credits at least — 10 a minute"} />
         <button type="button" onClick={make} disabled={!!busy || !!live}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand py-3.5 text-base font-semibold text-white disabled:opacity-60">
+          className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand py-3.5 text-base font-semibold text-white shadow-[0_14px_24px_-12px_rgba(47,91,245,0.9)] transition active:translate-y-px disabled:opacity-60">
           {busy === "make" ? <><LoaderCircle className="h-5 w-5 animate-spin" /> Starting…</> : live ? <>A video is being made — please wait</> : <><Sparkles className="h-5 w-5" /> Make my video{cost > 0 ? ` · ${cost} credits` : ""}</>}
         </button>
         <p className="text-center text-[11px] text-muted">A 3-minute video takes about 15 minutes. You can close this screen — it will be here in Your videos.</p>
