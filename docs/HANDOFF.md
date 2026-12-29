@@ -2143,6 +2143,14 @@ karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
 ## 29 Dec 2026 (night, 2): the Long video speaks with the ElevenLabs voices too
 The owner wants the launch promo made by the app itself with the paid ElevenLabs voices. `/api/media/explainer` now accepts the six `el-*` keys of `reel-voices.ts` beside the Gemini styles (bridge/media-worker.mjs `ttsLine` already routed them), and the Long video screen lists them first. Nothing else changed.
 
+## 30 Dec 2026 (00:05): the promo video from the owner's NEW text is made; two screen faults found on the way, BUILT, NOT YET DEPLOYED (6b2d0d59, 6eebe631)
+- **The video**: job 67c73ca5 on @Next_Level, Long video, the owner's new 408-word Hindi text (12 paragraphs, all Devanagari), Auto-tag (27 tags, words unchanged), voice **Monika** (the owner changed it from Raju in the same tab, and confirmed), Natural, Inspiring music, subtitles, Wide, Shubhora logo, ending line shubhora.com, no photos. 177 s, 1920x1080, 41.7 MB, 30 credits (29 left), pictures about Rs 91. Copy: work/promo/shubhora-promo-30dec.mp4 (not committed).
+- **Proof nothing extra was spoken**: 13 lines "timed by the voice engine" add up to 408 words = the text; no paragraph was recorded again; "heard 13 of 13". QC line: black=0, silent=false, length 176.9/176.9. Frames looked at: 1.5 s title, 24 s, 70 s, 131 s, 166 s ending card (logo on top, shubhora.com). NOT listened to with sound by me. On the ending card the small corner logo is still there beside the big one.
+- 15 of 18 pictures passed the check, 5 kept as "best of the rejected"; "[order] review failed for shots 10-19" (bad JSON from the reviewer) happened again, orders used as planned.
+- **Fault 1** (owner: "final make dabane par screen kahan aa gayi?"): after Make the page scrolled to its bottom = the OLDEST video. Now to the top, the "being made" banner (Long video and Video from your words). 6b2d0d59.
+- **Fault 2**: a logo upload that failed wrote its error under Pictures (shared `photoErr`) and it stayed after a later upload worked. Now `logoErr`, on the Logo tab, cleared on the next try. Why the owner's own upload failed is not known. 6eebe631.
+- Two people in one tab: the owner and I were both driving the same Chrome tab; that is how the voice changed. Tell the owner before driving their open tab.
+
 ## 29 Dec 2026 (night, 12): Pro video and Brand jingle really made; Jingle + Stickers were closed to everyone. LIVE 23d039d8
 Owner said yes to one of each on @Next_Level (119 credits before, 59 after).
 - **Pro video works**: job 75a5bb25, Aura Plus, 10 s, Hindi, 50 credits, done in about 3 minutes. Filmed by Veo ("film 0 ok (full)", "veo sound used as the bed"); frames looked at 2.5 s, 5.5 s and 8.8 s: the machine close up, water into a glass, the end card with company name, logo and phone. NOT listened to with sound.
