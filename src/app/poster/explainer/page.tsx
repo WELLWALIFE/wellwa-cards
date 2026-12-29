@@ -6,7 +6,7 @@ import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useT } from "@/lib/poster-i18n";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft, Clapperboard, Download, ImagePlus, LoaderCircle, Mic, Pencil, Share2, Sparkles, X, Trash2, Volume2, Square } from "lucide-react";
+import { ChevronLeft, Clapperboard, Download, Eraser, ImagePlus, LoaderCircle, Mic, Pencil, Share2, Sparkles, X, Trash2, Volume2, Square, Wand2, WifiOff } from "lucide-react";
 import { api, isLoggedIn, uploadImage, shareFile, downloadPoster, LANGS, uploadAudio } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
 import { AddCredits } from "@/components/poster/add-credits";
@@ -14,17 +14,22 @@ import { confirmSpend } from "@/components/poster/confirm-spend";
 import { VideoFeedback } from "@/components/poster/video-feedback";
 import { goBack } from "@/lib/nav-back";
 import { VideoSteps, CostLine } from "@/components/poster/video-steps";
-import { EXPLAINER_MAX_MIN, explainerCredits, explainerMinutes } from "@/lib/media/ad-pricing";
+import { EXPLAINER_MAX_MIN, explainerCredits, explainerMinutes, stripTags } from "@/lib/media/ad-pricing";
 import { EXPLAINER_CREDITS_PER_MIN } from "@/lib/media/ad-pricing";
 import { EL_VOICES, AUDIO_TAGS, EL_KEYS } from "@/lib/reel-voices";
 
 type Job = { id: string; kind?: string; status: string; output_url: string | null; error: string | null; created_at: string; cost?: number; progress?: { text?: string } | null; input?: { title?: string } };
 type MyProduct = { id: string; name: string; photo_url: string | null; photos?: { url: string; role?: string }[] };
 type BrandProfile = { id: string; name: string; phone?: string | null; logo_url?: string | null; is_default?: boolean; layout?: { accent?: string } };
-const MUSIC = [["", "No music"], ["calm-ambient", "Calm"], ["inspiring-motivational", "Inspiring"], ["upbeat-corporate", "Upbeat"], ["indian-sitar", "Indian"], ["festive-diwali", "Festive"]] as const;
+const MUSIC = [["calm-ambient", "Calm"], ["inspiring-motivational", "Inspiring"], ["upbeat-corporate", "Upbeat"], ["indian-sitar", "Indian"], ["festive-diwali", "Festive"]] as const;
 // ElevenLabs voices only (owner, 29 Dec 2026: "वीडियो में जेमिनी वॉइस नहीं यूज करना चाहता").
 const VOICES: readonly (readonly [string, string])[] = EL_VOICES.map((v) => [v.key, v.en] as const);
 const OFFLINE = "No internet — please try again.";
+// The same pattern as bridge/eleven.mjs TAG_RE, with a capture group so split() keeps the tags (odd pieces).
+const TAG_SPLIT = /(\[(?:[a-z][a-z \-]{1,28})\]|<break\s+time="[0-9.]+s"\s*\/>)/gi;
+const MOODS = [["expressive", "Expressive — more feeling"], ["natural", "Natural"], ["steady", "Steady — same tone"]] as const;
+// Everything the owner filled in is kept on this device, so a refresh or a lost connection changes nothing (owner, 29 Dec 2026).
+const DRAFT_KEY = "sh-longvideo-draft-v1";
 const MONEY_BACK = "Your credits have been returned.";
 function failLine(raw: string | null | undefined): string {
   const e = String(raw ?? "").toLowerCase();
@@ -59,6 +64,20 @@ export default function LongVideo() {
   const [lang, setLang] = useState("hinglish");
   const [voiceStyle, setVoiceStyle] = useState("el-raju");
   const [music, setMusic] = useState("calm-ambient");
+  const [musicOn, setMusicOn] = useState(true);
+  const [mood, setMood] = useState("natural");
+  // The logo on the video: the chosen business's own logo unless the owner uploads another one or switches it off —
+  // a video may be about anything, not only the business signed in (owner, 29 Dec 2026).
+  const [showLogo, setShowLogo] = useState(true);
+  const [logoOwn, setLogoOwn] = useState("");
+  const [endCard, setEndCard] = useState(true);
+  const [endLine, setEndLine] = useState("");
+  const [tagBusy, setTagBusy] = useState(false);
+  const [tagMsg, setTagMsg] = useState<{ t: string; ok: boolean } | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [productUrls, setProductUrls] = useState<string[]>([]);
+  const [drafted, setDrafted] = useState(false);
   const [captions, setCaptions] = useState(true);
   const [autoTags, setAutoTags] = useState(true);   // the AI directs the ElevenLabs voice (owner, 29 Dec 2026: "ऑटो होना चाहिए")
   const [wide, setWide] = useState(true);
@@ -113,27 +132,80 @@ export default function LongVideo() {
   const audioMinutes = ownVoice && ownSeconds > 0 ? Math.min(EXPLAINER_MAX_MIN, Math.max(0.5, ownSeconds / 60)) : 0;
   const minutes = useMemo(() => (audioMinutes ? audioMinutes : explainerMinutes(script)), [script, audioMinutes]);
   const cost = useMemo(() => (audioMinutes ? Math.max(20, Math.ceil(audioMinutes) * 10) : explainerCredits(script)), [script, audioMinutes]);
-  const words = script.trim().split(/\s+/).filter(Boolean).length;
+  const words = stripTags(script).split(/\s+/).filter(Boolean).length;
+  const tagCount = (script.match(TAG_SPLIT) || []).length;
+  const logoUrl = showLogo ? (logoOwn || brand?.logo_url || "") : "";
+  const live = jobs.find((j) => j.status === "queued" || j.status === "running") ?? null;
   const tooLong = ownVoice ? ownSeconds > EXPLAINER_MAX_MIN * 60 + 30 : minutes >= EXPLAINER_MAX_MIN && words > EXPLAINER_MAX_MIN * 170;
   const canMake = ownVoice ? ownSeconds >= 5 : words >= 25;
 
   async function refresh() {
-    const r = await fetch("/api/media/jobs?kind=explainer", { cache: "no-store" }).then((x) => x.json()).catch(() => ({}));
+    const r = await fetch("/api/media/jobs?kind=explainer", { cache: "no-store" }).then((x) => x.json()).catch(() => null);
+    // No answer = no internet. The list on screen is left exactly as it was; the page asks again by itself.
+    if (!r) { setOffline(true); return; }
+    setOffline(false);
     setJobs(((r.jobs ?? []) as Job[]).filter((j) => j.kind === "explainer"));
     if (typeof r.credits === "number") setCredits(r.credits);
   }
   useEffect(() => { (async () => {
     if (!(await isLoggedIn())) { router.replace("/login?next=/poster/explainer"); return; }
+    // The draft first, so the screen opens exactly as it was left.
+    try {
+      const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null") as Record<string, unknown> | null;
+      if (d) {
+        const s = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : null), b = (k: string) => (typeof d[k] === "boolean" ? (d[k] as boolean) : null);
+        if (s("script") !== null) setScript(s("script")!.slice(0, 9000));
+        if (s("title") !== null) setTitle(s("title")!.slice(0, 70));
+        if (s("lang")) setLang(s("lang")!);
+        if (s("voiceStyle") && (EL_KEYS as readonly string[]).includes(s("voiceStyle")!)) setVoiceStyle(s("voiceStyle")!);
+        if (s("music")) setMusic(s("music")!);
+        if (s("mood")) setMood(s("mood")!);
+        if (s("logoOwn") !== null) setLogoOwn(s("logoOwn")!);
+        if (s("endLine") !== null) setEndLine(s("endLine")!.slice(0, 60));
+        for (const [k, set] of [["musicOn", setMusicOn], ["captions", setCaptions], ["autoTags", setAutoTags], ["wide", setWide], ["showLogo", setShowLogo], ["endCard", setEndCard]] as const) if (b(k) !== null) set(b(k)!);
+        if (Array.isArray(d.photos)) setPhotos((d.photos as unknown[]).filter((u): u is string => typeof u === "string").slice(0, 12));
+      }
+    } catch { /* no draft */ }
+    setDrafted(true);
     setReady(true); refresh();
     api<{ profiles?: BrandProfile[] }>("/api/poster/profiles")
       .then((r) => { const list = r.data.profiles ?? []; setProfiles(list); setBrandId((list.find((p) => p.is_default) ?? list[0])?.id ?? ""); })
       .catch(() => {});
     api<{ products?: MyProduct[] }>("/api/poster/products")
       .then((r) => { const urls = (r.data.products ?? []).flatMap((p) => [...(p.photos ?? []).map((x) => x.url), ...(p.photo_url ? [p.photo_url] : [])]).filter(Boolean);
-        setPhotos((g) => (g.length ? g : [...new Set(urls)].slice(0, 8))); })
+        setProductUrls([...new Set(urls)].slice(0, 8)); })   // offered, never put in by themselves: the video may be about something else
       .catch(() => {});
   })(); }, [router]);
-  useEffect(() => { if (!jobs.some((j) => j.status === "queued" || j.status === "running")) return; const t = setInterval(refresh, 6000); return () => clearInterval(t); }, [jobs]);
+  useEffect(() => { if (!offline && !jobs.some((j) => j.status === "queued" || j.status === "running")) return; const t = setInterval(refresh, 6000); return () => clearInterval(t); }, [jobs, offline]);
+  useEffect(() => {
+    if (!drafted) return;
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ script, title, lang, voiceStyle, music, musicOn, mood, captions, autoTags, wide, photos, showLogo, logoOwn, endCard, endLine })); } catch { /* storage full or blocked */ }
+  }, [drafted, script, title, lang, voiceStyle, music, musicOn, mood, captions, autoTags, wide, photos, showLogo, logoOwn, endCard, endLine]);
+  // The words box grows with the text, so the coloured tags behind it always sit exactly under their words.
+  useEffect(() => { const el = scriptRef.current; if (!el) return; el.style.height = "auto"; el.style.height = `${Math.max(224, el.scrollHeight)}px`; }, [script, ready]);
+
+  async function addLogo(file: File | null) {
+    if (!file) return;
+    setBusy("logo"); setPhotoErr("");
+    let u: string | null = null;
+    try { u = await uploadImage(file, "logo"); } catch { u = null; }
+    setBusy("");
+    if (u) { setLogoOwn(u); setShowLogo(true); } else setPhotoErr("Could not upload the logo. Please try again.");
+  }
+
+  /** The AI writes the voice directions INTO the text, where they can be seen, moved or deleted. Words are never changed. */
+  async function autoTagNow() {
+    if (words < 8) { setTagMsg({ t: "Write a few lines first.", ok: false }); return; }
+    setTagBusy(true); setTagMsg(null);
+    try {
+      const r = await fetch("/api/media/explainer/tags", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ script, lang }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.script) { setTagMsg({ t: d.error || "Could not place the directions. Please try again.", ok: false }); return; }
+      setScript(String(d.script).slice(0, 9000)); setAutoTags(true);
+      setTagMsg({ t: `Done — directions placed in ${d.tagged} of ${d.paragraphs} paragraphs. They are the coloured words in your text. Delete any you do not want; your own words were not changed.`, ok: true });
+    } catch { setTagMsg({ t: OFFLINE, ok: false }); }
+    finally { setTagBusy(false); }
+  }
 
   async function addPhoto(file: File | null) {
     if (!file || photos.length >= 12) return;
@@ -170,8 +242,9 @@ export default function LongVideo() {
     try {
       const r = await fetch("/api/media/explainer", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ script, title, lang, voiceStyle, music, photos, voiceUrl: ownVoice || undefined, audioSeconds: ownVoice ? ownSeconds : undefined, style: "images", captions, autoTags, formats: [wide ? "wide" : "reel"],
-          brandName: brand?.name ?? "", phone: brand?.phone ?? "", logoUrl: brand?.logo_url ?? "", accent: brand?.layout?.accent ?? "" }),
+        body: JSON.stringify({ script, title, lang, voiceStyle, music: musicOn ? music : "", photos, voiceUrl: ownVoice || undefined, audioSeconds: ownVoice ? ownSeconds : undefined, style: "images", captions, autoTags, voiceMood: mood, formats: [wide ? "wide" : "reel"],
+          endCard: endCard && !!(logoUrl || endLine.trim() || title.trim()), endLine: endLine.trim(),
+          brandName: brand?.name ?? "", phone: brand?.phone ?? "", logoUrl, accent: brand?.layout?.accent ?? "" }),
       }).then(async (x) => ({ ok: x.ok, status: x.status, data: (await x.json().catch(() => ({}))) as Record<string, unknown> }))
         .catch(() => ({ ok: false, status: 0, data: {} as Record<string, unknown> }));
       if (!r.ok) {
@@ -227,6 +300,7 @@ export default function LongVideo() {
 
   if (!ready) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const inp = "w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm outline-none focus:border-brand";
+  const box = "w-full rounded-lg border px-3 py-2.5 text-sm leading-relaxed outline-none min-h-56";
   const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs ${on ? "border-brand bg-brand-soft text-brand-ink font-semibold" : "border-border"}`;
 
   return (
@@ -236,115 +310,183 @@ export default function LongVideo() {
         <h1 className="flex flex-1 items-center gap-1.5 text-lg font-bold"><Clapperboard className="h-5 w-5 text-brand" /> Long video</h1>
         {credits !== null && <span className="rounded-full bg-surface2 px-2.5 py-1 text-xs font-semibold text-muted">{credits} credits</span>}
       </div>
-      <VideoSteps step={canMake ? 3 : 2} hi={false} note={canMake ? "subtitles, pictures, voice — then Make" : "your words (or a recording)"} />
-      <p className="text-xs text-muted">Write or paste what you want to say. The AI reads it in your language over your photos. The video is as long as your text — up to {EXPLAINER_MAX_MIN} minutes.</p>
+      <VideoSteps step={canMake ? 3 : 2} hi={false} note={canMake ? "voice, pictures, sound, logo — then Make" : "your words (or a recording)"} />
 
-      <div className="space-y-3 rounded-xl border border-border p-3">
-        {profiles.length > 1 && (
-          <div>
-            <p className="mb-1 text-xs font-semibold text-muted">Which business is this video for?</p>
-            <div className="flex flex-wrap gap-1.5">
-              {profiles.map((p) => <button key={p.id} type="button" onClick={() => setBrandId(p.id)} className={chip(p.id === brandId)}>{p.name}</button>)}
-            </div>
-            <p className="mt-1 text-[11px] text-muted">Its name, phone number and logo go on the video.</p>
-          </div>
-        )}
-        <input className={inp} placeholder="Title on the first slide (optional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={70} />
+      {offline && (
+        <p className="flex items-start gap-2 rounded-xl border border-border bg-surface2 p-3 text-xs"><WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+          <span><b>No internet right now.</b> Nothing is lost: what you typed is saved on this device, and a video that is being made carries on at our end. This page catches up by itself when the internet is back.</span></p>
+      )}
+      {live && (
+        <div className="space-y-1 rounded-xl border border-brand bg-brand-soft p-3">
+          <p className="flex items-center gap-2 text-sm font-semibold text-brand-ink"><LoaderCircle className="h-4 w-4 animate-spin" /> Your video is being made{live.input?.title ? ` — ${live.input.title}` : ""}</p>
+          <p className="text-xs text-brand-ink">{live.progress?.text || (live.status === "queued" ? "Waiting to start…" : "Working on it…")}</p>
+          <p className="text-[11px] text-muted">It is made at our end, not on this device. Refresh, close this page or lose the internet — it carries on, and it will be here under Your videos.</p>
+        </div>
+      )}
+
+      {/* 1 — WORDS */}
+      <section className="space-y-3 rounded-xl border border-border p-3">
+        <h2 className="text-sm font-bold">1 · What the video says</h2>
+        <input className={inp} placeholder="Title on the opening card (optional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={70} />
         <div>
-          <textarea ref={scriptRef} className={`${inp} min-h-56 leading-relaxed`} placeholder={ownVoice
-              ? "Optional — we listen to your recording and write the words down ourselves.\n\nPaste the text here only if you want the exact spellings of names and brands in the subtitles."
-              : "What do you want to say?\n\nLeave a blank line between topics — each one becomes a slide.\n\nExample:\nNamaste, I am Rajesh from Sharma Sweets.\n\nWe have been making fresh sweets since 2012…"}
-            value={script} onChange={(e) => { setScript(e.target.value.slice(0, 9000)); setTextErr(""); }} />
+          <div className="relative">
+            <div aria-hidden className={`${box} pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words border-transparent bg-surface text-transparent`}>
+              {script.split(TAG_SPLIT).map((s, i) => (i % 2 ? <mark key={i} className="rounded bg-brand-soft text-transparent ring-1 ring-brand/50">{s}</mark> : <span key={i}>{s}</span>))}{"\n"}
+            </div>
+            <textarea ref={scriptRef} className={`${box} relative block resize-none overflow-hidden border-border bg-transparent focus:border-brand`} placeholder={ownVoice
+                ? "Optional — we listen to your recording and write the words down ourselves.\n\nPaste the text here only if you want the exact spellings of names and brands in the subtitles."
+                : "What do you want to say?\n\nLeave a blank line between topics.\n\nExample:\nNamaste, I am Rajesh from Sharma Sweets.\n\nWe have been making fresh sweets since 2012…"}
+              value={script} onChange={(e) => { setScript(e.target.value.slice(0, 9000)); setTextErr(""); }} />
+          </div>
           <div className="mt-1 flex flex-wrap justify-between gap-2 text-xs">
             <span className="text-muted">{ownVoice && ownSeconds > 0
               ? <>Recording: {ownSeconds < 60 ? `${Math.round(ownSeconds)} sec` : `${Math.floor(ownSeconds / 60)} min ${Math.round(ownSeconds % 60)} sec`}{words > 0 && <> · {words} words of text</>}</>
-              : <>{words} words {words > 0 && <>· {minutes < 1 ? "under a minute" : `about ${Math.round(minutes * 10) / 10} minutes`}</>}</>}</span>
+              : <>{words} words {words > 0 && <>· {minutes < 1 ? "under a minute" : `about ${Math.round(minutes * 10) / 10} minutes`}</>}{tagCount > 0 && <> · {tagCount} voice directions</>}</>}</span>
             <span className={tooLong ? "font-semibold text-danger" : "text-muted"}>{tooLong ? `Longer than ${EXPLAINER_MAX_MIN} minutes — please shorten it` : cost > 0 ? `${cost} credits` : ""}</span>
           </div>
           {textErr && (!canMake || tooLong) && <p ref={textErrRef} className="mt-1.5 rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger">{textErr}</p>}
+          <p className="mt-1 text-[11px] text-muted">Saved on this device as you type — a refresh does not lose it.</p>
         </div>
 
-        <div>
-          <p className="mb-1 text-xs font-semibold text-muted">Subtitles</p>
-          <div className="flex flex-wrap gap-1.5">
-            <button type="button" onClick={() => setCaptions(true)} className={chip(captions)}>On — words appear as they are spoken</button>
-            <button type="button" onClick={() => setCaptions(false)} className={chip(!captions)}>Off</button>
+        {!ownVoice && (
+          <div className="rounded-lg border border-border bg-surface2 p-2.5">
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold">
+              <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={autoTags} onChange={(e) => setAutoTags(e.target.checked)} />
+              Direct the voice — where to pause, think, get excited
+            </label>
+            {autoTags ? (
+              <div className="mt-2 space-y-2">
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" onClick={autoTagNow} disabled={tagBusy} className="inline-flex items-center gap-1.5 rounded-full border border-brand bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-ink disabled:opacity-60">
+                    {tagBusy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />} {tagBusy ? "Placing…" : tagCount ? "Auto-tag again" : "Auto-tag — show me where"}
+                  </button>
+                  {tagCount > 0 && <button type="button" onClick={() => { setScript(script.split(/\n/).map((l) => stripTags(l)).join("\n")); setTagMsg(null); }} className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs"><Eraser className="h-3.5 w-3.5" /> Remove all</button>}
+                  <button type="button" onClick={() => setPalette(!palette)} className={chip(palette)}>Add one by hand</button>
+                </div>
+                {palette && <div className="flex flex-wrap gap-1.5">{AUDIO_TAGS.map((t) => <button key={t.tag} type="button" onClick={() => insertTag(t.tag)} className="rounded-full border border-border px-2.5 py-1 text-[11px]">{t.hi} · {t.en}</button>)}</div>}
+                {tagMsg && <p className={`text-[11px] ${tagMsg.ok ? "text-brand-ink" : "font-semibold text-danger"}`}>{tagMsg.t}</p>}
+                <p className="text-[11px] text-muted">{tagCount
+                  ? "The coloured words in your text are directions. The voice follows them and never reads them out; subtitles never show them. Delete or move any of them like normal text."
+                  : "Press Auto-tag to see the directions inside your text before you make the video. If you leave the text as it is, the AI still directs the voice while making it."}</p>
+              </div>
+            ) : <p className="mt-1 text-[11px] text-muted">Off — the voice reads your text plainly. Any direction left in the text is ignored.</p>}
           </div>
-          <p className="mt-1 text-[11px] text-muted">Every video is made the same careful way: an AI picture that matches each point, your own photos where they fit, a slow camera move on each picture, and smooth changes that follow the voice.</p>
-        </div>
+        )}
+      </section>
 
-        <div><p className="mb-1 text-xs font-semibold text-muted">Language of the voice</p><div className="flex flex-wrap gap-1.5">{LANGS.map((l) => <button key={l.key} type="button" onClick={() => setLang(l.key)} className={chip(lang === l.key)}>{l.label}</button>)}</div></div>
+      {/* 2 — VOICE */}
+      <section className="space-y-3 rounded-xl border border-border p-3">
+        <h2 className="text-sm font-bold">2 · Voice</h2>
+        <div><p className="mb-1 text-xs font-semibold text-muted">Language</p><div className="flex flex-wrap gap-1.5">{LANGS.map((l) => <button key={l.key} type="button" onClick={() => setLang(l.key)} className={chip(lang === l.key)}>{l.label}</button>)}</div></div>
         <div>
-          <p className="mb-1 text-xs font-semibold text-muted">Voice</p>
+          <p className="mb-1 text-xs font-semibold text-muted">Who speaks <span className="font-normal">— tap to hear</span></p>
           {ownVoice ? (
             <div className="flex items-center gap-2 rounded-lg border border-brand bg-brand-soft px-3 py-2 text-xs">
               <Mic className="h-4 w-4 shrink-0 text-brand" />
               <span className="min-w-0 flex-1 truncate font-semibold text-brand-ink">{ownVoiceName || "Your own recording"}</span>
-              <button type="button" onClick={() => { setOwnVoice(""); setOwnVoiceName(""); setOwnSeconds(0); setTextErr(""); }} className="shrink-0 text-muted" aria-label="Remove"><X className="h-4 w-4" /></button>
+              <button type="button" onClick={() => { setOwnVoice(""); setOwnVoiceName(""); setOwnSeconds(0); setTextErr(""); }} className="shrink-0 text-muted" aria-label="Remove recording"><X className="h-4 w-4" /></button>
             </div>
           ) : (
             <div className="flex flex-wrap gap-1.5">{VOICES.map(([k, l]) => <button key={k} type="button" onClick={() => { setVoiceStyle(k); hear(k); }} className={`${chip(voiceStyle === k)} inline-flex items-center gap-1`}>{playing === k ? <Square className="h-3 w-3 fill-current" /> : <Volume2 className="h-3 w-3" />}{l}</button>)}</div>
           )}
-          {!ownVoice && <p className="mt-1 text-[11px] text-muted">Tap a voice to hear it. These are ElevenLabs voices.</p>}
-          {!ownVoice && (EL_KEYS as readonly string[]).includes(voiceStyle) && (
-            <div className="mt-2 rounded-lg border border-border bg-surface2 px-2.5 py-2">
-              <p className="mb-1 text-[11px] font-semibold text-muted">Direction for the voice — where to pause, think, get excited</p>
-              <div className="flex flex-wrap gap-1.5">
-                <button type="button" onClick={() => setAutoTags(true)} className={chip(autoTags)}>Auto — the AI decides</button>
-                <button type="button" onClick={() => setAutoTags(false)} className={chip(!autoTags)}>I will place them</button>
-              </div>
-              {autoTags
-                ? <p className="mt-1 text-[11px] text-muted">You do nothing. The AI reads your text and tells the voice where to pause, sound thoughtful or excited. Your words are never changed, and subtitles never show the directions.</p>
-                : <><p className="mb-1 mt-1.5 text-[11px] text-muted">Tap one to drop it where your cursor is in the text. Nobody hears the tag; the voice follows it.</p>
-                  <div className="flex flex-wrap gap-1.5">{AUDIO_TAGS.map((t) => <button key={t.tag} type="button" onClick={() => insertTag(t.tag)} className="rounded-full border border-border px-2.5 py-1 text-[11px]">{t.hi} · {t.en}</button>)}</div></>}
-            </div>
-          )}
-          <label className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-brand-ink">
+        </div>
+        {!ownVoice && (
+          <div><p className="mb-1 text-xs font-semibold text-muted">How it speaks</p><div className="flex flex-wrap gap-1.5">{MOODS.map(([k, l]) => <button key={k} type="button" onClick={() => setMood(k)} className={chip(mood === k)}>{l}</button>)}</div></div>
+        )}
+        <div>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-brand-ink">
             {busy === "voice" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />}
             {ownVoice ? "Use a different recording" : "Or use my own recording (mp3)"}
             <input type="file" accept="audio/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; addVoice(f ?? null); }} />
           </label>
           {voiceErr && <p className="mt-1.5 rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger">{voiceErr}</p>}
-          <p className="mt-1 text-[11px] text-muted">{ownVoice
-            ? "Your recording is the voice of the video, so the video is as long as your recording. You do not need to type anything. We write down what you said and match the pictures to it."
-            : "Did you record it yourself, or make it somewhere else? Add it here. We put pictures, photos and music with it."}</p>
+          {ownVoice && <p className="mt-1 text-[11px] text-muted">Your recording is the voice, so the video is as long as your recording. We write down what you said and match the pictures to it.</p>}
         </div>
-        <div><p className="mb-1 text-xs font-semibold text-muted">Music</p><div className="flex flex-wrap gap-1.5">{MUSIC.map(([k, l]) => <button key={k || "none"} type="button" onClick={() => setMusic(k)} className={chip(music === k)}>{l}</button>)}</div></div>
+      </section>
+
+      {/* 3 — PICTURES */}
+      <section className="space-y-3 rounded-xl border border-border p-3">
+        <h2 className="text-sm font-bold">3 · Pictures</h2>
+        <p className="text-xs text-muted">The AI makes a new picture for each thing you say. Add photos only if you want your own shop, product or people to appear.</p>
+        <div className="flex flex-wrap gap-2">
+          {photos.map((u, i) => (
+            <span key={u} className="relative h-16 w-16 overflow-hidden rounded-lg border border-border">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={u} alt="" className="h-full w-full object-cover" />
+              <button type="button" onClick={() => setPhotos(photos.filter((_, k) => k !== i))} className="absolute right-0.5 top-0.5 rounded-full bg-black/60 p-0.5 text-white" aria-label="Remove photo"><X className="h-3 w-3" /></button>
+            </span>
+          ))}
+          {photos.length < 12 && (
+            <label className="grid h-16 w-16 cursor-pointer place-items-center rounded-lg border-2 border-dashed border-border text-muted">
+              {busy === "img" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; addPhoto(f ?? null); }} />
+            </label>
+          )}
+        </div>
+        {productUrls.some((u) => !photos.includes(u)) && <button type="button" onClick={() => setPhotos([...new Set([...photos, ...productUrls])].slice(0, 12))} className="text-xs font-semibold text-brand-ink underline">Add my product photos from My Shop</button>}
+        {photoErr && <p className="rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger">{photoErr}</p>}
+      </section>
+
+      {/* 4 — SOUND, SUBTITLES, SHAPE */}
+      <section className="space-y-3 rounded-xl border border-border p-3">
+        <h2 className="text-sm font-bold">4 · Music, subtitles, shape</h2>
+        <div>
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={musicOn} onChange={(e) => setMusicOn(e.target.checked)} /> Music under the voice</label>
+          {musicOn && <div className="mt-1.5 flex flex-wrap gap-1.5">{MUSIC.map(([k, l]) => <button key={k} type="button" onClick={() => setMusic(k)} className={chip(music === k)}>{l}</button>)}</div>}
+        </div>
+        <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={captions} onChange={(e) => setCaptions(e.target.checked)} /> Subtitles — the words appear as they are spoken</label>
         <div><p className="mb-1 text-xs font-semibold text-muted">Shape</p><div className="flex flex-wrap gap-1.5">
           <button type="button" onClick={() => setWide(true)} className={chip(wide)}>Wide — YouTube, laptop</button>
           <button type="button" onClick={() => setWide(false)} className={chip(!wide)}>Tall — WhatsApp, Reels</button>
-        </div>
-        <p className="mt-1 text-[11px] text-muted">The pictures are made in this shape, so pick it before you start.</p></div>
+        </div><p className="mt-1 text-[11px] text-muted">The pictures are made in this shape, so pick it before you start.</p></div>
+      </section>
 
-        <div>
-          <p className="mb-1 text-xs font-semibold text-muted">Your photos <span className="font-normal">— shown one after another while the voice speaks</span></p>
-          <div className="flex flex-wrap gap-2">
-            {photos.map((u, i) => (
-              <span key={u} className="relative h-16 w-16 overflow-hidden rounded-lg border border-border">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={u} alt="" className="h-full w-full object-cover" />
-                <button type="button" onClick={() => setPhotos(photos.filter((_, k) => k !== i))} className="absolute right-0.5 top-0.5 rounded-full bg-black/60 p-0.5 text-white" aria-label="Remove"><X className="h-3 w-3" /></button>
-              </span>
-            ))}
-            {photos.length < 12 && (
-              <label className="grid h-16 w-16 cursor-pointer place-items-center rounded-lg border-2 border-dashed border-border text-muted">
-                {busy === "img" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
-                <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; addPhoto(f ?? null); }} />
-              </label>
-            )}
+      {/* 5 — LOGO AND ENDING */}
+      <section className="space-y-3 rounded-xl border border-border p-3">
+        <h2 className="text-sm font-bold">5 · Logo and ending</h2>
+        {profiles.length > 1 && (
+          <div>
+            <p className="mb-1 text-xs font-semibold text-muted">Whose logo and colour?</p>
+            <div className="flex flex-wrap gap-1.5">{profiles.map((p) => <button key={p.id} type="button" onClick={() => { setBrandId(p.id); setLogoOwn(""); }} className={chip(p.id === brandId && !logoOwn)}>{p.name}</button>)}</div>
           </div>
-          {photoErr && <p className="mt-1.5 rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger">{photoErr}</p>}
-          <p className="mt-1 text-[11px] text-muted">No photos? That is fine. Each slide shows your words on a clean background with your name.</p>
+        )}
+        <div className="flex items-center gap-3">
+          <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-white">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {logoUrl ? <img src={logoUrl} alt="Logo" className="h-full w-full object-contain" /> : <span className="text-[10px] text-muted">No logo</span>}
+          </span>
+          <div className="min-w-0 flex-1 space-y-1">
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={showLogo} onChange={(e) => setShowLogo(e.target.checked)} /> Show a logo on the video</label>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+              <label className="inline-flex cursor-pointer items-center gap-1 font-semibold text-brand-ink underline">{busy === "logo" ? "Uploading…" : "Use a different logo"}
+                <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; addLogo(f ?? null); }} /></label>
+              {logoOwn && <button type="button" onClick={() => setLogoOwn("")} className="text-muted underline">Back to {brand?.name ? `${brand.name}'s` : "my"} logo</button>}
+            </div>
+          </div>
         </div>
+        <p className="text-[11px] text-muted">The video can be about anything — your own business or somebody else&apos;s. Put the logo that belongs to it.</p>
+        <div>
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={endCard} onChange={(e) => setEndCard(e.target.checked)} /> Ending card — logo on top, one line under it</label>
+          {endCard && <>
+            <input className={`${inp} mt-1.5`} placeholder="Line on the ending card — e.g. shubhora.com or your phone number" value={endLine} onChange={(e) => setEndLine(e.target.value)} maxLength={60} />
+            <p className="mt-1 text-[11px] text-muted">Your last sentence is spoken over this card. Left empty, the card shows the title.</p>
+          </>}
+        </div>
+      </section>
 
+      {/* MAKE */}
+      <div className="space-y-3 rounded-xl border border-border p-3">
+        <p className="text-xs text-muted">
+          <b>You are making:</b> {ownVoice ? "your own recording" : `${VOICES.find(([k]) => k === voiceStyle)?.[1] ?? "voice"}${autoTags ? ", directed" : ""}`} · {photos.length ? `AI pictures + ${photos.length} of your photos` : "AI pictures"} · {musicOn ? `${MUSIC.find(([k]) => k === music)?.[1] ?? ""} music` : "no music"} · {captions ? "subtitles" : "no subtitles"} · {wide ? "wide" : "tall"} · {logoUrl ? "logo" : "no logo"}{endCard ? " · ending card" : ""}
+        </p>
         {makeErr && <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{makeErr}</p>}
         {needCredits !== null && <AddCredits onDone={() => { setNeedCredits(null); setMakeErr(""); refresh(); }} />}
         <CostLine hi={false} cost={cost} balance={credits} range={cost > 0 ? `${cost} credits (${EXPLAINER_CREDITS_PER_MIN} a minute, at least 20)` : "20 credits at least — 10 a minute"} />
-        <button type="button" onClick={make} disabled={!!busy}
+        <button type="button" onClick={make} disabled={!!busy || !!live}
           className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand py-3.5 text-base font-semibold text-white disabled:opacity-60">
-          {busy === "make" ? <><LoaderCircle className="h-5 w-5 animate-spin" /> Starting…</> : <><Sparkles className="h-5 w-5" /> Make my video{cost > 0 ? ` · ${cost} credits` : ""}</>}
+          {busy === "make" ? <><LoaderCircle className="h-5 w-5 animate-spin" /> Starting…</> : live ? <>A video is being made — please wait</> : <><Sparkles className="h-5 w-5" /> Make my video{cost > 0 ? ` · ${cost} credits` : ""}</>}
         </button>
-        <p className="text-center text-[11px] text-muted">A 10-minute video takes about 10–15 minutes to make. You can close this screen — it will be here in Your videos.</p>
+        <p className="text-center text-[11px] text-muted">A 3-minute video takes about 15 minutes. You can close this screen — it will be here in Your videos.</p>
       </div>
 
       {jobs.length > 0 && (

@@ -68,6 +68,11 @@ export async function POST(request: Request) {
     captions: b.captions !== false,
     // The AI places the audio tags ([thoughtful], [short pause] …) for an ElevenLabs voice, unless switched off or the text already has tags.
     autoTags: b.autoTags !== false,
+    // How freely the ElevenLabs voice acts: expressive / natural / steady (its "stability").
+    voiceMood: ["expressive", "natural", "steady"].includes(String(b.voiceMood)) ? String(b.voiceMood) : "natural",
+    // The ending card: the last sentence is spoken over the logo and this one line (a website, a phone number).
+    endCard: b.endCard === true,
+    endLine: S(b.endLine, 60),
     // Silence between paragraphs, in seconds. We place each paragraph on the timeline ourselves, so this is exact
     // (the voice engine's own pause markup is not — it ignores the length asked for).
     pause: Number.isFinite(Number(b.pause)) ? Math.min(3, Math.max(0.15, Number(b.pause))) : 1.5,

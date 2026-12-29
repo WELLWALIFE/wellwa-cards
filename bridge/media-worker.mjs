@@ -29,7 +29,7 @@ import { renderRealisticAd, omniI2V } from "./realistic-engine.mjs";
 import { renderPresenterAd } from "./presenter-engine.mjs";
 import { wordCues, renderCuePngs, burnCaptions, reframe } from "./caption-engine.mjs";
 import * as CAPTION from "./caption-engine.mjs";
-import { nativeScript } from "./tts-script.mjs";
+import { nativeScript, nativeLatinRuns } from "./tts-script.mjs";
 import { runStoryboard, runAnimate, sweepV2 } from "./ad-v2.mjs";
 import { processStockReel } from "./stock-reel.mjs";
 import { isEleven, elevenPcm, elevenReady, keepTags, stripTags } from "./eleven.mjs";
@@ -336,14 +336,15 @@ async function elevenOnce(text, voiceId, lang) {
   return Buffer.from(await r.arrayBuffer());
 }
 
-async function ttsLine(text, outWav, voice = "warm", lang = "", glossary = null, model = undefined) {
+async function ttsLine(text, outWav, voice = "warm", lang = "", glossary = null, model = undefined, opts = {}) {
   // The reel's ElevenLabs voices (owner, 25 Dec 2026). A failure is thrown: the reel then reads EVERY line with the spare Gemini voice.
   if (isEleven(voice)) {
     // Audio tags ([thoughtful], <break …/>) are direction for the voice: kept out of the Devanagari rewrite, handed to
     // ElevenLabs as written. The words come back on the clock and are left beside the wav (<name>.words.json) for the
     // subtitles — the long video reads that file instead of paying a second service to listen.
-    const said = await keepTags(text, (plain) => nativeScript(plain, lang, GEMINI, glossary));
-    const { pcm, words } = await elevenPcm(said, voice, lang, { withWords: true });
+    const said = await keepTags(text, (plain) => nativeLatinRuns(plain, lang, GEMINI, glossary));
+    // mood (Long video screen): expressive = freer, steady = the same tone all through — ElevenLabs "stability".
+    const { pcm, words } = await elevenPcm(said, voice, lang, { withWords: true, stability: opts?.mood === "expressive" ? 0.3 : opts?.mood === "steady" ? 0.7 : 0.5 });
     writeFileSync(outWav, Buffer.concat([wavHeader(pcm.length), pcm]));
     try { if (words.length) writeFileSync(outWav.replace(/\.wav$/, "") + ".words.json", JSON.stringify(words)); } catch { /* subtitles then fall back to letter count */ }
     return pcm.length / (24000 * 2);

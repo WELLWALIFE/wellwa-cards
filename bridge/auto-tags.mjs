@@ -2,7 +2,7 @@
 // One paragraph of the script → the same paragraph with a few audio tags for the ElevenLabs voice ([thoughtful],
 // [short pause], [excited] …), put where a good voice artist would change tone. The AI may ADD TAGS ONLY: the answer
 // is used only when, with its tags taken out, it is the paragraph word for word. Anything else → the paragraph as typed.
-import { stripTags, TAG_RE } from "./eleven.mjs";
+import { stripTags, tagRe } from "./eleven.mjs";
 
 export const AUTO_TAGS = ["thoughtful", "short pause", "long pause", "excited", "serious", "curious", "warm", "confident", "emotional", "sighs", "whispers", "happy"];
 const squash = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -11,10 +11,10 @@ const squash = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 export function acceptTagged(original, tagged, { maxPerSentence = 1.2 } = {}) {
   const out = squash(String(tagged ?? "").replace(/^```[a-z]*|```$/g, "").replace(/^["“]+|["”]+$/g, ""));
   if (!out) return null;
-  const tags = [...out.matchAll(TAG_RE)].map((m) => m[0]);
+  const tags = [...out.matchAll(tagRe())].map((m) => m[0]);
   if (!tags.length) return null;
   if (tags.some((t) => !AUTO_TAGS.includes(t.slice(1, -1).toLowerCase()))) return null;
-  if (/[\[\]<>]/.test(out.replace(TAG_RE, ""))) return null;                    // a bracket that is not one of ours
+  if (/[\[\]<>]/.test(out.replace(tagRe(), ""))) return null;                    // a bracket that is not one of ours
   const loose = (s) => squash(s).replace(/\s+([,.!?।…—])/g, "$1");
   if (loose(stripTags(out)) !== loose(original)) return null;                    // a word was changed, dropped or added
   const sentences = Math.max(1, (squash(original).match(/[.!?।]+/g) || []).length);
@@ -23,7 +23,7 @@ export function acceptTagged(original, tagged, { maxPerSentence = 1.2 } = {}) {
 }
 
 /** Returns the paragraph with audio tags, or the paragraph unchanged (never throws). */
-export async function autoTag(text, { geminiKey, lang = "hinglish", position = "", fetchFn = fetch, log = () => {} } = {}) {
+export async function autoTag(text, { geminiKey = "", lang = "hinglish", position = "", fetchFn = fetch, log = () => {} } = {}) {
   const t = squash(text);
   if (!geminiKey || t.length < 20) return t;
   const prompt = `You direct a voice artist recording a ${lang === "en" ? "English" : "Hindi"} advertisement film. Below is ONE paragraph of the script${position ? ` (${position})` : ""}.

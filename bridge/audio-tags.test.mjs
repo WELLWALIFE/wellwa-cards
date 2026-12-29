@@ -68,3 +68,41 @@ test("auto-tag: a bad answer or no key leaves the paragraph as typed", async () 
   assert.equal(await autoTag(o, { geminiKey: "k", fetchFn: reply(`[warm] ${o}`) }), `[warm] ${o}`);
   assert.equal(await autoTag(o, { geminiKey: "k", fetchFn: async () => { throw new Error("down"); } }), o);
 });
+
+// 29 Dec 2026: .test() on the global pattern left lastIndex behind and the next matchAll skipped the first tags.
+import { hasTags as has2, keepTags as keep2 } from "./eleven.mjs";
+test("the tag pattern carries no state from one call to the next", async () => {
+  const p = "[sighs] कभी वेबसाइट की टेंशन! [thoughtful] आखिर एक अकेला बिज़नेसमैन कितना कुछ संभाले?";
+  for (let k = 0; k < 3; k++) {
+    assert.ok(has2(p));
+    const seen = [];
+    const out = await keep2(p, async (s) => { seen.push(s); return s; });
+    assert.equal(out, p);
+    assert.ok(seen.every((s) => !/[A-Za-z\[\]]/.test(s)), seen.join(" | "));   // no tag ever reaches the rewrite
+    assert.deepEqual(wordsFromAlignment({ characters: [...p], character_start_times_seconds: [...p].map((_, i) => i), character_end_times_seconds: [...p].map((_, i) => i + 1) }).map((w) => w.text).filter((w) => /\[/.test(w)), []);
+  }
+});
+import { nativeLatinRuns } from "./tts-script.mjs";
+test("a Devanagari line with a Roman word: only the Roman run is rewritten", async () => {
+  const real = globalThis.fetch; const asked = [];
+  globalThis.fetch = async (_u, o) => { const t = JSON.parse(o.body).contents[0].parts[0].text; asked.push(t.split("\n").pop()); return { json: async () => ({ candidates: [{ content: { parts: [{ text: "शुभोरा डॉट कॉम" }] } }] }) }; };
+  try {
+    const out = await nativeLatinRuns("चाहे रिटेल शॉप हो। अभी विज़िट करें shubhora.com, और स्मार्ट बनाइए!", "hi", "k");
+    assert.equal(out, "चाहे रिटेल शॉप हो। अभी विज़िट करें शुभोरा डॉट कॉम, और स्मार्ट बनाइए!");
+    assert.deepEqual(asked, ["shubhora.com"]);
+  } finally { globalThis.fetch = real; }
+});
+
+import { firstJson } from "./shotlist.mjs";
+import { splitSentences as cut, allocatePictures as alloc } from "./explainer-beats.mjs";
+test("the first JSON object is read even when the model writes more after it", () => {
+  assert.deepEqual(firstJson('ok {"orders":[{"n":1,"why":"a } in \\"text\\""}]} {"orders":[]} thanks'), { orders: [{ n: 1, why: 'a } in "text"' }] });
+  assert.throws(() => firstJson("no json"));
+});
+test("a list sentence is cut for its pictures; a long paragraph gets a picture every ten seconds", () => {
+  const s = "कभी वेबसाइट और एसईओ की टेंशन, कभी रोज़ के पोस्टर-रील और सोशल मीडिया हैंडलिंग, कभी कॉल और व्हाट्सऐप का जवाब, तो कभी बिलिंग, स्टॉक, प्रोडक्शन, जीएसटी और स्टाफ की भागदौड़!";
+  const parts = cut(s);
+  assert.ok(parts.length >= 2, String(parts.length));
+  assert.equal(parts.join(" ").replace(/\s+/g, " "), s);
+  assert.ok(alloc([28, 8], 36, {}).perParagraph[0] >= 3);
+});

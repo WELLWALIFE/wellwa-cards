@@ -18,7 +18,7 @@ export function pacing(spokenSeconds) {
     ? { min: 4.5, target: 8.5, max: 11.0 }
     : { min: 3.5, target: 6.5, max: 9.0 };
 }
-export const SOURCE_MAX_ONSCREEN = 14.0;   // one picture, however framed, is never on screen longer than this
+export const SOURCE_MAX_ONSCREEN = 10.0;   // one picture, however framed, is never on screen longer than this
 export const MAX_SHOTS_PER_SOURCE = 2;
 
 /**
@@ -26,7 +26,9 @@ export const MAX_SHOTS_PER_SOURCE = 2;
  * initial ("R. K. Traders") and a decimal ("2.999"). A sentence too short to hold the screen on its own is
  * merged into its neighbour — a one-second frame strobes on a phone.
  */
-export function splitSentences(paragraph, { minChars = 22, maxChars = 220 } = {}) {
+// maxChars 140 (was 220, 29 Dec 2026): "कभी वेबसाइट…, कभी पोस्टर…, कभी कॉल…, तो कभी बिलिंग…" is one sentence but four things to
+// show; one picture sat under all of it for 12 seconds. Cut at its commas, each part gets its own picture order.
+export function splitSentences(paragraph, { minChars = 22, maxChars = 140 } = {}) {
   const text = String(paragraph || "").replace(/\s+/g, " ").trim();
   if (!text) return [];
   const out = [];
@@ -123,7 +125,7 @@ export function packBeats(beats, { min, target, max }) {
  */
 // Seven a minute: a new picture roughly every eight seconds, with the re-framing in between. Five looked like a
 // slideshow on a real ten-minute film. At ≈₹6 a picture that is ≈₹42 a minute against ₹100 a minute charged.
-export function allocatePictures(paraSeconds, spokenSeconds, { perMinute = 7, floor = 8, ceiling = 64, room = Infinity } = {}) {
+export function allocatePictures(paraSeconds, spokenSeconds, { perMinute = 9, floor = 8, ceiling = 64, room = Infinity } = {}) {
   const want = Math.round((spokenSeconds / 60) * perMinute);
   const budget = Math.max(floor, Math.min(ceiling, Math.min(want, room)));
   const n = paraSeconds.length;

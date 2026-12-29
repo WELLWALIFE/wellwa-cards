@@ -19,14 +19,18 @@ export const isEleven = (voice) => Object.hasOwn(EL_VOICES, String(voice));
  *  see the text WITHOUT them — stripTags(). Gemini voices get the stripped text. Kept in step with
  *  src/lib/reel-voices.ts AUDIO_TAGS (bridge/eleven.test.mjs checks it). */
 export const TAG_RE = /\[(?:[a-z][a-z \-]{1,28})\]|<break\s+time="[0-9.]+s"\s*\/>/gi;
-export const stripTags = (text) => String(text ?? "").replace(TAG_RE, " ").replace(/[ \t]{2,}/g, " ").replace(/ +([,.!?।])/g, "$1").trim();
-export const hasTags = (text) => { TAG_RE.lastIndex = 0; return TAG_RE.test(String(text ?? "")); };
+// TAG_RE is global, so .test() leaves lastIndex behind and the next matchAll() starts in the middle of the text.
+// That lost the first tags of a paragraph on 29 Dec 2026: "[thoughtful]" went into the Devanagari rewrite as an
+// English word and the voice read the rewrite's own instructions aloud. Every use below takes a FRESH pattern.
+export const tagRe = () => new RegExp(TAG_RE.source, "gi");
+export const stripTags = (text) => String(text ?? "").replace(tagRe(), " ").replace(/[ \t]{2,}/g, " ").replace(/ +([,.!?।])/g, "$1").trim();
+export const hasTags = (text) => new RegExp(TAG_RE.source, "i").test(String(text ?? ""));
 /** Runs `fn` (an async text → text rewrite, e.g. into Devanagari) on the words BETWEEN the tags and puts the tags back
  *  where they were, so a rewrite never sees "[thoughtful]" and turns it into spoken syllables. */
 export async function keepTags(text, fn) {
   const s = String(text ?? "");
   const out = []; let last = 0;
-  for (const m of s.matchAll(TAG_RE)) {
+  for (const m of s.matchAll(tagRe())) {
     const plain = s.slice(last, m.index);
     if (plain.trim()) out.push(await fn(plain.trim())); else if (plain) out.push("");
     out.push(m[0]); last = m.index + m[0].length;
@@ -44,7 +48,7 @@ export function wordsFromAlignment(al) {
   const text = chars.map((c) => String(c ?? "")).join("");
   const skip = new Uint8Array(chars.length);
   const pos = []; let p = 0; for (const c of chars) { pos.push(p); p += String(c ?? "").length; }
-  for (const m of text.matchAll(TAG_RE)) for (let i = 0; i < chars.length; i++) if (pos[i] >= m.index && pos[i] < m.index + m[0].length) skip[i] = 1;
+  for (const m of text.matchAll(tagRe())) for (let i = 0; i < chars.length; i++) if (pos[i] >= m.index && pos[i] < m.index + m[0].length) skip[i] = 1;
   const words = []; let cur = null;
   const flush = () => { if (cur && cur.text) words.push(cur); cur = null; };
   for (let i = 0; i < chars.length; i++) {
@@ -75,12 +79,12 @@ const LANG = { hi: "hi", hinglish: "hi", mr: "mr", gu: "gu", pa: "pa", bn: "bn",
 /** One spoken line → 24 kHz 16-bit mono PCM (what Gemini gives). Tried again once when ElevenLabs is busy. */
 /** withWords: true → { pcm, words } from the with-timestamps endpoint (every spoken word on the clock, free with the
  *  voice — the long video cuts its subtitles from it, so no second service has to listen to the recording). */
-export async function elevenPcm(text, voice, lang, { fetchFn = fetch, apiKey = elevenKey(), model = process.env.ELEVEN_REEL_MODEL || "eleven_v4", wait = 2500, withWords = false } = {}) {
+export async function elevenPcm(text, voice, lang, { fetchFn = fetch, apiKey = elevenKey(), model = process.env.ELEVEN_REEL_MODEL || "eleven_v4", wait = 2500, withWords = false, stability = 0.5 } = {}) {
   if (!apiKey) throw new Error("no ElevenLabs key");
   for (let t = 0; ; t++) {
     const r = await fetchFn(`https://api.elevenlabs.io/v1/text-to-speech/${EL_VOICES[voice].id}${withWords ? "/with-timestamps" : ""}?output_format=pcm_24000`, {
       method: "POST", headers: { "xi-api-key": apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ text, model_id: model, ...(LANG[lang] ? { language_code: LANG[lang] } : {}), voice_settings: { stability: 0.5, similarity_boost: 0.8 } }),
+      body: JSON.stringify({ text, model_id: model, ...(LANG[lang] ? { language_code: LANG[lang] } : {}), voice_settings: { stability, similarity_boost: 0.8 } }),
       signal: AbortSignal.timeout(60_000),
     });
     if (r.ok) {

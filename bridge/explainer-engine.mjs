@@ -200,7 +200,7 @@ export function headingOf(text, words = 7) {
 
 /** One slide: brand-coloured background, the owner's photo when there is one, a heading, and a footer line.
  *  Exported so it can be checked on the server without spending anything. */
-export async function slide(file, { W, H, accent, kicker = "", heading = "", footer = "", photoBuf = null, logoBuf = null, big = false }) {
+export async function slide(file, { W, H, accent, kicker = "", heading = "", footer = "", photoBuf = null, logoBuf = null, big = false, logoTop = false }) {
   const vertical = H > W;
   const pad = Math.round(W * (vertical ? 0.085 : 0.06));
   const topSafe = vertical ? SAFE.top(H) : Math.round(H * 0.07);
@@ -228,10 +228,11 @@ export async function slide(file, { W, H, accent, kicker = "", heading = "", foo
   layers.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${grad}<rect width="${W}" height="${H}" fill="url(#shade)"/></svg>`), top: 0, left: 0 });
 
   let size = Math.round(W * (big ? (vertical ? 0.088 : 0.055) : vertical ? 0.068 : 0.044));
-  const perLineAt = (s) => Math.max(10, Math.round((W - pad * 2) / (s * (hasDev(heading) ? 0.62 : 0.55))));
+  // 0.66 of the font size per Latin letter in this bold face (0.55 let "Shubhora — 80+ tools, 1 AI Manager" run edge to edge).
+  const perLineAt = (s) => Math.max(10, Math.round((W - pad * 2) / (s * (hasDev(heading) ? 0.64 : 0.66))));
   // The opening title (owner, 29 Dec 2026: "heading sahi se nahi likhi, center bhi nahi"): on one line when shrinking
   // to 70% gets it there, never broken after "1 AI"; the block is centred when the words are the whole picture.
-  if (big && !photoBuf) while ([...heading].length > perLineAt(size) && size > Math.round(W * 0.038)) size = Math.round(size * 0.94);
+  if (big && !photoBuf) while ([...heading].length > perLineAt(size) && size > Math.round(W * 0.034)) size = Math.round(size * 0.94);
   const perLine = perLineAt(size);
   const lines = wrap(heading, perLine).slice(0, 5);
   const centred = !photoBuf;
@@ -239,9 +240,25 @@ export async function slide(file, { W, H, accent, kicker = "", heading = "", foo
   const anchor = centred ? ' text-anchor="middle"' : "";
   const step = Math.round(size * 1.26);
   // With no photo the words ARE the picture, so the block sits in the middle of the frame instead of hugging the top.
+  // THE ENDING CARD (owner, 29 Dec 2026: "ऊपर लोगो, नीचे shubhora.com"): the logo large and centred, the line under it.
+  let topLogo = null;
+  if (logoTop && logoBuf && !photoBuf) {
+    try {
+      const lw = Math.round(Math.min(W, H) * 0.3);
+      const logo = await sharp(logoBuf).resize({ width: lw, height: lw, fit: "inside" }).png().toBuffer();
+      const lm = await sharp(logo).metadata();
+      const padIn = Math.round(lw * 0.09);
+      const chip = await sharp({ create: { width: (lm.width ?? lw) + padIn * 2, height: (lm.height ?? lw) + padIn * 2, channels: 4, background: "#ffffffff" } })
+        .composite([{ input: logo, top: padIn, left: padIn }]).png().toBuffer();
+      const round = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${(lm.width ?? lw) + padIn * 2}" height="${(lm.height ?? lw) + padIn * 2}"><rect width="100%" height="100%" rx="${Math.round(lw * 0.12)}" fill="#fff"/></svg>`);
+      topLogo = { buf: await sharp(chip).composite([{ input: round, blend: "dest-in" }]).png().toBuffer(), w: (lm.width ?? lw) + padIn * 2, h: (lm.height ?? lw) + padIn * 2 };
+    } catch { topLogo = null; }
+  }
   if (!photoBuf) {
-    const blockH = lines.length * step + (kicker ? Math.round(size * 0.9) : 0);
+    const gap = topLogo ? Math.round(H * 0.06) : 0;
+    const blockH = lines.length * step + (kicker ? Math.round(size * 0.9) : 0) + (topLogo ? topLogo.h + gap : 0);
     textTop = Math.max(topSafe + Math.round(H * 0.04), Math.round((H - botSafe - blockH) / 2));
+    if (topLogo) { layers.push({ input: topLogo.buf, top: textTop, left: Math.round((W - topLogo.w) / 2) }); textTop += topLogo.h + gap; }
   }
   let body = "";
   if (kicker) body += `<text x="${tx}" y="${textTop}"${anchor} font-family="${LAT}" font-size="${Math.round(size * 0.4)}" font-weight="700" fill="#ffffff" opacity="0.7" letter-spacing="3">${esc(kicker.toUpperCase())}</text>`;
@@ -253,7 +270,7 @@ export async function slide(file, { W, H, accent, kicker = "", heading = "", foo
   if (footer) body += `<text x="${pad}" y="${H - botSafe + Math.round(H * 0.045)}" font-family="${fam(footer)}" font-size="${Math.round(W * 0.028)}" font-weight="600" fill="#ffffff" opacity="0.92">${esc(footer)}</text>`;
   layers.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${body}</svg>`), top: 0, left: 0 });
 
-  if (logoBuf) {
+  if (logoBuf && !topLogo) {
     try {
       const lw = Math.round(W * (vertical ? 0.13 : 0.09));
       const logo = await sharp(logoBuf).resize({ width: lw, height: lw, fit: "inside" }).png().toBuffer();
@@ -331,6 +348,7 @@ export async function processExplainer(job, H) {
     parts = parts.map(stripTags);
     // AUTO-TAG (owner, 29 Dec 2026: "ऑटो होना चाहिए"): with an ElevenLabs voice and a script the owner did not tag by
     // hand, the AI places the tags, paragraph by paragraph. It may only add tags — auto-tags.mjs checks word for word.
+    if (inp.autoTags === false) for (let i = 0; i < spokenParts.length; i++) spokenParts[i] = parts[i];   // direction switched off: tags typed in the text are not spoken either
     if (!prior && inp.autoTags !== false && isEleven(inp.voiceStyle) && !inp.voiceUrl && !spokenParts.some(hasTags)) {
       await patch({ progress: { text: "Directing the voice…" } });
       let tagged = 0;
@@ -365,7 +383,11 @@ export async function processExplainer(job, H) {
     const logoBuf = inp.logoUrl ? await H.fetchPhoto(inp.logoUrl).catch(() => null) : null;
     // The opening card exists only when there is something to put on it; the closing card only with a logo.
     // Both decide where the voice starts, so they are settled before a single second of audio is placed.
-    const hasOpen = !!(title || logoBuf), hasClose = !!logoBuf;
+    // The ending card: the last sentence is spoken over the logo and one line (a website, a phone number). When it is
+    // on, the old silent logo-only closing card is not added after it.
+    const endLine = String(inp.endLine ?? "").trim().slice(0, 60);
+    const endOn = inp.endCard === true && !!(logoBuf || endLine);
+    const hasOpen = !!(title || logoBuf), hasClose = !!logoBuf && !endOn;
     const headSec = hasOpen ? INTRO : 0, tailSec = hasClose ? OUTRO : 0;
 
     // 2a. the owner's OWN voice-over, when they brought one (they recorded it, or made it somewhere else).
@@ -509,7 +531,7 @@ export async function processExplainer(job, H) {
       let sec;
       if (voice) {
         try {
-          await H.ttsLine(spokenParts[i] ?? parts[i], path.join(dir, `vo-${i}-raw.wav`), inp.voiceStyle || "warm", lang, null);
+          await H.ttsLine(spokenParts[i] ?? parts[i], path.join(dir, `vo-${i}-raw.wav`), inp.voiceStyle || "warm", lang, null, undefined, { mood: inp.voiceMood });
           // The voice engine leaves 0.2-0.6s of silence on each end. Left in, every measured boundary after it
           // lands in the wrong place, and the video slowly slides away from the voice.
           const rawWav = path.join(dir, `vo-${i}-raw.wav`);
@@ -518,8 +540,19 @@ export async function processExplainer(job, H) {
           try {
             const wf = path.join(dir, `vo-${i}-raw.words.json`);
             if (fs.existsSync(wf)) {
+              let spoken = JSON.parse(fs.readFileSync(wf, "utf8"));
+              // The voice must say the paragraph and nothing else. Far more words than were written means something
+              // leaked into the voice (an instruction, a tag read aloud): record it once more, plainly, and say so.
+              const wrote = parts[i].split(/\s+/).filter(Boolean).length;
+              if (spoken.length > wrote * 1.25 + 4) {
+                log(`line ${i + 1}: the voice said ${spoken.length} words for ${wrote} written — recorded again without direction`);
+                fs.rmSync(wf, { force: true });
+                await H.ttsLine(parts[i], rawWav, inp.voiceStyle || "warm", lang, null, undefined, { mood: inp.voiceMood });
+                spoken = fs.existsSync(wf) ? JSON.parse(fs.readFileSync(wf, "utf8")) : [];
+                if (spoken.length > wrote * 1.25 + 4) throw new Error(`voice said ${spoken.length} words for ${wrote} written`);
+              }
               const head = headSilence(rawWav);
-              const words = JSON.parse(fs.readFileSync(wf, "utf8")).map((w) => ({ text: w.text, start: Math.max(0, w.start - head), end: Math.max(0, w.end - head) })).filter((w) => w.end > w.start || w.end === 0);
+              const words = spoken.map((w) => ({ text: w.text, start: Math.max(0, w.start - head), end: Math.max(0, w.end - head) })).filter((w) => w.end > w.start || w.end === 0);
               if (words.length) { fs.writeFileSync(path.join(dir, `vo-${i}.words.json`), JSON.stringify(words)); await keep(path.join(dir, `vo-${i}.words.json`)); log(`line ${i + 1}: ${words.length} words timed by the voice engine`); }
               fs.rmSync(wf, { force: true });
             }
@@ -713,6 +746,7 @@ export async function processExplainer(job, H) {
       }
     }
     // Every shot of one spoken line carries that line's heading and that line's picture.
+    if (endOn && unitPlan.length > 1) unitPlan[unitPlan.length - 1] = { ...unitPlan[unitPlan.length - 1], kind: "text", endCard: true };
     const plan = shots.map((_, i) => unitPlan[unitOf[i]]);
     /** Where a new picture for shot i is written: a new name on every edit, so a picture another scene still
      *  shows (the map above may hand shot 7 the file once made for shot 5) is never written over. */
@@ -928,6 +962,11 @@ export async function processExplainer(job, H) {
 
     const cardCache = new Map();
     const fallbackCard = async (i, text, heading) => {
+      if (plan[i]?.endCard) {
+        const f = path.join(dir, `end-${fmt0}.png`);
+        if (!done(f, 4096)) await slide(f, { ...size, accent, heading: endLine || title, logoBuf, big: true, logoTop: true });
+        return f;
+      }
       const key = heading || text.slice(0, 80);
       if (cardCache.has(key)) return cardCache.get(key);
       const f = path.join(dir, `card-${fmt0}-${i}.png`);

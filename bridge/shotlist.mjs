@@ -170,6 +170,17 @@ HOW TO CHOOSE. This is the whole job. The left-hand side is what a real rejected
   "the bill is ready in a minute"), show the RESULT in the owner's world — the finished thing or the freed person —
   not an abstract screen: the printed bill in a customer's hand, the owner pulling the shutter down at dusk while a
   phone glows on the counter, the morning shop with the day's poster already up on its glass door.
+- WHEN THE LINE IS A LIST ("website, posters, calls, billing, stock…"), do not show a general office. Take the
+  FIRST thing this shot's own words name and show THAT thing, unmistakably: a website is a phone held up showing a
+  shop's home page (blurred, unreadable, but clearly a page with a big photo and a button); a poster or reel is a
+  printed festival poster taped inside a shop's glass door; a call or WhatsApp is a phone ringing on a counter, or
+  a chat screen of soft green and white bubbles with no readable words; a bill is a printed bill being torn from a
+  small printer; stock is shelves with labelled cartons; staff is one worker in an apron at a task; a restaurant is
+  a steel thali on a table; a clinic is a stethoscope on a doctor's desk; a salon is a barber's chair and mirror;
+  jewellery is bangles on a velvet tray; tailoring is a sewing machine with cloth under its needle.
+  The shot before and the shot after must show a DIFFERENT one of the things in the list.
+- A screen may show WHAT KIND of thing it is (a web page, a chat, a calendar, a bill layout, a photo grid) as soft
+  shapes and colours. It may never carry words, numbers or a logo that can be read.
   The one thing that is never allowed is the old failure — a group posed for the camera, a meeting, a team
   smiling at the lens, people arranged in a row for the picture. One person, absorbed in one real task, looking
   at the task and not at us.
@@ -304,6 +315,20 @@ export async function planShots(groups, { geminiKey, brief = null, hasPhotos = f
  * check costs a hundredth of a rejected picture. Returns the plan with corrected orders; every change is logged
  * with its reason, so the planner's habits can be seen and fixed.
  */
+/** The first complete JSON object in a model's answer. A model sometimes writes a second object or a remark after
+ *  the first one ("Unexpected non-whitespace character after JSON", 29 Dec 2026 — ten orders went out unreviewed). */
+export function firstJson(t) {
+  const s = String(t ?? ""); const a = s.indexOf("{");
+  if (a < 0) throw new Error("no JSON in the answer");
+  let depth = 0, inStr = false, esc = false;
+  for (let i = a; i < s.length; i++) {
+    const c = s[i];
+    if (inStr) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true; else if (c === "{") depth++; else if (c === "}" && --depth === 0) return JSON.parse(s.slice(a, i + 1));
+  }
+  return JSON.parse(s.slice(a, s.lastIndexOf("}") + 1));
+}
+
 export async function reviewOrders(plan, groups, { geminiKey, brief = null, log = () => {} }) {
   const out = plan.map((p, i) => {
     if (p.kind !== "image" && p.kind !== "text") return p;
@@ -344,7 +369,7 @@ Return ONLY JSON: {"orders":[{"n":0,"ok":true,"why":"<max 10 words, empty when o
       }).then((x) => x.json());
       if (r?.error) throw new Error(`Gemini ${r.error.code ?? ""}: ${String(r.error.message ?? "").slice(0, 140)}`);
       const t = String(r.candidates?.[0]?.content?.parts?.[0]?.text ?? "");
-      const j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+      const j = firstJson(t);
       pictureStats.reviewed += idx.length;
       for (const o of (Array.isArray(j.orders) ? j.orders : [])) {
         const i = Number(o.n);
