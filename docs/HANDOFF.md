@@ -2143,6 +2143,13 @@ karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
 ## 29 Dec 2026 (night, 2): the Long video speaks with the ElevenLabs voices too
 The owner wants the launch promo made by the app itself with the paid ElevenLabs voices. `/api/media/explainer` now accepts the six `el-*` keys of `reel-voices.ts` beside the Gemini styles (bridge/media-worker.mjs `ttsLine` already routed them), and the Long video screen lists them first. Nothing else changed.
 
+## 29 Dec 2026 (night, 12): Pro video and Brand jingle really made; Jingle + Stickers were closed to everyone. LIVE 23d039d8
+Owner said yes to one of each on @Next_Level (119 credits before, 59 after).
+- **Pro video works**: job 75a5bb25, Aura Plus, 10 s, Hindi, 50 credits, done in about 3 minutes. Filmed by Veo ("film 0 ok (full)", "veo sound used as the bed"); frames looked at 2.5 s, 5.5 s and 8.8 s: the machine close up, water into a glass, the end card with company name, logo and phone. NOT listened to with sound.
+- **Brand jingle works now**: 11.9 s mp3, 10 credits, listed under My jingles. NOT listened to.
+- **The fault**: `shopBrand()` in src/lib/shop-brand-server.ts sorted poster_profiles by `updated_at`, a column the table does not have, so the read failed and /api/poster/jingle and /api/poster/stickers answered "Make your business profile first" to EVERY shop since they were built. Now `order=is_default.desc,created_at.asc` like the other eleven reads. Seen live after the deploy: the Jingle screen with AI lines, voices, music; the Stickers screen with ten lines (stickers themselves not made).
+- The worker's start line says `kling:no`: that flag is the old Replicate key, not fal.
+
 ## 29 Dec 2026 (night, 11): the video tools reviewed, doubles removed. LIVE e5b87ec1 (seen at desktop width: the one Video list, the old address going there, Video from your words opening on the words, the box on Reel and Product video; not at phone width). Owner the same evening: fal has $25 again, so "fal balance EMPTY" below was true only until about 13:36 UTC
 Owner: "ये जितने भी ऑप्शन है वो जस्टिफाई है ना… उसमें भी कुछ खोखरापंती है? … कंफ्यूजन बिल्कुल नहीं चाहिए… देखिए सारे काम कर रहे हैं या नहीं".
 What the review found (29 Dec, @Next_Level's last ten jobs + the code + the media log):
