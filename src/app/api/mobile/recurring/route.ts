@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { istDay } from "@/lib/jewellery-server";
 import { msCtx, msDenied, msHas } from "@/lib/mobile-server";
 import { RECUR_MAX, cleanPlan, firstDue, nextDue } from "@/lib/recurring";
-import { changePlans, plansOf } from "@/lib/recurring-server";
+import { changePlans, plansOf, recurSendOn, setRecurSend } from "@/lib/recurring-server";
 import { NOT_READ } from "@/lib/shop-settings";
 
 export async function GET(request: Request) {
@@ -14,15 +14,22 @@ export async function GET(request: Request) {
   if (!msHas(c.access, "bill")) return msDenied("see recurring bills");
   const plans = await plansOf(c.scope.ownerId);
   if (!plans) return NextResponse.json({ error: NOT_READ }, { status: 503 });
-  return NextResponse.json({ plans, gstOn: c.setup.gstOn, today: istDay() });
+  return NextResponse.json({ plans, gstOn: c.setup.gstOn, today: istDay(), send: (await recurSendOn(c.scope.ownerId)) === true });
 }
 
 export async function POST(request: Request) {
-  const b = (await request.json().catch(() => null)) as { as?: string; plan?: Record<string, unknown> } | null;
-  if (!b?.plan) return NextResponse.json({ error: "Nothing to save." }, { status: 400 });
+  const b = (await request.json().catch(() => null)) as { as?: string; plan?: Record<string, unknown>; send?: unknown } | null;
+  if (!b?.plan && typeof b?.send !== "boolean") return NextResponse.json({ error: "Nothing to save." }, { status: 400 });
   const c = await msCtx(request, b.as ?? null);
   if (!c.ok) return c.res;
   if (!msHas(c.access, "bill")) return msDenied("make recurring bills");
+  // The shop-wide switch: the bills go to the customers by themselves (off until the owner says so).
+  if (typeof b.send === "boolean") {
+    if (!c.access.owner) return msDenied("switch automatic sending");
+    if (!(await setRecurSend(c.scope.ownerId, b.send))) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 500 });
+    return NextResponse.json({ ok: true, send: b.send });
+  }
+  if (!b.plan) return NextResponse.json({ error: "Nothing to save." }, { status: 400 });
   const today = istDay();
   const plans = await plansOf(c.scope.ownerId);
   if (!plans) return NextResponse.json({ error: NOT_READ }, { status: 503 });

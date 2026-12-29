@@ -24,6 +24,6 @@ export async function GET(request: Request) {
     name,
     bills: live.filter((b) => b.kind === "sale").length,
     due: { count: due.length, paise: due.reduce((a, b) => a + b.balance_paise, 0) },
-    points: p.on ? { ...pointsBalance(bills, p), worth: p.worth, min: p.min } : null,
+    points: p.on ? { ...pointsBalance(bills, p), worth: p.worth, min: p.min, auto: p.auto === true } : null,
   });
 }

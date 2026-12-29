@@ -208,6 +208,7 @@ job card-renewals     '15 5 * * *'                              # V-Card renewal
 job weekly-report     '0 4 * * 1'                               # weekly website report, Monday 9:30 IST
 job google-health     '0 20 * * 0'                              # Google + website check, Monday 1:30 IST
 job mobile-remind     '30 5 * * *'                              # mobile shop udhaar reminders, 11:00 IST
+job udhaar            '2 * * * *'                               # udhaar: owner's collect-today push at their hour; per-customer auto reminders at 11:00 IST
 job booking-reminders '*/15 * * * *'                            # booking reminders
 job advanced-expiry   '30 5 * * *'                              # Premium website expiry, 11:00 IST
 job site-live         '20 * * * *'                              # "your website is live"

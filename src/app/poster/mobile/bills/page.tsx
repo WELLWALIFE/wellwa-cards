@@ -16,6 +16,7 @@ import { toCsv } from "@/lib/jewellery-reports";
 const saveCsv = (name: string, text: string) => { const u = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/csv;charset=utf-8" })); const a = document.createElement("a"); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); };
 import { BillLink } from "@/components/mobile/bill-link";
 import { MsHelp } from "@/components/mobile/page-help";
+import { OfflineBar } from "@/components/mobile/offline-bar";
 
 type View = "sale" | "estimates" | "due" | "returns";
 type ImeiStory = { code: string; item: string; status: string; store: string; in: string; purchase: { supplier: string; bill_no: string; day: string } | null; jobs: { id: string; code: string; status: string; device: string; at: string }[] };
@@ -66,6 +67,7 @@ function Bills() {
       <Link href={`/poster/mobile${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{T("Bills", "बिल")}</h1>
       <MsHelp k="bills" />
+      <OfflineBar as={ws.as} onSynced={() => void load(view, q, span.from, span.to)} />
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
         <label className="font-semibold text-muted">{T("From", "कब से")} <input type="date" value={span.from} onChange={(e) => { setBills(null); setSpan({ ...span, from: e.target.value }); }} className="rounded-lg border border-border bg-surface px-2 py-1" /></label>
         <label className="font-semibold text-muted">{T("To", "कब तक")} <input type="date" value={span.to} onChange={(e) => { setBills(null); setSpan({ ...span, to: e.target.value }); }} className="rounded-lg border border-border bg-surface px-2 py-1" /></label>

@@ -72,6 +72,10 @@ export type MsSetup = {
   jobPrefix: string; repairWarrantyDays: number; repairTerms: string;
   /** Udhaar: remind the customer on WhatsApp by itself every this many days (0 = only when you tap Remind). */
   remindDays: number;
+  /** Udhaar: the hour (IST, 6–22) the owner gets the day's collection list ("आज किससे लेना है") as a push; 0 = no push (lib/udhaar.ts). */
+  collectHour: number;
+  /** Online payment on a bill's link: the customer may pay a part of what is due (Razorpay's partial payment); off = the whole balance only. */
+  payPart: boolean;
   /** Loyalty points: points for every ₹100 of a bill, what one point is worth (paise) when used, and the fewest that can be used. */
   points: MsPoints;
   /** Combo offers: these items bought together get this much off, by themselves on the bill. */
@@ -87,7 +91,8 @@ export const BILL_STYLES: { key: BillStyle; en: string; hi: string; noteEn: stri
   { key: "modern", en: "Modern", hi: "Modern", noteEn: "A dark band on top with your shop name, clean rows.", noteHi: "ऊपर गहरी पट्टी में दुकान का नाम, साफ़ लाइनें।" },
   { key: "letter", en: "Letterhead", hi: "Letterhead", noteEn: "Shop name big in the middle, like a printed letterhead.", noteHi: "दुकान का नाम बीच में बड़ा, छपे letterhead जैसा।" },
 ];
-export type MsPoints = { on: boolean; per100: number; worth: number; min: number };
+/** `auto`: at billing, a customer's usable points are put on the bill by themselves (the counter can still change the number). */
+export type MsPoints = { on: boolean; per100: number; worth: number; min: number; auto: boolean };
 export type MsCombo = { id: string; name: string; items: string[]; off: number };
 export type MsStore = { id: string; name: string; address: string; phone: string };
 /** A staff login's rights, its branch, its commission (basis points of its sale, and of the repair charge on jobs it repaired) and its monthly sale target (paise). */
@@ -196,7 +201,7 @@ export const DEFAULT_MS_SETUP: MsSetup = {
   shopName: "", address: "", phone: "", logo: "", showLogo: true, creditLimit: 0, gstOn: false, gstin: "", stateCode: "", billPrefix: "MB", estimatePrefix: "ME", paper: "80", billStyle: "classic",
   counterDiscountBp: 500, terms: "No return on accessories once opened. Warranty as per the brand.", upi: "",
   jobPrefix: "MJ", repairWarrantyDays: 30, repairTerms: "Data is the customer's responsibility — please take a backup. Collect the phone within 30 days of the ready message. Warranty is on the part changed only, not on water or physical damage.",
-  remindDays: 0, points: { on: false, per100: 1, worth: 100, min: 50 }, combos: [], stores: [],
+  remindDays: 0, collectHour: 0, payPart: false, points: { on: false, per100: 1, worth: 100, min: 50, auto: false }, combos: [], stores: [],
   staff: {},
 };
 
@@ -250,7 +255,8 @@ export function cleanMsSetup(v: unknown): MsSetup {
     jobPrefix: String(s.jobPrefix ?? "").replace(/[^A-Za-z0-9/-]/g, "").slice(0, 8) || "MJ",
     repairWarrantyDays: int(s.repairWarrantyDays, 0, 730, 30), repairTerms: String(s.repairTerms ?? DEFAULT_MS_SETUP.repairTerms).slice(0, 500),
     remindDays: int(s.remindDays, 0, 60, 0),
-    points: { on: pt.on === true, per100: int(pt.per100, 1, 100, 1), worth: int(pt.worth, 1, 10000, 100), min: int(pt.min, 0, 100000, 50) },
+    collectHour: (() => { const h = int(s.collectHour, 0, 22, 0); return h >= 6 ? h : 0; })(), payPart: s.payPart === true,
+    points: { on: pt.on === true, per100: int(pt.per100, 1, 100, 1), worth: int(pt.worth, 1, 10000, 100), min: int(pt.min, 0, 100000, 50), auto: pt.auto === true },
     combos, stores, staff,
   };
 }
@@ -612,6 +618,13 @@ export function pointsBalance(bills: Pick<BillRow, "kind" | "status" | "total_pa
     else if (b.kind === "return") earned -= pointsEarned(b.total_paise, p);
   }
   return { earned: Math.max(0, earned), used, balance: Math.max(0, earned - used) };
+}
+/** The points put on a bill by themselves when `points.auto` is on: as many as the customer has, never more than the bill (after what
+ *  is already on it) is worth, and none when they are fewer than `min`. 0 = nothing goes on by itself. */
+export function autoPoints(balance: number, roomPaise: number, p: MsPoints): number {
+  if (!p.on || !p.auto || p.worth <= 0) return 0;
+  const n = Math.min(Math.max(0, Math.floor(balance)), Math.floor(Math.max(0, roomPaise) / p.worth));
+  return n >= Math.max(1, p.min) ? n : 0;
 }
 
 /* ---------------- combo offers ---------------- */

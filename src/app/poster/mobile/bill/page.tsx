@@ -15,7 +15,7 @@ import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf, type Payment } from "@/lib/jewellery";
-import { buyerState, holdBill, overLimit, readHeld, stateAfterGstin, type HeldBill, billTotals, cleanCode, comboOff, expiryWord, fefoOrder, itemMatches, itemTitle, storeName, validUpi, type BatchRow, type BillLine, type BillRow, type ItemRow, type MsSetup, type UnitRow } from "@/lib/mobile";
+import { buyerState, holdBill, overLimit, readHeld, stateAfterGstin, type HeldBill, billTotals, cleanCode, comboOff, expiryWord, fefoOrder, itemMatches, itemTitle, storeName, validUpi, type BatchRow, type BillLine, type BillRow, type ItemRow, type MsSetup, type UnitRow, autoPoints } from "@/lib/mobile";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
@@ -30,7 +30,7 @@ import { ShortcutsHint, useBillShortcuts } from "@/components/pc/shortcuts";
 
 type Item = ItemRow & { stock: number };
 type Loaded = { items: Item[]; setup: MsSetup; access: MsAccess; store?: string | null; error?: string };
-type Cust = { name: string; bills: number; due: { count: number; paise: number }; points: { balance: number; worth: number; min: number } | null };
+type Cust = { name: string; bills: number; due: { count: number; paise: number }; points: { balance: number; worth: number; min: number; auto?: boolean } | null };
 const STORE_KEY = "shubhora.ms-store";
 const keptStore = () => { try { return localStorage.getItem(STORE_KEY) ?? ""; } catch { return ""; } };
 type CL = { key: string; itemId: string; name: string; qty: number; price: string; disc: string; imei: string; serial: boolean; gstBp: number; stock: number | null; batch?: boolean; batchId?: string };
@@ -80,6 +80,8 @@ function NewBill() {
   const [store, setStore] = useState<string>(() => (typeof window === "undefined" ? "" : keptStore()));
   const [known, setKnown] = useState<Cust | null>(null);
   const [usePts, setUsePts] = useState("");
+  // Settings → points → "put them on the bill by themselves": the number is filled in until the counter types one (lib/mobile.ts autoPoints).
+  const [ptsAuto, setPtsAuto] = useState(true);
   const clientId = useRef(newClientId());
   const box = useRef<HTMLInputElement>(null);
   // The batches of the tracked items in the cart, loaded once per item (null = loading). "" on a line = auto, FEFO.
@@ -108,7 +110,7 @@ function NewBill() {
   // The customer, once 10 digits are typed: name from the last bill, old udhaar, and points.
   const ten = cust.phone.replace(/\D/g, "").slice(-10);
   useEffect(() => {
-    setKnown(null); setUsePts("");
+    setKnown(null); setUsePts(""); setPtsAuto(true);
     if (ten.length !== 10 || kind !== "sale") return;
     let on = true;
     const t = setTimeout(async () => {
@@ -131,6 +133,8 @@ function NewBill() {
   // Combo offers are worked out the same way the server does, so the screen shows the real total.
   const combo = useMemo(() => comboOff(cart.map(lineOf), setup?.combos ?? []), [cart, setup]);
   const totals = useMemo(() => billTotals({ lines: cart.map(lineOf), payments: [], discountPaise: paiseOf(disc) + combo.off, customerState: toState }, { gstOn: !!setup?.gstOn, stateCode: setup?.stateCode ?? "" }), [cart, disc, setup, combo, toState]);
+  const autoPts = known?.points?.auto && ptsAuto && kind === "sale" ? autoPoints(known.points.balance, totals.total, { on: true, auto: true, per100: 1, worth: known.points.worth, min: known.points.min }) : -1;
+  useEffect(() => { if (autoPts >= 0) setUsePts(autoPts ? String(autoPts) : ""); }, [autoPts]);
   const pts = known?.points && kind === "sale" ? Math.max(0, Math.min(known.points.balance, Math.round(Number(usePts) || 0))) : 0;
   const ptsPaise = known?.points ? pts * known.points.worth : 0;
 
@@ -192,6 +196,8 @@ function NewBill() {
     try {
       const r = await api<{ bill?: BillRow; sent?: { sent?: boolean; error?: string } | null; error?: string }>("/api/mobile/bills", { method: "POST", json: body });
       setBusy("");
+      // The server is down (5xx, no bill): the same as no network — the bill waits on the phone and goes up with the same client_id.
+      if (r.status >= 500 && !r.data?.bill) throw new Error("server down");
       if (!r.ok || !r.data.bill) { setNote(r.data?.error || T("Could not save.", "Save नहीं हुआ।")); return; }
       router.push(`/poster/mobile/bill/${r.data.bill.id}${asQ ? `${asQ}&` : "?"}new=${send ? (r.data.sent?.sent ? "sent" : "notsent") : "1"}`);
     } catch {
@@ -346,8 +352,8 @@ function NewBill() {
                 {known.due.paise > 0 && <p className="font-semibold text-danger">{T(`Old udhaar: ${inr(known.due.paise)} on ${known.due.count} bill(s)`, `पुराना उधार: ${inr(known.due.paise)} (${known.due.count} बिल)`)}</p>}
                 {known.points && kind === "sale" && <div className="flex flex-wrap items-center gap-2"><span>⭐ {T("Points", "Points")}: <b>{known.points.balance}</b> <span className="text-muted">({T("worth", "क़ीमत")} {inr(known.points.balance * known.points.worth)})</span></span>
                   {known.points.balance >= known.points.min && known.points.balance > 0 ? <>
-                    <input className="w-20 rounded-lg border border-border bg-surface px-2 py-1 text-sm" inputMode="numeric" value={usePts} onChange={(e) => setUsePts(e.target.value)} placeholder="0" />
-                    <button type="button" onClick={() => setUsePts(String(Math.min(known.points!.balance, Math.floor(totals.total / known.points!.worth))))} className="text-xs font-semibold text-brand-ink">{T("Use all", "सारे लगाएँ")}</button>
+                    <input className="w-20 rounded-lg border border-border bg-surface px-2 py-1 text-sm" inputMode="numeric" value={usePts} onChange={(e) => { setPtsAuto(false); setUsePts(e.target.value); }} placeholder="0" />
+                    <button type="button" onClick={() => { setPtsAuto(false); setUsePts(String(Math.min(known.points!.balance, Math.floor(totals.total / known.points!.worth)))); }} className="text-xs font-semibold text-brand-ink">{T("Use all", "सारे लगाएँ")}</button>
                     {pts > 0 && <span className="font-semibold text-good">− {inr(ptsPaise)}</span>}</>
                     : <span className="text-[12px] text-muted">{T(`Can be used from ${known.points.min} points.`, `${known.points.min} points होने पर इस्तेमाल होंगे।`)}</span>}</div>}
               </div>

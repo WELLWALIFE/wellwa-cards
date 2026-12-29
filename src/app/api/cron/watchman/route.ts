@@ -29,7 +29,7 @@ const JOBS: Record<string, JobPlan> = {
   // cron routes (src/app/api/cron)
   "ai-manager": { every: 15 }, "booking-reminders": { every: 15 }, "crm-followup": { every: 15 }, "lead-pull": { every: 15 }, "domains": { every: 10 },
   "reminders": { every: 1, needsOk: true },   // built separately: no alarm until it has answered well once
-  "site-live": { every: 60 }, "site-preview": { every: 60 }, "indexnow": { every: 60 }, "ads-sync-hourly": { every: 60 },
+  "site-live": { every: 60 }, "site-preview": { every: 60 }, "indexnow": { every: 60 }, "ads-sync-hourly": { every: 60 }, "udhaar": { every: 60 },
   "ads-sync-daily": { every: DAY }, "crm-daily-morning": { every: DAY }, "crm-daily-evening": { every: DAY }, "crm-daily-speed": { every: 10 }, "card-renewals": { every: DAY },
   "advanced-expiry": { every: DAY }, "mobile-remind": { every: DAY, run: 60 }, "festival-wishes": { every: DAY, run: 120 }, "trial-reminders": { every: DAY },
   "daily-summary": { every: DAY }, "site-alerts": { every: DAY, run: 60 }, "google-rating": { every: DAY, run: 60 },

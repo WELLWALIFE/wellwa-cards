@@ -1,6 +1,7 @@
 "use client";
-// Barcode labels for the shelf: pick items and how many stickers of each; an item with no barcode gets one of ours. 50×25 mm
-// stickers (label printer) or the same on an A4 sticker sheet. Only the labels go to paper.
+// Barcode labels for the shelf: pick items and how many stickers of each; an item with no barcode gets one of ours. The sticker sizes a
+// shop has (lib/label-sheet.ts): a 2-inch roll printer's 50×25 / 38×25 / 50×30, or A4 sticker sheets of 65 / 40 / 24 with a start position
+// for a part-used sheet; price, MRP, code and shop name on or off. The choice is remembered on this phone. Only the labels go to paper.
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -15,6 +16,7 @@ import { itemMatches, itemTitle, type ItemRow, type MsSetup } from "@/lib/mobile
 import { Barcode } from "@/components/jewellery/barcode";
 import { MsHelp } from "@/components/mobile/page-help";
 import { FieldTip } from "@/components/field-tip";
+import { LABEL_CHOICE_KEY, LABEL_SIZES, cleanLabelChoice, labelFit, labelPlan, labelSize, sheetCss, type LabelChoice } from "@/lib/label-sheet";
 
 type Item = ItemRow & { stock: number };
 type Row = { id: string; n: string };
@@ -33,6 +35,10 @@ export default function LabelsPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [choice, setChoice] = useState<LabelChoice>(() => cleanLabelChoice(null));
+  useEffect(() => { try { setChoice(cleanLabelChoice(JSON.parse(localStorage.getItem(LABEL_CHOICE_KEY) || "null"))); } catch { /* the default */ } }, []);
+  const pick = (c: Partial<LabelChoice>) => setChoice((x) => { const n = cleanLabelChoice({ ...x, ...c, fields: { ...x.fields, ...(c.fields ?? {}) } }); try { localStorage.setItem(LABEL_CHOICE_KEY, JSON.stringify(n)); } catch { /* not kept */ } return n; });
+  const size = labelSize(choice.size), fit = labelFit(size, choice.fields);
 
   const load = useCallback(async () => {
     try {
@@ -46,7 +52,8 @@ export default function LabelsPage() {
   const found = useMemo(() => (items && q.trim() ? items.filter((i) => !i.serial && i.kind !== "service" && itemMatches(i, q)).slice(0, 15) : []), [items, q]);
   const picked = rows.map((r) => ({ r, it: items?.find((i) => i.id === r.id) })).filter((x): x is { r: Row; it: Item } => !!x.it);
   const missing = picked.filter((x) => !x.it.barcode);
-  const labels = picked.flatMap((x) => (x.it.barcode ? Array.from({ length: Math.max(0, Math.min(200, Math.round(Number(x.r.n)) || 0)) }, () => x.it) : []));
+  const labels = labelPlan(picked.filter((x) => x.it.barcode).map((x) => ({ it: x.it, n: Math.min(200, Math.round(Number(x.r.n)) || 0) })), size, choice.skip);
+  const count = labels.filter(Boolean).length;
 
   async function giveCodes() {
     setBusy(true); setNote("");
@@ -62,7 +69,7 @@ export default function LabelsPage() {
   const small = "rounded-lg border border-border bg-surface px-2 py-1.5 text-sm";
   return (
     <div className="space-y-3">
-      <style>{`@media print { body * { visibility: hidden !important; } .ms-labels, .ms-labels * { visibility: visible !important; } .ms-labels { position: absolute; left: 0; top: 0; } @page { margin: 4mm; } }`}</style>
+      <style>{`@media print { body * { visibility: hidden !important; } .ms-labels, .ms-labels * { visibility: visible !important; } .ms-labels { position: absolute; left: 0; top: 0; } ${sheetCss(size)} }`}</style>
       <div className="space-y-3 print:hidden">
         <Link href={`/poster/mobile/items${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {T("Items & stock", "Items और स्टॉक")}</Link>
         <h1 className="text-lg font-bold">{T("Barcode labels", "Barcode label")}</h1>
@@ -81,15 +88,27 @@ export default function LabelsPage() {
         ))}
         {missing.length > 0 && <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{T(`${missing.length} item(s) have no barcode.`, `${missing.length} item का barcode नहीं है।`)} <button type="button" disabled={busy} onClick={() => void giveCodes()} className="ml-1 rounded-lg border border-amber-400 bg-white px-2 py-1 text-xs font-semibold">{busy ? "…" : T("Give them a barcode", "इन्हें barcode दें")}</button></div>}
         {note && <p className="text-sm font-semibold text-danger">{note}</p>}
-        {labels.length > 0 && <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-bold text-white"><Printer className="h-4 w-4" /> {T(`Print ${labels.length} labels`, `${labels.length} label print करें`)}</button>}
+        {picked.length > 0 && (
+          <div className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
+            <label className="block text-[12px] font-semibold text-muted">{T("Sticker size", "Sticker का size")}<select className={`${small} mt-1 w-full`} value={choice.size} onChange={(e) => pick({ size: e.target.value })}>{LABEL_SIZES.map((z) => <option key={z.key} value={z.key}>{hi ? z.hi : z.en}</option>)}</select></label>
+            {!size.roll && <label className="block text-[12px] font-semibold text-muted">{T("Start from sticker no.", "किस sticker से शुरू करें")}<FieldTip lang={lang} en="A part-used sheet: how many stickers are already gone from it (counted left to right, top to bottom)." hi="आधी इस्तेमाल हुई sheet: उसके कितने sticker पहले ही निकल चुके हैं (बाएँ से दाएँ, ऊपर से नीचे गिनकर)।" /><input className={`${small} mt-1 w-24 text-center`} inputMode="numeric" value={choice.skip ? choice.skip + 1 : 1} onChange={(e) => pick({ skip: (Math.round(Number(e.target.value)) || 1) - 1 })} /></label>}
+            <div className="flex flex-wrap gap-3 text-[13px]">
+              {([["price", T("Price", "दाम")], ["mrp", "MRP"], ["code", T("Code under the bars", "bars के नीचे code")], ["shop", T("Shop name", "दुकान का नाम")]] as const).map(([k, l]) => <label key={k} className="inline-flex items-center gap-1.5"><input type="checkbox" checked={choice.fields[k]} onChange={(e) => pick({ fields: { ...choice.fields, [k]: e.target.checked } })} /> {l}</label>)}
+            </div>
+            <p className="text-[12px] text-muted">{size.roll ? T("One sticker per page: set the printer's paper to this size.", "हर page पर एक sticker: printer का paper इसी size पर रखें।") : T("Print on A4, scale 100% (no \"fit to page\"), margins none.", "A4 पर print करें, scale 100% (\"fit to page\" नहीं), margin none।")}</p>
+          </div>
+        )}
+        {count > 0 && <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-bold text-white"><Printer className="h-4 w-4" /> {T(`Print ${count} labels`, `${count} label print करें`)}</button>}
       </div>
-      <div className="ms-labels flex flex-wrap gap-[2mm]" style={{ background: "#fff" }}>
-        {labels.map((it, i) => (
-          <div key={i} className="flex flex-col items-center justify-between overflow-hidden border border-dashed border-neutral-300 bg-white text-black print:border-0" style={{ width: "50mm", height: "25mm", padding: "1.2mm", fontFamily: "Arial, sans-serif", breakInside: "avoid" }}>
-            <p className="w-full truncate text-center font-bold" style={{ fontSize: "7.5pt", lineHeight: 1.1 }}>{itemTitle(it)}</p>
-            <Barcode value={it.barcode} height={30} className="h-[9mm] w-[44mm]" />
-            <p className="flex w-full items-baseline justify-between" style={{ fontSize: "7pt", lineHeight: 1 }}><span className="font-mono">{it.barcode}</span><span className="font-bold" style={{ fontSize: "10pt" }}>{inr(it.price_paise)}</span></p>
-            {setup?.shopName ? <p className="w-full truncate text-center" style={{ fontSize: "5.5pt", lineHeight: 1 }}>{setup.shopName}</p> : null}
+      <div className="ms-labels flex flex-wrap gap-[2mm] print:gap-0" style={{ background: "#fff" }}>
+        {labels.map((it, i) => it === null ? <div key={i} className="ms-label" aria-hidden="true" /> : (
+          <div key={i} className="ms-label flex flex-col items-center justify-between overflow-hidden border border-dashed border-neutral-300 bg-white text-black print:border-0" style={{ width: `${size.w}mm`, height: `${size.h}mm`, padding: "1.2mm", fontFamily: "Arial, sans-serif", breakInside: "avoid" }}>
+            <p className="w-full truncate text-center font-bold" style={{ fontSize: `${fit.title}pt`, lineHeight: 1.1 }}>{itemTitle(it)}</p>
+            <Barcode value={it.barcode} height={30} className="w-[88%]" style={{ height: `${fit.bar}mm` }} />
+            {(choice.fields.code || choice.fields.price || choice.fields.mrp) && <p className="flex w-full items-baseline justify-between gap-1" style={{ fontSize: `${fit.small}pt`, lineHeight: 1 }}>
+              <span className="font-mono">{choice.fields.code ? it.barcode : ""}</span>
+              <span className="whitespace-nowrap">{choice.fields.mrp && it.mrp_paise > 0 && <span className={choice.fields.price && it.price_paise < it.mrp_paise ? "mr-1 line-through" : "mr-1"}>MRP {inr(it.mrp_paise)}</span>}{choice.fields.price && <span className="font-bold" style={{ fontSize: `${fit.price}pt` }}>{inr(it.price_paise)}</span>}</span></p>}
+            {fit.shopRoom && setup?.shopName ? <p className="w-full truncate text-center" style={{ fontSize: "5.5pt", lineHeight: 1 }}>{setup.shopName}</p> : null}
           </div>
         ))}
       </div>

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CalendarCheck, Check, LoaderCircle, X } from "lucide-react";
 import { bookKnown, hourLabel, type BookOwnerFacts } from "@/lib/booking-slots";
+import { googleCalendarUrl, icsDataUrl } from "@/lib/booking-calendar";
 import { bookFallback, canBookFrom } from "@/lib/book-action";
 
 // `wa` / `phone`: the card's links ({ value }); `card`: the card itself (its owner's "no bookings" / "on leave" words, read only
@@ -35,7 +36,8 @@ export function BookTime({ username, x, service, label, className, icon = true, 
   const [trap, setTrap] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [done, setDone] = useState<{ when: string; waText: string } | null>(null);
+  const [done, setDone] = useState<{ when: string; waText: string; startIso?: string; waiting?: boolean } | null>(null);
+  const [taken, setTaken] = useState<{ day: string; hour: number } | null>(null);   // the time somebody just took: the customer may wait for it
   const [asking, setAsking] = useState(false);
   const [shut, setShut] = useState(false);   // no booking, no WhatsApp, no phone: the sheet says so plainly
   const loaded = useRef("");                  // the day whose hours the tap already brought
@@ -80,26 +82,38 @@ export function BookTime({ username, x, service, label, className, icon = true, 
     x.track("book-shut"); setShut(true); setOpen(true);
   }
 
+  /** The time is taken: the customer waits for it. The owner is told when it frees up; nobody is messaged by itself. */
+  async function wait() {
+    if (!taken) return;
+    setErr(""); setBusy(true);
+    const r = await fetch(`/api/book/${encodeURIComponent(username)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, phone, day: taken.day, hour: taken.hour, service, website: trap, wait: true }) }).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) as { ok?: boolean; when?: string; waText?: string } : {};
+    setBusy(false);
+    if (r?.ok && d.ok) { setDone({ when: d.when ?? "", waText: d.waText ?? "", waiting: true }); setTaken(null); x.track("book-wait"); return; }
+    setErr(x.ui("Could not put you on the list — please message us on WhatsApp.", "लिस्ट में नहीं जोड़ पाए — कृपया WhatsApp पर लिखें।"));
+  }
   async function book() {
     setErr("");
     if (!name.trim() || !/^[6-9]\d{9}$/.test(phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, ""))) { setErr(x.ui("Please write your name and a 10-digit mobile number.", "कृपया नाम और 10 अंकों का मोबाइल नंबर लिखें।")); return; }
     setBusy(true);
     const r = await fetch(`/api/book/${encodeURIComponent(username)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, phone, day, hour, service, website: trap, lang: (() => { try { return localStorage.getItem("ne-card-lang") ?? ""; } catch { return ""; } })() }) }).catch(() => null);
-    const d = r ? await r.json().catch(() => ({})) as { ok?: boolean; error?: string; when?: string; waText?: string } : {};
+    const d = r ? await r.json().catch(() => ({})) as { ok?: boolean; error?: string; when?: string; waText?: string; startIso?: string } : {};
     setBusy(false);
-    if (r?.ok && d.ok) { setDone({ when: d.when ?? "", waText: d.waText ?? "" }); x.track("book-done"); return; }
-    if (d.error === "slot_taken") { setErr(x.ui("Someone just took that time — please pick another.", "यह समय अभी किसी ने ले लिया — कृपया दूसरा चुनें।")); setHour(-1); setDay((v) => v); setFree(null); fetch(`/api/book/${encodeURIComponent(username)}?day=${day}`).then((q) => q.json()).then((q: { free?: number[] }) => setFree(q.free ?? [])).catch(() => setFree([])); return; }
+    if (r?.ok && d.ok) { setDone({ when: d.when ?? "", waText: d.waText ?? "", startIso: d.startIso }); x.track("book-done"); return; }
+    if (d.error === "slot_taken") { setErr(x.ui("Someone just took that time — please pick another, or wait for it: we tell you if it frees up.", "यह समय अभी किसी ने ले लिया — दूसरा चुनें, या इसी का इंतज़ार करें: खाली हो तो हम बताएँगे।")); setTaken({ day, hour }); setHour(-1); setDay((v) => v); setFree(null); fetch(`/api/book/${encodeURIComponent(username)}?day=${day}`).then((q) => q.json()).then((q: { free?: number[] }) => setFree(q.free ?? [])).catch(() => setFree([])); return; }
     setErr(x.ui("Could not book — please try again, or message us on WhatsApp.", "बुक नहीं हो पाया — दोबारा कोशिश करें, या WhatsApp पर लिखें।"));
   }
 
   const sheet = open && (
     <div className="bk-wrap" onClick={() => setOpen(false)} role="dialog" aria-modal="true" aria-label={label}>
       <div className="bk-sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="bk-head"><b>{done ? x.ui("Booked ✓", "बुक हो गया ✓") : label}</b><button type="button" onClick={() => setOpen(false)} aria-label={x.ui("Close", "बंद करें")}><X size={18} /></button></div>
+        <div className="bk-head"><b>{done ? (done.waiting ? x.ui("On the waiting list ✓", "इंतज़ार की लिस्ट में ✓") : x.ui("Booked ✓", "बुक हो गया ✓")) : label}</b><button type="button" onClick={() => setOpen(false)} aria-label={x.ui("Close", "बंद करें")}><X size={18} /></button></div>
         {done ? (
           <div className="bk-done">
             <p className="bk-ok"><Check size={18} /> {service ? `${service} · ` : ""}{done.when}</p>
-            <p>{x.ui("We have your booking. Send it on WhatsApp too, so we can confirm it with you there:", "आपकी बुकिंग मिल गई। इसे WhatsApp पर भी भेज दीजिए, ताकि हम वहीं पक्का कर सकें:")}</p>
+            <p>{done.waiting ? x.ui("That time is taken. If it frees up, we will tell you. Send this on WhatsApp too, so we have your number there:", "वह समय भरा है। खाली हुआ तो हम बताएँगे। इसे WhatsApp पर भी भेज दीजिए, ताकि आपका नंबर वहाँ हो:") : x.ui("We have your booking. Send it on WhatsApp too, so we can confirm it with you there:", "आपकी बुकिंग मिल गई। इसे WhatsApp पर भी भेज दीजिए, ताकि हम वहीं पक्का कर सकें:")}</p>
+            {!done.waiting && done.startIso && (() => { const ev = { title: `${service || x.ui("Booking", "बुकिंग")} · ${x.hi ? "बुकिंग" : "booking"}`, startIso: done.startIso, minutes: 60, details: x.ui(`Booked on the website. Name: ${name}.`, `Website से बुक किया। नाम: ${name}।`) }; return (
+              <p className="bk-cal"><a href={googleCalendarUrl(ev)} target="_blank" rel="noreferrer" onClick={() => x.track("book-cal")}>📅 {x.ui("Add to Google Calendar", "Google Calendar में जोड़ें")}</a> · <a href={icsDataUrl(ev, `bk-${done.startIso}`)} download="booking.ics" onClick={() => x.track("book-ics")}>{x.ui("iPhone / Outlook (.ics)", "iPhone / Outlook (.ics)")}</a></p>); })()}
             {!!x.wa && <a className="bk-btn bk-wa" href={x.waHref(done.waText)} target="_blank" rel="noreferrer" onClick={() => x.track("book-wa")}>{x.ui("Confirm on WhatsApp", "WhatsApp पर पक्का करें")}</a>}
             <button type="button" className="bk-btn bk-light" onClick={() => setOpen(false)}>{x.ui("Close", "बंद करें")}</button>
           </div>
@@ -127,6 +141,7 @@ export function BookTime({ username, x, service, label, className, icon = true, 
               </div>
             )}
             {err && <p className="bk-err">{err}</p>}
+            {taken && hour < 0 && <button type="button" className="bk-btn bk-light" disabled={busy} onClick={() => void wait()}>⏳ {x.ui(`Wait for ${hourLabel(taken.hour, x.hi)} — tell me if it frees up`, `${hourLabel(taken.hour, x.hi)} का इंतज़ार करूँगा — खाली हो तो बताएँ`)}</button>}
             {!!x.wa && <a className="bk-alt" href={x.waHref()} target="_blank" rel="noreferrer">{x.ui("Rather talk on WhatsApp?", "WhatsApp पर बात करना चाहें?")}</a>}
           </>
         )}
@@ -176,6 +191,7 @@ export const BOOK_CSS = `
 .bk-light{background:#f1f3f8;color:#111}
 .bk-done{display:flex;flex-direction:column;gap:10px}
 .bk-done p{margin:0}
+.bk-cal{font-size:13px}.bk-cal a{color:inherit;text-decoration:underline}
 .bk-ok{display:flex;align-items:center;gap:8px;font-weight:700;color:#127a3e}
 .bk-none,.bk-err{margin:6px 0 0;font-size:13px;color:#b42318}
 .bk-none{color:#666}

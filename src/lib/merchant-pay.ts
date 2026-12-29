@@ -147,8 +147,10 @@ export async function createBillLink(bill: BillRow, shop: string, back: string):
   if (keys === "silent") return { ok: false, error: "Could not open the payment page. Please try again, or pay by UPI." };
   if (!keys) return { ok: false, error: "Online payment is not set up for this shop." };
   const phone = bill.customer_phone.replace(/\D/g, "").slice(-10);
+  // Settings → Online payment → "a part may be paid": the customer chooses an amount on Razorpay's page (₹1 and up); else the whole balance.
+  const part = (await msSetup(bill.owner_id).catch(() => null))?.payPart === true;
   const page = {
-    amount: bill.balance_paise, currency: "INR", accept_partial: false,
+    amount: bill.balance_paise, currency: "INR", accept_partial: part, ...(part ? { first_min_partial_amount: 100 } : {}),
     description: `${bill.code} — ${shop}`.slice(0, 250),
     reference_id: `${bill.code.replace(/[^A-Za-z0-9-]/g, "-").slice(0, 24)}-${crypto.randomBytes(4).toString("hex")}`,
     notify: { sms: false, email: false }, reminder_enable: false,
@@ -170,23 +172,28 @@ export async function settleBillLink(billId: string, token: string, linkId: stri
   const bill = (await restAsService<BillRow[]>(`ms_bills?id=eq.${billId}&token=eq.${token}&select=${BILL_COLS}&limit=1`)).data?.[0];
   if (!bill) return false;
   const mark = `Razorpay ${linkId}`;
-  if ((bill.payments ?? []).some((p) => p.ref.startsWith(mark))) return true;
-  const keys = await merchantKeys(bill.owner_id); if (!keys) return false;
+  // What this link has already written on the bill (a part payment earlier on the same page): only what is new is added.
+  const written = (bill.payments ?? []).filter((p) => p.ref.startsWith(mark)).reduce((a, p) => a + p.paise, 0);
+  const keys = await merchantKeys(bill.owner_id); if (!keys) return written > 0;
   const link = (await rzp<Link>(keys, `/payment_links/${linkId}`)).data;
-  if (!link || link.status !== "paid" || link.notes?.bill_id !== bill.id || !(link.amount_paid > 0)) return false;
-  const payId = (link.payments ?? []).find((p) => p.status === "captured")?.payment_id ?? link.payments?.[0]?.payment_id ?? "";
+  if (!link || link.notes?.bill_id !== bill.id || !(link.amount_paid > 0)) return written > 0;
+  // "paid" is the whole; "partially_paid" a part the customer chose (Settings → Online payment → a part may be paid).
+  if (link.status !== "paid" && link.status !== "partially_paid") return written > 0;
+  if (link.amount_paid <= written) return true;
+  const payId = (link.payments ?? []).filter((p) => p.status === "captured").pop()?.payment_id ?? link.payments?.[0]?.payment_id ?? "";
   // The state only parts the tax into its kinds and changes no sum: money that has come in is written down without it too.
   const stateCode = (await msSetup(bill.owner_id).catch(() => null))?.stateCode ?? "";
   // Never more than is due: the counter may have taken part of it in cash meanwhile (the rest then shows in Razorpay as extra).
-  const paise = Math.min(link.amount_paid, Math.max(0, bill.balance_paise));
+  const paise = Math.min(link.amount_paid - written, Math.max(0, bill.balance_paise));
   if (paise > 0 && bill.status === "open") {
     const next = { ...bill, payments: [...(bill.payments ?? []), { mode: "other" as const, paise, ref: `${mark}${payId ? ` ${payId}` : ""}`.slice(0, 80), at: new Date().toISOString() }] } as BillRow;
     const r = await restAsService(`ms_bills?id=eq.${bill.id}&owner_id=eq.${bill.owner_id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ payments: next.payments, ...withTotals(next, bill.gst_on, stateCode), updated_at: new Date().toISOString() }) });
     if (!r.ok) return false;
   }
-  // Written once and told once (lib/payment-note.ts): the push to the owner's phones, the row the open app speaks.
-  const payAt = (link.payments ?? []).find((p) => p.status === "captured")?.created_at;
-  await notePayment({ ownerId: bill.owner_id, source: "bill_online", paise: link.amount_paid, payer: bill.customer_name || bill.customer_phone, ref: `rzp:${linkId}`, mode: "razorpay", href: `/poster/mobile/bill/${bill.id}`,
-    at: payAt ? new Date(payAt * 1000).toISOString() : undefined, note: `${bill.code}${paise < link.amount_paid ? " · The bill was already settled in part, so check the extra in Razorpay." : ""}` });
+  // Written once and told once (lib/payment-note.ts): the push to the owner's phones, the row the open app speaks. A part payment
+  // on the same link is a new row (the ref carries the sum paid so far), so the second part is spoken too.
+  const payAt = (link.payments ?? []).find((p) => p.status === "captured")?.created_at, newPaise = link.amount_paid - written, left = Math.max(0, bill.balance_paise - paise);
+  await notePayment({ ownerId: bill.owner_id, source: "bill_online", paise: newPaise, payer: bill.customer_name || bill.customer_phone, ref: written > 0 ? `rzp:${linkId}:${link.amount_paid}` : `rzp:${linkId}`, mode: "razorpay", href: `/poster/mobile/bill/${bill.id}`,
+    at: payAt ? new Date(payAt * 1000).toISOString() : undefined, note: `${bill.code}${left > 0 ? ` · a part; ₹${Math.round(left / 100).toLocaleString("en-IN")} still due` : ""}${paise < newPaise ? " · The bill was already settled in part, so check the extra in Razorpay." : ""}` });
   return true;
 }

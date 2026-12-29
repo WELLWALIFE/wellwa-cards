@@ -5,7 +5,7 @@
 //   PUT { rules: { id, rules } } → the coupon codes and delivery charges of that website's cart (lib/cart-rules.ts; GET gives `rules` by id)
 //   DELETE                      → forgets them; the cart's switch goes off with them
 import { NextResponse } from "next/server";
-import { msCtx, msDenied } from "@/lib/mobile-server";
+import { msCtx, msDenied, msSetup, saveMsSetup } from "@/lib/mobile-server";
 import { merchantPayState, removeMerchantKeys, saveMerchantKeys } from "@/lib/merchant-pay";
 import { cartRulesOf, cartSites, closeOpenOrders, setCartPay, setCartRules } from "@/lib/shop-pay-server";
 import { rateLimited } from "@/lib/api-security";
@@ -15,7 +15,8 @@ import { NOT_READ } from "@/lib/shop-settings";
 async function answer(ownerId: string, more: { ok?: true } = {}) {
   const s = await merchantPayState(ownerId).catch(() => null);
   if (!s) return NextResponse.json({ error: NOT_READ }, { status: 503 });
-  return NextResponse.json({ ...more, ...s, owner: true, carts: s.connected ? await cartSites(ownerId).catch(() => null) : null, rules: await cartRulesOf(ownerId).catch(() => null) });
+  const part = (await msSetup(ownerId).catch(() => null))?.payPart === true;
+  return NextResponse.json({ ...more, ...s, owner: true, part, carts: s.connected ? await cartSites(ownerId).catch(() => null) : null, rules: await cartRulesOf(ownerId).catch(() => null) });
 }
 
 export async function GET(request: Request) {
@@ -26,11 +27,17 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const b = (await request.json().catch(() => null)) as { as?: string; keyId?: unknown; keySecret?: unknown; cart?: { id?: unknown; on?: unknown }; rules?: { id?: unknown; rules?: unknown } } | null;
+  const b = (await request.json().catch(() => null)) as { as?: string; keyId?: unknown; keySecret?: unknown; cart?: { id?: unknown; on?: unknown }; rules?: { id?: unknown; rules?: unknown }; part?: unknown } | null;
   if (!b) return NextResponse.json({ error: "Bad request." }, { status: 400 });
   const c = await msCtx(request, b.as ?? null);
   if (!c.ok) return c.res;
   if (!c.access.owner) return msDenied("set up online payment");
+  // "A part may be paid": the customer picks an amount on the payment page (lib/merchant-pay.ts createBillLink). Off = the whole balance.
+  if (typeof b.part === "boolean") {
+    const setup = await msSetup(c.scope.ownerId).catch(() => null);
+    if (!setup || !(await saveMsSetup(c.scope.ownerId, { ...setup, payPart: b.part }))) return NextResponse.json({ error: NOT_READ }, { status: 503 });
+    return answer(c.scope.ownerId, { ok: true });
+  }
   if (b.rules) {
     const r = await setCartRules(c.scope.ownerId, String(b.rules.id ?? ""), b.rules.rules);
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });

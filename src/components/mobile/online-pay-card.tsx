@@ -10,7 +10,7 @@ import { api } from "@/lib/poster-client";
 import type { CartSite } from "@/lib/shop-pay-server";
 import { couponsFromText, couponsToText, deliverySay, type CartRules } from "@/lib/cart-rules";
 
-type St = { connected: boolean; keyId: string; test: boolean; owner: boolean; /** null: nothing to switch (no account yet, or not read) */ carts?: CartSite[] | null; /** coupon and delivery rules by website id (migration 0155); null = not switched on yet */ rules?: Record<string, CartRules | null> | null; error?: string };
+type St = { connected: boolean; keyId: string; test: boolean; owner: boolean; /** the customer may pay a part of a bill on its link */ part?: boolean; /** null: nothing to switch (no account yet, or not read) */ carts?: CartSite[] | null; /** coupon and delivery rules by website id (migration 0155); null = not switched on yet */ rules?: Record<string, CartRules | null> | null; error?: string };
 
 export function OnlinePayCard({ hi, asParam }: { hi: boolean; asParam: string }) {
   const T = (en: string, h: string) => (hi ? h : en);
@@ -44,6 +44,14 @@ export function OnlinePayCard({ hi, asParam }: { hi: boolean; asParam: string })
     } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
     setBusy(false);
   }
+  async function setPart(on: boolean) {
+    setBusy(true); setNote(null);
+    try {
+      const r = await api<St>("/api/mobile/online-pay", { method: "PUT", json: { as: asParam || undefined, part: on } });
+      if (r.ok) setSt(r.data); else setNote({ ok: false, t: r.data?.error || T("Could not save.", "Save नहीं हुआ।") });
+    } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
+    setBusy(false);
+  }
   async function setRules(c: CartSite, rules: CartRules) {
     setBusy(true); setNote(null);
     try {
@@ -70,6 +78,7 @@ export function OnlinePayCard({ hi, asParam }: { hi: boolean; asParam: string })
       {st.connected ? (
         <div className="space-y-2">
           <p className="rounded-xl bg-bg px-3 py-2 text-sm">✅ {T("Connected", "जुड़ा है")}: <b className="font-mono">{st.keyId}</b>{st.test && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{T("TEST keys — no real money", "TEST keys — असली पैसा नहीं")}</span>}</p>
+          <label className="flex items-start gap-2 rounded-xl bg-bg px-3 py-2 text-sm"><input type="checkbox" className="mt-1" disabled={busy} checked={st.part === true} onChange={(e) => void setPart(e.target.checked)} /><span>{T("A part may be paid", "थोड़ा-थोड़ा भी भर सकते हैं")} <span className="text-[12px] text-muted">{T("— on the bill link the customer picks an amount (₹1 and up); each part is written on the bill, the rest stays due. Off = the whole balance in one go.", "— बिल के लिंक पर ग्राहक रक़म चुनता है (₹1 से); हर हिस्सा बिल पर लिखता है, बाक़ी उधार रहता है। बंद = पूरा बाक़ी एक बार में।")}</span></span></label>
           {(st.carts ?? []).map((c) => <div key={c.id} className="space-y-2"><CartSwitch c={c} hi={hi} test={st.test} busy={busy} named={st.carts!.length > 1} onSet={(on) => void setCart(c, on)} />{c.cart && st.rules !== undefined && <RulesBox hi={hi} busy={busy} on={st.rules !== null} rules={st.rules?.[c.id] ?? null} onSave={(r) => void setRules(c, r)} />}</div>)}
           <button type="button" disabled={busy} onClick={() => void remove()} className="rounded-xl border border-border px-3 py-2 text-sm font-semibold text-danger disabled:opacity-50">{T("Remove", "हटाएँ")}</button>
         </div>

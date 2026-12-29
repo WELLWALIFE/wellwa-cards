@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 import { restAsUser, userFromRequest } from "@/lib/poster-server";
 import { BOOKING_COLS, istInstant, type Booking, type BookingStatus } from "@/lib/bookings";
 import { askForReview } from "@/lib/customer-send";
+import { tellWaiters } from "@/lib/bookings-server";
 
 const S = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -53,6 +54,8 @@ export async function PATCH(request: Request) {
   if (!r.ok || !r.data?.[0]) return NextResponse.json({ error: "Could not update the booking." }, { status: 400 });
   // Done → thank-you with the Google review link (phase 2: review collector).
   if (patch.status === "done" && !wasDone) void askForReview(me.id, { name: r.data[0].name, phone: r.data[0].phone }, `booking:${r.data[0].id}`);
+  // Cancelled → the owner hears who waited for that time (booking_waits, migration 0153), with a tap-to-WhatsApp line each. Nobody is messaged by itself.
+  if (patch.status === "cancelled") void tellWaiters(me.id, r.data[0]);
   return NextResponse.json({ booking: r.data[0] });
 }
 
@@ -64,3 +67,4 @@ export async function DELETE(request: Request) {
   const r = await restAsUser(me.token, `bookings?id=eq.${id}&owner_id=eq.${me.id}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
   return NextResponse.json({ ok: r.ok });
 }
+

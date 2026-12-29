@@ -20,6 +20,7 @@ import { PayOnline } from "@/components/mobile/pay-online";
 import { AcceptEstimate } from "@/components/mobile/accept-estimate";
 import { langParam } from "@/lib/langs";
 import { translateOne } from "@/lib/text-translate-server";
+import { acceptedLine, type Accepted } from "@/lib/estimate-sign";
 
 export const dynamic = "force-dynamic";
 type P = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; paid?: string; /** The customer's language (src/lib/langs.ts), put in the link by sendBill. */ lang?: string }> };
@@ -64,6 +65,9 @@ export default async function CustomerBill({ params, searchParams }: P) {
   const due = bill.kind === "sale" && bill.status === "open" && bill.balance_paise >= 100;
   // The shop's own Razorpay (Settings → Online payment): only then is there a "Pay online" button.
   const online = due && (await merchantPayState(row.owner_id).catch(() => null))?.connected === true;
+  // An estimate the customer accepted online: who, when, from where (lib/estimate-sign.ts). Read apart from the bill, so a database
+  // without migration 0153 still draws the page.
+  const signed = bill.kind === "estimate" && bill.status === "converted" ? ((await restAsService<{ accepted: Accepted | null }[]>(`ms_bills?id=eq.${row.id}&select=accepted&limit=1`).catch(() => null))?.data?.[0]?.accepted ?? null) : null;
   // The customer's copy reads best as a sheet, whatever roll the shop prints on.
   return (
     <main className="min-h-screen bg-neutral-100 py-6 print:bg-white print:py-0">
@@ -73,6 +77,7 @@ export default async function CustomerBill({ params, searchParams }: P) {
       {bill.kind === "estimate" && bill.status === "open" && (
         <div className="mx-auto mb-3 max-w-[600px] rounded-xl bg-white px-4 py-4 text-center shadow print:hidden"><AcceptEstimate id={bill.id} t={t} amount={inr(bill.total_paise)} /></div>
       )}
+      {signed && <p className="mx-auto mb-3 max-w-[600px] rounded-xl bg-green-50 px-4 py-3 text-center text-sm font-semibold text-green-800">✍️ {acceptedLine(signed)}</p>}
       {online && paid !== "1" && (
         <div className="mx-auto mb-3 max-w-[600px] rounded-xl bg-white px-4 py-4 text-center shadow print:hidden"><PayOnline id={bill.id} t={t} amount={inr(bill.balance_paise)} /></div>
       )}

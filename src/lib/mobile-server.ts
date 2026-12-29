@@ -353,10 +353,10 @@ export async function sendBill(scope: Scope, setup: MsSetup, b: BillRow): Promis
 
 /* ---------------- udhaar reminders ---------------- */
 
-type DueRow = Pick<BillRow, "id" | "token" | "code" | "customer_name" | "customer_phone" | "balance_paise" | "created_at" | "reminded_at" | "store">;
+type DueRow = Pick<BillRow, "id" | "token" | "code" | "customer_name" | "customer_phone" | "balance_paise" | "created_at" | "reminded_at" | "store" | "due_date">;
 /** Open udhaar bills, grouped by customer mobile (oldest bill first). `ids`: only these bills' customers. */
 export async function dueByCustomer(ownerId: string, ids?: string[]): Promise<Map<string, DueRow[]>> {
-  const rows = list(await restAsService<DueRow[]>(`ms_bills?owner_id=eq.${ownerId}&kind=eq.sale&status=eq.open&balance_paise=gt.0&customer_phone=neq.&select=id,token,code,customer_name,customer_phone,balance_paise,created_at,reminded_at,store&order=created_at&limit=5000`));
+  const rows = list(await restAsService<DueRow[]>(`ms_bills?owner_id=eq.${ownerId}&kind=eq.sale&status=eq.open&balance_paise=gt.0&customer_phone=neq.&select=id,token,code,customer_name,customer_phone,balance_paise,created_at,reminded_at,store,due_date&order=created_at&limit=5000`));
   const want = ids ? new Set(rows.filter((r) => ids.includes(r.id)).map((r) => r.customer_phone)) : null;
   const out = new Map<string, DueRow[]>();
   for (const r of rows) if (!want || want.has(r.customer_phone)) out.set(r.customer_phone, [...(out.get(r.customer_phone) ?? []), r]);
