@@ -5,6 +5,7 @@
 import { restAsService } from "@/lib/poster-server";
 import { AI_STOP_TAG } from "@/lib/crm-pro";
 import { AI_OFF_TAG } from "@/lib/ai-off-tag";
+const CSAT_THANKS_WORDS = "धन्यवाद 🙏 आपकी राय से हम और अच्छा करेंगे।";   // = CSAT_THANKS in lib/wa-csat.ts (loaded lazily: it imports this file)
 import { isStopText } from "@/lib/crm-followup";
 import { isBlocked } from "@/lib/crm-block";
 import { aiReply, splitAlert, splitOrder, orderSummary, orderPaise, sellerSiteUrl, completeFileSets, ensureDemoLink, demoLink, getBrandTraining, type ChatMsg } from "@/lib/wa-ai";
@@ -399,6 +400,8 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     if (!acc.enabled) continue;
     markRead(acc, m.id);
     if (given) { if (acc.ai_enabled) await reply(acc, card, phone, "धन्यवाद 🙏 आपका नंबर मिल गया।"); continue; }
+    // The one tap after a person closed the chat (lib/wa-csat.ts, off per shop): kept, thanked, and the AI does not answer a rating.
+    if (text && (await import("@/lib/wa-csat").then((c) => c.takeCsat(acc.owner_id, phone, text)).catch(() => false))) { await reply(acc, card, phone, CSAT_THANKS_WORDS); continue; }
     if (stop) {
       // Said only when it is kept: else they write it again, and offers do not go on after our word.
       if (stopKept) await reply(acc, card, phone, "ठीक है 🙏 अब आपको हमारी तरफ़ से promotional message नहीं आएँगे। कभी भी ज़रूरत हो तो यहीं लिख दें।");

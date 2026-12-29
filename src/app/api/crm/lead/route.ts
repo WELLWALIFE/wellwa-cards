@@ -8,6 +8,8 @@ import { STAGES, LEAD_COLS, addEvent, leadById, resolveScope, agentsFor, type Le
 import { askForReview } from "@/lib/customer-send";
 import { createTask, patchTask, TASK_COLS, PRO_COLS, type TaskRow } from "@/lib/crm-pro";
 import { tellVisitFixed } from "@/lib/crm-visit";
+import { AI_OFF_TAG } from "@/lib/ai-off-tag";
+import { askCsat } from "@/lib/wa-csat";
 
 const S = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : undefined);
 const cleanPhone = (v: unknown) => { let d = String(v ?? "").replace(/[^0-9]/g, ""); if (d.length === 11 && d.startsWith("0")) d = d.slice(1); if (d.length < 10 || d.length > 15) return ""; return "+" + (d.length === 10 ? "91" + d : d); };
@@ -105,6 +107,8 @@ export async function PATCH(request: Request) {
   const lead = Array.isArray(r.data) ? r.data[0] : null;
   if (!lead) return NextResponse.json({ error: friendly(r.text) }, { status: 502 });
   for (const [k, t] of events) await addEvent(me.token, scope.ownerId, lead.id, k, t);
+  // The chat given back to the AI (the "ai-off" mark taken off) = a person closed it: the customer may be asked how it went (lib/wa-csat.ts, off per shop).
+  if ((before.tags ?? []).includes(AI_OFF_TAG) && Array.isArray(patch.tags) && !(patch.tags as string[]).includes(AI_OFF_TAG)) void askCsat(scope.ownerId, { id: lead.id, phone: lead.phone }, me.id).catch(() => null);
   if (closeOn !== undefined) await restAsService(`leads?id=eq.${lead.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ close_on: closeOn }) });
   (lead as LeadRow & { close_on?: string | null }).close_on = (await restAsService<{ close_on: string | null }[]>(`leads?id=eq.${lead.id}&select=close_on`)).data?.[0]?.close_on ?? null;
   if (followUp !== undefined && followUp !== before.next_follow_up) {
