@@ -6,7 +6,7 @@
 // "Connect Facebook / Instagram" is not here: the Connections line of the set-up box says it.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Bell, CalendarClock, ChevronDown, ImagePlus, LoaderCircle, Package, Wallet, X } from "lucide-react";
+import { AlertTriangle, Bell, CalendarClock, ChevronDown, ImagePlus, LoaderCircle, Package, Volume2, Wallet, X } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { usePlan } from "@/lib/plan";
@@ -28,7 +28,7 @@ export function HomeReminders({ hi, ch, logo }: { hi: boolean; ch: ReturnType<ty
   const T = (en: string, h: string) => (hi ? h : en);
   const plan = usePlan(), shop = useShopModules(), push = usePush();
   const [soon, setSoon] = useState<Soon[]>([]);
-  const [shopNow, setShopNow] = useState<{ due?: { count: number; paise: number }; low?: unknown[] } | null>(null);
+  const [shopNow, setShopNow] = useState<{ due?: { count: number; paise: number }; low?: unknown[]; today_in?: { count: number; paise: number } | null } | null>(null);
   const [photoOld, setPhotoOld] = useState(false);   // a product photo exists and the newest is over 6 weeks old
   const [all, setAll] = useState(false);
   const [, bump] = useState(0);
@@ -41,7 +41,7 @@ export function HomeReminders({ hi, ch, logo }: { hi: boolean; ch: ReturnType<ty
   const bills = shop.mobile || (!plan.loading && plan.plan !== "free");
   useEffect(() => {
     if (!bills) return;
-    void api<{ due?: { count: number; paise: number }; low?: unknown[] }>("/api/mobile").then((r) => { if (r.ok) setShopNow(r.data); }).catch(() => undefined);
+    void api<{ due?: { count: number; paise: number }; low?: unknown[]; today_in?: { count: number; paise: number } | null }>("/api/mobile").then((r) => { if (r.ok) setShopNow(r.data); }).catch(() => undefined);
   }, [bills]);
 
   const nice = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(hi ? "hi-IN" : "en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -58,7 +58,9 @@ export function HomeReminders({ hi, ch, logo }: { hi: boolean; ch: ReturnType<ty
   });
   if ((logo === null || logo === "") && !away("nudge:logo")) rows.push({ key: "logo", tone: "amber", I: ImagePlus, text: T("Your logo is missing", "आपका logo नहीं लगा है"), sub: T("It goes on your posters, bills and website", "Posters, bill और website पर दिखेगा"), act: T("Add", "लगाएँ"), href: "/poster/brand/setup", later: later("nudge:logo", 14) });
   if (photoOld && !away("nudge:photos")) rows.push({ key: "photos", tone: "amber", I: ImagePlus, text: T("No new photo in 6 weeks", "6 हफ़्ते से कोई नई photo नहीं"), sub: T("Fresh photos make better posters and reels", "नई photo से poster और reel अच्छे बनते हैं"), act: T("Add", "डालें"), href: "/poster/photos", later: later("nudge:photos", 14) });
-  const due = shopNow?.due?.paise ?? 0, low = shopNow?.low?.length ?? 0;
+  const due = shopNow?.due?.paise ?? 0, low = shopNow?.low?.length ?? 0, came = shopNow?.today_in;
+  // Payment sound (migration 0152): what came in today, as the app knows it; the line opens the sound page.
+  if (came && came.count > 0) rows.push({ key: "came", tone: "plain", I: Volume2, text: T(`Came in today: ₹${Math.round(came.paise / 100).toLocaleString("en-IN")}`, `आज आया: ₹${Math.round(came.paise / 100).toLocaleString("en-IN")}`), sub: T(`${came.count} payment${came.count === 1 ? "" : "s"} · the phone can say each one aloud`, `${came.count} payment · फ़ोन हर एक को बोलकर बता सकता है`), act: T("Open", "खोलें"), href: "/poster/mobile/sound" });
   if (due > 0) rows.push({ key: "due", tone: "plain", I: Wallet, text: T(`Udhaar to collect: ₹${Math.round(due / 100).toLocaleString("en-IN")}`, `उधार लेना बाक़ी: ₹${Math.round(due / 100).toLocaleString("en-IN")}`), sub: T(`${shopNow!.due!.count} bills · remind in one tap`, `${shopNow!.due!.count} बिल · एक tap में याद दिलाएँ`), act: T("Open", "खोलें"), href: "/poster/mobile/bills" });
   if (low > 0) rows.push({ key: "low", tone: "plain", I: Package, text: T(`Running low: ${low}${low >= 50 ? "+" : ""} items`, `माल कम है: ${low}${low >= 50 ? "+" : ""} items`), sub: T("To order again", "दोबारा मँगाने हैं"), act: T("Open", "खोलें"), href: "/poster/mobile/items" });
 

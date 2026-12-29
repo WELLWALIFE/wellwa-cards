@@ -10,7 +10,7 @@ import { restAsService } from "@/lib/poster-server";
 import { changeCrm, readCrm } from "@/lib/shop-settings";
 import { BILL_COLS, type BillRow } from "@/lib/mobile";
 import { msSetup, withTotals } from "@/lib/mobile-server";
-import { notify } from "@/lib/notify";
+import { notePayment } from "@/lib/payment-note";
 
 const API = "https://api.razorpay.com/v1";
 type Kept = { keyId: string; sealed: string };
@@ -184,7 +184,9 @@ export async function settleBillLink(billId: string, token: string, linkId: stri
     const r = await restAsService(`ms_bills?id=eq.${bill.id}&owner_id=eq.${bill.owner_id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ payments: next.payments, ...withTotals(next, bill.gst_on, stateCode), updated_at: new Date().toISOString() }) });
     if (!r.ok) return false;
   }
-  const rs = Math.round(link.amount_paid / 100).toLocaleString("en-IN");
-  await notify(bill.owner_id, "announcement", { title: `💰 ₹${rs} paid online — ${bill.code}`, body: `${bill.customer_name || bill.customer_phone || "Customer"} paid through your Razorpay.${paise < link.amount_paid ? " The bill was already settled in part, so check the extra in Razorpay." : ""}`.slice(0, 160), path: `/poster/mobile/bill/${bill.id}`, ref: `rzp:${linkId}`, channels: ["push"] }).catch(() => undefined);
+  // Written once and told once (lib/payment-note.ts): the push to the owner's phones, the row the open app speaks.
+  const payAt = (link.payments ?? []).find((p) => p.status === "captured")?.created_at;
+  await notePayment({ ownerId: bill.owner_id, source: "bill_online", paise: link.amount_paid, payer: bill.customer_name || bill.customer_phone, ref: `rzp:${linkId}`, mode: "razorpay", href: `/poster/mobile/bill/${bill.id}`,
+    at: payAt ? new Date(payAt * 1000).toISOString() : undefined, note: `${bill.code}${paise < link.amount_paid ? " · The bill was already settled in part, so check the extra in Razorpay." : ""}` });
   return true;
 }

@@ -64,6 +64,8 @@ export const TOOL_GROUPS: ToolGroup[] = [
     t("/poster/mobile/gst", "🏛️", "GST", "GST", "What to pay, credit on purchases, GSTR-2B match, returns and files for your CA", "कितना भरना है, ख़रीद का credit, GSTR-2B मिलान, return और CA की files"),
     t("/poster/mobile/books", "📚", "Books for your CA", "बही-खाता (CA के लिए)", "Cash, bank, dues, TDS, balance sheet and what your CA needs for the income tax", "नक़द, bank, लेना-देना, TDS, balance sheet और income tax के लिए CA को जो चाहिए"),
     t("/poster/mobile/repairs", "🔧", "Repair jobs", "Repair के काम", "What came for repair, what is ready, what is late", "क्या repair के लिए आया, क्या तैयार है, क्या देर से है"),
+    t("/poster/mobile/sound", "🔔", "Payment sound", "Payment की आवाज़", "The phone says it aloud when a payment comes in; today's total", "पैसा आते ही फ़ोन बोलकर बताता है; आज का जोड़"),
+    t("/poster/mobile/loan", "🏦", "Loan readiness", "Loan की तैयारी", "Your turnover, GST and bank in one report to carry to a bank", "Turnover, GST और bank की एक report, bank को ले जाने के लिए"),
     t("/poster/mobile/settings", "⚙️", "Bill design & online payment", "बिल का design और online payment", "Four bill designs; customers pay online into your own account", "बिल के चार design; ग्राहक online सीधे आपके खाते में पैसा दें"),
   ] },
   { key: "site", emoji: "🌐", en: "Card & Website", hi: "Card और Website", tools: [

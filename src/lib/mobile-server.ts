@@ -13,6 +13,7 @@ import { autoStopFor } from "@/lib/customer-send";
 import { SITE_URL } from "@/lib/site-url";
 import { finYear } from "@/lib/jewellery";
 import { istDay, isUuid, linkCustomerPhone } from "@/lib/jewellery-server";
+import { notePayment } from "@/lib/payment-note";
 import {
   BILL_COLS, DEFAULT_MS_SETUP, cardLogo, type AccountFacts, ITEM_COLS, MS_ALL_RIGHTS, MS_MANAGER_RIGHTS, UNIT_COLS, billInputOf, billMessage, billTotals, cleanCode, cleanMsSetup, pointsBalance, pointsEarned, remindMessage, validUpi,
   type BillKind, type BillLine, type BillRow, type ItemRow, type MsRight, type MsSetup, type UnitRow,
@@ -189,6 +190,14 @@ export async function createBill(scope: Scope, setup: MsSetup, kind: BillKind, f
       if (bill && kind === "sale" && !noStock) await moveStock(scope.ownerId, bill, -1).catch((e) => console.error("[mobile] stock out", e));
       if (bill && kind === "return") await moveStock(scope.ownerId, bill, 1).catch((e) => console.error("[mobile] stock back", e));
       if (bill?.customer_phone && kind !== "return") await linkCustomerPhone(scope.ownerId, bill.customer_phone, bill.customer_name, `📱 ${kind === "sale" ? "Bill" : "Estimate"} ${bill.code} · ₹${Math.round(bill.total_paise / 100).toLocaleString("en-IN")}`, kind === "sale" ? "converted" : "interested", kind === "sale" ? bill.total_paise : 0).catch(() => undefined);
+      // Payment sound (lib/payment-note.ts): money taken with the bill itself. Not an exchange, points or an advance taken earlier — those are
+      // no new money, nor a repair job's advance copied on to its bill (it was told when it came); and the owner's own bill only writes it
+      // down (a staff login's bill tells the owner's phones).
+      if (bill && kind === "sale") for (const [i, p] of (bill.payments ?? []).entries()) {
+        if (!(p.paise > 0) || p.mode === "other" || /^(Exchange|Points|Advance|Return|TDS) /.test(p.ref || "")) continue;
+        if (p.at && Date.parse(bill.created_at) - Date.parse(p.at) > 120_000) continue;
+        await notePayment({ ownerId: scope.ownerId, source: "bill_counter", paise: p.paise, payer: bill.customer_name || bill.customer_phone, ref: `bill:${bill.id}:${p.key || `n${i}`}`, mode: p.mode, href: `/poster/mobile/bill/${bill.id}`, byName: f.created_by_name, at: p.at, push: scope.userId !== scope.ownerId, note: bill.code });
+      }
       return bill;
     }
     // The same bill arrived twice at the same moment (two taps): the other one is saved, so that bill is the answer.

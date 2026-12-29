@@ -8,6 +8,7 @@ import { isCa, seeBooks } from "@/lib/books-server";
 import { addAdvances } from "@/lib/papers";
 import { openAdvances } from "@/lib/papers-server";
 import { istDay } from "@/lib/jewellery-server";
+import { todayIn } from "@/lib/payment-note";
 import type { Payment } from "@/lib/jewellery";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
@@ -59,5 +60,7 @@ export async function GET(request: Request) {
     stores: setup.stores.length,
     // Questions between the owner and the CA that wait for this login (docs/ca-books.md).
     asks: seeBooks(access) ? await asksFor(scope.ownerId, isCa(access)) : 0,
+    // Payment sound (migration 0152): what came in today as the app knows it; null until the migration has run.
+    today_in: all ? await todayIn(scope.ownerId, day) : null,
   });
 }

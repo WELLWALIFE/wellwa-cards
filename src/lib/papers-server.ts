@@ -8,6 +8,7 @@ import { leadIn } from "@/lib/crm-pro3";
 import { shopSend } from "@/lib/jobs-server";
 import { finYear, type Payment } from "@/lib/jewellery";
 import { istDay, isUuid, linkCustomerPhone } from "@/lib/jewellery-server";
+import { notePayment } from "@/lib/payment-note";
 import { BILL_COLS, itemTitle, type BillLine, type BillRow, type MsSetup } from "@/lib/mobile";
 import { billById, createBill, itemsByIds, itemsOf, moveStock, msHas, shopOf, trueLines, withTotals } from "@/lib/mobile-server";
 import type { MsAccess } from "@/lib/mobile-types";
@@ -256,12 +257,15 @@ export async function takeMoney(scope: Scope, setup: MsSetup, access: MsAccess, 
     const at = now(), next = await payBill(o, setup, bill, [{ mode, paise: b.paise, ref: (b.meta.ref ?? "").slice(0, 40), at }]);
     if (!next) return { error: "Could not save.", status: 500 };
     const paper = await receiptOf(scope, access, setup, next, at, b.client_id);
+    // Payment sound (lib/payment-note.ts): the owner's phones hear of money a staff login took; the owner's own tap only writes it down.
+    await notePayment({ ownerId: o, source: "receipt", paise: b.paise, payer: bill.customer_name || bill.customer_phone, ref: `bill:${bill.id}:${at}`, mode, href: `/poster/mobile/bill/${bill.id}`, byName: access.name, at, push: scope.userId !== o, note: bill.code });
     return paper ? { paper } : { error: "The money is on the bill, but its receipt could not be made. Open the bill and tap Receipt.", status: 500 };
   }
   if (!b.party_name && !b.party_phone) return { error: "Write who paid: a name or a mobile number.", status: 400 };
   const [what, id] = b.from.split(":"), up = what === "paper" ? await paperById(o, id) : null;
   if (what === "paper" && (!up || !mayOpen(access, scope, up) || !["order", "proforma"].includes(up.kind) || up.status === "cancelled")) return { error: "The order was not found.", status: 404 };
   const paper = await insertPaper(o, setup, "receipt", { party_name: b.party_name, party_phone: b.party_phone, total_paise: b.paise, meta: { ...b.meta, mode, advance: true, about: b.meta.about || (up ? `Advance on ${up.code}` : "Advance") }, notes: b.notes, client_id: b.client_id, store: b.store, status: "open", from_id: up?.id ?? null, ...by });
+  if (paper) await notePayment({ ownerId: o, source: "receipt", paise: b.paise, payer: b.party_name || b.party_phone, ref: `paper:${paper.id}`, mode, href: `/poster/mobile/papers`, byName: access.name, at: paper.created_at, push: scope.userId !== o, note: paper.code });
   return paper ? { paper } : { error: "Could not save. Please try again.", status: 500 };
 }
 /** The receipt of one payment that is already on a bill; made once. */

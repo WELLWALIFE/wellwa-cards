@@ -21,6 +21,7 @@ import { askMerchantKeys, closePayLink, makePayLink, merchantKeys, readPayLink, 
 import { leadPhone, mergeLeadId } from "@/lib/lead-in";
 import { orderHref } from "@/lib/crm-place";
 import { notify } from "@/lib/notify";
+import { notePayment } from "@/lib/payment-note";
 import { patchSite } from "@/lib/site-server";
 import { modulesOf } from "@/lib/site-modules";
 import { activeAdvanced } from "@/lib/site-advanced";
@@ -283,6 +284,8 @@ async function record(x: ShopOrder, link: PayLink | null, now: number): Promise<
   }).catch(() => undefined);
   // An order begun on WhatsApp (lib/wa-catalogue.ts): the customer hears there that it is paid. Loaded lazily: that module imports this one.
   if (x.cart_key.startsWith(WA_CART)) await import("@/lib/wa-catalogue").then((m) => m.tellPaid(x)).catch((e) => console.warn("[shop-pay] paid word to WhatsApp failed:", (e as Error)?.message));
+  // The row the open app speaks and the Home line counts (lib/payment-note.ts); the push above has told the owner already.
+  await notePayment({ ownerId: x.owner_id, source: "shop_order", paise: x.paid_paise || x.total_paise, payer: x.name || x.phone, ref: `shop-order:${x.id}`, mode: "razorpay", href: orderHref(lead), test: x.test, at: x.paid_at ?? undefined, push: false });
   return list(await change(x.id, "", { lead_id: lead, recorded_at: iso(now), check_at: null }))[0] ?? x;
 }
 /** The row in the shop's customers: the one with this number, else a new one. null = the account has no card any more to hang it on;

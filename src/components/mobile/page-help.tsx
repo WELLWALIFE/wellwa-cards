@@ -156,6 +156,16 @@ const HELP: Record<string, Help> = {
     ["Search by name, mobile, job number, model or IMEI.", "नाम, मोबाइल, job नंबर, model या IMEI से खोजें।"],
     ["Tap a job to open it.", "job खोलने के लिए उसे दबाएँ।"],
   ] },
+  sound: { en: "Payment sound", hi: "Payment की आवाज़", steps: [
+    ["Switch the sound ON here, once, and keep the app open: every payment the app learns of is said aloud — a bill paid online, a website order, a payment written on a bill.", "यहाँ एक बार आवाज़ ON करें और app खुला रखें: app को जो भी payment पता चले वो बोलकर बताई जाती है — online भरा बिल, website का order, बिल पर लिखी payment।"],
+    ["It says what the APP knows, not your bank account: money that reached your bank without a bill is not seen. Write such a payment under 'QR पर पैसा आया'.", "यह वो बताता है जो APP को पता है, आपका bank खाता नहीं: बिना बिल bank में आया पैसा नहीं दिखता। ऐसी payment 'QR पर पैसा आया' में लिखें।"],
+    ["The notification to your phones works with the app closed; the voice only with the app open. Several phones may speak, or one alone.", "फ़ोन की notification app बंद होने पर भी आती है; आवाज़ सिर्फ़ app खुला होने पर। कई फ़ोन बोल सकते हैं, या एक अकेला।"],
+  ] },
+  loan: { en: "Loan readiness", hi: "Loan की तैयारी", steps: [
+    ["Shubhora gives no loan: only a bank or an RBI-licensed NBFC can. This page puts your own figures — 12 months of sales, GST, bank credits, udhaar — in the shape a bank reads.", "Shubhora loan नहीं देता: सिर्फ़ bank या RBI-licensed NBFC दे सकता है। यह page आपके अपने आँकड़े — 12 महीने की बिक्री, GST, bank में आया, उधार — उस रूप में रखता है जो bank पढ़ता है।"],
+    ["The band is indicative, never an offer. Download the PDF or Excel and carry it with the papers listed, or send the summary to your CA from your own WhatsApp.", "दायरा सिर्फ़ अंदाज़ा है, offer नहीं। PDF या Excel लें और बताए काग़ज़ों के साथ ले जाएँ, या सार अपने WhatsApp से अपने CA को भेजें।"],
+    ["Read your bank statement into Books → Bank and file GST on time: both raise the score a bank sees.", "Bank statement बही-खाता → Bank में पढ़वाएँ और GST समय पर भरें: दोनों से bank को दिखने वाला score बढ़ता है।"],
+  ] },
   bills: { en: "Bills", hi: "बिल", steps: [
     ["Bills = every bill. Udhaar = bills with money left. Estimates and Returns have their own tabs.", "बिल = सारे बिल। उधार = जिन पर पैसा बाकी है। Estimate और वापसी के अलग tab हैं।"],
     ["Search by the customer's name, mobile or the bill number.", "ग्राहक के नाम, मोबाइल या बिल नंबर से खोजें।"],
