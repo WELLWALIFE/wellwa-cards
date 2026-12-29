@@ -109,9 +109,11 @@ async function main() {
         if (id) await patch(`wa_messages?owner_id=eq.${b.owner_id}&wa_id=eq.${encodeURIComponent(id)}`, { channel: "cloud", status: "sent" });
         ok += 1;
       } catch (e) {
+        // A token or rate problem is Meta's moment, not this number's: it goes back in the queue and the run stops (29 Dec 2026; before,
+        // one number was lost on every such run). Anything else is this number's failure; the owner may retry it from the report.
+        if (/^(190|131049|130429) /.test(String(e?.message))) { await patch(`wa_broadcast_items?id=eq.${it.id}`, { status: "queued", updated_at: now }); console.log(`[broadcast] ${b.id.slice(0, 8)} paused: ${e.message}`); break; }
         await patch(`wa_broadcast_items?id=eq.${it.id}`, { status: "failed", error: String(e?.message ?? e).slice(0, 200), updated_at: now });
         bad += 1;
-        if (/^(190|131049|130429) /.test(String(e?.message))) { console.log(`[broadcast] ${b.id.slice(0, 8)} paused: ${e.message}`); break; } // token/rate problem — stop this run
       }
       await new Promise((r) => setTimeout(r, 700));
     }

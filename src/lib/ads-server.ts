@@ -33,6 +33,8 @@ export type AdSpec = {
   placements: "auto" | "feeds" | "stories";
   /** A later first day (ISO; owner, 1 Nov 2026) — else the ad starts as soon as it is switched on. */
   startAt?: string | null;
+  /** A second poster (A/B, lib/ads-ab.ts): a second creative and ad in the same ad set, the same words; the cheaper one stays after abDays. */
+  creativeB?: { url: string };
   /** goal "leads" only: the Page token of the lead-forms connection (fb_lead_pages), the privacy page and the thank-you button. */
   leadForm?: { pageToken: string; privacyUrl: string; thankYouUrl: string; thankYouText: string };
 };
@@ -195,7 +197,7 @@ async function uploadVideo(acct: string, ut: string, fileUrl: string, name: stri
 }
 
 /** Creates campaign → ad set → creative → ad on the owner's ad account. PAUSED unless startNow. */
-export async function createAd(fb: AccountRow, spec: AdSpec): Promise<{ adAccount: string; campaignId: string; adsetId: string; adId: string; creativeId: string; managerUrl: string; status: string; startTime: string; endTime: string }> {
+export async function createAd(fb: AccountRow, spec: AdSpec): Promise<{ adAccount: string; campaignId: string; adsetId: string; adId: string; creativeId: string; adIdB: string; creativeIdB: string; managerUrl: string; status: string; startTime: string; endTime: string }> {
   const ut = fb.user_token; if (!ut) throw new Error("Reconnect Facebook to allow ads.");
   if (!fb.page_id) throw new Error("Connect a Facebook Page first.");
   const acct = await currentAdAccount(fb);
@@ -249,7 +251,16 @@ export async function createAd(fb: AccountRow, spec: AdSpec): Promise<{ adAccoun
     creativeId = (await graphStep<{ id: string }>("creative", `${acct}/adcreatives`, { name: `${name} · creative`, object_story_spec: JSON.stringify({ page_id: fb.page_id, link_data: { image_hash: hash, link, message, name: S(spec.headline, 40), description: S(spec.description, 30), call_to_action: cta } }), access_token: ut }, "POST")).id;
   }
   const ad = await graphStep<{ id: string }>("ad", `${acct}/ads`, { name, adset_id: adset.id, creative: JSON.stringify({ creative_id: creativeId }), status, access_token: ut }, "POST");
-  return { adAccount: acct, campaignId: camp.id, adsetId: adset.id, adId: ad.id, creativeId, managerUrl: `https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${acct.replace("act_", "")}`, status, startTime: start.toISOString(), endTime: end.toISOString() };
+  // Poster B (A/B): a second image creative and ad under the same ad set, with the same status (PAUSED unless the owner started it);
+  // the ad set's one daily budget is shared, so two posters never cost more than one. A failure here discards the whole campaign.
+  let adIdB = "", creativeIdB = "";
+  if (spec.creativeB?.url && spec.goal !== "leads") {
+    const fittedB = await fitAdImage(spec.creativeB.url, ratioFor(spec.placements)).catch(() => null);
+    const hashB = await uploadAdImage(acct, ut, fittedB ?? spec.creativeB.url);
+    creativeIdB = (await graphStep<{ id: string }>("creative B", `${acct}/adcreatives`, { name: `${name} · creative B`, object_story_spec: JSON.stringify({ page_id: fb.page_id, link_data: { image_hash: hashB, link, message, name: S(spec.headline, 40), description: S(spec.description, 30), call_to_action: cta } }), access_token: ut }, "POST")).id;
+    adIdB = (await graphStep<{ id: string }>("ad B", `${acct}/ads`, { name: `${name} · B`, adset_id: adset.id, creative: JSON.stringify({ creative_id: creativeIdB }), status, access_token: ut }, "POST")).id;
+  }
+  return { adAccount: acct, campaignId: camp.id, adsetId: adset.id, adId: ad.id, creativeId, adIdB, creativeIdB, managerUrl: `https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${acct.replace("act_", "")}`, status, startTime: start.toISOString(), endTime: end.toISOString() };
   } catch (e) { await discardCampaign(ut, camp.id); throw e; }
 }
 
@@ -304,6 +315,8 @@ export type CampaignRow = {
   targeting?: AdTargeting | null; placements?: string | null; description?: string | null; link?: string | null; phone?: string | null; thumb_url?: string | null;
   start_time?: string | null; end_time?: string | null; effective_status?: string | null; review_feedback?: string | null;
   spend_paise?: number; reach?: number; results?: number; result_label?: string | null; synced_at?: string | null; told?: Record<string, string> | null; ended_at?: string | null;
+  // A/B (migration 0154, lib/ads-ab.ts)
+  ad_id_b?: string | null; creative_id_b?: string | null; creative_url_b?: string | null; ab_days?: number | null; ab_winner?: string | null; ab_results?: Record<string, unknown> | null;
 };
 export type CampaignLive = { campaign_id: string; status: string; effective_status: string; spend: number; impressions: number; reach: number; clicks: number; results: number; resultLabel: string; chats?: number; linkClicks?: number; start?: string; stop?: string; dailyPaise?: number; feedback?: string };
 

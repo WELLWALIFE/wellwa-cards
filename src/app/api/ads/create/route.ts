@@ -63,7 +63,10 @@ export async function POST(request: Request) {
     placements: (b.placements === "feeds" || b.placements === "stories" ? b.placements : "auto") as "auto" | "feeds" | "stories",
     startAt: startAtFor(typeof b.start_date === "string" ? b.start_date : null),
     leadForm,
+    // Poster B (A/B, lib/ads-ab.ts): an image only, never for a lead-form ad; the owner picks 3 / 5 / 7 days.
+    creativeB: https(b.creative_b?.url) && goal !== "leads" ? { url: https(b.creative_b.url) } : undefined,
   };
+  const abDays = spec.creativeB ? ([3, 5, 7].includes(Number(b.ab_days)) ? Number(b.ab_days) : 3) : 0;
   try {
     const r = await createAd(fb, spec);
     const row = await saveCampaign({
@@ -73,6 +76,8 @@ export async function POST(request: Request) {
       // v2 (0082): what the owner chose and the dates, so "run again", "extend" and the sync have everything.
       placements: spec.placements, description: spec.description || null, link: spec.link || null, phone: phone || null, thumb_url: thumbUrl || null,
       start_time: r.startTime, end_time: r.endTime, effective_status: r.status, told: {},
+      // only with a poster B: without migration 0154 these columns refuse and the save fails (the campaign is then discarded, as below)
+      ...(spec.creativeB ? { ad_id_b: r.adIdB, creative_id_b: r.creativeIdB, creative_url_b: spec.creativeB.url, ab_days: abDays } : {}),
     });
     if (!row) {
       // Without our record the ad would not show under "My ads" and could not be paused from the app: take it back.

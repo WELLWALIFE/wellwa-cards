@@ -114,8 +114,10 @@ export async function POST(request: Request) {
   };
   const t = billTotals({ lines: fields.lines, payments, discountPaise: fields.discount_paise, customerState: fields.customer_state }, setup);
   // A counter may give discounts up to the shop's limit; more needs the "discount" right.
-  if (t.lineDiscount + t.billDiscount - Math.min(combo.off, t.billDiscount) > Math.round((t.gross * setup.counterDiscountBp) / 10000) && !msHas(access, "discount")) {
-    return NextResponse.json({ error: `This discount is more than you may give (${setup.counterDiscountBp / 100}% of the bill). Ask the owner.`, code: "discount" }, { status: 403 });
+  // The person's own limit when the owner set one (lib/staff-limits.ts), else the shop's.
+  const maxBp = typeof access.discountBp === "number" ? access.discountBp : setup.counterDiscountBp;
+  if (t.lineDiscount + t.billDiscount - Math.min(combo.off, t.billDiscount) > Math.round((t.gross * maxBp) / 10000) && !msHas(access, "discount")) {
+    return NextResponse.json({ error: `This discount is more than you may give (${maxBp / 100}% of the bill). Ask the owner.`, code: "discount" }, { status: 403 });
   }
   if (t.paid > t.total) return NextResponse.json({ error: "The money received is more than the bill." }, { status: 400 });
   if (kind === "sale" && t.balance > 0 && !fields.customer_phone) return NextResponse.json({ error: "For udhaar (money left), type the customer's mobile." }, { status: 400 });

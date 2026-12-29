@@ -8,6 +8,8 @@ import { restAsService } from "@/lib/poster-server";
 import { notify } from "@/lib/notify";
 import { fbAccount, liveCampaigns, type CampaignLive, type CampaignRow } from "@/lib/ads-server";
 import { adStateOf, costPer, managerUrl } from "@/lib/ads-shared";
+import { pickWinner, abDecideAt, type AbSide } from "@/lib/ads-ab";
+import { graph } from "@/lib/social-server";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
 const inr = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
@@ -15,6 +17,28 @@ const unit = (label: string | null | undefined, n: number) => (label === "chats"
 const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) : "");
 
 export type SyncReport = { users: number; checked: number; told: number; ended: number; failed: number; skipped: number };
+
+/** A/B (lib/ads-ab.ts): once the A/B days are over, each ad's own spend and results are read; the one whose result costs less stays,
+ *  the other is PAUSED (never deleted; no new money). Told to the owner once. Nothing happens before the day, or on a tie. */
+async function pickAbWinner(ut: string, row: CampaignRow, userId: string): Promise<void> {
+  if (!row.ad_id_b || !row.ab_days || row.ab_winner || row.ended_at) return;
+  if (!(Date.now() >= abDecideAt(row.start_time ?? row.created_at, row.ab_days))) return;
+  const side = async (adId: string): Promise<AbSide> => {
+    const r = await graph<{ data: { spend?: string; clicks?: string; actions?: { action_type: string; value: string }[] }[] }>(`${adId}/insights`, { access_token: ut, date_preset: "maximum", fields: "spend,clicks,actions" });
+    const i = r.data?.[0], act = (t: string) => Number(i?.actions?.find((a) => a.action_type === t)?.value ?? 0);
+    const results = row.goal === "whatsapp" ? act("onsite_conversion.messaging_conversation_started_7d") : act("link_click") || Number(i?.clicks ?? 0);
+    return { spend: Number(i?.spend ?? 0), results };
+  };
+  const [a, b] = await Promise.all([side(row.ad_id!), side(row.ad_id_b)]);
+  const winner = pickWinner(a, b);
+  const now = new Date().toISOString();
+  if (!winner) { await restAsService(`ad_campaigns?id=eq.${row.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ab_results: { a, b, looked_at: now } }) }); return; }
+  await graph(`${winner === "a" ? row.ad_id_b : row.ad_id}`, { status: "PAUSED", access_token: ut }, "POST");
+  await restAsService(`ad_campaigns?id=eq.${row.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ab_winner: winner, ab_results: { a, b, picked_at: now } }) });
+  const w = winner === "a" ? a : b, l = winner === "a" ? b : a, cp = (s: AbSide) => (s.results ? `₹${Math.round(s.spend / s.results)}` : "—");
+  await notify(userId, "ad_update", { title: `Poster ${winner.toUpperCase()} won: ${row.name}`, body: `${cp(w)} प्रति नतीजा (दूसरा ${cp(l)}) — हारने वाला poster रोक दिया, पैसा अब सिर्फ़ जीतने वाले पर।`, path: "/poster/ads?tab=mine", ref: `ad:ab:${row.id}`,
+    whatsappText: `*A/B का नतीजा* 🏆\n${row.name}\nPoster ${winner.toUpperCase()} जीता: ${cp(w)} प्रति नतीजा (दूसरा ${cp(l)})।\nहारने वाला poster रोक दिया गया — रोज़ का पैसा वही रहता है, अब सिर्फ़ जीतने वाले पर।\n\nApp → Ads → मेरी ads` }).catch(() => undefined);
+}
 
 export async function syncAds(mode: "hourly" | "daily"): Promise<SyncReport> {
   const rep: SyncReport = { users: 0, checked: 0, told: 0, ended: 0, failed: 0, skipped: 0 };
@@ -40,6 +64,7 @@ export async function syncAds(mode: "hourly" | "daily"): Promise<SyncReport> {
         const l = live[row.campaign_id];
         if (mode === "daily") {
           if (l && l.spend > 0) { todaySpend += l.spend; todayLines.push(`• ${row.name}: ${inr(l.spend * 100)} · ${l.results} ${unit(l.resultLabel, l.results)}`); }
+          await pickAbWinner(fb.user_token, row, userId).catch((e) => console.error("[ads-sync ab]", row.id.slice(0, 8), (e as Error).message));
           continue;
         }
         if (!l) {

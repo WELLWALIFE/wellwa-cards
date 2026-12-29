@@ -9,6 +9,8 @@ import { restAsService } from "@/lib/poster-server";
 export type IncomingLead = { name: string; phone: string; message: string; source: string };
 
 export async function alertNewLead(ownerId: string, l: IncomingLead): Promise<void> {
+  // The first reply on the OFFICIAL number with an approved template (lib/lead-first-reply.ts): off per shop; the rule above stands for the QR number.
+  void import("@/lib/lead-first-reply").then((f) => f.firstReply(ownerId, l)).catch(() => undefined);
   await notify(ownerId, "new_lead", {
     title: `New lead: ${l.name || l.phone}`,
     body: [`via ${l.source}`, l.phone, l.message.slice(0, 100)].filter(Boolean).join(" · "),

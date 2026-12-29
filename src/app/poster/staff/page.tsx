@@ -1,6 +1,7 @@
 "use client";
 // Staff (owner, 24 Dec 2026): add a person, tick their work, give them a login — one screen, no codes.
 import Link from "next/link";
+import { limitsWords } from "@/lib/staff-limits";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, Copy, KeyRound, LoaderCircle, Pencil, Plus, RefreshCw, Send, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -11,16 +12,16 @@ import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { SITE_URL } from "@/lib/site-url";
 import { DESIGNATIONS, STAFF_TASKS, loginMessage, needsLogin, type StaffTask } from "@/lib/staff";
 
-type Staff = { id: string; name: string; phone: string; designation: string; email: string; tasks: StaffTask[]; active: boolean; login: boolean; mustChange: boolean; lastLogin: string | null };
+type Staff = { id: string; name: string; phone: string; designation: string; email: string; tasks: StaffTask[]; active: boolean; login: boolean; mustChange: boolean; lastLogin: string | null; limits?: { discount_bp?: number; see_cost?: boolean } | null };
 type Known = { name: string; phone: string; designation: string };
 type Data = { staff: Staff[]; known: Known[]; joined: { name: string; phone: string; active: boolean; joined: boolean }[]; modules: { orders: boolean; jewellery: boolean }; business: string };
-type Form = { id: string; name: string; phone: string; designation: string; email: string; tasks: StaffTask[]; password: string; login: boolean };
+type Form = { id: string; name: string; phone: string; designation: string; email: string; tasks: StaffTask[]; password: string; login: boolean; discountPct: string; seeCost: boolean };
 const box = "mt-1 w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-sm outline-none focus:border-brand";
 const main = "inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60";
 const ghost = "inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold disabled:opacity-60";
 const ten = (p: string) => p.replace(/\D/g, "").slice(-10);
 const nice = (p: string) => { const d = ten(p); return d.length === 10 ? `${d.slice(0, 5)} ${d.slice(5)}` : p; };
-const EMPTY: Form = { id: "", name: "", phone: "", designation: "", email: "", tasks: [], password: "", login: false };
+const EMPTY: Form = { id: "", name: "", phone: "", designation: "", email: "", tasks: [], password: "", login: false, discountPct: "", seeCost: false };
 
 export default function StaffPage() {
   const router = useRouter();
@@ -69,8 +70,10 @@ export default function StaffPage() {
   };
   async function save(e: React.FormEvent) {
     e.preventDefault(); if (!form) return;
-    const { id, name, phone, designation, email, tasks, password } = form;
-    const ok = await send("save", id ? "PATCH" : "POST", { ...(id ? { id } : {}), name, phone, designation, email, tasks, ...(password.trim() ? { password } : {}) });
+    const { id, name, phone, designation, email, tasks, password, discountPct, seeCost } = form;
+    // Their own limits (lib/staff-limits.ts) only when a bill tick is on; null clears them. Sent on a change only (a new person has none yet).
+    const limits = tasks.some((t) => ["bill", "stock", "accounts"].includes(t)) && (discountPct.trim() || seeCost) ? { discount_pct: discountPct.trim() === "" ? null : Number(discountPct), see_cost: seeCost } : null;
+    const ok = await send("save", id ? "PATCH" : "POST", { ...(id ? { id, limits } : {}), name, phone, designation, email, tasks, ...(password.trim() ? { password } : {}) });
     if (ok) { setAdded(id || tasks.join() === "ca" ? "" : name.trim()); setForm(null); window.scrollTo({ top: 0 }); }
   }
   const open = (f: Partial<Form>) => { setErr(""); setReady(null); setAdded(""); setForm({ ...EMPTY, ...f }); window.scrollTo({ top: 0 }); };
@@ -124,6 +127,13 @@ export default function StaffPage() {
               <label key={t.key} className={`flex cursor-pointer items-start gap-3 p-3 ${t.under ? "pl-10" : ""}`}><input type="checkbox" checked={form.tasks.includes(t.key)} onChange={() => toggle(t.key)} className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand)]" /><span className="min-w-0 text-sm"><span className="font-semibold"><span aria-hidden>{t.emoji}</span> {hi ? t.hi : t.en}</span><span className="block text-xs text-muted">{hi ? t.noteHi : t.noteEn}</span></span></label>
             ))}</div>
           </fieldset>
+          {form.id && form.tasks.some((t) => ["bill", "stock", "accounts"].includes(t)) && (
+            <div className="space-y-2 rounded-xl border border-border p-3">
+              <p className="text-sm font-medium">{T("Their own limits (optional)", "इनकी अपनी सीमा (ज़रूरी नहीं)")}</p>
+              <label className="block text-sm">{T("Discount they may give, % of the bill (empty = the shop's rule)", "कितनी छूट दे सकते हैं, बिल का % (खाली = दुकान का नियम)")}<input inputMode="decimal" value={form.discountPct} onChange={(e) => setForm({ ...form, discountPct: e.target.value.replace(/[^\d.]/g, "").slice(0, 5) })} placeholder="5" className={box} /></label>
+              <label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={form.seeCost} onChange={(e) => setForm({ ...form, seeCost: e.target.checked })} className="h-5 w-5 accent-[var(--brand)]" />{T("May see the purchase cost and profit", "खरीद दाम और मुनाफ़ा देख सकते हैं")}</label>
+            </div>
+          )}
           <label className="block text-sm font-medium">{T("Email (if any)", "Email (हो तो)")}<input type="email" maxLength={120} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={box} /></label>
           {needsLogin(form.tasks) && !form.login && <label className="block text-sm font-medium">Password<input value={form.password} autoComplete="off" maxLength={72} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={T("Leave empty: we make one", "खाली छोड़ें: app खुद बना देगा")} className={box} /><span className="mt-1 block text-xs font-normal text-muted">{T("They will make their own the first time they log in.", "पहली बार login करते ही वो अपना नया बनाएँगे।")}</span></label>}
           {form.tasks.length > 0 && !needsLogin(form.tasks) && <p className="rounded-xl bg-surface2 p-3 text-sm text-muted">{T("Only WhatsApp work is ticked, so no login is made.", "सिर्फ़ WhatsApp वाला काम चुना है, इसलिए login नहीं बनेगा।")}</p>}
@@ -135,12 +145,12 @@ export default function StaffPage() {
       {!form && d.staff.map((s) => (
         <section key={s.id} className={`space-y-3 rounded-2xl border border-border bg-surface p-4 ${s.active ? "" : "opacity-70"}`}>
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0"><p className="truncate font-bold">{s.name}{s.designation && <span className="font-normal text-muted"> · {s.designation}</span>}</p><p className="text-sm text-muted">{nice(s.phone)}{s.email && ` · ${s.email}`}</p></div>
+            <div className="min-w-0"><p className="truncate font-bold">{s.name}{s.designation && <span className="font-normal text-muted"> · {s.designation}</span>}</p><p className="text-sm text-muted">{nice(s.phone)}{s.email && ` · ${s.email}`}</p>{limitsWords(s.limits, hi) && <p className="text-xs text-brand-ink">{limitsWords(s.limits, hi)}</p>}</div>
             <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${!s.active ? "bg-surface2 text-muted" : "bg-good/15 text-good"}`}>{!s.active ? T("Off", "बंद") : !s.login ? T("WhatsApp only", "सिर्फ़ WhatsApp") : s.lastLogin ? T("On", "चालू") : T("Not logged in yet", "अभी login नहीं किया")}</span>
           </div>
           <p className="flex flex-wrap gap-1.5">{STAFF_TASKS.filter((t) => s.tasks.includes(t.key)).map((t) => <span key={t.key} className="rounded-full bg-surface2 px-2.5 py-1 text-xs"><span aria-hidden>{t.emoji}</span> {hi ? t.hi : t.en}</span>)}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={ghost} onClick={() => open({ id: s.id, name: s.name, phone: ten(s.phone), designation: s.designation, email: s.email, tasks: s.tasks, login: s.login })}><Pencil className="h-4 w-4" /> {T("Change", "बदलें")}</button>
+            <button type="button" className={ghost} onClick={() => open({ id: s.id, name: s.name, phone: ten(s.phone), designation: s.designation, email: s.email, tasks: s.tasks, login: s.login, discountPct: typeof s.limits?.discount_bp === "number" ? String(s.limits.discount_bp / 100) : "", seeCost: !!s.limits?.see_cost })}><Pencil className="h-4 w-4" /> {T("Change", "बदलें")}</button>
             {s.login && s.active && <button type="button" disabled={!!busy} className={ghost} onClick={() => void send(`pw${s.id}`, "PATCH", { id: s.id, password: true })}>{busy === `pw${s.id}` ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />} {T("New password", "नया password")}</button>}
             <button type="button" disabled={!!busy} className={ghost} onClick={() => void send(`on${s.id}`, "PATCH", { id: s.id, active: !s.active })}>{s.active ? T("Switch off", "बंद करें") : T("Switch on", "चालू करें")}</button>
             <button type="button" disabled={!!busy} className={`${ghost} text-danger`} onClick={() => { void confirmSheet({ title: T(`Remove ${s.name}?`, `${s.name} को हटाएँ?`), body: T("Their login ends now. Their customers come back to you and their work stays. To bring them back you add them again.", "इनका login अभी बंद हो जाएगा। इनके ग्राहक आपके पास लौट आएँगे और किया हुआ काम रहेगा। वापस लाने के लिए इन्हें फिर से जोड़ना होगा।"), ok: T("Yes, remove", "हाँ, हटा दें"), danger: true, hi }).then((yes) => { if (yes) void send(`del${s.id}`, "DELETE", undefined, `/api/staff?id=${s.id}`); }); }}><Trash2 className="h-4 w-4" /> {T("Remove", "हटाएँ")}</button>

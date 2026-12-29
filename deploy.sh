@@ -215,7 +215,7 @@ job site-preview      '25 * * * *'                              # free website p
 job ads-sync          '35 * * * *|hourly' '30 14 * * *|daily'   # ads status / spend hourly; 20:00 IST "today's ads"
 job indexnow          '10 * * * *'                              # Premium websites tell the search engines
 job ai-manager        '*/15 * * * *'                            # AI Manager
-job crm-daily         '30 3 * * *|morning' '30 14 * * *|evening' # CRM: 09:00 IST wishes + nudge, 20:00 IST summary
+job crm-daily         '30 3 * * *|morning' '30 14 * * *|evening' '*/10 * * * *|speed' # CRM: 09:00 IST wishes + nudge, 20:00 IST summary, speed-to-lead pushes
 job crm-followup      '7,22,37,52 * * * *'                      # CRM automatic follow-up (sends 10:00–19:00 IST only)
 job festival-wishes   '30 3 * * *'                              # festival wishes, 09:00 IST (only on a festival day)
 job lead-pull         '*/15 * * * *'                            # IndiaMART enquiries

@@ -14,6 +14,8 @@ import { DuplicatesSheet, ContactsImport, Leaderboard } from "@/components/crm/s
 import { LeadSourcesSheet } from "@/components/crm/lead-sources";
 import { FollowupCard } from "@/components/crm/followup";
 import { Fold, Group, Line } from "@/components/crm/settings-parts";
+import { csatWords, type CsatSummary } from "@/lib/wa-csat-calc";
+import { monthWord, SOURCE_WORDS, type MonthForecast } from "@/lib/crm-ahead";
 
 export function SettingsSection({ onChanged }: { onChanged: () => void }) {
   const { L, ws, ctx, as } = useShell();
@@ -78,7 +80,16 @@ export function SettingsSection({ onChanged }: { onChanged: () => void }) {
             ["round_robin", L.hi ? "नए lead agents में बारी-बारी बँटें (round-robin)" : "New leads go to agents in turn (round-robin)"],
             ["daily_summary", L.hi ? "रोज़ रात 8 बजे WhatsApp पर दिन की summary" : "Daily summary at 8 pm on WhatsApp"],
             ["birthday_wish", L.hi ? "जन्मदिन / सालगिरह पर ग्राहक को शुभकामना (आपके नंबर से)" : "Birthday / anniversary wish to the customer (from your number)"],
+            ["csat", L.hi ? "chat बंद करने पर ग्राहक से एक टैप में rating पूछें (official API नंबर)" : "After you close a chat, ask the customer for a one-tap rating (official API number)"],
+            ["staff_summary", L.hi ? "रोज़ रात 8 बजे staff की summary भी (बिल, हाज़िरी, lead)" : "Evening staff summary too (bills, attendance, leads) at 8 pm"],
+            ["first_reply", L.hi ? "IndiaMART / JustDial / Facebook का lead आते ही official API नंबर से पहला जवाब (approved template)" : "First reply to an IndiaMART / JustDial / Facebook lead within a minute, from the official API number (approved template)"],
           ] as const).map(([k, t]) => <label key={k} className="flex items-center justify-between gap-3 text-xs text-ink">{t}<input type="checkbox" checked={!!p[k]} onChange={(e) => setP({ ...p, [k]: e.target.checked })} /></label>)}
+          {p.first_reply && <div className="space-y-1.5 rounded-xl border border-border p-2 text-xs">
+            <input value={p.first_reply_template ?? ""} onChange={(e) => setP({ ...p, first_reply_template: e.target.value })} placeholder={L.hi ? "template का नाम|भाषा, जैसे lead_welcome_hi|hi ({{1}} = नाम)" : "template name|language, e.g. lead_welcome_hi|hi ({{1}} = name)"} className={inputCls} />
+            <input value={p.first_reply_sources ?? ""} onChange={(e) => setP({ ...p, first_reply_sources: e.target.value })} placeholder={L.hi ? "किन source पर: indiamart, justdial, facebook, webhook (खाली = सब बाहरी)" : "Which sources: indiamart, justdial, facebook, webhook (empty = all outside doors)"} className={inputCls} />
+            <p className="text-faint">{L.hi ? "Template WhatsApp → Business API → Templates में बनाएँ और Meta से approve कराएँ। हाथ से जोड़े या WhatsApp से आए lead को कभी नहीं जाता।" : "Make the template in WhatsApp → Business API → Templates and get it approved. Never sent to a lead added by hand or one who wrote on WhatsApp."}</p>
+          </div>}
+          <label className="block text-xs text-ink">{L.hi ? "नया lead इतने मिनट में किसी ने नहीं उठाया तो push भेजें (0 = नहीं)" : "Push me when nobody answered a new lead within (minutes, 0 = off)"}<input type="number" min={0} max={1440} value={p.speed_minutes} onChange={(e) => setP({ ...p, speed_minutes: Math.max(0, parseInt(e.target.value || "0", 10)) })} className={inputCls + " mt-1 w-28"} /></label>
           <label className="block text-xs text-ink">{L.hi ? "इतने दिन चुप रहे तो \"ठंडा पड़ रहा\" याद दिलाएँ (0 = नहीं)" : "Nudge me when a lead is quiet for (days, 0 = off)"}<input type="number" min={0} max={60} value={p.stale_days} onChange={(e) => setP({ ...p, stale_days: Math.max(0, parseInt(e.target.value || "0", 10)) })} className={inputCls + " mt-1 w-28"} /></label>
           <button type="button" disabled={busy} onClick={save} className="grad-brand inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : ok ? <Check className="h-4 w-4" /> : null} {ok ? L.saved : L.save}</button>
           <a href="/poster/crm/phone-ai" className="block text-xs font-semibold text-brand-ink">{L.hi ? "AI आपके अपने number पर call उठाए और ग्राहकों को call करे: Phone AI →" : "The AI answers your own number and calls customers: Phone AI →"}</a>
@@ -182,14 +193,32 @@ export function ReportsSection() {
           )}
           <div className="rounded-xl border border-border bg-surface p-2.5">
             <div className="mb-1 text-xs font-semibold text-muted">{L.hi ? "कहाँ से आए, कितने बिके" : "By source"}</div>
-            {r.bySource.map((s) => <div key={s.source} className="flex items-center gap-2 py-0.5 text-xs"><span className="w-24 truncate text-ink">{s.source}</span><div className="h-2.5 flex-1 overflow-hidden rounded-full bg-surface2"><div className="h-full rounded-full bg-brand/70" style={{ width: `${(s.leads / Math.max(1, r.bySource[0].leads)) * 100}%` }} /></div><span className="w-20 text-right text-muted">{s.leads} · <b className="text-good">{s.won}</b></span></div>)}
+            {r.bySource.map((s) => <div key={s.source} className="flex items-center gap-2 py-0.5 text-xs"><span className="w-24 truncate text-ink">{(SOURCE_WORDS[s.source] ?? [s.source, s.source])[L.hi ? 1 : 0]}</span><div className="h-2.5 flex-1 overflow-hidden rounded-full bg-surface2"><div className="h-full rounded-full bg-brand/70" style={{ width: `${(s.leads / Math.max(1, r.bySource[0].leads)) * 100}%` }} /></div><span className="w-28 text-right text-muted">{s.leads} · <b className="text-good">{s.won}</b>{s.pct !== null && s.leads >= 3 ? <span className="text-faint"> · {s.pct}%</span> : null}</span></div>)}
+            {r.bySource.length === 0 && <p className="text-xs text-faint">{L.hi ? "इन दिनों में कोई नया lead नहीं।" : "No new leads in these days."}</p>}
           </div>
+          <CsatCard days={days} />
           <Leaderboard days={days} />
           {r.lost.length > 0 && <div className="rounded-xl border border-border bg-surface p-2.5"><div className="mb-1 text-xs font-semibold text-muted">{L.lostReason}</div><div className="flex flex-wrap gap-1.5 text-xs">{r.lost.map((x) => <span key={x.reason} className="rounded-full border border-border px-2 py-0.5"><b className="text-ink">{x.count}</b> <span className="text-muted">{x.reason}</span></span>)}</div></div>}
           </div>
           {ctx.role !== "agent" && <button type="button" onClick={() => setOpen(true)} className="rounded-xl border border-border px-3 py-2 text-xs text-muted">{L.hi ? "WhatsApp / reply-time analytics (30 दिन)" : "WhatsApp / reply-time analytics (30 days)"}</button>}
           {open && ctx.role !== "agent" && <AnalyticsSheet ctx={ctx} onClose={() => setOpen(false)} />}
         </>
+      )}
+    </div>
+  );
+}
+/** The customers' one-tap ratings after a closed chat (lib/wa-csat.ts): off per shop; the card says so until the first one. */
+function CsatCard({ days }: { days: number }) {
+  const { L, as } = useShell();
+  const [c, setC] = useState<{ ready: boolean; summary: CsatSummary } | null>(null);
+  useEffect(() => { api<{ ready: boolean; summary: CsatSummary }>(`/api/crm/csat?days=${days}${as ? `&as=${as}` : ""}`).then((r) => { if (r.ok) setC(r.data); }).catch(() => undefined); }, [days, as]);
+  if (!c) return null;
+  const face = c.summary.pct === null ? "⭐" : c.summary.pct >= 70 ? "😊" : c.summary.pct >= 40 ? "😐" : "😞";
+  return (
+    <div className="rounded-xl border border-border bg-surface p-2.5">
+      <div className="mb-1 text-xs font-semibold text-muted">{L.hi ? "ग्राहक की rating (chat बंद होने पर)" : "Customer rating (after a closed chat)"}</div>
+      {!c.ready ? <p className="text-xs text-faint">{L.hi ? "यह हिस्सा अभी तैयार नहीं (migration 0154)।" : "Not ready yet (migration 0154)."}</p> : (
+        <div className="flex items-center gap-3"><span className="text-2xl">{face}</span><div className="text-xs"><p className="text-ink">{csatWords(c.summary, L.hi)}</p>{c.summary.asked === 0 && <p className="text-faint">{L.hi ? "Settings → याद दिलाना में rating पूछना चालू करें।" : "Switch it on in Settings → Reminders."}</p>}</div></div>
       )}
     </div>
   );
@@ -332,7 +361,7 @@ export function AssignRules() {
 }
 
 /** This month: sales against the target, per person, and the expected sales in the pipeline (owner, 23 Oct 2026). */
-type Targets = { month: string; target_paise: number; sold_paise: number; billed_paise?: number; sales: number; byAgent: { id: string; sold_paise: number; sales: number }[]; pipeline: { paise: number; leads: number; likely_paise?: number }; closing?: { paise: number; likely_paise: number; deals: number; late: number } };
+type Targets = { month: string; target_paise: number; sold_paise: number; billed_paise?: number; sales: number; byAgent: { id: string; sold_paise: number; sales: number }[]; pipeline: { paise: number; leads: number; likely_paise?: number }; closing?: { paise: number; likely_paise: number; deals: number; late: number }; months?: MonthForecast[] };
 function TargetCard({ agentName }: { agentName: (id: string) => string }) {
   const { L, ctx, as } = useShell();
   const T = (en: string, hi: string) => (L.hi ? hi : en);
@@ -374,6 +403,9 @@ function TargetCard({ agentName }: { agentName: (id: string) => string }) {
       )}
       {err && <p className="text-xs text-danger">{err}</p>}
       <p className="rounded-xl bg-brand-soft/40 px-3 py-2 text-xs text-ink">{T("Expected (interested + follow-up):", "उम्मीद (रुचि + follow-up वाले):")} <b>{rs(t.pipeline.paise)}</b> · {t.pipeline.leads} {T("customers", "ग्राहक")}{(t.pipeline.likely_paise ?? 0) > 0 ? <> · {T("likely to come, by stage:", "stage के हिसाब से आने की उम्मीद:")} <b>{rs(t.pipeline.likely_paise ?? 0)}</b></> : null}{t.closing && t.closing.deals > 0 ? <> · {T("to close this month:", "इस महीने पक्के होने वाले:")} <b>{rs(t.closing.paise)}</b> ({t.closing.deals})</> : null}{t.closing && t.closing.late > 0 ? <> · <span className="font-semibold text-danger">{t.closing.late} {T("past their day", "की तारीख़ निकल गई")}</span></> : null}{t.pipeline.paise === 0 && t.pipeline.leads > 0 ? ` — ${T("add a deal value on their Details to see it", "Details में deal की कीमत डालें तो दिखेगा")}` : ""}</p>
+      {t.months && t.months.some((x) => x.deals > 0) && (
+        <div className="grid grid-cols-3 gap-2 text-xs">{t.months.map((x) => <div key={x.month} className="rounded-xl border border-border bg-surface2/40 p-2"><div className="text-[10px] font-semibold uppercase text-muted">{monthWord(x.month, L.hi)}</div><div className="font-bold text-ink">{rs(x.likely_paise)}</div><div className="text-[10px] text-faint">{x.deals} {T("deals", "deal")} · {rs(x.paise)} {T("in all", "कुल")}</div></div>)}</div>
+      )}
       {t.byAgent.length > 1 && (
         <ul className="space-y-1 text-xs">{t.byAgent.map((a) => <li key={a.id} className="flex justify-between"><span className="text-ink">{agentName(a.id)}</span><span className="font-semibold text-ink">{rs(a.sold_paise)} · {a.sales}</span></li>)}</ul>
       )}

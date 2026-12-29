@@ -4,6 +4,7 @@
 //   { month: "2026-10", target_paise, sold_paise, billed_paise, sales, byAgent: [{ id, sold_paise, sales }], pipeline: { paise, leads } }
 // An agent sees their own numbers only.
 import { likelyPaise, closingThisMonth } from "@/lib/crm-forecast";
+import { forecastByMonth } from "@/lib/crm-ahead";
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
 import { resolveScope } from "@/lib/crm-server";
@@ -40,5 +41,7 @@ export async function GET(request: Request) {
     byAgent: [...by.values()].sort((a, b) => b.sold_paise - a.sold_paise),
     pipeline: { paise: pipe.reduce((n, l) => n + (Number(l.value_paise) || Number(l.budget_paise) || 0), 0), leads: pipe.length, likely_paise: likelyPaise(pipe) },
     closing: closingThisMonth(Array.isArray(dated.data) ? dated.data : [], `${ist.getUTCFullYear()}-${String(ist.getUTCMonth() + 1).padStart(2, "0")}`, ist.toISOString().slice(0, 10)),
+    // This month and the next two, from the deals' "should close by" day (lib/crm-ahead.ts).
+    months: forecastByMonth(Array.isArray(dated.data) ? dated.data : [], ist.toISOString().slice(0, 10)),
   }, { headers: { "Cache-Control": "no-store" } });
 }

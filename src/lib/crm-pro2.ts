@@ -4,6 +4,7 @@ import { restAsService } from "@/lib/poster-server";
 import { STAGES, addEvent, type Scope } from "@/lib/crm-server";
 import { sendCustomer } from "@/lib/customer-send";
 import { CALL_COLS, isUuid, isTeamMember, scopeFilter, type CallRow } from "@/lib/crm-pro";
+import { bySourceReport, type SourceRow } from "@/lib/crm-ahead";
 
 const list = <T,>(r: { data: T[] | null }): T[] => (Array.isArray(r.data) ? r.data : []);
 const enc = encodeURIComponent;
@@ -69,7 +70,7 @@ export type Reports = {
   days: number;
   calls: { made: number; connected: number; avgSeconds: number; byDay: { day: string; made: number; connected: number }[]; byAgent: { id: string; made: number; connected: number; seconds: number }[]; outcomes: { outcome: string; count: number }[] };
   tasks: { done: number; onTime: number; overdueOpen: number; openTotal: number };
-  bySource: { source: string; leads: number; won: number; value: number }[];
+  bySource: SourceRow[];
   lost: { reason: string; count: number }[];
   stages: { stage: string; count: number; value: number }[];
   leads: { total: number; newInRange: number; wonInRange: number; wonValue: number; customers: number; idle7: number };
@@ -81,7 +82,7 @@ export async function reports(scope: Scope, days: number): Promise<Reports> {
   const [calls, tasks, leads] = await Promise.all([
     restAsService<{ agent_id: string | null; started_at: string; seconds: number; outcome: string }[]>(`crm_calls?owner_id=eq.${scope.ownerId}${agentF}&status=eq.done&started_at=gte.${enc(since)}&select=agent_id,started_at,seconds,outcome&limit=5000`),
     restAsService<{ due_at: string; done_at: string | null }[]>(`crm_tasks?owner_id=eq.${scope.ownerId}${scope.role === "agent" ? `&assigned_to=eq.${scope.userId}` : ""}&or=(done_at.gte.${enc(since)},done_at.is.null)&select=due_at,done_at&limit=5000`),
-    restAsService<{ source: string; status: string; kind: string; value_paise: number; lost_reason: string; created_at: string; updated_at: string; last_activity_at: string }[]>(`leads?${sf}&select=source,status,kind,value_paise,lost_reason,created_at,updated_at,last_activity_at&limit=5000`),
+    restAsService<{ source: string; src?: string | null; ad_title?: string | null; tags?: string[] | null; status: string; kind: string; value_paise: number; lost_reason: string; created_at: string; updated_at: string; last_activity_at: string }[]>(`leads?${sf}&select=source,src,ad_title,tags,status,kind,value_paise,lost_reason,created_at,updated_at,last_activity_at&limit=5000`),
   ]);
   const C = list(calls), T = list(tasks), Ls = list(leads);
   const dayKey = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
@@ -99,12 +100,10 @@ export async function reports(scope: Scope, days: number): Promise<Reports> {
   const done = T.filter((t) => t.done_at), onTime = done.filter((t) => new Date(t.done_at as string).getTime() <= new Date(t.due_at).getTime() + 3600_000).length;
   const open = T.filter((t) => !t.done_at), overdueOpen = open.filter((t) => new Date(t.due_at).getTime() < now).length;
   const won = (s: string) => s === "converted" || s === "won";
-  const srcM = new Map<string, { source: string; leads: number; won: number; value: number }>();
   const lostM = new Map<string, number>();
   const stM = new Map<string, { stage: string; count: number; value: number }>(STAGES.map((s) => [s, { stage: s, count: 0, value: 0 }]));
   let newInRange = 0, wonInRange = 0, wonValue = 0, customers = 0, idle7 = 0;
   for (const l of Ls) {
-    const s = srcM.get(l.source || "other") ?? { source: l.source || "other", leads: 0, won: 0, value: 0 }; s.leads += 1; if (won(l.status)) { s.won += 1; s.value += l.value_paise || 0; } srcM.set(s.source, s);
     if (l.status === "lost") { const k = (l.lost_reason || "").trim() || "—"; lostM.set(k, (lostM.get(k) ?? 0) + 1); }
     const sk = won(l.status) ? "converted" : (STAGES as readonly string[]).includes(l.status) ? l.status : "new"; const st = stM.get(sk)!; st.count += 1; st.value += l.value_paise || 0;
     if (l.created_at >= since) newInRange += 1;
@@ -116,7 +115,8 @@ export async function reports(scope: Scope, days: number): Promise<Reports> {
     days,
     calls: { made: C.length, connected, avgSeconds: connected ? Math.round(secs / connected) : 0, byDay: [...byDayM.values()], byAgent: [...byAgentM.values()].sort((a, b) => b.made - a.made), outcomes: [...outcomesM.entries()].map(([outcome, count]) => ({ outcome, count })).sort((a, b) => b.count - a.count) },
     tasks: { done: done.length, onTime, overdueOpen, openTotal: open.length },
-    bySource: [...srcM.values()].sort((a, b) => b.leads - a.leads),
+    // Only the leads of the chosen days, one name per door, with the share won (lib/crm-ahead.ts; before: all time, raw strings).
+    bySource: bySourceReport(Ls, since),
     lost: [...lostM.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count).slice(0, 8),
     stages: [...stM.values()],
     leads: { total: Ls.length, newInRange, wonInRange, wonValue, customers, idle7 },
