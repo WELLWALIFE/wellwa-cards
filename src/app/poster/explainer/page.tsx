@@ -20,7 +20,7 @@ import { EXPLAINER_MAX_MIN, explainerCredits, explainerMinutes, stripTags } from
 import { EXPLAINER_CREDITS_PER_MIN } from "@/lib/media/ad-pricing";
 import { EL_VOICES, AUDIO_TAGS, EL_KEYS } from "@/lib/reel-voices";
 
-type Job = { id: string; kind?: string; status: string; output_url: string | null; error: string | null; created_at: string; cost?: number; progress?: { text?: string } | null; input?: { title?: string } };
+type Job = { id: string; kind?: string; locked?: boolean; status: string; output_url: string | null; error: string | null; created_at: string; cost?: number; progress?: { text?: string } | null; input?: { title?: string } };
 type MyProduct = { id: string; name: string; photo_url: string | null; photos?: { url: string; role?: string }[] };
 type BrandProfile = { id: string; name: string; phone?: string | null; logo_url?: string | null; is_default?: boolean; layout?: { accent?: string } };
 const MUSIC = [["calm-ambient", "Calm"], ["inspiring-motivational", "Inspiring"], ["upbeat-corporate", "Upbeat"], ["indian-sitar", "Indian"], ["festive-diwali", "Festive"]] as const;
@@ -553,7 +553,8 @@ export default function LongVideo() {
               {(j.status === "queued" || j.status === "running") && (
                 <div className="space-y-2">
                   <p className="flex items-center gap-2 text-sm text-muted"><LoaderCircle className="h-4 w-4 animate-spin" /> {j.progress?.text || (j.status === "queued" ? "Waiting to start…" : "Making your video…")}</p>
-                  <button type="button" onClick={() => stopJob(j)} disabled={stopping === j.id} className="w-full rounded-lg border border-border py-2 text-sm font-semibold disabled:opacity-60">{stopping === j.id ? "Stopping…" : "Stop this video"}</button>
+                  {j.locked ? <p className="rounded-lg bg-surface2 px-3 py-2 text-xs text-muted">{hiUi ? "अब यह बन रही है और रोकी नहीं जा सकती। थोड़ी देर में तैयार हो जाएगी।" : "It is being made now and cannot be stopped. It will be ready soon."}</p>
+                    : <button type="button" onClick={() => stopJob(j)} disabled={stopping === j.id} className="w-full rounded-lg border border-border py-2 text-sm font-semibold disabled:opacity-60">{stopping === j.id ? "Stopping…" : "Stop this video"}</button>}
                 </div>
               )}
               {j.status === "failed" && (

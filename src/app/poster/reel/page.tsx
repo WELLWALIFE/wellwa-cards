@@ -37,7 +37,7 @@ type Scene = { text: string; caption_text: string; search: string; image: string
 type Presenter = { photo: string; thumb: string; name: string };
 type Actor = { key: string; name: string; gender: string; voice: string; url: string; thumb: string };
 type Plan = { title: string; scenes: Scene[]; cta: string; caption: string; placed?: string; original?: string; polished?: boolean }; // placed = the photos of step 1 already put in; original = what the owner wrote, polished = the AI cleaned it up
-type Job = { id: string; status: string; stage?: string | null; output_url: string | null; error: string | null; created_at: string; cost?: number; progress?: { text?: string } | null; input?: { tier?: string; product?: string; caption?: string; duration_sec?: number; topic?: string; scenes?: Scene[]; cta?: string; lang?: string; length?: number; voiceStyle?: string; music?: string; captions?: string; own_words?: boolean; presenter?: { photo?: string; name?: string } } };
+type Job = { id: string; locked?: boolean; status: string; stage?: string | null; output_url: string | null; error: string | null; created_at: string; cost?: number; progress?: { text?: string } | null; input?: { tier?: string; product?: string; caption?: string; duration_sec?: number; topic?: string; scenes?: Scene[]; cta?: string; lang?: string; length?: number; voiceStyle?: string; music?: string; captions?: string; own_words?: boolean; presenter?: { photo?: string; name?: string } } };
 type MyProduct = { id: string; name: string; brand?: string | null; category?: string; photo_url?: string | null; photos?: { url: string; role?: string }[] };
 type ReelDraft = { at: number; stage: "choose" | "review" | "track"; kind: ReelKind; productId: string; note: string; lang: string; length: number; voiceStyle: string; music: string; subs: boolean; gallery: string[]; plan: Plan | null; editing: boolean; trackId: string; presenter?: Presenter | null; mode?: "own" | "ai"; ownText?: string; fill?: "ai" | "clip"; uploads?: string[] };
 type PlanDayIdea = { date: string; kind: string; hook: string; caption: string; product_id: string | null };
@@ -455,7 +455,8 @@ export default function Reel() {
         {!!j.input?.scenes?.length && <p className="rounded-lg bg-surface2 p-2 text-xs text-muted">{j.input.scenes.map((s) => s.text).join(" ")}</p>}
         <p className="text-xs text-muted">{hi ? "लगभग 2 मिनट। Screen बंद कर सकते हैं — reel “मेरी reels” में आ जाएगी।" : "About 2 minutes. You can close this screen — the reel will be in “My reels”."}</p>
         </>}
-        <button type="button" onClick={() => stopOrDelete(j)} disabled={acting === j.id + "x"} className="w-full rounded-lg border border-danger/60 px-3 py-2.5 text-sm font-semibold text-danger disabled:opacity-60">{hi ? "रोक दें" : "Stop"}</button>
+        {j.locked ? <p className="rounded-lg bg-surface2 px-3 py-2 text-xs text-muted">{hi ? "अब यह बन रही है और रोकी नहीं जा सकती। थोड़ी देर में तैयार हो जाएगी।" : "It is being made now and cannot be stopped. It will be ready soon."}</p>
+          : <button type="button" onClick={() => stopOrDelete(j)} disabled={acting === j.id + "x"} className="w-full rounded-lg border border-danger/60 px-3 py-2.5 text-sm font-semibold text-danger disabled:opacity-60">{hi ? "रोक दें" : "Stop"}</button>}
       </>)}
       {j.status === "failed" && <p className="text-sm text-danger">{failLine(j.error, hi)}</p>}
       {j.status === "done" && j.output_url && (<>

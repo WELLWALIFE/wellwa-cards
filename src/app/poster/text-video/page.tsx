@@ -23,7 +23,7 @@ import { ownKey } from "@/lib/local-reset";
 import { AD_LENGTHS, REALISTIC_MAX_LENGTH, adCredits, EXPLAINER_MAX_MIN, explainerCredits, explainerMinutes } from "@/lib/media/ad-pricing";
 
 type Kind = "long" | "template" | "realistic" | "presenter";
-type Job = { id: string; kind?: string; status: string; output_url: string | null; error: string | null; created_at: string; progress?: { text?: string } | null; input?: { title?: string; product?: string; tier?: string } };
+type Job = { id: string; kind?: string; locked?: boolean; status: string; output_url: string | null; error: string | null; created_at: string; progress?: { text?: string } | null; input?: { title?: string; product?: string; tier?: string } };
 type MyProduct = { id: string; name: string; photo_url: string | null; photos?: { url: string; role?: string }[] };
 
 // One kind is offered (owner, 29 Dec 2026: "ऑप्शन बहुत ज़्यादा ना हो… कंफ्यूजन बिल्कुल नहीं"): the short ad that speaks your own
@@ -551,7 +551,8 @@ export default function TextToVideo() {
               {(j.status === "queued" || j.status === "running") && (
                 <div className="space-y-2">
                   <p className="flex items-center gap-2 text-sm text-muted"><LoaderCircle className="h-4 w-4 animate-spin" /> {j.progress?.text || (j.status === "queued" ? "Waiting to start…" : "Making your video…")}</p>
-                  <button type="button" onClick={() => stopJob(j)} disabled={stopping === j.id} className="w-full rounded-lg border border-border py-2 text-sm font-semibold disabled:opacity-60">{stopping === j.id ? "Stopping…" : "Stop this video"}</button>
+                  {j.locked ? <p className="rounded-lg bg-surface2 px-3 py-2 text-xs text-muted">{hiUi ? "अब यह बन रही है और रोकी नहीं जा सकती। थोड़ी देर में तैयार हो जाएगी।" : "It is being made now and cannot be stopped. It will be ready soon."}</p>
+                    : <button type="button" onClick={() => stopJob(j)} disabled={stopping === j.id} className="w-full rounded-lg border border-border py-2 text-sm font-semibold disabled:opacity-60">{stopping === j.id ? "Stopping…" : "Stop this video"}</button>}
                 </div>
               )}
               {j.status === "failed" && (

@@ -896,6 +896,7 @@ async function processJob(job) {
       const parts_ = [];
       for (let i = 0; i < beatsText.length; i++) {
         const f = path.join(dir, `vo${i}.wav`);
+        await markSpent();                                  // the voice is paid work too: from here Stop is closed (owner, 30 Dec 2026)
         durations.push(await ttsLine(beatsText[i], f, inp.voiceStyle || "warm", inp.lang));
         parts_.push(f);
       }
@@ -1215,6 +1216,7 @@ async function processAd(job) {
       lines = [monologue];
       if (inp.voice === false) throw new Error("Voice-over is required for a presenter video");
       voWav = path.join(dir, "vo.wav");
+      await markSpent();                                    // the voice is paid work too: from here Stop is closed
       const monoSec = await ttsLine(monologue, voWav, inp.voiceStyle || "warm", inp.lang);
       voLines = [{ text: monologue, sec: monoSec, start: 0 }];
       presenterPhoto = await fetchPhoto(inp.presenterPhoto);
@@ -1255,6 +1257,7 @@ async function processAd(job) {
         if (inp.phone && !inp.website && i === lines.length - 1) lines[i] = lines[i].replace(/\blink\b/gi, "number").replace(/लिंक/g, "number");
         // nothing is written on the closing card: "number / details स्क्रीन पर है" would send people looking for it (25 Dec 2026)
         if (inp.tier === "template" && !inp.phone && !inp.website && i === lines.length - 1) lines[i] = noScreenTalk(lines[i]);
+        if (inp.voice !== false) await markSpent();         // the voice is paid work too: from here Stop is closed
         if (inp.voice !== false) { try { sec = await ttsLine(lines[i], w, inp.voiceStyle || "warm", inp.lang); wavs.push(w); } catch (e) { console.error("[ad] tts", e.message, "line:", JSON.stringify(lines[i]).slice(0, 160)); } }
         voLines.push({ text: lines[i], sec, caption: wordCaps ? "" : (captions?.[i] ?? lines[i]), visual: planScenes?.[i]?.visual, motion: planScenes?.[i]?.motion, still: planScenes?.[i]?.still, wav: wavs.includes(w) ? w : null });
         await prog({ progress: { text: `Recording the voice (${i + 1} of ${lines.length})…` } });
@@ -1537,7 +1540,7 @@ async function tick() {
         worked = true;
         const j = { ...job, ...mine[0] };
         if (j.kind === "jingle") await runJob(j, () => runJingleJob(j, { SUPA_URL, SUPA_KEY, ffmpeg: FFMPEG, geminiKey: GEMINI }));   // 10–20 s brand jingle (bridge/jingle-job.mjs, 29 Dec 2026)
-        else if (j.kind === "explainer") await runJob(j, () => processExplainer(j, v2Helpers()));   // long video from the owner's own text
+        else if (j.kind === "explainer") await runJob(j, () => processExplainer(j, { ...v2Helpers(), markSpent: spendMarker(j) }));   // long video from the owner's own text
         else if (j.kind === "ad" && j.input?.tier === "stock") await runJob(j, () => processStockReel(j, { ...v2Helpers(), PEXELS, ttsLine: (t, w, v, l, g, m) => ttsLine(t, w, v, l, g, m, { spare: false }) })); // Reel Maker: stock clips + own images, no AI video
         else if (j.kind === "ad") await runJob(j, () => processAd(j));
         else await runJob(j, () => processJob(j));

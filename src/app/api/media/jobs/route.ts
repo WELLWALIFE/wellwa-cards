@@ -5,6 +5,7 @@
 // that has already finished, DELETE removes the video and its files for good.
 
 import { NextResponse } from "next/server";
+import { stopLocked, stopStuck, STOP_LOCKED_EN } from "@/lib/media/stop-rule";
 import { requireUser, sameOrigin } from "@/lib/api-security";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
@@ -41,7 +42,15 @@ export async function GET(request: Request) {
     .order("created_at", { ascending: false }).limit(20);
   if (/^[a-z-]{1,20}$/.test(kind)) list = list.eq("kind", kind);
   const [{ data: credits }, { data: jobs }] = await Promise.all([session.supabase.rpc("my_credits"), list]);
-  return NextResponse.json({ credits: credits ?? 0, jobs: jobs ?? [] });
+  // `locked`: paid work has started, so the screen shows no Stop button (src/lib/media/stop-rule.ts). Read apart from
+  // the list, so a database without the column still lists the videos.
+  const busy = (jobs ?? []).filter((j) => j.status === "running").map((j) => j.id);
+  const locked = new Set<string>();
+  if (busy.length) {
+    const { data: spend } = await session.supabase.from("media_jobs").select("id, kind, status, cost, spent_credits, updated_at, input").in("id", busy);
+    for (const s of spend ?? []) if (stopLocked(s)) locked.add(s.id);
+  }
+  return NextResponse.json({ credits: credits ?? 0, jobs: (jobs ?? []).map((j) => (locked.has(j.id) ? { ...j, locked: true } : j)) });
 }
 
 export async function DELETE(request: Request) {
@@ -55,7 +64,7 @@ export async function DELETE(request: Request) {
   if (!id) return NextResponse.json({ error: "Job id is required." }, { status: 400 });
 
   let { data: job } = await admin.from("media_jobs")
-    .select("id, owner_id, status, cost, spent_credits, kind, input").eq("id", id).single();
+    .select("id, owner_id, status, cost, spent_credits, kind, input, updated_at").eq("id", id).single();
   let hasSpendColumn = !!job;
   if (!job) {
     // Deploy-window safety net: migration 0051 adds spent_credits, and until it is run the
@@ -66,12 +75,16 @@ export async function DELETE(request: Request) {
       .select("id, owner_id, status, cost, kind, input").eq("id", id).single();
     if (legacy) console.error("[jobs] media_jobs.spent_credits is missing — run migration 0051", id);
     else if (legacyErr) console.error("[jobs] cancel lookup failed", id, legacyErr.message);
-    job = legacy ? { ...legacy, spent_credits: 0 } : null;
+    job = legacy ? { ...legacy, spent_credits: 0, updated_at: null } : null;
     hasSpendColumn = false;
   }
   if (!job || job.owner_id !== session.user.id) {
     return NextResponse.json({ error: "Job not found." }, { status: 404 });
   }
+  // Paid work has started and the video is still moving: it is finished, not stopped (stop-rule.ts).
+  if (stopLocked(job)) return NextResponse.json({ error: STOP_LOCKED_EN, locked: true }, { status: 409 });
+  // Paid for, then silent for 20 minutes: our fault, so everything comes back.
+  const stuck = stopStuck(job);
   if (job.status !== "queued" && job.status !== "running") {
     // A finished (or failed) job: DELETE removes it for good — the video files in the bucket first, then the row.
     // No refund: nothing is owed on a delivered video, and a failed one was refunded when it failed.
@@ -116,7 +129,8 @@ export async function DELETE(request: Request) {
     }).eq("id", id).in("status", ["queued", "running"]).select(hasSpendColumn ? "id, spent_credits" : "id");
     if (!back?.length) return NextResponse.json({ error: "This edit has already finished." }, { status: 400 });
     const spentE = Number((back[0] as { spent_credits?: number | null }).spent_credits ?? 0) || 0;
-    const owed = Math.max(0, (Number(editInput?.edit?.credits) || 0) - spentE);
+    // spent_credits now also holds what the FIRST making spent (its whole price); only what lies above that is this edit's.
+    const owed = Math.max(0, (Number(editInput?.edit?.credits) || 0) - Math.max(0, spentE - (Number(editInput?.costOriginal) || 0)));
     if (owed > 0) {
       const { error: refundErr } = await admin.rpc("grant_credits", { p_user: session.user.id, p_amount: owed, p_reason: "explainer-edit-refund", p_ref: `${id}:edit:${editN}` });
       if (refundErr) console.error("[jobs] edit stop refund failed", id, owed, refundErr);
@@ -143,7 +157,7 @@ export async function DELETE(request: Request) {
   // unlimited outside spend at zero cost. Cancel stays open for a running job: a stuck render
   // must always have a way out.
   const row = flipped[0] as { cost?: number | null; spent_credits?: number | null };
-  const spent = Number(row.spent_credits ?? job.spent_credits ?? 0) || 0;
+  const spent = stuck ? 0 : Number(row.spent_credits ?? job.spent_credits ?? 0) || 0;
   const back = Math.max(0, (Number(row.cost ?? job.cost) || 0) - spent);
   if (back > 0) {
     const { error: refundErr } = await admin.rpc("grant_credits", {

@@ -32,7 +32,7 @@ import { EL_VOICES } from "@/lib/reel-voices";
 
 type Scene = { text: string; caption_text: string; visual: string; motion: string; still?: string };
 type Plan = { headline: string; scenes: Scene[]; cta: string; caption: string; features: string[]; voice?: string; music?: string; template?: string };
-type Job = { id: string; kind: string; status: string; stage?: string | null; output_url: string | null; error: string | null; created_at: string; cost?: number; progress?: { text?: string } | null;
+type Job = { id: string; kind: string; locked?: boolean; status: string; stage?: string | null; output_url: string | null; error: string | null; created_at: string; cost?: number; progress?: { text?: string } | null;
   input?: { tier?: string; product?: string; offer?: string; caption?: string; outputs?: Record<string, string>; script?: string[]; headline?: string; features?: string[]; scenes?: Scene[]; cta?: string; lang?: string; length?: number; voiceStyle?: string; music?: string; template?: string; captions?: string; photos?: string[]; brandName?: string; logoUrl?: string } };
 type MyProduct = { id: string; name: string; photo_url: string | null; category?: string; offer?: string; brand?: string | null; photos?: { url: string; role?: string }[] };
 type Draft = { at: number; stage: "choose" | "review" | "track"; productId: string; product: string; offer: string; notes: string; usage: string; lang: string; length: number; look: string; voiceStyle: string; music: string; subs: boolean; photos: string[]; plan: Plan | null; editing: boolean; trackId: string; brand?: BrandChoice };
@@ -282,7 +282,8 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
       {busyJob(j) && (<>
         {big ? <ReelMaking kind={real ? "real" : "video"} stage={j.status === "running" ? j.stage : "queued"} startedAt={j.created_at} scenes={(j.input?.scenes ?? []).map((s) => ({ text: s.text }))} title={j.input?.headline || j.input?.product || "Video"} hi={hi} />
           : <><p className="text-xs text-brand-ink">{j.progress?.text || (hi ? "बन रही है…" : "Making…")}</p>{!!j.input?.script?.length && <p className="rounded-lg bg-surface2 p-2 text-xs text-muted">{j.input.script.join(" ")}</p>}</>}
-        <button type="button" onClick={() => stopOrDelete(j)} disabled={acting === j.id + "x"} className="w-full rounded-lg border border-danger/60 px-3 py-2.5 text-sm font-semibold text-danger disabled:opacity-60">{hi ? "रोक दें" : "Stop"}</button>
+        {j.locked ? <p className="rounded-lg bg-surface2 px-3 py-2 text-xs text-muted">{hi ? "अब यह बन रही है और रोकी नहीं जा सकती। थोड़ी देर में तैयार हो जाएगी।" : "It is being made now and cannot be stopped. It will be ready soon."}</p>
+          : <button type="button" onClick={() => stopOrDelete(j)} disabled={acting === j.id + "x"} className="w-full rounded-lg border border-danger/60 px-3 py-2.5 text-sm font-semibold text-danger disabled:opacity-60">{hi ? "रोक दें" : "Stop"}</button>}
       </>)}
       {j.status === "failed" && <><p className="text-sm text-danger">{failLine(j.error, hi)}</p>{j.error && <details className="text-[11px] text-muted"><summary className="cursor-pointer">{hi ? "तकनीकी कारण (support के लिए)" : "Technical reason (for support)"}</summary><span className="break-words">{j.error}</span></details>}</>}
       {j.status === "done" && urlOf(j) && (<>

@@ -526,6 +526,11 @@ export async function processExplainer(job, H) {
     const had = parts.length - todoLines.length;
     if (had) log(`reusing ${had} of ${parts.length} recorded line(s)`);
     await patch({ stage: "voice", progress: { text: `Recording the voice (${had} of ${parts.length})…` } });
+    // From the first paid call the video is finished, not stopped, and Stop gives nothing back (owner, 30 Dec 2026:
+    // a film stopped at shot 24 of 29 returned all its credits after the voice and every picture were bought). An
+    // edit keeps its own rule in the jobs route.
+    const paidWorkStarts = async () => { if (!(Number(inp.edit?.n) > 0)) await H.markSpent?.(); };
+    if (voice && todoLines.length) await paidWorkStarts();
     for (const i of todoLines) {
       if (!(await stillMine())) throw new Error("Cancelled by user");
       let sec;
@@ -844,6 +849,7 @@ export async function processExplainer(job, H) {
         "-map", "[v]", "-ac", "2", "-ar", "48000", voiceWav]);
     }
 
+    await paidWorkStarts();   // a film without a voice reaches its first paid call here
     // 4b. THE PICTURES, made and checked BEFORE the shots are cut.
     // Three at a time: these are network calls, the ffmpeg work is not, and doing them up front makes the whole
     // film faster than making them one by one inside the encode loop. Each one is judged by a model that was

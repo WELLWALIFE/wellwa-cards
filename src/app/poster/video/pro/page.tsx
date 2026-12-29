@@ -20,7 +20,7 @@ import { Guide } from "@/components/poster/guide";
 import { goBack } from "@/lib/nav-back";
 import { VideoSteps } from "@/components/poster/video-steps";
 
-type Job = { id: string; kind: string; status: string; output_url: string | null; error: string | null; created_at: string; cost?: number; pipeline?: number; progress?: { text?: string } | null; input?: Record<string, unknown> & { outputs?: Record<string, string>; product?: string; formats?: string[]; tier?: string } };
+type Job = { id: string; kind: string; locked?: boolean; status: string; output_url: string | null; error: string | null; created_at: string; cost?: number; pipeline?: number; progress?: { text?: string } | null; input?: Record<string, unknown> & { outputs?: Record<string, string>; product?: string; formats?: string[]; tier?: string } };
 // One plain sentence per engine failure — a shopkeeper must never read "TTS failed: 400" — and always the money.
 // A render that failed is refunded in full by the worker; a job the owner stopped may have spent part of it,
 // so that one case says only what we can honestly promise.
@@ -690,7 +690,7 @@ function VideoTabInner() {
               {(j.status === "queued" || j.status === "running") && (
                 <div className="space-y-1.5">
                   <p className="text-xs text-muted">{hi ? "इस screen को बंद कर सकते हैं — video 'आपकी videos' में आ जाएगी।" : "You can close this screen — the video will appear in Your videos."}</p>
-                  <button type="button" onClick={() => stopJob(j)} disabled={stopping === j.id} className="w-full rounded-lg border border-danger/60 px-3 py-2.5 text-sm font-semibold text-danger disabled:opacity-60">{stopping === j.id ? (hi ? "रोक रहे हैं…" : "Stopping…") : (hi ? "यह video रोकें" : "Stop this video")}</button>
+                  {j.locked ? <p className="rounded-lg bg-surface2 px-3 py-2 text-xs text-muted">{hi ? "अब यह बन रही है और रोकी नहीं जा सकती। थोड़ी देर में तैयार हो जाएगी।" : "It is being made now and cannot be stopped. It will be ready soon."}</p> : <button type="button" onClick={() => stopJob(j)} disabled={stopping === j.id} className="w-full rounded-lg border border-danger/60 px-3 py-2.5 text-sm font-semibold text-danger disabled:opacity-60">{stopping === j.id ? (hi ? "रोक रहे हैं…" : "Stopping…") : (hi ? "यह video रोकें" : "Stop this video")}</button>}
                 </div>
               )}
               {rowMsg[j.id] && <p className="text-xs font-semibold">{rowMsg[j.id]}</p>}
