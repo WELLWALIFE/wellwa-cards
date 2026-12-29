@@ -2,11 +2,12 @@
 //   GET                         → { connected, keyId (middle hidden), test, carts: the account's websites with their switch, or null }
 //   PUT { keyId, keySecret }    → checks the keys with Razorpay, then keeps them (the secret sealed)
 //   PUT { cart: { id, on } }    → online payment in that website's cart, on or off
+//   PUT { rules: { id, rules } } → the coupon codes and delivery charges of that website's cart (lib/cart-rules.ts; GET gives `rules` by id)
 //   DELETE                      → forgets them; the cart's switch goes off with them
 import { NextResponse } from "next/server";
 import { msCtx, msDenied } from "@/lib/mobile-server";
 import { merchantPayState, removeMerchantKeys, saveMerchantKeys } from "@/lib/merchant-pay";
-import { cartSites, closeOpenOrders, setCartPay } from "@/lib/shop-pay-server";
+import { cartRulesOf, cartSites, closeOpenOrders, setCartPay, setCartRules } from "@/lib/shop-pay-server";
 import { rateLimited } from "@/lib/api-security";
 import { NOT_READ } from "@/lib/shop-settings";
 
@@ -14,7 +15,7 @@ import { NOT_READ } from "@/lib/shop-settings";
 async function answer(ownerId: string, more: { ok?: true } = {}) {
   const s = await merchantPayState(ownerId).catch(() => null);
   if (!s) return NextResponse.json({ error: NOT_READ }, { status: 503 });
-  return NextResponse.json({ ...more, ...s, owner: true, carts: s.connected ? await cartSites(ownerId).catch(() => null) : null });
+  return NextResponse.json({ ...more, ...s, owner: true, carts: s.connected ? await cartSites(ownerId).catch(() => null) : null, rules: await cartRulesOf(ownerId).catch(() => null) });
 }
 
 export async function GET(request: Request) {
@@ -25,11 +26,16 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const b = (await request.json().catch(() => null)) as { as?: string; keyId?: unknown; keySecret?: unknown; cart?: { id?: unknown; on?: unknown } } | null;
+  const b = (await request.json().catch(() => null)) as { as?: string; keyId?: unknown; keySecret?: unknown; cart?: { id?: unknown; on?: unknown }; rules?: { id?: unknown; rules?: unknown } } | null;
   if (!b) return NextResponse.json({ error: "Bad request." }, { status: 400 });
   const c = await msCtx(request, b.as ?? null);
   if (!c.ok) return c.res;
   if (!c.access.owner) return msDenied("set up online payment");
+  if (b.rules) {
+    const r = await setCartRules(c.scope.ownerId, String(b.rules.id ?? ""), b.rules.rules);
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
+    return answer(c.scope.ownerId, { ok: true });
+  }
   if (b.cart) {
     const r = await setCartPay(c.scope.ownerId, String(b.cart.id ?? ""), b.cart.on === true);
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });

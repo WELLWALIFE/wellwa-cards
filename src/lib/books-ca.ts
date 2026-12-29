@@ -3,6 +3,7 @@
 import type { Say } from "@/lib/books-accounts";
 import { fyName } from "@/lib/books-assets";
 import { endOf, isMonthKey, monthSay } from "@/lib/books-locks";
+import { checkOf } from "@/lib/books-checklist";
 import { coTrace } from "@/lib/books-co-trace";
 import { TAX_SAY } from "@/lib/books-tax-in";
 import type { About } from "@/lib/books-view";
@@ -59,6 +60,7 @@ export function traceSay(t: Pick<TraceRow, "what" | "month" | "note" | "data">):
       if (t.note === "before") return { title: d.on ? say(`A payment of tax counted for the year before ${y}`, `Tax का एक payment ${y} से पिछले साल में गिना`) : say(`A payment of tax counted for ${y} again`, `Tax का एक payment फिर ${y} में गिना`), more: null };
       return { title: say(`Income tax details of ${y} changed`, `${y} का income tax वाला ब्योरा बदला`), more: names.length ? say(names.map((n) => n.en).join(" · "), names.map((n) => n.hi).join(" · ")) : null };
     }
+    case "checklist": { const q = checkOf(t.note); return { title: say(`Checklist of ${fyName(Number(d.y))}: ${q ? q.say.en : t.note}`, `${fyName(Number(d.y))} की checklist: ${q ? q.say.hi : t.note}`), more: d.a === "yes" ? say("Yes", "हाँ") : d.a === "no" ? say("No", "नहीं") : say("Answer taken away", "जवाब हटाया") }; }
     default: return coTrace(t.what, t.note, d) ?? { title: both(t.what) as Say, more: both(t.note) };
   }
 }

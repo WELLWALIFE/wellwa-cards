@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { Minus, Plus, ShoppingBag, X } from "lucide-react";
 import type { Card, CardLink } from "@/lib/types";
 import { addToCart, cartCount, cartTotal, cleanCart, inr, lineAmount, orderText, setQty, type CartLine } from "@/lib/cart";
+import { applyRules, couponSay, deliverySay, rulesLines } from "@/lib/cart-rules";
 import { modulesOf } from "@/lib/site-modules";
 
 export type CartCtx = { card: Card; hi: boolean; t: (s: string) => string; ui: (en: string, hi: string) => string; wa?: CardLink; waHref: (text?: string) => string; track: (k: string) => void };
@@ -91,6 +92,8 @@ export function CartBar({ x, biz, accent }: { x: CartCtx; biz: string; accent: s
   const [name, setName] = useState("");
   const [addr, setAddr] = useState("");
   const [phone, setPhone] = useState("");
+  const [coupon, setCoupon] = useState("");
+  const [today] = useState(() => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10));   // the day in India, once per sheet
   const pay = usePay(cartOn(x) && x.card.site?.cartPay === true);
   const phoneBox = useRef<HTMLInputElement>(null);
   const shut = useCallback(() => setOpen(false), []);
@@ -100,7 +103,11 @@ export function CartBar({ x, biz, accent }: { x: CartCtx; biz: string; accent: s
   const n = cartCount(lines);
   const { total, cur, unpriced } = cartTotal(lines);
   const sum = total > 0 ? `${cur}${inr(total)}` : "";
-  const text = orderText(lines, biz, x.hi, { note, name, address: addr });
+  // Coupon and delivery (lib/cart-rules.ts): the owner's rules, when there are any; the lines go into the order text. The online payment
+  // still charges the items alone (its amount is worked out on the server from the products): the shop settles the rest on WhatsApp.
+  const rules = x.card.site?.cartRules ?? null;
+  const ap = applyRules(rules, total, coupon, today), ruleLines = rulesLines(ap, x.hi, cur), couponNote = couponSay(ap.why, rules?.coupons.find((c) => c.code === coupon.toUpperCase().replace(/[^A-Z0-9]/g, "")) ?? null, x.hi);
+  const text = orderText(lines, biz, x.hi, { note, name, address: addr, rules: ruleLines });
   /** The shop's account gets the same order (kept even if WhatsApp is closed without sending). Never blocks the WhatsApp link. */
   const tell = () => { try { void fetch("/api/shop/order", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ username: x.card.username, text, name, phone, address: addr, total }) }).catch(() => undefined); } catch { /* the WhatsApp order still goes */ } };
   return (
@@ -134,6 +141,9 @@ export function CartBar({ x, biz, accent }: { x: CartCtx; biz: string; accent: s
               })}
             </ul>
             <p className="ct-total"><span>{x.ui("Total", "कुल")}</span><b>{sum || x.ui("On WhatsApp", "WhatsApp पर")}</b></p>
+            {rules && rules.coupons.length > 0 && sum && <label className="ct-f"><span>{x.ui("Coupon code (if you have one)", "Coupon code (अगर है)")}</span><input value={coupon} maxLength={16} autoCapitalize="characters" onChange={(e) => setCoupon(e.target.value)} />{couponNote && <small>{couponNote}</small>}</label>}
+            {sum && ruleLines.length > 0 && <p className="ct-small">{ruleLines.join(" · ")}</p>}
+            {rules?.delivery && <p className="ct-small">🛵 {deliverySay(rules.delivery, x.hi)}</p>}
             {unpriced > 0 && sum && <p className="ct-small">{x.hi ? `${unpriced} आइटम का दाम WhatsApp पर पता चलेगा।` : `${unpriced} item${unpriced > 1 ? "s are" : " is"} priced on WhatsApp.`}</p>}
             <label className="ct-f"><span>{x.ui("Note (optional)", "नोट (अगर कुछ कहना हो)")}</span><textarea rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder={x.ui("Less sugar, pick-up at 6 pm…", "कम मीठा, शाम 6 बजे लेने आऊँगा…")} /></label>
             <div className="ct-two">

@@ -105,7 +105,7 @@ export function lineAmount(l: CartLine): string | null {
   return p ? `${p.cur}${inr(p.amount * l.qty)}` : null;
 }
 
-export type OrderExtras = { note?: string; name?: string; address?: string };
+export type OrderExtras = { note?: string; name?: string; address?: string; /** the coupon, delivery and to-pay lines (lib/cart-rules.ts rulesLines) */ rules?: string[] };
 
 /**
  * The order as the visitor sends it on WhatsApp, in the visitor's language: a greeting naming the business, one numbered line per item
@@ -130,6 +130,7 @@ export function orderText(cart: CartLine[], biz: string, hi: boolean, extra: Ord
     t(`Hi ${biz}, I'd like to order (from your website):`, `नमस्ते ${biz}, मुझे ऑर्डर करना है (आपकी website से):`),
     ...lines,
     sum,
+    ...(total > 0 ? extra.rules ?? [] : []),
     ...(note ? [`${t("Note", "नोट")}: ${note}`] : []),
     ...(name ? [`${t("Name", "नाम")}: ${name}`] : []),
     ...(address ? [`${t("Address", "पता")}: ${address}`] : []),

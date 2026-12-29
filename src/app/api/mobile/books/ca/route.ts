@@ -5,6 +5,8 @@
 import { NextResponse } from "next/server";
 import { fyEnd, fyOf } from "@/lib/books-assets";
 import { cleanText, type NoteView } from "@/lib/books-ca";
+import { checksFor, openChecks } from "@/lib/books-checklist";
+import { answerCheck, checksOf } from "@/lib/books-checklist-server";
 import { answer, ask, asksFor, casOf, checkMonth, lockMonths, monthRows, monthsFor, noteById, notesOf, openMonths, settleNote, traceOf } from "@/lib/books-ca-server";
 import { isMonthKey, monthAfter, monthSay } from "@/lib/books-locks";
 import { isOver, monthsOf } from "@/lib/books-months";
@@ -18,10 +20,15 @@ const noLoad = () => fail("Could not load the books. Try again.", "हिसा�
 
 export async function GET(request: Request) {
   const sp = new URL(request.url).searchParams, c = await booksCtx(request, sp.get("as")); if (!c.ok) return c.res;
-  const { o, today, setup, access } = c, tab = (["months", "year", "history"] as const).find((t) => t === sp.get("tab")) ?? "ask", whole = tab === "ask" || tab === "months";
+  const { o, today, setup, access } = c, tab = (["months", "year", "history", "checklist"] as const).find((t) => t === sp.get("tab")) ?? "ask", whole = tab === "ask" || tab === "months";
   const x = whole ? await loadBooks(o, setup, today) : null, head = whole ? (x && x !== "off" ? x.head : x) : await headOf0(o, today); if (head === "off") return NextResponse.json({ ready: false, today }); if (!head) return noLoad();
   const [asks, cas] = await Promise.all([asksFor(o, baseOf(c, head).ca), access.owner ? casOf(o, setup) : null]), base = { ...baseOf(c, head), tab, asks, ...(access.owner ? { cas: cas ?? [] } : {}) };
   if (tab === "history") { const rows = await traceOf(o); return rows ? NextResponse.json({ ...base, history: rows }) : noLoad(); }
+  // The CA's questions for the shop (lib/books-checklist.ts): the year asked for, its answers, how many are open. Not switched on = the migration has not run.
+  if (tab === "checklist") {
+    const years = yearsOf(head.setup.begin, today), y = years.find((v) => v === Number(sp.get("y"))) ?? years[0], gst = setup.gstOn, got = await checksOf(o, y); if (got === null) return noLoad();
+    const answers = got === "off" ? {} : got; return NextResponse.json({ ...base, checklist: { years, y, gst, on: got !== "off", answers, open: openChecks(answers, gst).length, of: checksFor(gst).length } });
+  }
   if (tab === "year") {
     const years = yearsOf(head.setup.begin, today), y = years.find((v) => v === Number(sp.get("y"))) ?? years[0], rows = await monthRows(o), has = await packCounts(o, y); if (!rows || !has) return noLoad();
     const ms = monthsOf(head.setup.begin, today).filter((m) => fyOf(`${m}-15`) === y); return NextResponse.json({ ...base, year: { years, y, over: fyEnd(y) < today, months: ms.length, locked: ms.filter((m) => rows.some((r) => r.month === m && r.locked_at)).length, ...has } });
@@ -48,6 +55,10 @@ export async function POST(request: Request) {
       // Whether an answer is enough says the one who asked: the owner does not close a question of the CA, as long as there is a CA.
       if (n.ca && !by.ca && (await casOf(o, setup))?.length) return fail("Your CA settles this question. Write your answer below it.", "यह सवाल आपके CA बंद करेंगे। नीचे अपना जवाब लिखें।", 403);
       return (await settleNote(o, by, n.id, b.on !== false)) ? ok() : noSave();
+    }
+    case "answer-check": {
+      const h0 = await headOf0(o, today); if (!h0 || h0 === "off") return noSave(); const y = Number(b.y), key = String(b.key ?? ""); if (!yearsOf(h0.setup.begin, today).includes(y) || !checksFor(true).some((c) => c.k === key)) return fail("Which question?", "कौन सा सवाल?");
+      return (await answerCheck(o, by, y, key, b.a, b.text)) ? ok() : noSave();
     }
     case "check": case "lock": case "unlock": break;
     default: return fail("Nothing to save.", "Save करने को कुछ नहीं है।");
