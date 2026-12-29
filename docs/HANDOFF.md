@@ -2139,3 +2139,6 @@ karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
   (`lib/crm-billed.ts`, `soldSince`). A customer who is in both is one sale: one bill stands for one CRM sale, by mobile number, else by name and amount;
   the bill's amount counts and the CRM's person keeps the credit. Returns come off, cancelled bills and estimates never count.
 - Left behind on purpose, bills are never deleted: estimate ME/2026-27/3 and the cancelled bill MB/2026-27/2, both for "TEST Claude A".
+
+## 29 Dec 2026 (night, 2): the Long video speaks with the ElevenLabs voices too
+The owner wants the launch promo made by the app itself with the paid ElevenLabs voices. `/api/media/explainer` now accepts the six `el-*` keys of `reel-voices.ts` beside the Gemini styles (bridge/media-worker.mjs `ttsLine` already routed them), and the Long video screen lists them first. Nothing else changed.

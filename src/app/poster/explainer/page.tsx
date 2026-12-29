@@ -16,12 +16,14 @@ import { goBack } from "@/lib/nav-back";
 import { VideoSteps, CostLine } from "@/components/poster/video-steps";
 import { EXPLAINER_MAX_MIN, explainerCredits, explainerMinutes } from "@/lib/media/ad-pricing";
 import { EXPLAINER_CREDITS_PER_MIN } from "@/lib/media/ad-pricing";
+import { EL_VOICES } from "@/lib/reel-voices";
 
 type Job = { id: string; kind?: string; status: string; output_url: string | null; error: string | null; created_at: string; cost?: number; progress?: { text?: string } | null; input?: { title?: string } };
 type MyProduct = { id: string; name: string; photo_url: string | null; photos?: { url: string; role?: string }[] };
 type BrandProfile = { id: string; name: string; phone?: string | null; logo_url?: string | null; is_default?: boolean; layout?: { accent?: string } };
 const MUSIC = [["", "No music"], ["calm-ambient", "Calm"], ["inspiring-motivational", "Inspiring"], ["upbeat-corporate", "Upbeat"], ["indian-sitar", "Indian"], ["festive-diwali", "Festive"]] as const;
-const VOICES = [["warm", "Warm (man)"], ["warmf", "Warm (woman)"], ["bright", "Bright"], ["calm", "Calm"]] as const;
+// The ElevenLabs voices first (the same six the reel offers, 29 Dec 2026), then the app's own.
+const VOICES: readonly (readonly [string, string])[] = [...EL_VOICES.map((v) => [v.key, v.en] as const), ["warm", "Warm (man)"], ["warmf", "Warm (woman)"], ["bright", "Bright"], ["calm", "Calm"]];
 const OFFLINE = "No internet — please try again.";
 const MONEY_BACK = "Your credits have been returned.";
 function failLine(raw: string | null | undefined): string {

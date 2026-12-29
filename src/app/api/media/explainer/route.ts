@@ -6,6 +6,9 @@ import { requireUser, sameOrigin, workerAlive, WORKER_DOWN } from "@/lib/api-sec
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { EXPLAINER_MAX_MIN, EXPLAINER_CREDITS_PER_MIN, explainerCredits, explainerMinutes } from "@/lib/media/ad-pricing";
 import { VOICE_KEYS } from "@/lib/media/voices";
+// The ElevenLabs voices the reel offers (owner, 29 Dec 2026: the subscription is paid for, the long video should speak with them too).
+// bridge/media-worker.mjs ttsLine() already sends an "el-…" key to ElevenLabs.
+import { EL_KEYS } from "@/lib/reel-voices";
 
 const S = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
 const MAX_CHARS = 9000;
@@ -53,7 +56,7 @@ export async function POST(request: Request) {
     title: S(b.title, 70),
     lang: ["en", "hi", "hinglish"].includes(b.lang) ? b.lang : "hinglish",
     voice: b.voice !== false,
-    voiceStyle: VOICE_KEYS.includes(S(b.voiceStyle, 20)) ? S(b.voiceStyle, 20) : "warm",
+    voiceStyle: VOICE_KEYS.includes(S(b.voiceStyle, 20)) || EL_KEYS.includes(S(b.voiceStyle, 20)) ? S(b.voiceStyle, 20) : "warm",
     music: S(b.music, 40),
     // What the viewer sees. "images" = a picture made for each paragraph, changing with the topic (the default —
     // it matches what is being said far more closely than anything filmed). "footage" = real stock clips mixed with
