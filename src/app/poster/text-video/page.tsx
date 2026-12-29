@@ -26,6 +26,9 @@ type Kind = "long" | "template" | "realistic" | "presenter";
 type Job = { id: string; kind?: string; status: string; output_url: string | null; error: string | null; created_at: string; progress?: { text?: string } | null; input?: { title?: string; product?: string; tier?: string } };
 type MyProduct = { id: string; name: string; photo_url: string | null; photos?: { url: string; role?: string }[] };
 
+// One kind is offered (owner, 29 Dec 2026: "ऑप्शन बहुत ज़्यादा ना हो… कंफ्यूजन बिल्कुल नहीं"): the short ad that speaks your own
+// words. "Long video" was the Long video screen a second time, "Realistic" was Pro video a second time, and the Presenter's lips
+// do not move (tested 18 Dec 2026) — their code stays below for the day the presenter works, but nothing opens it.
 const KINDS: { k: Kind; I: typeof Film; t: string; s: string; len: string }[] = [
   { k: "long", I: Clapperboard, t: "Long video", s: "A long video made from your words. It gets matching AI pictures, your photos, a voice, words on screen and music.", len: `Up to ${EXPLAINER_MAX_MIN} minutes · 10 credits a minute (at least 20)` },
   { k: "template", I: Film, t: "Short ad", s: "Your photos with words on screen and a voice. The fastest and cheapest.", len: "10 to 60 seconds · 20 to 120 credits" },
@@ -82,7 +85,7 @@ export default function TextToVideo() {
   const router = useRouter();
   const { lang: uiLang } = useT(); const hiUi = uiLang !== "en";   // only for the "are you sure" sheet
   const [ready, setReady] = useState(false);
-  const [kind, setKind] = useState<Kind | null>(null);
+  const [kind, setKind] = useState<Kind | null>("template");
   const [text, setText] = useState("");
   const [topic, setTopic] = useState("");
   const [title, setTitle] = useState("");
@@ -168,7 +171,7 @@ export default function TextToVideo() {
       const d = JSON.parse(localStorage.getItem(draftKey.current) || "null") as Record<string, unknown> | null;
       if (d) {
         const s = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : null), b = (k: string) => (typeof d[k] === "boolean" ? (d[k] as boolean) : null);
-        if (s("kind") && ["template", "realistic", "presenter"].includes(s("kind")!)) setKind(s("kind") as Kind);
+        if (s("kind") && ["template"].includes(s("kind")!)) setKind(s("kind") as Kind);
         if (s("text") !== null) setText(s("text")!.slice(0, 9000));
         if (s("topic") !== null) setTopic(s("topic")!); if (s("title") !== null) setTitle(s("title")!);
         if (s("lang")) setLang(s("lang")!); if (s("music")) setMusic(s("music")!); if (s("logoOwn") !== null) setLogoOwn(s("logoOwn")!);
@@ -335,7 +338,7 @@ export default function TextToVideo() {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => (kind ? setKind(null) : goBack(router, "/poster/videos"))} className="text-muted"><ChevronLeft className="h-5 w-5" /></button>
+        <button type="button" onClick={() => goBack(router, "/poster/videos")} className="text-muted"><ChevronLeft className="h-5 w-5" /></button>
         <h1 className="flex flex-1 items-center gap-1.5 text-lg font-bold"><Wand2 className="h-5 w-5 text-brand" /> Video from your words</h1>
         {credits !== null && <span className="rounded-full bg-surface2 px-2.5 py-1 text-xs font-semibold text-muted">{credits} credits</span>}
       </div>
@@ -356,6 +359,8 @@ export default function TextToVideo() {
         ))}
       </>)}
 
+      <p className="text-xs text-muted">Longer than a minute? <Link href="/poster/explainer" className="font-semibold text-brand-ink underline">Long video</Link>. Want the AI to film real scenes? <Link href="/poster/video/real" className="font-semibold text-brand-ink underline">Pro video</Link>.</p>
+
       {live && (
         <div className="space-y-1 rounded-2xl border border-brand bg-brand-soft p-3.5 shadow-[0_12px_24px_-14px_rgba(47,91,245,0.6)]">
           <p className="flex items-center gap-2 text-sm font-semibold text-brand-ink"><LoaderCircle className="h-4 w-4 animate-spin" /> Your video is being made{live.input?.title || live.input?.product ? ` — ${live.input.title || live.input.product}` : ""}</p>
@@ -369,7 +374,6 @@ export default function TextToVideo() {
           <div className="flex items-center gap-2">
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><picked.I className="h-4 w-4" /></span>
             <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{picked.t}</span><span className="block text-[11px] text-muted">{picked.len}</span></span>
-            <button type="button" onClick={() => setKind(null)} className="text-xs font-semibold text-brand-ink">Change</button>
           </div>
 
           {profiles.length > 1 && (

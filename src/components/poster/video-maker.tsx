@@ -277,7 +277,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
 
   /** A made / making video — step 3-4 (big) and the "मेरी videos" list. A plain function so a playing video is not re-mounted on a poll. */
   const videoCard = (j: Job, big = false) => (
-    <div key={j.id} className="space-y-3 rounded-2xl border border-border bg-surface p-3">
+    <div key={j.id} className="space-y-3 rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)] p-3">
       <div className="flex items-start justify-between gap-2"><div className="min-w-0"><b className="block truncate text-sm">{j.input?.product ?? "Product video"}</b><span className="text-[11px] text-muted">{when(j.created_at)}{j.input?.length ? ` · ${j.input.length} ${hi ? "सेकंड" : "s"}` : ""}</span></div><span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${j.status === "done" ? "bg-good/10 text-good" : j.status === "failed" ? "bg-danger/10 text-danger" : "bg-brand-soft text-brand-ink"}`}>{j.status === "done" ? (hi ? "✓ तैयार" : "✓ ready") : j.status === "failed" ? (hi ? "नहीं बनी" : "not made") : (hi ? "बन रही है" : "Making")}</span></div>
       {busyJob(j) && (<>
         {big ? <ReelMaking kind={real ? "real" : "video"} stage={j.status === "running" ? j.stage : "queued"} startedAt={j.created_at} scenes={(j.input?.scenes ?? []).map((s) => ({ text: s.text }))} title={j.input?.headline || j.input?.product || "Video"} hi={hi} />
@@ -317,7 +317,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
       </div>
       {tab === "make" && <VideoAbout kind={real ? "pro" : "product"} hi={hi} />}
 
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface2 p-1 text-sm font-semibold">
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface2 p-1 text-sm font-semibold shadow-[inset_0_1px_3px_rgba(24,40,110,0.12)]">
         <button type="button" onClick={() => setTab("make")} className={`rounded-lg py-2 ${tab === "make" ? "bg-surface shadow-sm" : "text-muted"}`}>{hi ? "नई video" : "New video"}</button>
         <button type="button" onClick={() => setTab("mine")} className={`rounded-lg py-2 ${tab === "mine" ? "bg-surface shadow-sm" : "text-muted"}`}>{hi ? "मेरी videos" : "My videos"}{made ? ` (${made})` : ""}{making && <span className="ml-1 inline-block h-2 w-2 animate-pulse rounded-full bg-brand align-middle" />}</button>
       </div>
@@ -329,7 +329,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
         <ol className="grid grid-cols-4 gap-1">{FLOW.map((l, i) => <li key={l} className="space-y-1"><div className={`h-1 rounded-full ${i <= flow ? "bg-brand" : "bg-surface2"}`} /><p className={`text-center text-[11px] ${i === flow ? "font-bold text-brand-ink" : i < flow ? "text-brand-ink" : "text-muted"}`}>{i < flow ? "✓ " : ""}{l}</p></li>)}</ol>
 
         {stage === "choose" && (
-          <div className="space-y-5 rounded-2xl border border-border bg-surface p-4">
+          <div className="space-y-5 rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)] p-4">
             <p className="text-sm text-muted">{real ? (hi ? "AI हर scene की असली जैसी video बनाता है — लोग, घर और आपका product, हिलते हुए। आपकी product photos से, ताकि machine वही दिखे। पैसे कटने से पहले शब्द और दृश्य आप देख लेंगे।" : "AI films every scene as a real-looking video — people, a home and your product, moving. Made from your product photos so it stays your product. You see the words and scenes before you pay.") : (hi ? "Product चुनिए, बाक़ी हम करेंगे — शब्द, आवाज़, music और आपके product की photo। पैसे कटने से पहले शब्द आप देख लेंगे।" : "Choose the product, we do the rest — words, voice, music and your product photo. You see the words before you pay.")}</p>
             <div className="space-y-2">
               <p className={label}>{num(1)} {hi ? "किस product का video?" : "Which product?"}</p>
@@ -380,7 +380,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
               <button type="button" onClick={() => setStage("choose")} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs font-semibold"><Pencil className="h-3 w-3" /> {hi ? "बदलें" : "Change"}</button>
             </div>
 
-            <div className="space-y-3 rounded-2xl border border-border bg-surface p-4">
+            <div className="space-y-3 rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)] p-4">
               <div className="flex items-center justify-between gap-2"><p className="text-sm font-bold">{real && !vo ? (hi ? "Film के scenes (voice-over बंद है)" : "The film's scenes (voice-over off)") : hi ? "Video में यह बोला जाएगा" : "The video will say"}</p><div className="flex items-center gap-3"><button type="button" onClick={polish} disabled={busy !== "" || polishing} className="inline-flex items-center gap-1 rounded-full bg-ai-soft px-2.5 py-1 text-xs font-semibold text-ai disabled:opacity-50">{polishing ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : "✨"} {hi ? "AI से सुधारो" : "Polish with AI"}</button><button type="button" onClick={() => writeWords()} disabled={busy !== "" || polishing} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-ink disabled:opacity-50"><RotateCw className={`h-3.5 w-3.5 ${busy === "plan" ? "animate-spin" : ""}`} /> {hi ? "नए शब्द" : "New words"}</button></div></div>
               <p className="-mt-2 text-[11px] text-muted">{hi ? "किसी भी line को अपने शब्दों में बदलें, फिर “✨ AI से सुधारो” — मतलब वही रहेगा, शब्द premium हो जाएँगे।" : "Change any line in your own words, then “✨ Polish with AI” — same meaning, premium words."}</p>
               <div className={`space-y-2 ${busy === "plan" || polishing ? "opacity-40" : ""}`}>
@@ -410,7 +410,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
               {!real && <div className="rounded-xl border border-dashed border-border px-2.5 pt-2"><p className="text-[11px] font-bold text-muted">{hi ? "आख़िरी page पर" : "On the last page"}</p><ReelEndCard hi={hi} end={end} /></div>}
             </div>
 
-            <div className="rounded-2xl border border-border bg-surface">
+            <div className="rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)]">
               <button type="button" onClick={() => setMore((x) => !x)} className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-semibold"><span>{hi ? "और बदलें" : "More options"} <span className="font-normal text-muted">— {hi ? "लंबाई, look, आवाज़, music" : "length, look, voice, music"}</span></span><ChevronDown className={`h-4 w-4 shrink-0 transition ${more ? "rotate-180" : ""}`} /></button>
               {more && <div className="space-y-4 border-t border-border p-4">
                 <div><p className="mb-1.5 text-xs font-semibold text-muted">{hi ? "लंबाई" : "Length"} <span className="font-normal">{hi ? "(बदलने पर शब्द फिर लिखे जाएँगे)" : "(rewrites the words)"}</span></p><div className="flex gap-1.5">{LENGTHS.map((n) => <button key={n} type="button" onClick={() => relength(n)} className={small(length === n)}>{n} {hi ? "सेकंड" : "s"} · {price(n)}</button>)}</div></div>

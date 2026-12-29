@@ -447,7 +447,7 @@ export default function Reel() {
   /** A made / making reel — step 3-4 (big) and the "मेरी reels" list. A plain function, not a component, so the
    *  playing video is not re-mounted on every poll. */
   const reelCard = (j: Job, big = false) => (
-    <div key={j.id} className="space-y-3 rounded-2xl border border-border bg-surface p-3">
+    <div key={j.id} className="space-y-3 rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)] p-3">
       <div className="flex items-start justify-between gap-2"><div className="min-w-0"><b className="block truncate text-sm">{j.input?.product ?? "Reel"}</b><span className="text-[11px] text-muted">{when(j.created_at)}{j.input?.duration_sec ? ` · ${Math.round(j.input.duration_sec)} ${hi ? "सेकंड" : "s"}` : ""}</span></div><span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${j.status === "done" ? "bg-good/10 text-good" : j.status === "failed" ? "bg-danger/10 text-danger" : "bg-brand-soft text-brand-ink"}`}>{j.status === "done" ? (hi ? "✓ तैयार" : "✓ ready") : j.status === "failed" ? (hi ? "नहीं बनी" : "not made") : (hi ? "बन रही है" : "Making")}</span></div>
       {busyJob(j) && (<>
         {big ? <ReelMaking stage={j.status === "running" ? j.stage : "queued"} startedAt={j.created_at} scenes={j.input?.scenes ?? []} title={j.input?.product ?? "Reel"} hi={hi} /> : <>
@@ -493,7 +493,7 @@ export default function Reel() {
       {tab === "make" && <VideoAbout kind="reel" hi={hi} />}
 
       {/* Two tabs: make one / the ones made. */}
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface2 p-1 text-sm font-semibold">
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface2 p-1 text-sm font-semibold shadow-[inset_0_1px_3px_rgba(24,40,110,0.12)]">
         <button type="button" onClick={() => setTab("make")} className={`rounded-lg py-2 ${tab === "make" ? "bg-surface shadow-sm" : "text-muted"}`}>{hi ? "नई reel" : "New reel"}</button>
         <button type="button" onClick={() => setTab("mine")} className={`rounded-lg py-2 ${tab === "mine" ? "bg-surface shadow-sm" : "text-muted"}`}>{hi ? "मेरी reels" : "My reels"}{made ? ` (${made})` : ""}{making && <span className="ml-1 inline-block h-2 w-2 animate-pulse rounded-full bg-brand align-middle" />}</button>
       </div>
@@ -506,7 +506,7 @@ export default function Reel() {
         <ol className="grid grid-cols-4 gap-1">{FLOW.map((l, i) => <li key={l} className="space-y-1"><div className={`h-1 rounded-full ${i <= flow ? "bg-brand" : "bg-surface2"}`} /><p className={`text-center text-[11px] ${i === flow ? "font-bold text-brand-ink" : i < flow ? "text-brand-ink" : "text-muted"}`}>{i < flow ? "✓ " : ""}{l}</p></li>)}</ol>
 
         {stage === "choose" && (
-          <div className="space-y-5 rounded-2xl border border-border bg-surface p-4">
+          <div className="space-y-5 rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)] p-4">
             <p className="text-sm text-muted">{hi ? "चुनिए, बाक़ी हम करेंगे — शब्द, video, आवाज़, music। बनाने से पहले शब्द आप देख लेंगे।" : "You choose, we do the rest — words, video, voice, music. You see the words before it is made."}</p>
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={hi ? "शब्द कौन लिखे" : "Who writes the words"}>{([["own", "✍️", hi ? "मैं लिखूँगा" : "I will write", hi ? "AI उसे सुधार देगा" : "AI makes it sound good"], ["ai", "✨", hi ? "AI लिख दे" : "AI writes", hi ? "आप बाद में बदल सकते हैं" : "You can change it after"]] as const).map(([m, e, t, d]) => <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => { setMode(m); setErr(""); }} className={`rounded-xl border-2 p-3 text-left ${mode === m ? "border-brand bg-brand-soft" : "border-border"}`}><span className="text-xl">{e}</span><span className="mt-1 block text-sm font-semibold">{t}</span><span className="block text-[11px] text-muted">{d}</span></button>)}</div>
             {own && <div>
@@ -574,7 +574,7 @@ export default function Reel() {
 
             {/* The talking presenter (owner, 12 Dec 2026 — "HeyGen jaisa"): a person says the opening line to camera, lip-synced;
                 the product scenes keep only the voice. */}
-            {PRESENTER_ON && <div className="space-y-3 rounded-2xl border border-border bg-surface p-4">
+            {PRESENTER_ON && <div className="space-y-3 rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)] p-4">
               <div className="flex items-center gap-3">
                 <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full bg-surface2">{presenter ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={presenter.thumb} alt="" className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center text-2xl">🧑</span>}</div>
                 <div className="min-w-0 flex-1"><p className="text-sm font-bold">{presenter ? (hi ? `${presenter.name} बोलेंगे` : `${presenter.name} will talk`) : (hi ? "कोई सामने बोले? (Presenter)" : "Someone talking to camera? (Presenter)")}</p><p className="text-[11px] text-muted">{presenter ? (hi ? `🧑 वाले scene में चेहरा बोलेगा, बाकी में आपका product · +${PRESENTER_CREDITS} credits` : `The face talks in the 🧑 scenes, your product shows in the rest · +${PRESENTER_CREDITS} credits`) : (hi ? `होंठ आवाज़ के साथ चलेंगे · +${PRESENTER_CREDITS} credits` : `Lips move with the voice · +${PRESENTER_CREDITS} credits`)}</p></div>
@@ -590,7 +590,7 @@ export default function Reel() {
               </div>}
             </div>}
 
-            <div className="space-y-3 rounded-2xl border border-border bg-surface p-4">
+            <div className="space-y-3 rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)] p-4">
               <div className="flex items-center justify-between gap-2"><p className="text-sm font-bold">{hi ? "Reel में यह बोला जाएगा" : "The reel will say"}</p>{!own && <button type="button" onClick={() => writeWords()} disabled={busy !== "" || drawingAny} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-ink disabled:opacity-50"><RotateCw className={`h-3.5 w-3.5 ${busy === "plan" ? "animate-spin" : ""}`} /> {hi ? "नए शब्द" : "New words"}</button>}</div>
               <p className="-mt-2 text-[11px] text-muted">{hi ? "शब्द पर tap करके बदलें। Picture पसंद न आए तो “बदलें”। आवाज़ इन्हीं शब्दों से बनेगी; अभी कोई credit नहीं कटा।" : "Tap the words to change them. “Change” gives a scene another picture. The voice will say exactly this; nothing is charged yet."}</p>
               {own && plan.original !== undefined && <div className="flex items-center gap-2 rounded-xl bg-brand-soft px-3 py-2 text-xs text-brand-ink"><span className="min-w-0 flex-1 font-semibold">{plan.polished ? (hi ? "✨ AI ने आपके शब्द सुधार दिए" : "✨ AI polished your words") : (hi ? "ये आपके ही शब्द हैं" : "These are your own words")}</span>
@@ -604,13 +604,13 @@ export default function Reel() {
             </div>
 
             {/* The voice is the reel's face: shown, not hidden under "more" (owner, 25 Dec 2026 — ElevenLabs). */}
-            <div className="rounded-2xl border border-border bg-surface p-4">
+            <div className="rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)] p-4">
               <p className="mb-2 text-sm font-bold">{hi ? "आवाज़ — tap करके सुनें" : "Voice — tap to hear"}</p>
               <div className="flex flex-wrap gap-1.5">{[...EL_VOICES.map((v): [string, string, string] => [v.key, v.hi, v.en]), ...VOICES.filter(([v]) => allVoices || v === voiceStyle)].map(([v, h, e]) => <button key={v} type="button" aria-pressed={voiceStyle === v} onClick={() => { setVoiceStyle(v); hear(`v-${v}`, `/voices/${v}.mp3`); }} className={`${chip(voiceStyle === v)} inline-flex items-center gap-1.5`}>{playing === `v-${v}` ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}{hi ? h : e}</button>)}{!allVoices && <button type="button" onClick={() => setAllVoices(true)} className="shrink-0 rounded-full border border-dashed border-border px-3.5 py-2 text-sm text-muted">{hi ? "और आवाज़ें…" : "more…"}</button>}</div>
             </div>
 
             {/* Everything else, closed until wanted. */}
-            <div className="rounded-2xl border border-border bg-surface">
+            <div className="rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)]">
               <button type="button" onClick={() => setMore((x) => !x)} className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-semibold"><span>{hi ? "और बदलें" : "More options"} <span className="font-normal text-muted">— {own ? (hi ? "music, चलते शब्द" : "music, subtitles") : (hi ? "लंबाई, music, चलते शब्द" : "length, music, subtitles")}</span></span><ChevronDown className={`h-4 w-4 shrink-0 transition ${more ? "rotate-180" : ""}`} /></button>
               {more && <div className="space-y-4 border-t border-border p-4">
                 {!own && !editing && <div><p className="mb-1.5 text-xs font-semibold text-muted">{hi ? "लंबाई" : "Length"} <span className="font-normal">{hi ? "(बदलने पर शब्द फिर लिखे जाएँगे)" : "(rewrites the words)"}</span></p><div className="flex gap-1.5">{[10, 15, 20, 30].map((n) => <button key={n} type="button" onClick={() => relength(n)} disabled={drawingAny} className={small(length === n)}>{n} {hi ? "सेकंड" : "s"} · {reelCredits(n)}</button>)}</div></div>}

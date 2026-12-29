@@ -27,9 +27,9 @@ export const VIDEO_ABOUT: Record<VideoKind, About> = {
     forEn: "A premium ad for a costly product, where the look matters most.", forHi: "महँगे product का premium ad, जहाँ दिखावट सबसे ज़रूरी है।",
     factsEn: `10–30 seconds · ${proCredits(10)} credits for 10 seconds · ready in 5–12 minutes`, factsHi: `10–30 सेकंड · 10 सेकंड के ${proCredits(10)} credits · 5–12 मिनट में तैयार` },
   words: { href: "/poster/text-video", emoji: "🗣️", en: "Video from your words", hi: "अपने शब्दों से video",
-    whatEn: "You type the exact words and choose how they are shown: over your photos (Short ad), over AI-filmed scenes (Realistic), or spoken by a person's photo (Presenter).",
-    whatHi: "आप ठीक वही शब्द लिखते हैं और चुनते हैं कि वे कैसे दिखें: आपकी photos पर (Short ad), AI के film किए scenes पर (Realistic), या किसी व्यक्ति की photo से बुलवाकर (Presenter)।",
-    forEn: "When you already know what to say and want a short ad from it.", forHi: "जब आपको पता है क्या कहना है और उसी से छोटा ad चाहिए।",
+    whatEn: "A short ad that speaks YOUR words. You type them; the voice says them word for word over your own photos, with the words on screen and music.",
+    whatHi: "छोटा ad जो आपके अपने शब्द बोलता है। आप लिखते हैं; आवाज़ उन्हें शब्द-ब-शब्द बोलती है, आपकी photos पर, screen पर शब्द और music के साथ।",
+    forEn: "When you already know exactly what to say. No product needed.", forHi: "जब आपको ठीक पता है क्या कहना है। Product ज़रूरी नहीं।",
     factsEn: `10–60 seconds · ${adCredits(10)}–${adCredits(60)} credits · ready in about 2 minutes`, factsHi: `10–60 सेकंड · ${adCredits(10)}–${adCredits(60)} credits · क़रीब 2 मिनट में तैयार` },
   long: { href: "/poster/explainer", emoji: "🎞️", en: "Long video", hi: "लंबा video",
     whatEn: "A video of 1 to 10 minutes that explains something. You write the script; the voice reads it word for word over AI pictures that change with what is said, with subtitles, music, your logo and an ending card.",
@@ -41,7 +41,7 @@ export const VIDEO_ABOUT: Record<VideoKind, About> = {
     forEn: "Reels, ringtone and caller tune.", forHi: "Reels, ringtone और caller tune के लिए।",
     factsEn: "10–20 seconds", factsHi: "10–20 सेकंड" },
 };
-const ORDER: VideoKind[] = ["reel", "product", "pro", "words", "long", "jingle"];
+export const VIDEO_ORDER: VideoKind[] = ["reel", "product", "pro", "words", "long", "jingle"];
 
 export function VideoAbout({ kind, hi = false }: { kind: VideoKind; hi?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -65,7 +65,7 @@ export function VideoAbout({ kind, hi = false }: { kind: VideoKind; hi?: boolean
       </button>
       {open && (
         <ul className="mt-2 space-y-1.5 border-t border-border pt-2">
-          {ORDER.map((k) => { const x = VIDEO_ABOUT[k]; return (
+          {VIDEO_ORDER.map((k) => { const x = VIDEO_ABOUT[k]; return (
             <li key={k} className={`rounded-xl px-2.5 py-2 text-xs ${k === kind ? "bg-brand-soft" : "bg-surface2"}`}>
               <p className="font-semibold">{x.emoji} {hi ? x.hi : x.en}{k === kind ? <span className="ml-1 font-normal text-brand-ink">{hi ? "· आप यहाँ हैं" : "· you are here"}</span> : <Link href={x.href} className="ml-2 font-semibold text-brand-ink underline">{hi ? "खोलें" : "Open"}</Link>}</p>
               <p className="text-muted">{hi ? x.whatHi : x.whatEn}</p>

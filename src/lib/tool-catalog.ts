@@ -48,8 +48,8 @@ export const TOOL_GROUPS: ToolGroup[] = [
     t("/poster/reel", "🎬", "Reel / Status video", "Reel / Status video", "One tap: words, clips, voice and music all done", "एक tap में: शब्द, clips, आवाज़ और music सब तैयार"),
     t("/poster/video", "📹", "Product video", "Product video", "Your product photo becomes a video in an AI-made room", "आपके product की photo से AI वाले कमरे में video"),
     t("/poster/video/real", "🎥", "Pro video", "Pro video", "A real video: the AI films every scene with your product", "असली video: AI हर scene आपके product के साथ film करता है"),
-    t("/poster/text-video", "🗣️", "Video from your words", "अपने शब्दों से video", "Type what to say — get a video from 10 seconds to 10 minutes", "जो कहना है लिखें — 10 सेकंड से 10 मिनट का video पाएँ"),
-    t("/poster/explainer", "🎞️", "Long video", "लंबा video", "A 5–10 minute video that explains your product or course", "5–10 मिनट का video जो आपका product या course समझाए"),
+    t("/poster/text-video", "🗣️", "Video from your words", "अपने शब्दों से video", "A short ad that speaks your own words, over your photos", "छोटा ad जो आपके अपने शब्द बोले, आपकी photos पर"),
+    t("/poster/explainer", "🎞️", "Long video", "लंबा video", "A 1–10 minute video that explains your product or course", "1–10 मिनट का video जो आपका product या course समझाए"),
     t("/poster/jingle", "🎵", "Brand jingle", "Brand jingle", "A 10–20 second tune of your shop: for reels, ringtone, caller tune", "आपकी दुकान की 10–20 सेकंड की धुन: reels, ringtone, caller tune"),
   ] },
   { key: "marketing", emoji: "📣", en: "Marketing & ads", hi: "Marketing और ads", tools: [

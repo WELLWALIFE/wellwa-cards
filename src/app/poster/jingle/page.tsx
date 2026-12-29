@@ -78,18 +78,18 @@ export default function JinglePage() {
       </div>
       <VideoAbout kind="jingle" hi={hi} />
       <Guide hi="दो lines, एक आवाज़ और music — 10 से 20 सेकंड का jingle बन जाता है। यही आपकी हर reel के पीछे बज सकता है और phone की ringtone या caller tune बन सकता है। AI lines लिखता है, आप बदल सकते हैं।" en="Two lines, a voice and music make a 10–20 second jingle. It can play behind every reel of yours and be your ringtone or caller tune. The AI writes the lines; you can change them." />
-      {noProfile && <div className="rounded-2xl border border-border p-4 text-sm"><p>{hi ? "पहले अपना business profile बनाएँ — नाम और काम वहीं से आते हैं।" : "Make your business profile first — the name and the trade come from there."}</p><Link href="/poster/brand/setup" className="mt-2 inline-block rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white">{hi ? "Logo और brand" : "Logo and brand"}</Link></div>}
+      {noProfile && <div className="rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)] p-4 text-sm"><p>{hi ? "पहले अपना business profile बनाएँ — नाम और काम वहीं से आते हैं।" : "Make your business profile first — the name and the trade come from there."}</p><Link href="/poster/brand/setup" className="mt-2 inline-block rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white">{hi ? "Logo और brand" : "Logo and brand"}</Link></div>}
       {!d && !noProfile && !err && <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>}
       {d && (
         <>
-          <section className="space-y-2 rounded-2xl border border-border bg-surface p-3">
+          <section className="space-y-2 rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)] p-3">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-semibold">{hi ? "Jingle के शब्द" : "The words"} <span className="text-xs font-normal text-muted">{hi ? "— दो lines, 70 अक्षर तक" : "— two lines, up to 70 letters"}</span></p>
               <button type="button" disabled={!!busy} onClick={writeAgain} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-ai disabled:opacity-50">{busy === "ai" ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} {hi ? "AI से लिखवाएँ" : "AI writes it"}</button>
             </div>
             {[0, 1].map((i) => <input key={i} value={lines[i] ?? ""} maxLength={70} onChange={(e) => setLines((l) => l.map((x, j) => (j === i ? e.target.value : x)))} placeholder={i === 0 ? (hi ? `${d.brand.name} — भरोसे का नाम` : `${d.brand.name} — a name you trust`) : (hi ? "आज ही आइए, या call कीजिए!" : "Come today, or call us now!")} className="w-full rounded-xl border border-border bg-surface2/50 px-3 py-2 text-sm outline-none focus:border-brand" />)}
           </section>
-          <section className="space-y-2 rounded-2xl border border-border bg-surface p-3">
+          <section className="space-y-2 rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)] p-3">
             <p className="text-xs font-semibold text-muted">{hi ? "आवाज़ — tap करके सुनें" : "Voice — tap to hear"}</p>
             <div className="flex flex-wrap gap-1.5">{d.voices.map((v) => <button key={v.key} type="button" onClick={() => { setVoice(v.key); hear(`v-${v.key}`, `/voices/${v.key}.mp3`); }} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${voice === v.key ? "border-brand bg-brand-soft text-brand-ink" : "border-border text-muted"}`}>{playing === `v-${v.key}` ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}{hi ? v.hi : v.en}</button>)}</div>
             <p className="pt-1 text-xs font-semibold text-muted">{hi ? "Music" : "Music"}</p>
@@ -117,7 +117,7 @@ export default function JinglePage() {
                   <a href={j.url} download={`${(d.brand.name || "shubhora").replace(/[^\w\u0900-\u097F]+/g, "-")}-jingle.mp3`} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold"><Download className="h-3.5 w-3.5" /> {hi ? "Ringtone" : "Ringtone"}</a>
                 </div>
               ))}
-              <div className="rounded-2xl border border-border bg-surface p-3 text-sm">
+              <div className="rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)] p-3 text-sm">
                 <p className="font-semibold"><Film className="mr-1 inline h-4 w-4" /> {hi ? "Reels में यही बजे" : "Play it behind your reels"}</p>
                 <p className="mt-1 text-xs text-muted">{hi ? "Reel बनाते समय \"और बदलें → Music\" में \"मेरा jingle\" चुनें — सबसे नया jingle reel के पीछे बजेगा।" : "When making a reel, pick \"My jingle\" under More options → Music — the newest jingle plays behind it."}</p>
                 <p className="mt-1 text-xs text-muted">{hi ? "Ringtone: mp3 download करके phone की Settings → Sound → Ringtone में चुनें। Caller tune: अपने operator के app में यही file upload करें (जहाँ वो लेता है)।" : "Ringtone: download the mp3 and pick it in Settings → Sound → Ringtone. Caller tune: upload the same file in your operator's app (where it accepts one)."}</p>
