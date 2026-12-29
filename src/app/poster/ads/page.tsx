@@ -17,6 +17,7 @@ import { goBack } from "@/lib/nav-back";
 import { usePlan } from "@/lib/plan";
 import { ownKey } from "@/lib/local-reset";
 import { AccountPic } from "@/components/poster/social-connect";
+import { resultWords, abWords, abDecideAt, AB_DAYS, type AbSide } from "@/lib/ads-ab";
 import { AD_BUDGET, GOALS, ALL_GOALS, LEADS_GOAL, roughResults, adStateOf, AD_STATE_TEXT, friendlyAdError, costPer, NEW_AD_ACCOUNT_URL, managerUrl } from "@/lib/ads-shared";
 import type { AdGoal, AdTargeting, AdAccountInfo, CampaignRow, CampaignLive } from "@/lib/ads-server";
 
@@ -56,6 +57,10 @@ export default function AdsPage() {
   const [videos, setVideos] = useState<Job[]>([]);
   const [step, setStep] = useState(0);
   const [creative, setCreative] = useState<Creative | null>(null);
+  // Poster B (A/B, lib/ads-ab.ts): while pickB is on, the next poster tapped becomes B; the cheaper one stays after abDays.
+  const [creativeB, setCreativeB] = useState<Creative | null>(null);
+  const [pickB, setPickB] = useState(false);
+  const [abDays, setAbDays] = useState<number>(3);
   const [productId, setProductId] = useState("");
   const [goal, setGoal] = useState<AdGoal>("whatsapp");
   const [targeting, setTargeting] = useState<AdTargeting>({ cities: [], ageMin: 21, ageMax: 60, gender: "all", interests: [] });
@@ -239,6 +244,7 @@ export default function AdsPage() {
     try {
       const r = await api<{ ok?: boolean; managerUrl?: string; status?: string; row?: { id: string }; error?: string }>("/api/ads/create", { method: "POST", json: {
         name: copy.headline, goal, creative: { kind: creative.kind, url: abs(creative.url), thumbUrl: creative.thumbUrl ? abs(creative.thumbUrl) : undefined },
+        ...(creativeB && creative.kind === "image" && goal !== "leads" ? { creative_b: { url: abs(creativeB.url) }, ab_days: abDays } : {}),
         primary_text: copy.primaryText, headline: copy.headline, description: copy.description, link, phone, daily_rupees: daily, days, targeting, placements, start_now: startNow, start_date: startDate || undefined,
       } });
       if (!r.ok) { fail(r.data.error ? friendlyAdError(r.data.error, hi) : (hi ? "Ad नहीं बन पाई। फिर से कोशिश करें।" : "Could not make the ad. Please try again.")); return; }
@@ -283,7 +289,10 @@ export default function AdsPage() {
   }
   // Moving between steps: a message about one step's action must not show under another step's buttons.
   function goStep(n: number) { setStep(n); setUpErr(""); setCopyErr(""); setCreateErr(""); }
-  function pickCreative(c: Creative, pid?: string) { setCreative(c); setUpErr(""); if (pid !== undefined) setProductId(pid); }
+  function pickCreative(c: Creative, pid?: string) {
+    if (pickB && c.kind === "image") { setCreativeB(c); setPickB(false); setUpErr(""); return; }
+    setCreative(c); setUpErr(""); if (pid !== undefined) setProductId(pid);
+  }
   // Back, everywhere on this page (the arrow at the top and the Back button at the bottom do the same): My ads -> the New ad tab;
   // a later step -> the step before; the first step, the finished screen and the "connect Facebook" screens -> the screen the owner
   // came from (the Create tab when the page was opened fresh). The finished screen never goes back to the form: that would make a second ad.
@@ -442,6 +451,9 @@ export default function AdsPage() {
                       <span className="block text-muted">{hi ? "कोई पैसा नहीं लगा। शब्द या photo बदलकर 'फिर से चलाएँ'।" : "Nothing was charged. Change the words or the picture and 'Run again'."}</span>
                     </p>
                   )}
+                  {/* Plain words (lib/ads-ab.ts): what the numbers mean for this shop, and the A/B line. */}
+                  {l && state !== "scheduled" && state !== "review" && <p className="rounded-lg bg-brand-soft/40 px-3 py-2 text-xs text-ink">{resultWords(l.spend, results, c.goal === "whatsapp" ? "chats" : c.goal === "leads" ? "leads" : "clicks", hi)}</p>}
+                  {c.ad_id_b && <p className="text-xs text-muted">🅰️🅱️ {abWords({ winner: c.ab_winner ?? "", a: (c.ab_results as { a?: AbSide } | null)?.a, b: (c.ab_results as { b?: AbSide } | null)?.b, decideAt: abDecideAt(l?.start ?? c.start_time ?? c.created_at, c.ab_days ?? 3) }, hi)}</p>}
                   <div className="grid grid-cols-4 gap-2 text-center">
                     {[[hi ? "खर्च" : "Spent", inr(l?.spend ?? 0)], [hi ? "लोगों तक" : "People reached", (l?.reach ?? 0).toLocaleString("en-IN")], c.goal === "whatsapp" ? [hi ? "WhatsApp chats" : "WhatsApp chats", (l?.chats ?? 0).toLocaleString("en-IN")] : [hi ? "Link clicks" : "Link clicks", (l?.linkClicks ?? l?.clicks ?? 0).toLocaleString("en-IN")], [hi ? "प्रति नतीजा" : "Per result", cp ? `₹${cp}` : "—"]].map(([k, v]) => <div key={k} className="rounded-lg bg-surface2 px-1 py-2"><p className="text-sm font-bold">{v}</p><p className="text-[10px] text-muted">{k}</p></div>)}
                   </div>
@@ -550,7 +562,17 @@ export default function AdsPage() {
           <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-border p-3 text-sm">{busy === "up" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5 text-brand" />} {hi ? "अपनी photo डालें (1080×1080 या 1080×1350 सबसे अच्छी)" : "Add your own photo (1080×1080 or 1080×1350 is best)"}<input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ""; upload(f); }} /></label>
           <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-border p-3 text-sm">{busy === "upv" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Film className="h-5 w-5 text-brand" />} {busy === "upv" ? `${hi ? "Video चढ़ रही है" : "Uploading video"} ${vidPct}%` : (hi ? "अपनी video डालें (MP4/MOV, 60 MB तक, 9:16 या 1:1 सबसे अच्छी)" : "Add your own video (MP4/MOV, up to 60 MB, 9:16 or 1:1 is best)")}<input type="file" accept="video/mp4,video/quicktime,.mp4,.mov" className="hidden" onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ""; void uploadVid(f); }} /></label>
           {upErr && <p className={errBox}>{upErr}</p>}
-          {creative && <p className="flex items-center gap-2 text-sm"><Check className="h-4 w-4 text-good" /> {creative.kind === "video" ? <Film className="h-4 w-4" /> : <ImageIcon className="h-4 w-4" />} {creative.label}</p>}
+          {creative && <p className="flex items-center gap-2 text-sm"><Check className="h-4 w-4 text-good" /> {creative.kind === "video" ? <Film className="h-4 w-4" /> : <ImageIcon className="h-4 w-4" />} {creative.label}{creativeB ? <span className="text-muted">· B: {creativeB.label}</span> : null}</p>}
+          {creative?.kind === "image" && goal !== "leads" && (
+            <div className="rounded-xl border border-dashed border-border p-3 text-sm">
+              {creativeB ? (
+                <div className="flex flex-wrap items-center gap-2"><span>{hi ? "A/B: दो poster, एक ही पैसा —" : "A/B: two posters, the same money —"}</span>
+                  {AB_DAYS.map((d) => <button key={d} type="button" onClick={() => setAbDays(d)} className={chip(abDays === d)}>{d} {hi ? "दिन बाद फ़ैसला" : "days"}</button>)}
+                  <button type="button" onClick={() => setCreativeB(null)} className="text-xs text-muted underline">{hi ? "B हटाएँ" : "Remove B"}</button></div>
+              ) : pickB ? <p className="text-brand-ink">{hi ? "अब ऊपर से दूसरा poster चुनें (poster B) — या" : "Now tap a second poster above (poster B) — or"} <button type="button" onClick={() => setPickB(false)} className="underline">{hi ? "रहने दें" : "cancel"}</button></p>
+              : <button type="button" onClick={() => setPickB(true)} className="font-semibold text-brand-ink">➕ {hi ? "दूसरा poster भी आज़माएँ (A/B): जो सस्ता पड़े वही चलता रहे" : "Try a second poster too (A/B): the cheaper one keeps running"}</button>}
+            </div>
+          )}
           {!posters.length && !products.length && !videos.length && <p className="text-xs text-muted">{hi ? "अभी कोई poster या video नहीं है — पहले Home पर आज का poster बनाएँ, या ऊपर photo डालें।" : "You have no poster or video yet. Make today's poster on Home first, or add a photo above."}</p>}
         </section>
       )}

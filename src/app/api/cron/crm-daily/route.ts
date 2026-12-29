@@ -107,6 +107,25 @@ export const GET = watched((r) => `crm-daily-${jobOf(r)}`, async function GET(re
         await notify(owner, "daily_summary", { title: "📊 Aaj ka CRM", body, path: "/poster/crm?s=today", ref: `crm-day:${date}`, channels: ["push", "whatsapp"], whatsappText: `📊 *Aaj ka CRM — ${date}*\n${body}\n\n*Kal / baaki:*\n${lines || "—"}\n\nShubhora → CRM → Today` });
         out.summaries += 1;
       }
+      // The evening staff summary (owner_prefs.crm.staff_summary, off by default): who billed how much, who was in, who called (lib: 29 Dec 2026).
+      if (job === "evening" && (p as { staff_summary?: boolean }).staff_summary) {
+        const [bills, att, calls] = await Promise.all([
+          restAsService<{ created_by_name: string; total_paise: number }[]>(`ms_bills?owner_id=eq.${owner}&kind=eq.sale&status=neq.cancelled&created_at=gte.${enc(dayStart.toISOString())}&created_at=lt.${enc(dayEnd.toISOString())}&select=created_by_name,total_paise&limit=2000`),
+          restAsService<{ status: string; in_at?: string | null; mgr_people: { name: string } | null }[]>(`mgr_attendance?owner_id=eq.${owner}&day=eq.${date}&select=status,in_at,mgr_people(name)&limit=200`),
+          restAsService<{ agent_id: string | null; outcome: string }[]>(`crm_calls?owner_id=eq.${owner}&status=eq.done&started_at=gte.${enc(dayStart.toISOString())}&started_at=lt.${enc(dayEnd.toISOString())}&select=agent_id,outcome&limit=2000`),
+        ]);
+        const byName = new Map<string, { n: number; paise: number }>();
+        for (const b of list(bills)) { const k = b.created_by_name || "Owner"; const x = byName.get(k) ?? { n: 0, paise: 0 }; x.n += 1; x.paise += b.total_paise || 0; byName.set(k, x); }
+        const billLines = [...byName.entries()].sort((a, b) => b[1].paise - a[1].paise).map(([k, v]) => `• ${k}: ${v.n} bill · ₹${Math.round(v.paise / 100).toLocaleString("en-IN")}`);
+        const attRows = list(att), inToday = attRows.filter((a) => a.status === "present" || a.status === "half");
+        const attLine = attRows.length ? `👋 हाज़िर: ${inToday.map((a) => a.mgr_people?.name || "?").join(", ") || "कोई नहीं"}${attRows.length > inToday.length ? ` · छुट्टी/गैरहाज़िर: ${attRows.length - inToday.length}` : ""}` : "";
+        const C2 = list(calls), callLine = C2.length ? `📞 Staff calls: ${C2.length} (${C2.filter((c) => c.outcome === "connected").length} बात हुई)` : "";
+        if (billLines.length || attLine || callLine) {
+          const text = [billLines.length ? `🧾 *आज के बिल, किसने कितने*\n${billLines.join("\n")}` : "", attLine, callLine].filter(Boolean).join("\n");
+          await notify(owner, "daily_summary", { title: "👥 Aaj staff", body: text.replace(/\*/g, "").slice(0, 200), path: "/poster/staff", ref: `staff-day:${date}`, channels: ["push", "whatsapp"], whatsappText: `👥 *Staff — ${date}*\n${text}\n\nShubhora → Staff` });
+          out.staffSummaries = (out.staffSummaries ?? 0) + 1;
+        }
+      }
     } catch (e) { console.error("[crm-daily]", owner.slice(0, 8), (e as Error).message); }
   }
   return NextResponse.json({ ok: true, job, date, ...out });

@@ -31,7 +31,7 @@ test("server: a route opens only with its tick; money, account and staff routes 
   const open = paths.filter((p) => ["GET", "POST", "PUT", "PATCH", "DELETE"].some((m) => S.routeFor(p, m, ALL)));
   assert.ok(open.length > 40);
   for (const p of open) assert.doesNotMatch(p, /billing|\/pay|credit|addons|account|admin|partner|staff$|staff\/login|domain|order$|crm\/(team|integrations|automations|flow|fb-leads|customers)|manager|google|\/(social|ads|media|share|wa)\/|whatsapp/, p);
-  assert.deepEqual(open.filter((p) => S.routeFor(p, "POST", []) || S.routeFor(p, "GET", [])).sort(), ["/api/crm/workspace", "/api/staff/me", "/api/staff/password"]);
+  assert.deepEqual(open.filter((p) => S.routeFor(p, "POST", []) || S.routeFor(p, "GET", [])).sort(), ["/api/crm/workspace", "/api/staff/attendance", "/api/staff/me", "/api/staff/password"]);   // attendance by a tap (29 Dec 2026): every login
   assert.equal(S.routeFor("/api/crm/leads", "GET", ["bill"]), null); assert.equal(S.routeFor("/api/crm/leads", "GET", ["crm"]), "staff");
   assert.equal(S.routeFor("/api/mobile/bills", "POST", ["crm"]), null); assert.equal(S.routeFor("/api/mobile/bills/abc", "GET", ["accounts"]), "staff");
   assert.equal(S.routeFor("/api/mobile/books/ca", "POST", ["ca"]), "staff"); assert.equal(S.routeFor("/api/biz", "GET", ["ca"]), null); assert.equal(S.routeFor("/api/crm/leads", "GET", ["ca"]), null);

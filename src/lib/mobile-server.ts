@@ -86,11 +86,20 @@ export async function msCtx(request: Request, as: string | null): Promise<{ ok: 
   const st = row ? setup.staff[row.id] : undefined;
   const has: MsRight[] = scope.tasks ? billRights(scope.tasks) : st ? st.rights : scope.role === "manager" ? MS_MANAGER_RIGHTS : ["bill"];
   // The CA sees everything and changes nothing by that: the two rights to look count only where something is read.
-  const rights: MsRight[] = has.includes("books") && request.method === "GET" ? [...new Set<MsRight>([...has, "reports", "cost"])] : has;
-  return { ok: true, scope, setup, access: { title: st?.title || (scope.role === "manager" ? "Manager" : "Counter"), rights, owner: false, name, store: st?.store ?? "", agentId: row?.id ?? "", general } };
+  const rights0: MsRight[] = has.includes("books") && request.method === "GET" ? [...new Set<MsRight>([...has, "reports", "cost"])] : has;
+  // The person's own limits (owner, Staff → this person): see the purchase cost, give this much discount (lib/staff-limits.ts).
+  const limits = row ? await limitsOf(row.id, scope.ownerId) : null;
+  const rights = rightsWithLimits(rights0, limits) as MsRight[];
+  return { ok: true, scope, setup, access: { title: st?.title || (scope.role === "manager" ? "Manager" : "Counter"), rights, owner: false, name, store: st?.store ?? "", agentId: row?.id ?? "", general, ...(typeof limits?.discount_bp === "number" ? { discountBp: limits.discount_bp } : {}) } };
 }
 
 /** Cost and profit are for those with the "cost" right only. */
+import { rightsWithLimits, type StaffLimits } from "@/lib/staff-limits";
+/** The person's own limits (crm_agents.limits, migration 0154); null until it is run or when none are set. */
+async function limitsOf(rowId: string, ownerId: string): Promise<StaffLimits | null> {
+  const r = await restAsService<{ limits: StaffLimits | null }[]>(`crm_agents?id=eq.${rowId}&owner_id=eq.${ownerId}&select=limits&limit=1`).catch(() => null);
+  return r?.ok ? list(r)[0]?.limits ?? null : null;
+}
 export const hideCost = <T extends ItemRow>(i: T, a: MsAccess): T => (msHas(a, "cost") ? i : { ...i, cost_paise: 0 });
 export function hideBillCost(b: BillRow, a: MsAccess): BillRow {
   return msHas(a, "cost") ? b : { ...b, profit_paise: 0, lines: (b.lines ?? []).map((l) => ({ ...l, cost: 0 })) };

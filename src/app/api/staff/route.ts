@@ -12,6 +12,7 @@ import { toE164 } from "@/lib/phone";
 import { restAsService, userFromRequest } from "@/lib/poster-server";
 import { cleanTasks, needsLogin, passwordProblem } from "@/lib/staff";
 import { businessOf, linePhone, list, syncWork, workPeople } from "@/lib/staff-biz";
+import { cleanLimits } from "@/lib/staff-limits";
 import { createLogin, forgetStaff, lockLogin, makePassword, setLoginPassword, STAFF_COLS, usedElsewhere, type StaffRow } from "@/lib/staff-server";
 
 const MAX = 500;
@@ -38,8 +39,12 @@ export async function GET(request: Request) {
   ]);
   if (!r.ok) return bad("database", 503);
   const rows = list(r).filter((x) => x.tasks), phones = new Set(rows.map((x) => x.phone));
+  // Their own limits, read apart (the column comes with migration 0154; without it every row simply has none).
+  const lim = await restAsService<{ id: string; limits: unknown }[]>(`crm_agents?owner_id=eq.${me.id}&limits=not.is.null&select=id,limits&limit=${MAX + 50}`).catch(() => null);
+  const limitsOf = new Map((lim?.ok ? list(lim) : []).map((x) => [x.id, x.limits]));
   return NextResponse.json({
-    staff: rows.map((x) => { const p = people.find((q) => q.phone === x.phone); return view(x, p ? p.active && x.active : undefined); }),
+    limitsReady: !!lim?.ok,
+    staff: rows.map((x) => { const p = people.find((q) => q.phone === x.phone); return { ...view(x, p ? p.active && x.active : undefined), limits: limitsOf.get(x.id) ?? null }; }),
     known: people.filter((p) => p.active && !phones.has(p.phone)).map((p) => ({ name: p.name, phone: p.phone, designation: p.role })),
     joined: list(r).filter((x) => !x.tasks).map((x) => ({ name: x.name, phone: x.phone, active: x.active, joined: !!x.agent_user_id })),
     modules: { orders, jewellery }, business, line,
@@ -92,6 +97,8 @@ export async function PATCH(request: Request) {
   if (b.designation !== undefined) patch.designation = S(b.designation, 40);
   if (b.email !== undefined) { const v = S(b.email, 120).toLowerCase(); if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return bad("email"); patch.email = v; }
   if (typeof b.active === "boolean") patch.active = b.active;
+  // Their own limits (discount up to X, see purchase cost; lib/staff-limits.ts, migration 0154): null clears them.
+  if (b.limits !== undefined) patch.limits = cleanLimits(b.limits);
   let tasks = cleanTasks(old.tasks);
   if (b.tasks !== undefined) { tasks = cleanTasks(b.tasks); if (!tasks.length) return bad("tasks"); patch.tasks = tasks; patch.role = tasks.includes("crm_all") ? "manager" : "agent"; }
   const phone = String(patch.phone ?? old.phone), active = typeof patch.active === "boolean" ? patch.active : old.active;

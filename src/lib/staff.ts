@@ -49,7 +49,7 @@ export function billRights(tasks: readonly string[]): ("bill" | "stock" | "expen
 type Rule = { path: RegExp; any: StaffTask[] | "all"; /** "staff": the route knows workspaces itself; "owner": it works as the business's own account */ as: "staff" | "owner"; methods?: string[] };
 const R = (list: string) => new RegExp(`^/api/(?:${list})(?:/|$)`);
 const RULES: Rule[] = [
-  { path: R("staff/me|staff/password|crm/workspace"), any: "all", as: "staff" },
+  { path: R("staff/me|staff/password|staff/attendance|crm/workspace"), any: "all", as: "staff" },
   { path: R("crm/(?:ai|analytics|block|bulk|call|calls|duplicates|fields|followup|inbox|lead|leaderboard|leads|merge|products|quotes|read-all|reports|sales|send|targets|tasks|templates|thread|today|upload)"), any: ["crm"], as: "staff" },
   { path: R("mobile"), any: ["bill", "stock", "expense", "accounts", "ca"], as: "staff" },
   { path: R("jobs(?!/staff)"), any: ["orders"], as: "staff" },
