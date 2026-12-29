@@ -20,6 +20,7 @@ import { BrandProvider } from "@/components/brand-context";
 import { EmbedMode } from "@/components/poster/embed-mode";
 import { DesktopWidth } from "@/components/poster/desktop-width";
 import { OwnerOnly, StaffChrome } from "@/components/staff/staff-shell";
+import { PaySpeaker } from "@/components/mobile/pay-speaker";
 
 export const metadata: Metadata = {
   title: "Shubhora",
@@ -63,6 +64,8 @@ export default function PosterLayout({ children }: { children: React.ReactNode }
           {/* The demo account's own Reset pill (only on an account Super Admin marked as demo). */}
           <div data-chrome className="contents"><DemoReset /></div>
           <NativeBridge />
+          {/* Payment sound (migration 0152): speaks a payment on every screen while the owner switched the sound on in /poster/mobile/sound; draws nothing. */}
+          <PaySpeaker />
           <NavTracker />
           <UpdateWatcher /><OfflineNotice />
         </div>

@@ -12,6 +12,7 @@ import { cleanJobFields, jobBillLines, jobOpen, jobStatus, jobTotals, type JobPa
 import { createBill, itemsByIds, msCtx, msDenied, msHas, qtyAdd, shopOf, trueLines } from "@/lib/mobile-server";
 import { hideJobCost, jobById, jobEvent, jobLink, partsBack, saveJob, sendJob } from "@/lib/mobile-repair-server";
 import { askForReview } from "@/lib/customer-send";
+import { notePayment } from "@/lib/payment-note";
 import { cleanPhotoUrl } from "@/lib/jewellery-stock";
 import { SUPA_URL } from "@/lib/admin-guard";
 import { JOB_PHOTOS } from "@/lib/mobile-repair";
@@ -108,7 +109,10 @@ export async function PATCH(request: Request, { params }: Ctx) {
       if (!p) return NextResponse.json({ error: "Type the amount." }, { status: 400 });
       const was = paidBefore(job.payments, p), said = was && was.paise !== p.paise ? paidAlready(was.paise) : null;
       if (was) return said ? NextResponse.json({ error: said.en, hi: said.hi }, { status: 409 }) : out(job);
-      return out(await saveJob(o, job.id, { payments: [...(job.payments ?? []), { ...p, at: new Date().toISOString() }], events: ev(`Advance ${rs(p.paise)} (${p.mode})`) }));
+      const at = new Date().toISOString(), saved = await saveJob(o, job.id, { payments: [...(job.payments ?? []), { ...p, at }], events: ev(`Advance ${rs(p.paise)} (${p.mode})`) });
+      // Payment sound (lib/payment-note.ts): a staff login's advance tells the owner's phones; the owner's own only writes it down.
+      if (saved) await notePayment({ ownerId: o, source: "bill_counter", paise: p.paise, payer: job.customer_name || job.customer_phone, ref: `job:${job.id}:${p.key || at}`, mode: p.mode, href: `/poster/mobile/repair/${job.id}`, byName: access.name, at, push: scope.userId !== o, note: job.code });
+      return out(saved);
     }
     case "refund": {
       if (open || job.status === "delivered") return NextResponse.json({ error: "An advance is returned only on a job that was returned or cancelled." }, { status: 400 });

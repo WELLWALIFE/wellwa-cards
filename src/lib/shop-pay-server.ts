@@ -21,6 +21,7 @@ import { askMerchantKeys, closePayLink, makePayLink, merchantKeys, readPayLink, 
 import { leadPhone, mergeLeadId } from "@/lib/lead-in";
 import { orderHref } from "@/lib/crm-place";
 import { notify } from "@/lib/notify";
+import { notePayment } from "@/lib/payment-note";
 import { patchSite } from "@/lib/site-server";
 import { modulesOf } from "@/lib/site-modules";
 import { activeAdvanced } from "@/lib/site-advanced";
@@ -281,6 +282,8 @@ async function record(x: ShopOrder, link: PayLink | null, now: number): Promise<
     title: `${x.test ? "TEST " : "💰 "}${rs(x.total_paise)} paid online: ${x.name || x.phone}`.slice(0, 80), body: `${twice.length ? "Paid twice, please look. " : ""}${shortLines(x.lines)} · ${x.code}`,
     path: orderHref(lead), ref: `shop-order:${x.id}`, channels: ["push"],
   }).catch(() => undefined);
+  // The row the open app speaks and the Home line counts (lib/payment-note.ts); the push above has told the owner already.
+  await notePayment({ ownerId: x.owner_id, source: "shop_order", paise: x.paid_paise || x.total_paise, payer: x.name || x.phone, ref: `shop-order:${x.id}`, mode: "razorpay", href: orderHref(lead), test: x.test, at: x.paid_at ?? undefined, push: false });
   return list(await change(x.id, "", { lead_id: lead, recorded_at: iso(now), check_at: null }))[0] ?? x;
 }
 /** The row in the shop's customers: the one with this number, else a new one. null = the account has no card any more to hang it on;

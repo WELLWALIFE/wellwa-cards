@@ -10,6 +10,7 @@ import { advanceLeft } from "@/lib/papers";
 import { notSavedNow, stopLocked } from "@/lib/books-lock-server";
 import { putOldPhoneBack, takeOldPhone } from "@/lib/mobile-exchange";
 import { closedMonths } from "@/lib/gst-filing-server";
+import { notePayment } from "@/lib/payment-note";
 import { billNumbers } from "@/lib/gst-server";
 import { istDate } from "@/lib/jewellery-reports";
 import { billById, billLink, createBill, hideBillCost, moveStock, msCtx, msDenied, msHas, sendBill, sendReminders, shopOf, trueLines, withTotals } from "@/lib/mobile-server";
@@ -64,7 +65,10 @@ export async function PATCH(request: Request, { params }: Ctx) {
       const was = paidBefore(bill.payments, p), said = was && was.paise !== p.paise ? paidAlready(was.paise) : null;
       if (was) return said ? NextResponse.json({ error: said.en, hi: said.hi }, { status: 409 }) : out(bill);
       if (p.paise > bill.balance_paise) return NextResponse.json({ error: `Only ₹${Math.round(bill.balance_paise / 100).toLocaleString("en-IN")} is due.` }, { status: 400 });
-      return out(await save({ payments: [...(bill.payments ?? []), { ...p, at: new Date().toISOString() }] }));
+      const at = new Date().toISOString(), paid = await save({ payments: [...(bill.payments ?? []), { ...p, at }] });
+      // Payment sound (lib/payment-note.ts): the owner's phones hear of money a staff login took; the owner's own tap only writes it down.
+      if (paid) await notePayment({ ownerId: scope.ownerId, source: "bill_counter", paise: p.paise, payer: bill.customer_name || bill.customer_phone, ref: `bill:${bill.id}:${p.key || at}`, mode: p.mode, href: `/poster/mobile/bill/${bill.id}`, byName: access.name, at, push: scope.userId !== scope.ownerId, note: bill.code });
+      return out(paid);
     }
     case "cancel": {
       if (!msHas(access, "cancel")) return msDenied("cancel bills");
