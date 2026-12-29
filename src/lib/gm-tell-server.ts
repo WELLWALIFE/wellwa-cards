@@ -784,14 +784,14 @@ async function tellOne(ctx: Ctx, said: string, prev?: { said: string; asked: str
       const hit = findTool(about) ?? findTool(said) ?? (about.startsWith("/poster") ? toolAt(about) : null);
       if (!hit) return { kind: "text", text: T(hi, "इस नाम का tool मुझे नहीं मिला। सभी tools की list में देख लीजिए, या दूसरे शब्दों में पूछिए।", "I did not find a tool by that name. Look in the list of all tools, or ask in other words."), link: { href: "/poster/tools", label: T(hi, "सभी tools", "All tools") } };
       const g = guideOf(hit, hi);
-      return { kind: "text", text: guideText(g, hi), link: { href: g.href, label: g.name }, open: true };
+      return { kind: "text", text: guideText(g, hi), link: { href: g.href, label: g.name } };   // the owner reads first, the button opens it
     }
     case "start": {
       const name = (await (hands.name ? hands.name() : Promise.resolve("AI Manager")).catch(() => "AI Manager")) || "AI Manager";
       const facts = hands.setup ? await hands.setup().catch(() => null) : null;
-      if (!facts) return { kind: "text", text: T(hi, "Set-up page पर आपके सारे काम क्रम से हैं: जो बाकी है, उस पर ‘Set up’ का बटन है। पहले वाले से शुरू कीजिए; पता, समय, UPI मुझे बोल दीजिए तो मैं भर दूँगा।", "The Set-up page has every step in order: the ones left have a ‘Set up’ button. Start with the first; tell me your address, hours or UPI and I fill them in."), link: { href: "/poster/setup/all", label: T(hi, "Set-up", "Set-up") }, open: true };
+      if (!facts) return { kind: "text", text: T(hi, "Set-up page पर आपके सारे काम क्रम से हैं: जो बाकी है, उस पर ‘Set up’ का बटन है। पहले वाले से शुरू कीजिए; पता, समय, UPI मुझे बोल दीजिए तो मैं भर दूँगा।", "The Set-up page has every step in order: the ones left have a ‘Set up’ button. Start with the first; tell me your address, hours or UPI and I fill them in."), link: { href: "/poster/setup/all", label: T(hi, "Set-up", "Set-up") } };
       const s = startText(setupView(facts), hi, name);
-      return { kind: "text", text: s.text, link: { href: s.href, label: T(hi, "पहला काम खोलें", "Open the first step") }, open: true };
+      return { kind: "text", text: s.text, link: { href: s.href, label: T(hi, "पहला काम खोलें", "Open the first step") } };
     }
     // The screen where the owner does it: it opens under the AI Manager by itself (components/poster/manager-dock.tsx says that it did).
     case "cannot": return { kind: "text", text: T(hi, "यह काम मैं अभी ख़ुद नहीं कर सकता।", "I cannot do this myself yet."), link: screenLink(routed.screen, hi), open: true };
