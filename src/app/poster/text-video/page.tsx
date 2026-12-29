@@ -9,7 +9,7 @@ import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useT } from "@/lib/poster-i18n";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft, Clapperboard, Download, Film, ImagePlus, LoaderCircle, Mic, Pencil, Share2, Sparkles, UserRound, Wand2, X, Trash2 } from "lucide-react";
+import { ChevronLeft, Clapperboard, Download, Film, ImagePlus, LoaderCircle, Mic, Pencil, Share2, Sparkles, UserRound, Wand2, X, Trash2, Volume2, Square } from "lucide-react";
 import { api, isLoggedIn, uploadImage, shareFile, downloadPoster, LANGS, uploadAudio, type Profile } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
 import { AddCredits } from "@/components/poster/add-credits";
@@ -17,6 +17,8 @@ import { confirmSpend } from "@/components/poster/confirm-spend";
 import { VideoFeedback } from "@/components/poster/video-feedback";
 import { goBack } from "@/lib/nav-back";
 import { VideoSteps, CostLine } from "@/components/poster/video-steps";
+import { EL_VOICES, EL_KEYS } from "@/lib/reel-voices";
+import { ownKey } from "@/lib/local-reset";
 import { AD_LENGTHS, REALISTIC_MAX_LENGTH, adCredits, EXPLAINER_MAX_MIN, explainerCredits, explainerMinutes } from "@/lib/media/ad-pricing";
 
 type Kind = "long" | "template" | "realistic" | "presenter";
@@ -29,8 +31,10 @@ const KINDS: { k: Kind; I: typeof Film; t: string; s: string; len: string }[] = 
   { k: "realistic", I: Sparkles, t: "Realistic AI video", s: "Scenes like a film, made by AI around your product.", len: `10 to ${REALISTIC_MAX_LENGTH} seconds · 20 to ${adCredits(REALISTIC_MAX_LENGTH)} credits` },
   { k: "presenter", I: UserRound, t: "Presenter", s: "A photo of a person who speaks your words, looking at the camera.", len: "10 to 60 seconds · 20 to 120 credits" },
 ];
-const MUSIC = [["", "No music"], ["calm-ambient", "Calm"], ["inspiring-motivational", "Inspiring"], ["upbeat-corporate", "Upbeat"], ["indian-sitar", "Indian"], ["festive-diwali", "Festive"]] as const;
-const VOICES = [["warm", "Warm (man)"], ["warmf", "Warm (woman)"], ["bright", "Bright"], ["calm", "Calm"]] as const;
+const MUSIC = [["calm-ambient", "Calm"], ["inspiring-motivational", "Inspiring"], ["upbeat-corporate", "Upbeat"], ["indian-sitar", "Indian"], ["festive-diwali", "Festive"]] as const;
+// The same six ElevenLabs voices as the Reel and the Long video ("bright" was never a real voice: it was read as Warm).
+const VOICES = EL_VOICES.map((v) => [v.key, v.en] as const);
+const RAISED = "rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)]";
 const WPM = 150; // Indian speech in these videos, same figure the long-video pricing uses.
 const OFFLINE = "No internet — please try again.";
 const MONEY_BACK = "Your credits have been returned.";
@@ -82,8 +86,13 @@ export default function TextToVideo() {
   const [topic, setTopic] = useState("");
   const [title, setTitle] = useState("");
   const [lang, setLang] = useState("hinglish");
-  const [voiceStyle, setVoiceStyle] = useState("warm");
+  const [voiceStyle, setVoiceStyle] = useState("el-raju");
   const [music, setMusic] = useState("calm-ambient");
+  const [musicOn, setMusicOn] = useState(true);
+  // The logo: the chosen business's own, another one uploaded here, or none — a video may be about anything.
+  const [showLogo, setShowLogo] = useState(true); const [logoOwn, setLogoOwn] = useState(""); const [logoBad, setLogoBad] = useState("");
+  const audio = useRef<HTMLAudioElement | null>(null); const [playing, setPlaying] = useState("");
+  const draftKey = useRef(""); const [drafted, setDrafted] = useState(false);   // this login's own half-made video, kept through a refresh
   const [captions, setCaptions] = useState(true);
   const [seconds, setSeconds] = useState(20);
   const [wide, setWide] = useState(true);
@@ -117,6 +126,23 @@ export default function TextToVideo() {
   const idem = useRef("");
 
   const brand = useMemo(() => profiles.find((p) => p.id === brandId) ?? null, [profiles, brandId]);
+  const logoPick = logoOwn || brand?.logo_url || "";
+  const logoUrl = showLogo && logoPick !== logoBad ? logoPick : "";
+  const live = jobs.find((j) => j.status === "queued" || j.status === "running") ?? null;
+  function hear(k: string) {
+    if (!audio.current) { audio.current = new Audio(); audio.current.onended = () => setPlaying(""); }
+    if (playing === k) { audio.current.pause(); setPlaying(""); return; }
+    audio.current.src = `/voices/${k}.mp3`; audio.current.currentTime = 0;
+    audio.current.play().then(() => setPlaying(k)).catch(() => setPlaying(""));
+  }
+  async function addLogo(file: File | null) {
+    if (!file) return;
+    setBusy("logo"); setPhotoErr("");
+    let u: string | null = null;
+    try { u = await uploadImage(file, "logo"); } catch { u = null; }
+    setBusy("");
+    if (u) { setLogoOwn(u); setShowLogo(true); } else setPhotoErr("Could not upload the logo. Please try again.");
+  }
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   const long = kind === "long";
   // A long video with a recording: the recording sets the length and the price; the text only helps the spelling.
@@ -136,6 +162,22 @@ export default function TextToVideo() {
 
   useEffect(() => { (async () => {
     if (!(await isLoggedIn())) { router.replace("/login?next=/poster/text-video"); return; }
+    try {
+      draftKey.current = ownKey("textvideo.draft");
+      const d = JSON.parse(localStorage.getItem(draftKey.current) || "null") as Record<string, unknown> | null;
+      if (d) {
+        const s = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : null), b = (k: string) => (typeof d[k] === "boolean" ? (d[k] as boolean) : null);
+        if (s("kind") && ["template", "realistic", "presenter"].includes(s("kind")!)) setKind(s("kind") as Kind);
+        if (s("text") !== null) setText(s("text")!.slice(0, 9000));
+        if (s("topic") !== null) setTopic(s("topic")!); if (s("title") !== null) setTitle(s("title")!);
+        if (s("lang")) setLang(s("lang")!); if (s("music")) setMusic(s("music")!); if (s("logoOwn") !== null) setLogoOwn(s("logoOwn")!);
+        if (s("voiceStyle") && EL_KEYS.includes(s("voiceStyle")!)) setVoiceStyle(s("voiceStyle")!);
+        if (typeof d.seconds === "number") setSeconds(d.seconds);
+        for (const [k, set] of [["musicOn", setMusicOn], ["captions", setCaptions], ["wide", setWide], ["showLogo", setShowLogo]] as const) if (b(k) !== null) set(b(k)!);
+        if (Array.isArray(d.photos)) setPhotos((d.photos as unknown[]).filter((u): u is string => typeof u === "string").slice(0, 12));
+      }
+    } catch { /* no draft */ }
+    setDrafted(true);
     setReady(true); refresh();
     api<{ profiles?: Profile[] }>("/api/poster/profiles").then((r) => {
       const list = r.data.profiles ?? [];
@@ -152,6 +194,10 @@ export default function TextToVideo() {
   useEffect(() => { if (brand?.lang) setLang((l) => (l === "hinglish" ? brand.lang : l)); }, [brand]);
   useEffect(() => { if (!jobs.some((j) => j.status === "queued" || j.status === "running")) return; const t = setInterval(refresh, 6000); return () => clearInterval(t); }, [jobs]);
   useEffect(() => { if (kind === "realistic" && seconds > REALISTIC_MAX_LENGTH) setSeconds(REALISTIC_MAX_LENGTH); }, [kind, seconds]);
+  useEffect(() => {
+    if (!drafted || !draftKey.current) return;
+    try { localStorage.setItem(draftKey.current, JSON.stringify({ at: Date.now(), kind, text, topic, title, lang, voiceStyle, music, musicOn, captions, seconds, wide, photos, showLogo, logoOwn })); } catch { /* storage full or blocked */ }
+  }, [drafted, kind, text, topic, title, lang, voiceStyle, music, musicOn, captions, seconds, wide, photos, showLogo, logoOwn]);
 
   async function addPhoto(file: File | null, as: "slide" | "presenter") {
     if (!file) return;
@@ -210,14 +256,14 @@ export default function TextToVideo() {
     if (!(await confirmSpend({ cost, have: credits, what: "Start making the video?" }))) return;
     setBusy("make"); setMakeErr(""); setTextErr(""); setPresenterErr(""); setNeedCredits(null);
     try {
-      const common = { lang, voiceStyle, music, brandName: brand?.name ?? "", phone: brand?.phone ?? "", logoUrl: brand?.logo_url ?? "", accent: brand?.layout?.accent ?? "" };
+      const common = { lang, voiceStyle, music: musicOn ? music : "", brandName: brand?.name ?? "", phone: brand?.phone ?? "", logoUrl, accent: brand?.layout?.accent ?? "" };
       const [url, body] = long
         ? ["/api/media/explainer", { ...common, script: text, title: title || topic, photos, voiceUrl: ownVoice || undefined, audioSeconds: ownVoice ? ownSeconds : undefined, style: "images", captions, formats: [wide ? "wide" : "reel"] }]
         : ["/api/media/ad", (() => {
             const lines = toScenes(text, sceneCount(kind, seconds));
             if (!idem.current) idem.current = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
             return {
-              ...common, idem: idem.current, tier: kind, length: seconds,
+              ...common, idem: idem.current, tier: kind, length: seconds, captions: captions ? "words" : "off",
               product: topic || brand?.name || "Our business",
               headline: title || topic || brand?.name || "",
               script: lines, scenes: lines.map((t) => ({ text: t, caption_text: t.slice(0, 80), visual: "", motion: "" })),
@@ -282,7 +328,7 @@ export default function TextToVideo() {
 
   if (!ready) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const inp = "w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm outline-none focus:border-brand";
-  const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs ${on ? "border-brand bg-brand-soft text-brand-ink font-semibold" : "border-border"}`;
+  const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs transition ${on ? "border-brand bg-brand-soft text-brand-ink font-semibold shadow-[0_3px_8px_-3px_rgba(47,91,245,0.45)]" : "border-border bg-surface shadow-[0_1px_2px_rgba(20,30,80,0.08)] hover:border-brand/50"}`;
   const picked = KINDS.find((x) => x.k === kind);
 
   return (
@@ -297,7 +343,7 @@ export default function TextToVideo() {
       {!kind && (<>
         <p className="text-xs text-muted">You write the words, we make the video. Pick what kind of video you want.</p>
         {KINDS.map((x) => (
-          <button key={x.k} type="button" onClick={() => { setKind(x.k); setMakeErr(""); setTextErr(""); setImproveErr(""); setVoiceErr(""); setPhotoErr(""); setPresenterErr(""); }} className="flex w-full items-center gap-3 rounded-xl border border-border p-3 text-left">
+          <button key={x.k} type="button" onClick={() => { if (x.k === "long") { router.push("/poster/explainer"); return; } setKind(x.k); setMakeErr(""); setTextErr(""); setImproveErr(""); setVoiceErr(""); setPhotoErr(""); setPresenterErr(""); }} className="flex w-full items-center gap-3 rounded-xl border border-border p-3 text-left">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><x.I className="h-5 w-5" /></span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold">{x.t}</span>
@@ -308,8 +354,16 @@ export default function TextToVideo() {
         ))}
       </>)}
 
+      {live && (
+        <div className="space-y-1 rounded-2xl border border-brand bg-brand-soft p-3.5 shadow-[0_12px_24px_-14px_rgba(47,91,245,0.6)]">
+          <p className="flex items-center gap-2 text-sm font-semibold text-brand-ink"><LoaderCircle className="h-4 w-4 animate-spin" /> Your video is being made{live.input?.title || live.input?.product ? ` — ${live.input.title || live.input.product}` : ""}</p>
+          <p className="text-xs text-brand-ink">{live.progress?.text || (live.status === "queued" ? "Waiting to start…" : "Working on it…")}</p>
+          <p className="text-[11px] text-muted">It is made at our end, not on this device. Refresh, close this page or lose the internet — it carries on, and it will be here under Your videos.</p>
+        </div>
+      )}
+
       {kind && picked && (
-        <div className="space-y-3 rounded-xl border border-border p-3">
+        <div className={`${RAISED} space-y-4 p-4`}>
           <div className="flex items-center gap-2">
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><picked.I className="h-4 w-4" /></span>
             <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{picked.t}</span><span className="block text-[11px] text-muted">{picked.len}</span></span>
@@ -334,7 +388,7 @@ export default function TextToVideo() {
                 ? (ownVoice
                   ? "Optional — we listen to your recording and write the words down ourselves.\n\nPaste the text here only if you want the exact spellings of names and brands in the subtitles."
                   : "What do you want to say?\n\nLeave a blank line between topics — each one becomes a slide.\n\nExample:\nNamaste, I am Rajesh from Sharma Sweets.\n\nWe have been making fresh sweets since 2012…")
-                : "What should the video say?\n\nExample:\nGhar ka paani sach mein saaf hai? Humara ionizer aapke paani ko mineral-rich banata hai. Aaj hi free demo book karein."} />
+                : "Write here exactly what the voice should speak — it is spoken word for word.\n\nExample:\nGhar ka paani sach mein saaf hai? Humara ionizer aapke paani ko mineral-rich banata hai. Aaj hi free demo book karein."} />
             <div className="mt-1 flex flex-wrap justify-between gap-2 text-xs">
               <span className="text-muted">
                 {withRecording && <>Recording: {ownSeconds < 60 ? `${Math.round(ownSeconds)} sec` : `${Math.floor(ownSeconds / 60)} min ${Math.round(ownSeconds % 60)} sec`} · </>}
@@ -378,7 +432,7 @@ export default function TextToVideo() {
 
         <div><p className="mb-1 text-xs font-semibold text-muted">Language of the voice</p><div className="flex flex-wrap gap-1.5">{LANGS.map((l) => <button key={l.key} type="button" onClick={() => setLang(l.key)} className={chip(lang === l.key)}>{l.label}</button>)}</div></div>
           <div>
-          <p className="mb-1 text-xs font-semibold text-muted">Voice</p>
+          <p className="mb-1 text-xs font-semibold text-muted">Voice <span className="font-normal">— tap to hear</span></p>
           {ownVoice && long ? (
             <div className="flex items-center gap-2 rounded-lg border border-brand bg-brand-soft px-3 py-2 text-xs">
               <Mic className="h-4 w-4 shrink-0 text-brand" />
@@ -386,7 +440,7 @@ export default function TextToVideo() {
               <button type="button" onClick={() => { setOwnVoice(""); setOwnVoiceName(""); setOwnSeconds(0); setTextErr(""); }} className="shrink-0 text-muted" aria-label="Remove"><X className="h-4 w-4" /></button>
             </div>
           ) : (
-            <div className="flex flex-wrap gap-1.5">{VOICES.map(([k, l]) => <button key={k} type="button" onClick={() => setVoiceStyle(k)} className={chip(voiceStyle === k)}>{l}</button>)}</div>
+            <div className="flex flex-wrap gap-1.5">{VOICES.map(([k, l]) => <button key={k} type="button" onClick={() => { setVoiceStyle(k); hear(k); }} className={`${chip(voiceStyle === k)} inline-flex items-center gap-1`}>{playing === k ? <Square className="h-3 w-3 fill-current" /> : <Volume2 className="h-3 w-3" />}{l}</button>)}</div>
           )}
           {long && <label className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-brand-ink">
             {busy === "voice" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />}
@@ -398,7 +452,26 @@ export default function TextToVideo() {
             ? "Your recording is the voice of the video, so the video is as long as your recording. You do not need to type anything. We write down what you said and match the pictures to it."
             : "Did you record it yourself, or make it somewhere else? Add it here. We put pictures, photos and music with it."}</p>}
         </div>
-          <div><p className="mb-1 text-xs font-semibold text-muted">Music</p><div className="flex flex-wrap gap-1.5">{MUSIC.map(([k, l]) => <button key={k || "none"} type="button" onClick={() => setMusic(k)} className={chip(music === k)}>{l}</button>)}</div></div>
+          <div>
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={musicOn} onChange={(e) => setMusicOn(e.target.checked)} /> Music under the voice</label>
+            {musicOn && <div className="mt-1.5 flex flex-wrap gap-1.5">{MUSIC.map(([k, l]) => <button key={k} type="button" onClick={() => setMusic(k)} className={chip(music === k)}>{l}</button>)}</div>}
+          </div>
+          {!long && <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={captions} onChange={(e) => setCaptions(e.target.checked)} /> Subtitles — the words appear as they are spoken</label>}
+          <div className="flex items-center gap-3">
+            <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-white">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {logoUrl ? <img src={logoUrl} alt="Logo" onError={() => setLogoBad(logoUrl)} className="h-full w-full object-contain" /> : <span className="text-[10px] text-muted">No logo</span>}
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={showLogo} onChange={(e) => setShowLogo(e.target.checked)} /> Show a logo on the video</label>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                <label className="inline-flex cursor-pointer items-center gap-1 font-semibold text-brand-ink underline">{busy === "logo" ? "Uploading…" : "Use a different logo"}
+                  <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; addLogo(f ?? null); }} /></label>
+                {logoOwn && <button type="button" onClick={() => setLogoOwn("")} className="text-muted underline">Back to {brand?.name ? `${brand.name}'s` : "my"} logo</button>}
+              </div>
+              {showLogo && !!logoPick && logoPick === logoBad && <p className="text-[11px] font-semibold text-danger">This logo file could not be opened. Upload it again.</p>}
+            </div>
+          </div>
           <div><p className="mb-1 text-xs font-semibold text-muted">Shape</p><div className="flex flex-wrap gap-1.5">
             <button type="button" onClick={() => setWide(true)} className={chip(wide)}>Wide — YouTube, laptop</button>
             <button type="button" onClick={() => setWide(false)} className={chip(!wide)}>Tall — WhatsApp, Reels</button>
@@ -451,7 +524,7 @@ export default function TextToVideo() {
           {needCredits !== null && <AddCredits onDone={() => { setNeedCredits(null); setMakeErr(""); refresh(); }} />}
           <CostLine hi={false} cost={cost} balance={credits} range={`${cost} credits${long ? " (10 a minute, at least 20)" : ` (${seconds} sec · 2 credits a second, at least 20)`}`} />
           <button type="button" onClick={make} disabled={!!busy}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand py-3.5 text-base font-semibold text-white disabled:opacity-60">
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand py-3.5 text-base font-semibold text-white shadow-[0_14px_24px_-12px_rgba(47,91,245,0.9)] transition active:translate-y-px disabled:opacity-60">
             {busy === "make" ? <><LoaderCircle className="h-5 w-5 animate-spin" /> Starting…</> : <><Sparkles className="h-5 w-5" /> Make my video · {cost} credits</>}
           </button>
           <p className="text-center text-[11px] text-muted">

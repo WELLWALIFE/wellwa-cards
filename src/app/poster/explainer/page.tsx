@@ -369,7 +369,7 @@ export default function LongVideo() {
 
       {/* 1 — WORDS */}
       <section className={panel(0)}>
-        {head(0, "What the video says", "Type it or paste it. A blank line starts a new topic.")}
+        {head(0, "What the voice will say", "Write the exact words. The voice speaks them word for word — nothing is added or changed.")}
         <input className={inp} placeholder="Title on the opening card (optional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={70} />
         <div>
           <div className="relative">
@@ -378,7 +378,7 @@ export default function LongVideo() {
             </div>
             <textarea ref={scriptRef} className={`${box} relative block resize-none overflow-hidden border-border bg-transparent focus:border-brand`} placeholder={ownVoice
                 ? "Optional — we listen to your recording and write the words down ourselves.\n\nPaste the text here only if you want the exact spellings of names and brands in the subtitles."
-                : "What do you want to say?\n\nLeave a blank line between topics.\n\nExample:\nNamaste, I am Rajesh from Sharma Sweets.\n\nWe have been making fresh sweets since 2012…"}
+                : "Write here exactly what the voice should speak.\nWhatever you write is spoken word for word — this is not an instruction to the AI.\n\nLeave a blank line between topics.\n\nExample:\nNamaste, I am Rajesh from Sharma Sweets.\n\nWe have been making fresh sweets since 2012…"}
               value={script} onChange={(e) => { setScript(e.target.value.slice(0, 9000)); setTextErr(""); }} />
           </div>
           <div className="mt-1 flex flex-wrap justify-between gap-2 text-xs">
@@ -388,7 +388,7 @@ export default function LongVideo() {
             <span className={tooLong ? "font-semibold text-danger" : "text-muted"}>{tooLong ? `Longer than ${EXPLAINER_MAX_MIN} minutes — please shorten it` : cost > 0 ? `${cost} credits` : ""}</span>
           </div>
           {textErr && (!canMake || tooLong) && <p ref={textErrRef} className="mt-1.5 rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger">{textErr}</p>}
-          <p className="mt-1 text-[11px] text-muted">Saved on this device as you type — a refresh does not lose it.</p>
+          <p className="mt-1 text-[11px] text-muted"><b>The voice speaks exactly what is written here, word for word.</b> Saved on this device as you type — a refresh does not lose it.</p>
         </div>
 
         {!ownVoice && (

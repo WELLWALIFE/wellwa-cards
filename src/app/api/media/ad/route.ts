@@ -4,6 +4,7 @@ import { requireUser, sameOrigin, workerAlive, WORKER_DOWN } from "@/lib/api-sec
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { adCredits, proCredits, AD_LENGTHS, REALISTIC_MAX_LENGTH } from "@/lib/media/ad-pricing";
 import { VOICE_KEYS } from "@/lib/media/voices";
+import { EL_KEYS } from "@/lib/reel-voices";
 import { scriptFromPlan, identityPhotos } from "@/lib/media/ad-v2";
 import { sanitizeShot } from "@/lib/media/ad-planner";
 import { runGates } from "@/lib/media/ad-rules";
@@ -55,7 +56,9 @@ export async function POST(request: Request) {
     brandName: S(b.brandName, 60),
     website: S(b.website, 60),
     voice: b.voice !== false,
-    voiceStyle: VOICE_KEYS.includes(b.voiceStyle) ? b.voiceStyle : "warm",
+    // The six ElevenLabs voices of the Reel and the Long video are offered on every video screen (owner, 29 Dec 2026);
+    // bridge/media-worker.mjs ttsLine() sends an "el-…" key to ElevenLabs. Before this the key was turned into "warm".
+    voiceStyle: VOICE_KEYS.includes(b.voiceStyle) || EL_KEYS.includes(b.voiceStyle) ? b.voiceStyle : "warm",
     script: Array.isArray(b.script) ? b.script.map((l: unknown) => S(l, 200)).filter(Boolean).slice(0, 7) : undefined,
     scenes: Array.isArray(b.scenes) ? b.scenes.slice(0, 6).map((sc: Record<string, unknown>) => ({ text: S(sc?.text, 200), caption_text: S(sc?.caption_text, 80), visual: S(sc?.visual, 1400), motion: S(sc?.motion, 2600), ...(typeof sc?.still === "string" && /^https:\/\/[^/]+\/storage\/v1\/object\/public\/media\/ai-media\//.test(sc.still) && sc.still.length < 400 ? { still: sc.still } : {}) })).filter((sc: { text: string }) => sc.text) : undefined,
     caption: S(b.caption, 600),

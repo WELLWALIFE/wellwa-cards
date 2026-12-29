@@ -27,6 +27,7 @@ import { adCredits, proCredits } from "@/lib/media/ad-pricing";
 import { ReelMaking } from "@/components/poster/reel-making";
 import { BrandPick, type BrandChoice } from "@/components/poster/brand-pick";
 import { ReelEndCard, useEndCard } from "@/components/poster/reel-end-card";
+import { EL_VOICES } from "@/lib/reel-voices";
 
 type Scene = { text: string; caption_text: string; visual: string; motion: string; still?: string };
 type Plan = { headline: string; scenes: Scene[]; cta: string; caption: string; features: string[]; voice?: string; music?: string; template?: string };
@@ -87,7 +88,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
   const [lang, setLang] = useState("hi"); const [moreLangs, setMoreLangs] = useState(false);
   // step 2
   const [plan, setPlan] = useState<Plan | null>(null);
-  const [length, setLength] = useState(10); const [look, setLook] = useState("bold"); const [voiceStyle, setVoiceStyle] = useState("warmf"); const [music, setMusic] = useState("upbeat-corporate"); const [subs, setSubs] = useState(!real);
+  const [length, setLength] = useState(10); const [look, setLook] = useState("bold"); const [voiceStyle, setVoiceStyle] = useState("el-anika"); const [music, setMusic] = useState("upbeat-corporate"); const [subs, setSubs] = useState(!real);
   // Pro video is a cinematic film with its own music (like the Gemini-app ads); a Hindi voice-over is optional.
   const [vo, setVo] = useState(!real);
   // Product video "Live शुरुआत": 3 seconds of real Gemini video before the picture ad (the cheap hybrid).
@@ -173,7 +174,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
       if (stage !== "review") {
         // The AI's own suggestions for look, voice and music, changeable under "और बदलें".
         if (pl.template && LOOKS.some(([k]) => k === pl.template)) setLook(pl.template);
-        setVoiceStyle(pl.voice === "male" ? "warm" : "warmf");
+        setVoiceStyle(pl.voice === "male" ? "el-raju" : "el-anika");
         if (pl.music !== undefined && MUSIC.includes(pl.music)) setMusic(pl.music);
         // Pro video: every product photo helps the AI keep the machine exactly as it is (up to 5).
         setPhotos(chosen ? [...new Set([...(chosen.photo_url ? [chosen.photo_url] : []), ...(real ? (chosen.photos ?? []).filter((x) => x.role !== "context").map((x) => x.url) : [])])].slice(0, real ? 5 : 1) : []);
@@ -414,7 +415,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
                 <div><p className="mb-1.5 text-xs font-semibold text-muted">Look</p><div className="flex flex-wrap gap-1.5">{LOOKS.map(([k, h, e]) => <button key={k} type="button" onClick={() => setLook(k)} className={small(look === k)}>{hi ? h : e}</button>)}</div></div>
                 <div>
                   <p className="mb-1.5 text-xs font-semibold text-muted">{hi ? "आवाज़ — tap करके सुनें" : "Voice — tap to hear"}</p>
-                  <div className="flex flex-wrap gap-1.5">{(allVoices ? VOICES : VOICES.slice(0, 4).concat(VOICES.slice(4).filter(([v]) => v === voiceStyle))).map(([v, h, e]) => <button key={v} type="button" onClick={() => { setVoiceStyle(v); hear(`v-${v}`, `/voices/${v}.mp3`); }} className={`${small(voiceStyle === v)} inline-flex items-center gap-1.5`}>{playing === `v-${v}` ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}{hi ? h : e}</button>)}{!allVoices && <button type="button" onClick={() => setAllVoices(true)} className="shrink-0 rounded-full border border-dashed border-border px-3 py-1.5 text-xs text-muted">{hi ? "और आवाज़ें…" : "more…"}</button>}</div>
+                  <div className="flex flex-wrap gap-1.5">{[...EL_VOICES.map((v): [string, string, string] => [v.key, v.hi, v.en]), ...VOICES.filter(([v]) => allVoices || v === voiceStyle)].map(([v, h, e]) => <button key={v} type="button" onClick={() => { setVoiceStyle(v); hear(`v-${v}`, `/voices/${v}.mp3`); }} className={`${small(voiceStyle === v)} inline-flex items-center gap-1.5`}>{playing === `v-${v}` ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}{hi ? h : e}</button>)}{!allVoices && <button type="button" onClick={() => setAllVoices(true)} className="shrink-0 rounded-full border border-dashed border-border px-3 py-1.5 text-xs text-muted">{hi ? "और आवाज़ें…" : "more…"}</button>}</div>
                 </div>
                 <div>
                   <p className="mb-1.5 text-xs font-semibold text-muted">{hi ? "Music — tap करके सुनें" : "Music — tap to hear"}</p>

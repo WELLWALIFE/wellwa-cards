@@ -2143,7 +2143,15 @@ karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
 ## 29 Dec 2026 (night, 2): the Long video speaks with the ElevenLabs voices too
 The owner wants the launch promo made by the app itself with the paid ElevenLabs voices. `/api/media/explainer` now accepts the six `el-*` keys of `reel-voices.ts` beside the Gemini styles (bridge/media-worker.mjs `ttsLine` already routed them), and the Long video screen lists them first. Nothing else changed.
 
-## 29 Dec 2026 (night, 8): All tools — twelve headings instead of seven. BUILT, NOT YET DEPLOYED
+## 29 Dec 2026 (night, 9): the other video screens get the Long video's options. BUILT, NOT YET DEPLOYED, not seen in a browser
+Owner: "जो वीडियो वाले सेक्शन पे ऑप्शंस आपने डाले क्या वो वीडियो बनाने में सारे हैं… नहीं है तो उसके अकॉर्डिंग बनाओ". What each screen had, and what changed:
+- **Reel** (`poster/reel`): already had ElevenLabs voices with samples, music, subtitles, logo picker, last page with logo, draft, tracking. Unchanged.
+- **Product video / Pro video** (`components/poster/video-maker.tsx`): had only the old Gemini voices. Now the six ElevenLabs voices first (default Anika; the AI's man/woman suggestion picks Raju/Anika), the old ones under "more…". `/api/media/ad` used to turn an "el-…" key into "warm"; it now accepts EL_KEYS.
+- **Video from your words** (`poster/text-video`): voices are the six ElevenLabs ones with tap-to-hear ("bright" was never a real voice); music is a tick box + style; subtitles a tick box for the short kinds too (`captions: "off"`); logo: show / use a different one / broken file says so; the draft is kept per login (`textvideo.draft` in DRAFTS); a "being made" banner; raised card. Its "Long video" choice now opens /poster/explainer, so there is ONE long-video screen (the long branch of this file is no longer reachable from the chooser).
+- Words box (Long video and Video from your words): says the voice speaks exactly what is written, word for word (owner: "जो लिखोगे वही वॉइस में आएगा ताकि कंफ्यूजन ना हो").
+- NOT done on the short videos: voice direction tags, "how it speaks", ending-card line of one's own (they keep the phone/website end card), tabs. Brand jingle is a tune, none of this applies.
+
+## 29 Dec 2026 (night, 8): All tools — twelve headings instead of seven. LIVE (af5b0de4, seen in the browser at desktop width)
 Owner, with six screenshots of /poster/tools: "कई सारे टूल्स मिक्स अप हो रखे हैं… जो हेडर है उसी से रिलेटेड टूल्स उसमें होने चाहिए… पहले कौन सा, दूसरा कौन सा".
 - `src/lib/tool-catalog.ts` TOOL_GROUPS, same 81 tools, new keys in this order: make (Brand, posters & photos, 9) · video (Videos & sound, 6) · marketing (Marketing & ads, 6) · customers (Customers & CRM, 5) · ai (AI helpers, 6) · bills (Bills & payments, 9) · stock (Stock & purchases, 3) · accounts (Accounts, GST & CA, 6) · site (Card & Website, 9) · trade (For your trade, 7) · team (Staff & salary, 8) · office (Office & set-up, 7).
 - What moved: logo tools first in make; videos and the jingle to video; Auto-post, ad, share links, reviews, refer & earn, marketing report to marketing; AI Manager, WhatsApp AI, Phone AI, AI Training, Answers to approve, Live browser to ai; items, expiry, purchases to stock; expenses, reports, GST, e-invoice, books, loan to accounts; repair jobs, tables, courses, events, rentals to trade; staff leaderboard to team; website orders and blog stay in site.
@@ -2153,7 +2161,7 @@ Owner, with six screenshots of /poster/tools: "कई सारे टूल्�
 - Long video draft: now `ownKey("explainer.draft")` (in DRAFTS of lib/local-reset.ts), so another login on the same phone never sees it. The first key `sh-longvideo-draft-v1` is no longer read.
 - Tests: tool-catalog, gm-guide, gm-tell-calc, local-reset updated. Still failing in `node --test src/lib/*.test.mjs` and NOT from this work: "what left Create is still in All tools" (/poster/site is not in the catalogue at HEAD either), gm-server quiet hours, live-browser "no key = off" x2, and local-reset names `gm-voice-name` of use-voice-out.ts.
 
-## 29 Dec 2026 (night, 7): Long video page — raised tabs. BUILT, NOT YET DEPLOYED, not yet seen in a browser
+## 29 Dec 2026 (night, 7): Long video page — raised tabs. LIVE (af5b0de4, seen in the browser at desktop width)
 Owner after seeing the five-part page: "टैब्स टाइप बनाइए, उभरा हुआ लगे… सिंपल पेज पे कुछ छाप दिया हो, ऐसा लगता है".
 - The five parts are tabs now (`TABS`, state `tab`): Words, Voice, Pictures, Sound, Logo. The bar is sunk, the chosen tab is lifted with a shadow; each part is a raised card (`RAISED`) with a numbered gradient badge, a one-line hint and Back / Next. Parts not chosen stay mounted (`hidden`), so nothing typed is lost. A words error opens tab 1, a voice error tab 2. The Make card stays under every tab.
 - @Next_Level's own logo file answers 400 (lost in the 18 Dec media loss): the page now shows "No logo" plus "This logo file could not be opened…", and sends no logo. For the Shubhora promo a Shubhora logo has to be uploaded in the Logo tab.
