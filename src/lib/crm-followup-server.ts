@@ -28,8 +28,10 @@ import { publicCardUrl } from "@/lib/own-domain";
 import {
   FU_LIMITS, CONNECTED_OUTCOMES, cleanFollowup, stepsOf, fillFollowup, inSendWindow, istDayStart, dueAt, firstDue, intoWindow,
   cloudWindowOpen, blockReason, startReason, inboundVerdict, isStopText, afterStep, afterFailure, sendBudget,
-  type FollowupPrefs, type FollowupKind, type FollowupStep, type StartedBy, type Inbound,
+  type FollowupPrefs, type FollowupKind, type FollowupStep, type FollowupLang, type StartedBy, type Inbound,
 } from "@/lib/crm-followup";
+import { isLangCode } from "@/lib/langs";
+import { translateOne } from "@/lib/text-translate-server";
 
 export type FollowupRow = {
   lead_id: string; owner_id: string; step: number; next_at: string | null; started_at: string; started_by: StartedBy; stopped_at: string | null;
@@ -180,10 +182,15 @@ async function contextOf(ownerId: string, prefs: FollowupPrefs): Promise<Ctx | n
     vars: { business: named || (kind === "sales" ? "Shubhora" : ""), phone: biz?.phone || "", site: /^https?:\/\//.test(botSite) ? botSite : card ? siteOf(card) : "", card: cardUrl, price: kind === "sales" ? SG_PLANS.standard.price : "" },
   };
 }
-/** The step's words for this lead: the owner's own, else the defaults in the lead's language (leads.lang), else the card's. */
-function textFor(ctx: Ctx, lead: Lead, step: number): string {
-  const hindi = lead.lang === "hi" ? true : lead.lang === "en" ? false : ctx.cardHindi;
-  return stepsOf(ctx.prefs, ctx.kind, hindi)[step]?.text ?? "";
+/** The step's words for this lead: the owner's own (in a Marathi / Tamil… customer's language, translated once and kept — text_translations,
+ *  migration 0150; the owner's words as they are when the AI or the table is not there), else the defaults in the lead's language
+ *  (leads.lang, any of src/lib/langs.ts), else the card's. */
+async function textFor(ctx: Ctx, lead: Lead, step: number): Promise<string> {
+  const lang: FollowupLang = isLangCode(lead.lang) ? lead.lang : ctx.cardHindi;
+  const own = cleanFollowup(ctx.prefs).steps;
+  const text = stepsOf(ctx.prefs, ctx.kind, lang)[step]?.text ?? "";
+  if (!own.length || !text || typeof lang !== "string" || lang === "hi" || lang === "en") return text;
+  return translateOne(ctx.ownerId, lang, `fu.${ctx.kind}.${step}`, text, { tag: "followup-translate" }).catch(() => text);
 }
 
 /**
@@ -489,7 +496,7 @@ async function sendFor(p: Prep, deadline: number, out: Record<string, number>) {
     const wrote = await inboundOf(ownerId, [lead.phone], Date.parse(row.started_at) - 7 * DAY); if (!wrote) continue;
     const fresh = wrote.get(lead.phone) ?? [];
     if (await applyVerdict(ctx, row, lead, fresh, out)) continue;
-    const words = textFor(ctx, lead, row.step);
+    const words = await textFor(ctx, lead, row.step);
     const text = fillFollowup(words, { name: lead.name, ...ctx.vars, checklink: /\{checklink\}/i.test(words) ? checkLinkFor(lead.id) : "" });
     if (!text) { await stopRow(lead.id, "no_text"); continue; }
     const t = Date.now(), at = iso(t);

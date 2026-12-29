@@ -21,9 +21,11 @@ import { trackClick } from "@/lib/track";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
 
-export function SiteHeader({ username, name, tradeWord, logo, lang, setLang, translating, theme, isHome, scrolled, active, navMain, navMore, allPages, hrefFor, go, waHref, phoneHref, startHref, t }: {
+export function SiteHeader({ username, name, tradeWord, logo, lang, setLang, translating, langChoices, theme, isHome, scrolled, active, navMain, navMore, allPages, hrefFor, go, waHref, phoneHref, startHref, t }: {
   username: string; name: string; tradeWord: string; logo?: string;
   lang: string; setLang: (l: string) => void; translating: boolean; theme: string;
+  /** The languages the switcher offers (useCardLang().choices); one = the shop pinned it, no switcher. */
+  langChoices?: string[];
   isHome: boolean; scrolled: boolean; active: string;
   navMain: CardPage[]; navMore: CardPage[]; allPages: CardPage[];
   hrefFor: (slug: string) => string; go: (slug: string) => void;
@@ -96,7 +98,7 @@ export function SiteHeader({ username, name, tradeWord, logo, lang, setLang, tra
               </div>
             )}
           </nav>
-          <div className="hidden md:block"><LanguagePicker lang={lang} setLang={setLang} busy={translating} theme={theme} /></div>
+          <div className="hidden md:block"><LanguagePicker lang={lang} setLang={setLang} busy={translating} theme={theme} choices={langChoices} /></div>
           {startHref && <a href="/login" data-ui="" className={`max-xl:hidden whitespace-nowrap text-sm font-medium opacity-80 hover:opacity-100 ${FOCUS}`}>{hi ? "लॉग इन" : "Log in"}</a>}
           {startHref && <a href={startHref} onClick={() => trackClick(username, "site-start")} data-ui="" className={`max-md:hidden btn-ghost btn-sm whitespace-nowrap ${FOCUS}`}>{hi ? "शुरू करें" : "Get started"}</a>}
           {waHref && (
@@ -132,7 +134,7 @@ export function SiteHeader({ username, name, tradeWord, logo, lang, setLang, tra
               {phoneHref && <a href={phoneHref} onClick={() => trackClick(username, "site-menu-phone")} data-slot="contact.phone" className="btn-ghost hero-cta"><Icon name="phone" /> <span>{hi ? "कॉल करें" : "Call us"}</span></a>}
               {startHref && <a href={startHref} onClick={() => trackClick(username, "site-menu-start")} data-ui="" className="btn-ghost hero-cta"><span>{hi ? "शुरू करें" : "Get started"}</span></a>}
               {startHref && <a href="/login" data-ui="" className="text-center text-sm underline">{hi ? "लॉग इन" : "Log in"}</a>}
-              <div className="site-menu-lang"><LanguagePicker lang={lang} setLang={setLang} busy={translating} theme={theme} /></div>
+              <div className="site-menu-lang"><LanguagePicker lang={lang} setLang={setLang} busy={translating} theme={theme} choices={langChoices} /></div>
             </div>
           </div>
         </div>

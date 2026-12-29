@@ -18,6 +18,7 @@ import { bookDays, bookOwnerSwitch, firstFreeDay, freeSlots, hourLabel, mobileOf
 import { fmtWhen } from "@/lib/bookings";
 import { bookingRules, type BookingRules } from "@/lib/site-booking";
 import { bookingConfirmText } from "@/lib/customer-confirm";
+import { langParam } from "@/lib/langs";
 import { confirmToCustomer } from "@/lib/customer-confirm-server";
 import { previewCardOf } from "@/lib/template-demo";
 
@@ -100,6 +101,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ usernam
   const hour = Number(b.hour);
   const service = String(b.service ?? "").trim().slice(0, 120);
   const note = String(b.note ?? "").trim().slice(0, 300);
+  const lang = langParam(b.lang);   // the language the visitor read the website in; null = the card's language decides, as before
   if (!name || !phone) return NextResponse.json({ ok: false, error: "name_phone" }, { status: 400 });
   const card = await cardOf(username);
   if (!card && previewCardOf(username)) {
@@ -127,12 +129,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ usernam
   const old = await mergeLeadId(card.owner_id, phone, leadText, { name, tag: "booking" });
   const lead = old ? { data: [{ id: old }] } : await restAsService<{ id: string }[]>("leads", {
     method: "POST", headers: { Prefer: "return=representation" },
-    body: JSON.stringify({ card_id: card.id, owner_id: card.owner_id, name, phone: `+91${phone}`, message: leadText, source: "form" }),
+    body: JSON.stringify({ card_id: card.id, owner_id: card.owner_id, name, phone: `+91${phone}`, message: leadText, source: "form", ...(lang && lang !== "en" && lang !== "hi" ? { lang } : {}) }),
   });
   const id = await createBooking({ ownerId: card.owner_id, cardId: card.id, leadId: lead.data?.[0]?.id ?? null, name, phone: `+91${phone}`, service: what, startsAt: at, note, source: "website" });
   if (!id) return NextResponse.json({ ok: false, error: "save" }, { status: 502 });
   void alertNewLead(card.owner_id, { name, phone: `+91${phone}`, message: `📅 ${what} — ${when}`, source: "website booking" });
-  void confirmToCustomer(card.owner_id, phone, bookingConfirmText({ biz: (card.data?.company || card.data?.name || "").trim(), name, what, when, hindi }), `booking:${id}`);
+  void confirmToCustomer(card.owner_id, phone, bookingConfirmText({ biz: (card.data?.company || card.data?.name || "").trim(), name, what, when, hindi, lang }), `booking:${id}`);
   const biz = (card.data?.company || card.data?.name || "").trim();
   const waText = hindi
     ? `नमस्ते${biz ? ` ${biz}` : ""} 🙏 मैंने website से बुक किया है: ${what}, ${when}। नाम: ${name}।`

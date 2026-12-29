@@ -26,6 +26,8 @@ export const LANGS: Record<string, string> = {
   kn: "Kannada",
   ml: "Malayalam",
   pa: "Punjabi (Gurmukhi script)",
+  or: "Odia (Odia script)",
+  as: "Assamese (Bengali-Assamese script)",
 };
 
 // Two-level cache: process memory (instant) backed by a Supabase table so a

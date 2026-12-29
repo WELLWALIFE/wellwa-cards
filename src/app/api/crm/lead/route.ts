@@ -8,6 +8,7 @@ import { STAGES, LEAD_COLS, addEvent, leadById, resolveScope, agentsFor, type Le
 import { askForReview } from "@/lib/customer-send";
 import { createTask, patchTask, TASK_COLS, PRO_COLS, type TaskRow } from "@/lib/crm-pro";
 import { tellVisitFixed } from "@/lib/crm-visit";
+import { isLangCode } from "@/lib/langs";
 
 const S = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : undefined);
 const cleanPhone = (v: unknown) => { let d = String(v ?? "").replace(/[^0-9]/g, ""); if (d.length === 11 && d.startsWith("0")) d = d.slice(1); if (d.length < 10 || d.length > 15) return ""; return "+" + (d.length === 10 ? "91" + d : d); };
@@ -79,7 +80,7 @@ export async function PATCH(request: Request) {
   if (S(b.lost_reason, 200) !== undefined) patch.lost_reason = S(b.lost_reason, 200);
   if (typeof b.value_paise === "number" && b.value_paise >= 0) patch.value_paise = Math.round(b.value_paise);
   // Profile fields of CRM Pro (migration 0068).
-  for (const [k, n] of [["alt_phone", 20], ["business", 80], ["address", 200], ["pincode", 10], ["email", 120], ["lang", 2]] as const) { const v = S(b[k], n); if (v !== undefined) patch[k] = k === "alt_phone" ? (v ? cleanPhone(v) || v : "") : k === "lang" ? (["hi", "en"].includes(v) ? v : "") : v; }
+  for (const [k, n] of [["alt_phone", 20], ["business", 80], ["address", 200], ["pincode", 10], ["email", 120], ["lang", 2]] as const) { const v = S(b[k], n); if (v !== undefined) patch[k] = k === "alt_phone" ? (v ? cleanPhone(v) || v : "") : k === "lang" ? (isLangCode(v) ? v : "") : v; }
   for (const k of ["birthday", "anniversary"] as const) { if (b[k] === null || b[k] === "") patch[k] = null; else if (typeof b[k] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b[k])) patch[k] = b[k]; }
   if (typeof b.budget_paise === "number" && b.budget_paise >= 0) patch.budget_paise = Math.round(b.budget_paise);
   if (Array.isArray(b.product_ids)) patch.product_ids = b.product_ids.filter((x: unknown) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 20);

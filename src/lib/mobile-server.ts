@@ -11,6 +11,7 @@ import { shopName, shopSend } from "@/lib/jobs-server";
 import { accountFacts } from "@/lib/account-facts";
 import { autoStopFor } from "@/lib/customer-send";
 import { SITE_URL } from "@/lib/site-url";
+import { customerLang, type LangCode } from "@/lib/langs";
 import { finYear } from "@/lib/jewellery";
 import { istDay, isUuid, linkCustomerPhone } from "@/lib/jewellery-server";
 import {
@@ -222,7 +223,22 @@ export async function billById(ownerId: string, id: string): Promise<BillRow | n
   if (!isUuid(id)) return null;
   return list(await restAsService<BillRow[]>(`ms_bills?id=eq.${id}&owner_id=eq.${ownerId}&select=${BILL_COLS}&limit=1`))[0] ?? null;
 }
-export const billLink = (b: Pick<BillRow, "id" | "token">) => `${SITE_URL}/mb/${b.id}?t=${b.token}`;
+/** `lang`: a language of src/lib/langs.ts other than Hindi / English puts `&lang=` in the link, so the customer's copy draws its words in it. */
+export const billLink = (b: Pick<BillRow, "id" | "token">, lang?: LangCode | null) => `${SITE_URL}/mb/${b.id}?t=${b.token}${lang && lang !== "hi" && lang !== "en" ? `&lang=${lang}` : ""}`;
+
+/** The language a bill's WhatsApp text goes in: the shop's pin (card.customerLang), else what the CRM knows of this customer (leads.lang),
+ *  else Hindi as before. Any read that fails = Hindi; a bill always goes out. */
+export async function billLangFor(ownerId: string, phone: string | null): Promise<LangCode> {
+  try {
+    const [cards, leads] = await Promise.all([
+      restAsService<{ data: { customerLang?: string; language?: string } | null }[]>(`cards?owner_id=eq.${ownerId}&order=created_at.asc&limit=1&select=data`),
+      phone && /^\+91[6-9]\d{9}$/.test(phone) ? restAsService<{ lang: string | null }[]>(`leads?owner_id=eq.${ownerId}&phone=eq.${encodeURIComponent(phone)}&select=lang&limit=1`) : Promise.resolve(null),
+    ]);
+    // The card's own language is left out on purpose: a bill's text was Hindi for every shop until now, and stays so unless the shop pins
+    // a language or the customer has one.
+    return customerLang({ card: { customerLang: cards.ok ? cards.data?.[0]?.data?.customerLang : undefined }, leadLang: leads?.ok ? leads.data?.[0]?.lang : null });
+  } catch { return "hi"; }
+}
 export const shopOf = async (ownerId: string, setup: MsSetup) => setup.shopName || (await shopName(ownerId)) || "हमारी दुकान";
 
 /** Every bill of one customer (for points and what they owe). */
@@ -238,7 +254,9 @@ export async function sendBill(scope: Scope, setup: MsSetup, b: BillRow): Promis
     const bal = pointsBalance(await customerBills(scope.ownerId, b.customer_phone), setup.points).balance;
     if (got || bal) extra = `⭐ ${got ? `+${got} points · ` : ""}कुल ${bal} points (₹${Math.floor((bal * setup.points.worth) / 100)} के) — अगली ख़रीद पर काम आएँगे`;
   }
-  const text = billMessage(b, await shopOf(scope.ownerId, setup), billLink(b), true, extra);
+  // The customer's language (29 Dec 2026): the shop's pin, else what the CRM knows of this customer, else Hindi as before.
+  const lang = await billLangFor(scope.ownerId, b.customer_phone);
+  const text = billMessage(b, await shopOf(scope.ownerId, setup), billLink(b, lang), lang, extra);
   const link = b.customer_phone ? `https://wa.me/${b.customer_phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}` : "";
   if (!b.customer_phone) return { sent: false, link, error: "No customer number on this bill." };
   if (!(await shopSend(scope, b.customer_phone, text))) return { sent: false, link, error: "The shop's WhatsApp is not linked — send it with the button." };

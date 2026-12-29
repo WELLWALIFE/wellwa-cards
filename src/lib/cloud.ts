@@ -473,10 +473,13 @@ export async function submitLead(
   // Carry the campaign onto the lead itself. Without this the owner can see
   // that an ad got clicks but never which ad produced an actual customer.
   const a = attribution();
+  // The language the visitor reads the page in (src/components/card-view.tsx useCardLang): the confirmation goes in it (29 Dec 2026).
+  let lang = "";
+  try { lang = localStorage.getItem("ne-card-lang") ?? ""; } catch { /* no storage */ }
   const response = await fetch("/api/leads/submit", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ cardUsername, ...lead, attribution: a }),
+    body: JSON.stringify({ cardUsername, ...lead, attribution: a, ...(lang ? { lang } : {}) }),
   });
   const result = await response.json().catch(() => ({ ok: false, error: "Could not save the lead." }));
   return result as { ok: boolean; error?: string };

@@ -84,7 +84,7 @@ export function BookTime({ username, x, service, label, className, icon = true, 
     setErr("");
     if (!name.trim() || !/^[6-9]\d{9}$/.test(phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, ""))) { setErr(x.ui("Please write your name and a 10-digit mobile number.", "कृपया नाम और 10 अंकों का मोबाइल नंबर लिखें।")); return; }
     setBusy(true);
-    const r = await fetch(`/api/book/${encodeURIComponent(username)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, phone, day, hour, service, website: trap }) }).catch(() => null);
+    const r = await fetch(`/api/book/${encodeURIComponent(username)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, phone, day, hour, service, website: trap, lang: (() => { try { return localStorage.getItem("ne-card-lang") ?? ""; } catch { return ""; } })() }) }).catch(() => null);
     const d = r ? await r.json().catch(() => ({})) as { ok?: boolean; error?: string; when?: string; waText?: string } : {};
     setBusy(false);
     if (r?.ok && d.ok) { setDone({ when: d.when ?? "", waText: d.waText ?? "" }); x.track("book-done"); return; }

@@ -2,6 +2,7 @@
 // shop's copy and the customer's link (/mb). Cost and profit are never drawn.
 import { inr, inWords } from "@/lib/jewellery";
 import { billInputOf, billTitle, billTotals, lineAmounts, pointsEarned, validUpi, type BillRow, type MsSetup } from "@/lib/mobile";
+import { tOf } from "@/lib/langs";
 import { GovNumbers } from "@/components/mobile/gov-print";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { GovNum } from "@/lib/gst-files";
@@ -12,17 +13,18 @@ const MODE: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card", b
 const payWord = (p: { mode: string; ref: string }, ret: boolean) => /^Razorpay /.test(p.ref) ? "Paid online (Razorpay)" : ret ? `Given back · ${MODE[p.mode] ?? p.mode}` : /^Return /.test(p.ref) ? `Goods returned (${p.ref.slice(7)})` : /^Exchange /.test(p.ref) ? `Old phone taken (${p.ref.slice(9)})` : /^Points /.test(p.ref) ? `Points used (${p.ref.slice(7)})` : /^TDS /.test(p.ref) ? `TDS kept back (${p.ref.slice(4)})` : /^EMI/.test(p.ref) ? p.ref : `${MODE[p.mode] ?? p.mode}${p.ref ? ` (${p.ref})` : ""}`;
 
 /** gov: the e-way bill / e-invoice numbers received for this bill, when there are any (lib/gst-files.ts). */
-export function Receipt({ bill, setup: base, shop, qr = true, gov = null }: { bill: BillRow; setup: MsSetup; shop: string; qr?: boolean; gov?: GovNum | null }) {
+/** `lang`: the customer's language (src/lib/langs.ts) for the fixed words (Item, Total, Balance due, Thank you…); unset = English, as before. */
+export function Receipt({ bill, setup: base, shop, qr = true, gov = null, lang }: { bill: BillRow; setup: MsSetup; shop: string; qr?: boolean; gov?: GovNum | null; lang?: string }) {
   // A bill made in a branch prints that branch's name, address and phone.
   const branch = bill.store ? base.stores.find((s) => s.id === bill.store) : undefined;
   const setup: MsSetup = branch ? { ...base, shopName: `${base.shopName || shop} — ${branch.name}`, address: branch.address || base.address, phone: branch.phone || base.phone } : base;
   // The owner's chosen design, on a sheet only: a 58 / 80 mm roll has no room for it.
-  if (setup.billStyle !== "classic" && (setup.paper === "a5" || setup.paper === "a4")) return <Sheet bill={bill} setup={setup} shop={shop} qr={qr} look={setup.billStyle} gov={gov} />;
-  return <Slip bill={bill} setup={setup} shop={shop} qr={qr} gov={gov} />;
+  if (setup.billStyle !== "classic" && (setup.paper === "a5" || setup.paper === "a4")) return <Sheet bill={bill} setup={setup} shop={shop} qr={qr} look={setup.billStyle} gov={gov} lang={lang} />;
+  return <Slip bill={bill} setup={setup} shop={shop} qr={qr} gov={gov} lang={lang} />;
 }
 
-function Slip({ bill, setup, shop, qr, gov }: { bill: BillRow; setup: MsSetup; shop: string; qr: boolean; gov: GovNum | null }) {
-  const t = billTotals(billInputOf(bill), { gstOn: bill.gst_on, stateCode: setup.stateCode });
+function Slip({ bill, setup, shop, qr, gov, lang }: { bill: BillRow; setup: MsSetup; shop: string; qr: boolean; gov: GovNum | null; lang?: string }) {
+  const t = billTotals(billInputOf(bill), { gstOn: bill.gst_on, stateCode: setup.stateCode }), w = tOf(lang), own = !!lang && lang !== "en";
   const slip = setup.paper === "58" || setup.paper === "80";
   const width = setup.paper === "58" ? "58mm" : setup.paper === "80" ? "80mm" : setup.paper === "a5" ? "148mm" : "100%";
   const est = bill.kind === "estimate", ret = bill.kind === "return";
@@ -41,7 +43,7 @@ function Slip({ bill, setup, shop, qr, gov }: { bill: BillRow; setup: MsSetup; s
       {bill.status === "cancelled" && <p className="border border-black text-center font-bold">CANCELLED</p>}
       <GovNumbers num={gov} small={slip} />
       <table className="mt-1 w-full border-collapse">
-        <thead><tr className="border-y border-black text-left"><th className="py-0.5">Item</th><th className="pl-2 text-right">Qty</th><th className="pl-2 text-right">Rate</th><th className="pl-2 text-right">Amt</th></tr></thead>
+        <thead><tr className="border-y border-black text-left"><th className="py-0.5">{w.item}</th><th className="pl-2 text-right">{w.qty}</th><th className="pl-2 text-right">{w.rate}</th><th className="pl-2 text-right">{own ? w.amount : "Amt"}</th></tr></thead>
         <tbody>
           {(bill.lines ?? []).map((l, i) => (
             <tr key={i} className="border-b border-dashed border-neutral-400 align-top">
@@ -55,14 +57,14 @@ function Slip({ bill, setup, shop, qr, gov }: { bill: BillRow; setup: MsSetup; s
         </tbody>
       </table>
       <div className="mt-1 space-y-0.5">
-        {t.billDiscount > 0 && <p className="flex justify-between"><span>Discount</span><span>− {inr(t.billDiscount)}</span></p>}
+        {t.billDiscount > 0 && <p className="flex justify-between"><span>{w.discount}</span><span>− {inr(t.billDiscount)}</span></p>}
         {bill.gst_on && <>
           <p className="flex justify-between"><span>Taxable</span><span>{inr(t.taxable, true)}</span></p>
           {t.igst > 0 ? <p className="flex justify-between"><span>IGST</span><span>{inr(t.igst, true)}</span></p> : <><p className="flex justify-between"><span>CGST</span><span>{inr(t.cgst, true)}</span></p><p className="flex justify-between"><span>SGST</span><span>{inr(t.sgst, true)}</span></p></>}
         </>}
-        <p className="flex justify-between border-y border-black py-0.5 font-bold" style={{ fontSize: slip ? 13 : 15 }}><span>{est ? "Estimate total" : ret ? "Returned" : "Total"} ({t.qty} pcs)</span><span>{inr(t.total)}</span></p>
+        <p className="flex justify-between border-y border-black py-0.5 font-bold" style={{ fontSize: slip ? 13 : 15 }}><span>{est ? (own ? `${w.estimate} ${w.total}` : "Estimate total") : ret ? (own ? w.returnWord : "Returned") : w.total} ({t.qty} pcs)</span><span>{inr(t.total)}</span></p>
         {!est && (bill.payments ?? []).map((p, i) => <p key={i} className="flex justify-between"><span>{payWord(p, ret)}</span><span>{inr(p.paise)}</span></p>)}
-        {!est && !ret && t.balance > 0 && <p className="flex justify-between font-bold"><span>Balance due</span><span>{inr(t.balance)}</span></p>}
+        {!est && !ret && t.balance > 0 && <p className="flex justify-between font-bold"><span>{w.balanceDue}</span><span>{inr(t.balance)}</span></p>}
       </div>
       {!slip && <p className="mt-1 italic">{inWords(t.total)}</p>}
       {bill.gst_on && <p className="mt-1 opacity-70">Prices include GST.</p>}
@@ -71,7 +73,7 @@ function Slip({ bill, setup, shop, qr, gov }: { bill: BillRow; setup: MsSetup; s
         : setup.upi && !est && !ret && <p className="mt-1">UPI: {setup.upi}</p>}
       {setup.points.on && bill.kind === "sale" && bill.status !== "cancelled" && pointsEarned(bill.total_paise, setup.points) > 0 && <p className="mt-1">⭐ Points earned: {pointsEarned(bill.total_paise, setup.points)}</p>}
       {setup.terms && <p className="mt-1 whitespace-pre-line opacity-80">{setup.terms}</p>}
-      <p className="mt-2 text-center">Thank you 🙏</p>
+      <p className="mt-2 text-center">{w.thankYou} 🙏</p>
       <p className="text-center opacity-60" style={{ fontSize: 9 }}>Made with Shubhora · shubhora.com</p>
     </article>
   );
@@ -91,8 +93,8 @@ export const stateName = (c: string) => (STATES[c] ? `${STATES[c]} (${c})` : c);
  *  "tax" = a full ruled grid, black and white; "modern" = a dark band on top, light rows; "letter" = a letterhead, name in the middle.
  *  With GST on, every one carries what a tax invoice needs: both GSTINs, place of supply, HSN, the taxable value and tax of each
  *  line, a rate-wise tax table, the total in words and the signature line. */
-function Sheet({ bill, setup, shop, qr, look, gov }: { bill: BillRow; setup: MsSetup; shop: string; qr: boolean; look: "tax" | "modern" | "letter"; gov: GovNum | null }) {
-  const t = billTotals(billInputOf(bill), { gstOn: bill.gst_on, stateCode: setup.stateCode });
+function Sheet({ bill, setup, shop, qr, look, gov, lang }: { bill: BillRow; setup: MsSetup; shop: string; qr: boolean; look: "tax" | "modern" | "letter"; gov: GovNum | null; lang?: string }) {
+  const t = billTotals(billInputOf(bill), { gstOn: bill.gst_on, stateCode: setup.stateCode }), w = tOf(lang), own = !!lang && lang !== "en";
   const gst = bill.gst_on, est = bill.kind === "estimate", ret = bill.kind === "return";
   const title = billTitle(bill);
   const name = setup.shopName || shop;
@@ -121,7 +123,7 @@ function Sheet({ bill, setup, shop, qr, look, gov }: { bill: BillRow; setup: MsS
   </>;
   const meta = <>
     <p>{est ? "Estimate" : ret ? "Note" : gst ? "Invoice" : "Bill"} no: <b>{bill.code}</b></p>
-    <p>Date: <b>{day(bill.created_at)}</b></p>
+    <p>{w.date}: <b>{day(bill.created_at)}</b></p>
     {gst && pos && <p>Place of supply: <b>{stateName(pos)}</b></p>}
   </>;
   const buyer = (bill.customer_name || bill.customer_phone || bill.customer_gstin) ? <>
@@ -167,11 +169,11 @@ function Sheet({ bill, setup, shop, qr, look, gov }: { bill: BillRow; setup: MsS
 
       <table className="mt-2 w-full border-collapse">
         <thead><tr style={headStyle} className={grid ? "" : look === "letter" ? "border-y border-black" : ""}>
-          <th className={th} style={{ width: 22 }}>#</th><th className={th}>Item</th>
+          <th className={th} style={{ width: 22 }}>#</th><th className={th}>{w.item}</th>
           {gst && <th className={th}>HSN</th>}
-          <th className={`${th} text-right`}>Qty</th><th className={`${th} text-right`}>Rate</th>
+          <th className={`${th} text-right`}>{w.qty}</th><th className={`${th} text-right`}>{w.rate}</th>
           {gst && <><th className={`${th} text-right`}>Taxable</th><th className={`${th} text-right`}>GST</th></>}
-          <th className={`${th} text-right`}>Amount</th>
+          <th className={`${th} text-right`}>{w.amount}</th>
         </tr></thead>
         <tbody>
           {(bill.lines ?? []).map((l, i) => (
@@ -202,7 +204,7 @@ function Sheet({ bill, setup, shop, qr, look, gov }: { bill: BillRow; setup: MsS
           {bill.notes && <p>Note: {bill.notes}</p>}
         </div>
         <div className={grid ? "border border-black p-2" : ""}>
-          {t.billDiscount > 0 && <p className="flex justify-between"><span>Discount</span><span>− {inr(t.billDiscount)}</span></p>}
+          {t.billDiscount > 0 && <p className="flex justify-between"><span>{w.discount}</span><span>− {inr(t.billDiscount)}</span></p>}
           {gst && <>
             <p className="flex justify-between"><span>Taxable value</span><span>{inr(t.taxable, true)}</span></p>
             {inter ? <p className="flex justify-between"><span>IGST</span><span>{inr(t.igst, true)}</span></p>
@@ -210,8 +212,8 @@ function Sheet({ bill, setup, shop, qr, look, gov }: { bill: BillRow; setup: MsS
             {t.roundOff !== 0 && <p className="flex justify-between"><span>Round off</span><span>{t.roundOff > 0 ? "+ " : "− "}{inr(Math.abs(t.roundOff), true)}</span></p>}
           </>}
           <p className="mt-1 flex justify-between px-2 py-1.5 font-bold" style={look === "modern" ? { background: ink, color: "#fff", fontSize: 15, ...exact } : { borderTop: "2px solid #000", borderBottom: "2px solid #000", fontSize: 15 }}>
-            <span>{est ? "Estimate total" : ret ? "Returned" : "Total"} ({t.qty} pcs)</span><span>{inr(t.total)}</span></p>
-          {!est && !ret && t.balance > 0 && <p className="mt-1 flex justify-between font-bold"><span>Balance due</span><span>{inr(t.balance)}</span></p>}
+            <span>{est ? (own ? `${w.estimate} ${w.total}` : "Estimate total") : ret ? (own ? w.returnWord : "Returned") : w.total} ({t.qty} pcs)</span><span>{inr(t.total)}</span></p>
+          {!est && !ret && t.balance > 0 && <p className="mt-1 flex justify-between font-bold"><span>{w.balanceDue}</span><span>{inr(t.balance)}</span></p>}
         </div>
       </div>
 
@@ -241,7 +243,7 @@ function Sheet({ bill, setup, shop, qr, look, gov }: { bill: BillRow; setup: MsS
         {!est && <div className="text-right"><p>For <b>{name}</b></p><p className="mt-10 border-t border-black pt-0.5">Authorised signatory</p></div>}
       </div>
       {setup.terms && <div className="mt-2"><p className="font-bold">Terms</p><p className="whitespace-pre-line opacity-80">{setup.terms}</p></div>}
-      <p className="mt-3 text-center">Thank you 🙏</p>
+      <p className="mt-3 text-center">{w.thankYou} 🙏</p>
       <p className="text-center opacity-60" style={{ fontSize: 9 }}>Made with Shubhora · shubhora.com</p>
     </article>
   );

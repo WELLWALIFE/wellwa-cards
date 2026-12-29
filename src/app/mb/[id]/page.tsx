@@ -18,9 +18,11 @@ import { merchantPayState } from "@/lib/merchant-pay";
 import { billNumbers } from "@/lib/gst-server";
 import { PayOnline } from "@/components/mobile/pay-online";
 import { AcceptEstimate } from "@/components/mobile/accept-estimate";
+import { langParam } from "@/lib/langs";
+import { translateOne } from "@/lib/text-translate-server";
 
 export const dynamic = "force-dynamic";
-type P = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; paid?: string }> };
+type P = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; paid?: string; /** The customer's language (src/lib/langs.ts), put in the link by sendBill. */ lang?: string }> };
 
 /** The bill of this link; not a bill: a challan, proforma, order, receipt … (lib/papers.ts), sent with the same kind of link. */
 const find = cache(async (id: string, t?: string): Promise<{ row?: BillRow; paper?: PaperRow }> => {
@@ -40,7 +42,8 @@ export async function generateMetadata({ params, searchParams }: P): Promise<Met
 
 export default async function CustomerBill({ params, searchParams }: P) {
   const { id } = await params;
-  const { t = "", paid } = await searchParams;
+  const { t = "", paid, lang: langAsked } = await searchParams;
+  const lang = langParam(langAsked);   // null = the words as before (English)
   const { row, paper } = await find(id, t);
   if (!row) {
     if (!paper) notFound();
@@ -53,7 +56,10 @@ export default async function CustomerBill({ params, searchParams }: P) {
     );
   }
   const bill = publicBill(row);
-  const setup = await msSetup(row.owner_id);
+  const setup0 = await msSetup(row.owner_id);
+  // The shop's own terms in the customer's language, translated once and kept (text_translations, migration 0150); the owner's words
+  // stay when the AI or the table is not there.
+  const setup = lang && lang !== "en" && setup0.terms ? { ...setup0, terms: await translateOne(row.owner_id, lang, "bill.terms", setup0.terms).catch(() => setup0.terms) } : setup0;
   const [shop, gov] = await Promise.all([shopOf(row.owner_id, setup), billNumbers(row.owner_id, row.id)]);
   const due = bill.kind === "sale" && bill.status === "open" && bill.balance_paise >= 100;
   // The shop's own Razorpay (Settings → Online payment): only then is there a "Pay online" button.
@@ -73,7 +79,7 @@ export default async function CustomerBill({ params, searchParams }: P) {
       {bill.kind === "sale" && bill.status === "open" && bill.balance_paise > 0 && validUpi(setup.upi) && (
         <div className="mx-auto mb-3 max-w-[600px] rounded-xl bg-white px-4 py-4 text-center shadow print:hidden"><p className="mb-2 text-sm font-semibold">Pay the balance by UPI</p><UpiQr upi={setup.upi} name={setup.shopName || shop} paise={bill.balance_paise} note={bill.code} size={170} button /></div>
       )}
-      <div className="mx-auto max-w-[600px] px-2 print:px-0"><div className="overflow-hidden rounded-xl bg-white shadow print:rounded-none print:shadow-none"><Receipt bill={bill} setup={{ ...setup, paper: "a5" }} shop={shop} gov={gov} qr={!(bill.kind === "sale" && bill.status === "open" && bill.balance_paise > 0 && validUpi(setup.upi))} /></div></div>
+      <div className="mx-auto max-w-[600px] px-2 print:px-0"><div className="overflow-hidden rounded-xl bg-white shadow print:rounded-none print:shadow-none"><Receipt bill={bill} setup={{ ...setup, paper: "a5" }} shop={shop} gov={gov} lang={lang ?? undefined} qr={!(bill.kind === "sale" && bill.status === "open" && bill.balance_paise > 0 && validUpi(setup.upi))} /></div></div>
     </main>
   );
 }

@@ -36,8 +36,15 @@ export function rulesOf(card) {
 /** The reply language the owner chose, or null for the assistant's own rule (Hindi by default). `detected` is the assistant's own
  *  guess of the customer's language ("English", "Hinglish", "Hindi (Devanagari script)", "Gujarati"…); `asked` = a language the
  *  customer asked for in the chat, which always wins. */
+/** The shop's "customers' language" (card.customerLang, src/lib/langs.ts, 29 Dec 2026): one of these pins every reply. */
+const PINNED = {
+  hi: "Hindi (Devanagari script)", en: "English", mr: "Marathi (Devanagari script)", gu: "Gujarati", ta: "Tamil", te: "Telugu", kn: "Kannada",
+  ml: "Malayalam", bn: "Bengali", pa: "Punjabi (Gurmukhi)", or: "Odia", as: "Assamese (Bengali-Assamese script)",
+};
 export function ownLanguage(card, detected, asked) {
   if (asked) return null;
+  const pin = card && typeof card.customerLang === "string" ? PINNED[card.customerLang] : undefined;
+  if (pin) return pin;
   const { lang } = rulesOf(card);
   if (lang === "en") return "English";
   if (lang === "hinglish") return "Hinglish — Hindi words written in Roman (English) letters, the way people type on WhatsApp";

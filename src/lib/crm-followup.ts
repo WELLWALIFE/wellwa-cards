@@ -13,7 +13,12 @@
 //     task for the person holding the lead (they send it by hand).
 //   • Any reply after a send stops the sequence and gives the holder a "call back" task.
 
+import { isLangCode, type LangCode } from "@/lib/langs";
+import { SHOP_STEPS, SHOP_STEP_DAYS } from "@/lib/langs-messages";
+
 export type FollowupStep = { day: number; text: string };
+/** Which words: `true` = Hindi, `false` = English (as before), or a language code of src/lib/langs.ts (29 Dec 2026). */
+export type FollowupLang = boolean | LangCode;
 export type FollowupPrefs = { on: boolean; steps: FollowupStep[] };
 export type FollowupKind = "sales" | "shop";
 export type StartedBy = "inbound" | "call" | "manual";
@@ -32,7 +37,10 @@ const DAY = 86400_000, HOUR = 3600_000, IST = 5.5 * HOUR;
  * The default messages. "sales" = a Shubhora sales CRM (Shubhora's own team, a franchise team: the lead is a business owner);
  * "shop" = any other business (the lead is the shop's customer — no Google check, no Shubhora price).
  */
-export function defaultSteps(kind: FollowupKind, hindi: boolean): FollowupStep[] {
+export function defaultSteps(kind: FollowupKind, lang: FollowupLang): FollowupStep[] {
+  // A shop's customer in Marathi, Tamil…: the same four steps in their language. A sales sequence (to business owners) stays Hindi / English.
+  if (kind === "shop" && isLangCode(lang) && SHOP_STEPS[lang]) return SHOP_STEPS[lang]!.map((text, i) => ({ day: SHOP_STEP_DAYS[i], text }));
+  const hindi = lang === true || lang === "hi";
   if (kind === "sales") return hindi ? [
     { day: 1, text: "नमस्ते {name} जी 🙏\nआपके business की Google पर जगह की free report यहाँ देखें, 1 मिनट लगेगा:\n👉 {checklink}\n— {business}" },
     { day: 3, text: "नमस्ते {name} जी,\nहमारा काम यहाँ देखें: {site}\nआपकी भी ऐसी अपनी website 24 से 48 घंटे में बन सकती है। कब बात करें?" },
@@ -73,20 +81,20 @@ export function cleanFollowup(v: unknown): FollowupPrefs {
 }
 
 /** The steps that are sent: the owner's own, else the defaults. */
-export function stepsOf(p: Partial<FollowupPrefs> | null | undefined, kind: FollowupKind, hindi: boolean): FollowupStep[] {
+export function stepsOf(p: Partial<FollowupPrefs> | null | undefined, kind: FollowupKind, lang: FollowupLang): FollowupStep[] {
   const own = cleanFollowup(p ?? {}).steps;
-  return own.length ? own : defaultSteps(kind, hindi);
+  return own.length ? own : defaultSteps(kind, lang);
 }
 
 /**
- * The placeholders filled in. An empty name drops "{name} जी" / "{name} ji" cleanly ("नमस्ते 🙏", "Hi,"); a line whose other
+ * The placeholders filled in. An empty name drops "{name} जी" / "{name} ji" (and ਜੀ, જી, గారు, ಅವರೇ) cleanly ("नमस्ते 🙏", "Hi,"); a line whose other
  * fill-in ({site}, {checklink}, {price} …) came out empty is dropped whole (no "See our work here:" with nothing after it).
  */
 export function fillFollowup(text: string, v: Partial<Record<"name" | "business" | "phone" | "site" | "card" | "checklink" | "price", string>>): string {
   const first = String(v.name ?? "").trim().split(/\s+/)[0] || "";
   const keys = ["business", "phone", "site", "card", "checklink", "price"] as const;
   const lines = String(text ?? "").split("\n").filter((line) => !keys.some((k) => new RegExp(`\\{${k}\\}`, "i").test(line) && !String(v[k] ?? "").trim()));
-  let t = lines.join("\n").replace(/[ \t]*\{name\}([ \t]*(जी|ji(?![a-z])))?/gi, (_m, ji: string | undefined) => (first ? ` ${first}${ji ?? ""}` : ""));
+  let t = lines.join("\n").replace(/[ \t]*\{name\}([ \t]*(जी|ਜੀ|જી|గారు|ಅವರೇ|ji(?![a-z])))?/gi, (_m, ji: string | undefined) => (first ? ` ${first}${ji ?? ""}` : ""));
   for (const k of keys) t = t.replace(new RegExp(`\\{${k}\\}`, "gi"), String(v[k] ?? "").trim());
   return t.replace(/[ \t]{2,}/g, " ").replace(/^[ \t]+/gm, "").replace(/[ \t]+([,!?।])/g, "$1").replace(/\n{3,}/g, "\n\n").trim();
 }

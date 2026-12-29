@@ -6,6 +6,7 @@
 // Units: money in PAISE, GST in BASIS POINTS (18% = 1800). Retail prices are tax-INCLUSIVE (MRP style): the tax is worked out
 // from inside the price, per line, so a bill of ₹299 is ₹299 for the customer. A shop without GST registration bills without tax.
 import type { Payment } from "@/lib/jewellery";
+import { fill, greeting, tOf, type LangCode } from "@/lib/langs";
 
 export type ItemKind = "accessory" | "phone" | "part" | "service";
 export const ITEM_KINDS: { key: ItemKind; en: string; hi: string }[] = [
@@ -402,8 +403,18 @@ export function publicBill<T extends Pick<BillRow, "lines" | "profit_paise">>(b:
   return { ...b, profit_paise: 0, lines: (b.lines ?? []).map((l) => ({ ...l, cost: 0 })) };
 }
 
-export function billMessage(b: Pick<BillRow, "kind" | "code" | "customer_name" | "total_paise" | "balance_paise">, shop: string, link: string, hi = true, extra = ""): string {
+/** The WhatsApp text a customer gets with their bill. `lang`: `true` = Hindi, `false` = English (as before), or a language code of
+ *  src/lib/langs.ts (29 Dec 2026): then the words of that language, built from the small dictionary. */
+export function billMessage(b: Pick<BillRow, "kind" | "code" | "customer_name" | "total_paise" | "balance_paise">, shop: string, link: string, lang: boolean | LangCode = true, extra = ""): string {
   const rs = (p: number) => `₹${Math.round(p / 100).toLocaleString("en-IN")}`;
+  if (typeof lang === "string" && lang !== "hi" && lang !== "en") {
+    const w = tOf(lang), hello = greeting(lang, b.customer_name);
+    if (b.kind === "return") return [hello, `${shop}: ${w.returnWord} ${b.code} — ${rs(b.total_paise)}`, `${w.seeBill}: ${link}`].join("\n");
+    if (b.kind === "estimate") return [hello, `${shop}: ${w.estimate} ${b.code} — ${rs(b.total_paise)}`, `${w.seeBill}: ${link}`].join("\n");
+    const due = b.balance_paise > 0 ? `${w.balanceDue}: ${rs(b.balance_paise)}` : w.fullyPaid;
+    return [hello, fill(w.thanksShopping, { shop }), `${w.bill} ${b.code}: ${rs(b.total_paise)}`, due, extra, `${w.seeBill}: ${link}`].filter(Boolean).join("\n");
+  }
+  const hi = lang === true || lang === "hi";
   const name = b.customer_name?.trim() ? (hi ? `${b.customer_name.trim()} जी` : b.customer_name.trim()) : "";
   if (b.kind === "return") return hi ? [`नमस्ते ${name} 🙏`, `${shop}: वापसी ${b.code} — ${rs(b.total_paise)}`, `देखें: ${link}`].join("\n") : [`Hello ${name} 🙏`, `${shop}: return ${b.code} — ${rs(b.total_paise)}`, `See it: ${link}`].join("\n");
   if (b.kind === "estimate") return hi ? [`नमस्ते ${name} 🙏`, `${shop} से आपका estimate ${b.code}: ${rs(b.total_paise)}`, `देखें: ${link}`].join("\n") : [`Hello ${name} 🙏`, `Your estimate ${b.code} from ${shop}: ${rs(b.total_paise)}`, `See it: ${link}`].join("\n");
