@@ -10,7 +10,7 @@ const HEX6 = /^#[0-9a-f]{6}$/i;
 
 /** The caller's default profile (or the newest), read as the caller (RLS). Null when there is none yet. */
 export async function shopBrand(token: string, userId: string): Promise<ShopBrand | null> {
-  const r = await restAsUser<Row[]>(token, `poster_profiles?user_id=eq.${userId}&select=id,name,tagline,logo_url,lang,city,category,layout&order=is_default.desc,updated_at.desc&limit=1`).catch(() => null);
+  const r = await restAsUser<Row[]>(token, `poster_profiles?user_id=eq.${userId}&select=id,name,tagline,logo_url,lang,city,category,layout&order=is_default.desc,created_at.asc&limit=1`).catch(() => null);
   const p = r?.data?.[0];
   if (!p) return null;
   const L = p.layout ?? {}, cat = categoryOf(p.category ?? "");
