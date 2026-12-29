@@ -14,7 +14,7 @@ import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { inr, paiseOf } from "@/lib/jewellery";
 import { RECUR_EVERY, type RecurPlan } from "@/lib/recurring";
 
-type Ans = { plans: RecurPlan[]; gstOn: boolean; today: string; /** the bills go to the customers by themselves (owner's switch, off until on) */ send?: boolean; error?: string };
+type Ans = { plans: RecurPlan[]; gstOn: boolean; today: string; /** the bills go to the customers by themselves (owner's switch, on unless turned off) */ send?: boolean; error?: string };
 const EMPTY = { id: "", name: "", phone: "", what: "", amount: "", gstBp: 1800, day: 1, every: 1, until: "" };
 const nice = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 

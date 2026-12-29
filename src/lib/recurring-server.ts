@@ -9,11 +9,12 @@ import { notify } from "@/lib/notify";
 import { cleanPlans, duePlans, nextDue, recurDueDate, recurMessage, type RecurPlan } from "@/lib/recurring";
 import { shopSend } from "@/lib/jobs-server";
 
-/** Does this shop send its recurring bills to the customers by itself (owner_prefs.crm.msRecurSend)? OFF until the owner switches it on
- *  (Bills → Recurring bills): the bills are made all the same, and the owner is told to send them. null = the database gave no answer. */
+/** Does this shop send its recurring bills to the customers by itself (owner_prefs.crm.msRecurSend)? ON as it always was (the bills went
+ *  out before this switch existed, 24 Dec 2026); the owner may turn it off (Bills → Recurring bills): the bills are then made all the same,
+ *  and the owner is told to send them. null = the database gave no answer. */
 export async function recurSendOn(ownerId: string): Promise<boolean | null> {
   const crm = await readCrm(ownerId);
-  return crm && crm.msRecurSend === true;
+  return crm && crm.msRecurSend !== false;
 }
 export async function setRecurSend(ownerId: string, on: boolean): Promise<boolean> {
   return !!(await changeCrm(ownerId, (crm) => ({ ...crm, msRecurSend: on })));
