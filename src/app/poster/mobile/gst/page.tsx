@@ -62,6 +62,7 @@ function Gst() {
       <Link href={`/poster/mobile${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-bold">GST <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-bold text-amber-800">{T("NEW — check with your CA", "नया — CA से जँचवाएँ")}</span></h1>
+        <Link href={`/poster/mobile/gst/gsp${asQ}`} className="min-h-10 inline-flex items-center text-[13px] font-semibold text-brand-ink">{T("E-invoice set-up →", "E-invoice set-up →")}</Link>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {quick.map((m) => <button key={m} type="button" aria-pressed={month === m} onClick={() => setMonth(m)} className={chipOf(month === m)}>{monthName(m, hi)}</button>)}

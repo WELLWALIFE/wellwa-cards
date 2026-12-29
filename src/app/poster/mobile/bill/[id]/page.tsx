@@ -5,7 +5,7 @@ import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, Ban, Check, Undo2, FileCheck2, Link2, LoaderCircle, MessageCircle, Plus, Printer, Star, Truck, Users, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ban, Check, Undo2, FileBadge2, FileCheck2, Link2, LoaderCircle, MessageCircle, Plus, Printer, Star, Truck, Users, Wallet } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
@@ -108,7 +108,9 @@ function BillView() {
         <button type="button" onClick={() => { void navigator.clipboard?.writeText(d.link).catch(() => {}); setNote({ ok: true, t: T("✅ Customer link copied.", "✅ ग्राहक का लिंक कॉपी हो गया।"), open: d.link }); }} className={btn}><Link2 className="h-4 w-4" /> {T("Copy link", "लिंक कॉपी")}</button>
         {bill.kind === "estimate" && open && can("bill") && <button type="button" disabled={!!busy} onClick={() => void act("convert")} className={`${btn} grad-brand !border-transparent text-white`}><FileCheck2 className="h-4 w-4" /> {T("Make the bill", "बिल बनाएँ")}</button>}
         {bill.kind === "estimate" && open && can("bill") && ([["order", T("Order", "Order")], ["challan", T("Challan", "चालान")], ["proforma", "Proforma"]] as const).map(([k, w]) => <Link key={k} href={`/poster/mobile/papers/new${asQ ? `${asQ}&` : "?"}kind=${k}&from=bill:${bill.id}`} className={btn}>→ {w}</Link>)}
-        {bill.gst_on && (bill.kind === "sale" || (bill.kind === "return" && bill.customer_gstin)) && bill.status !== "cancelled" && can("bill") && <Link href={`/poster/mobile/gst/file${asQ ? `${asQ}&` : "?"}bill=${bill.id}`} className={btn}><Truck className="h-4 w-4" /> {bill.kind === "return" ? "E-invoice" : "E-way bill / e-invoice"}</Link>}
+        {/* Only a GST-registered shop sees these two; each opens its own tab of the e-way / e-invoice page (file, or straight through the shop's GSP). */}
+        {setup.gstOn && setup.gstin && bill.gst_on && (bill.kind === "sale" || bill.kind === "return") && !!bill.customer_gstin && bill.status !== "cancelled" && can("bill") && <Link href={`/poster/mobile/gst/file${asQ ? `${asQ}&` : "?"}bill=${bill.id}&kind=irn`} className={btn}><FileBadge2 className="h-4 w-4" /> E-invoice{d.gov?.irn ? <Check className="h-4 w-4 text-good" /> : null}</Link>}
+        {setup.gstOn && setup.gstin && bill.gst_on && bill.kind === "sale" && bill.status !== "cancelled" && can("bill") && <Link href={`/poster/mobile/gst/file${asQ ? `${asQ}&` : "?"}bill=${bill.id}&kind=ewb`} className={btn}><Truck className="h-4 w-4" /> E-way bill{d.gov?.ewb ? <Check className="h-4 w-4 text-good" /> : null}</Link>}
         {bill.kind === "sale" && bill.status !== "cancelled" && can("cancel") && <button type="button" onClick={() => setRet({ ...ret, open: !ret.open })} className={btn}><Undo2 className="h-4 w-4" /> {T("Return items", "सामान वापसी")}</button>}
         {bill.kind !== "return" && bill.status !== "cancelled" && bill.status !== "converted" && can("cancel") && <button type="button" onClick={() => setCancelling(!cancelling)} className={`${btn} text-danger`}><Ban className="h-4 w-4" /> {T("Cancel", "रद्द करें")}</button>}
       </div>

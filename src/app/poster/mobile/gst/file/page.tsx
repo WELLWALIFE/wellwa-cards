@@ -1,7 +1,8 @@
 "use client";
 // E-way bill and e-invoice of one bill or challan (?bill= / ?paper=): what is missing is asked first, then the file for the government
 // site's own bulk upload is made here in the browser (lib/gst-files.ts). The owner uploads it there, and writes the number received
-// back here; the bill or challan prints it. The app sends nothing to a government site.
+// back here; the bill or challan prints it. The file way sends nothing to a government site. Since 29 Dec 2026 a bill can also go
+// straight through the shop's own GSP (components/mobile/gst-direct.tsx, ?kind=irn|ewb opens the right tab); OFF until that is set up.
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
@@ -16,8 +17,9 @@ import { UNITS, canJoinMove, ewbFile, ewbMissing, irnFile, irnMissing, numWrong,
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
+import { GstDirect } from "@/components/mobile/gst-direct";
 
-type Ans = { ready: boolean; doc: GovDoc; gov: Gov; saved: boolean; seller: Seller; sellerSaved: boolean; canSeller: boolean; mine: boolean; cancelled: boolean; back: string; today: string; error?: string; hi?: string };
+type Ans = { ready: boolean; doc: GovDoc; gov: Gov; saved: boolean; seller: Seller; sellerSaved: boolean; canSeller: boolean; mine: boolean; canCancel?: boolean; cancelled: boolean; back: string; today: string; error?: string; hi?: string };
 type Kind = "ewb" | "irn";
 const inp = "mt-1 w-full rounded-xl border bg-surface px-3 py-2.5 text-sm font-normal text-ink disabled:opacity-60", lab = "block text-[12px] font-semibold text-muted";
 
@@ -32,7 +34,7 @@ function GovFile() {
   const ws = useWorkspace(), asQ = ws.q ? `?${ws.q}` : "";
   const [d, setD] = useState<Ans | null>(null), [err, setErr] = useState("");
   const [gov, setGov] = useState<Gov | null>(null), [own, setOwn] = useState<Seller | null>(null), [ownOpen, setOwnOpen] = useState(false);
-  const [kind, setKind] = useState<Kind>("ewb"), [join, setJoin] = useState(false), [tried, setTried] = useState(false);
+  const [kind, setKind] = useState<Kind>(() => (sp.get("kind") === "irn" ? "irn" : "ewb")), [join, setJoin] = useState(false), [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(""), [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
   const of = bill ? `bill=${encodeURIComponent(bill)}` : `paper=${encodeURIComponent(paper ?? "")}`;
 
@@ -135,6 +137,7 @@ function GovFile() {
             {gov.move.mode === "1" && <label className="flex min-h-10 items-center gap-2 text-[13px]"><input type="checkbox" className="h-4 w-4 accent-brand" disabled={!d.mine} checked={gov.move.big} onChange={(e) => move({ big: e.target.checked })} />{T("Over-size load on a special vehicle", "बहुत बड़ा माल, ख़ास गाड़ी पर")}</label>}
             {kind === "irn" && join && !canJoinMove(doc, gov) && <p className="text-[13px] text-amber-800">{gov.ship ? T("The goods go to another address: make the e-way bill on its own.", "माल किसी और पते पर जा रहा है: e-way bill अलग से बनाएँ।") : T("Fill in the transport, or the file is made without the e-way bill.", "Transport की जानकारी भरें, नहीं तो file बिना e-way bill के बनेगी।")}</p>}
           </section>}
+          {!challan && !d.cancelled && <GstDirect bill={bill ?? ""} kind={kind} gov={gov} own={own} join={join} mine={d.mine} canCancel={!!d.canCancel} as={ws.as || ""} q={ws.q} hi={hi} onNumbers={() => void load()} />}
           {d.mine && <section className={card}>
             <button type="button" disabled={!!busy} onClick={() => void save("file")} className={mainBtn}>{busy === "file" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} {T("Save and download the file", "Save करें और file लें")}</button>
             <ol className="list-decimal space-y-1 pl-5 text-[13px]">

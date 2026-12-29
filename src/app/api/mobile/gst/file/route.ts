@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   if (x === "off") return NextResponse.json({ ready: false });
   const [own, before] = await Promise.all([shopOf(scope.ownerId, setup).then((shop) => sellerOf(scope.ownerId, setup, shop)), x.saved ? null : govBefore(scope.ownerId, x.doc.to.gstin)]);
   if (!own) return NextResponse.json({ error: NOT_READ }, { status: 503 });
-  return NextResponse.json({ ready: true, doc: x.doc, gov: startGov(x.doc, x.saved, before), saved: !!x.saved, seller: own.seller, sellerSaved: own.saved, canSeller: msHas(access, "setup") || !own.saved, mine: x.mine, cancelled: x.cancelled, back: x.back, today: istDay() });
+  return NextResponse.json({ ready: true, doc: x.doc, gov: startGov(x.doc, x.saved, before), saved: !!x.saved, seller: own.seller, sellerSaved: own.saved, canSeller: msHas(access, "setup") || !own.saved, mine: x.mine, canCancel: msHas(access, "cancel"), cancelled: x.cancelled, back: x.back, today: istDay() });
 }
 
 export async function POST(request: Request) {
