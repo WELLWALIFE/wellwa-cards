@@ -5,6 +5,7 @@ import { billInputOf, billTitle, billTotals, lineAmounts, pointsEarned, validUpi
 import { GovNumbers } from "@/components/mobile/gov-print";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { GovNum } from "@/lib/gst-files";
+import { paperWidth } from "@/lib/print-page";
 
 const day = (d: string) => new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const MODE: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card", bank: "Bank", cheque: "Cheque", other: "Other" };
@@ -24,7 +25,9 @@ export function Receipt({ bill, setup: base, shop, qr = true, gov = null }: { bi
 function Slip({ bill, setup, shop, qr, gov }: { bill: BillRow; setup: MsSetup; shop: string; qr: boolean; gov: GovNum | null }) {
   const t = billTotals(billInputOf(bill), { gstOn: bill.gst_on, stateCode: setup.stateCode });
   const slip = setup.paper === "58" || setup.paper === "80";
-  const width = setup.paper === "58" ? "58mm" : setup.paper === "80" ? "80mm" : setup.paper === "a5" ? "148mm" : "100%";
+  // On the screen the paper's real width (a desktop window shows a true-size preview, in the middle); on paper the page's own width
+  // (lib/print-page.ts printCss sets it), so a 210 mm sheet never spills onto a second page.
+  const width = paperWidth(setup.paper);
   const est = bill.kind === "estimate", ret = bill.kind === "return";
   return (
     <article className="ms-doc mx-auto bg-white text-black" style={{ width, maxWidth: "100%", padding: slip ? "3mm" : "8mm", fontSize: slip ? (setup.paper === "58" ? 10 : 11) : 12, fontFamily: "Arial, sans-serif" }}>
@@ -131,7 +134,7 @@ function Sheet({ bill, setup, shop, qr, look, gov }: { bill: BillRow; setup: MsS
     {bill.customer_gstin && <p>GSTIN: {bill.customer_gstin}</p>}
   </> : null;
   return (
-    <article className="ms-doc mx-auto bg-white text-black" style={{ width: setup.paper === "a5" ? "148mm" : "100%", maxWidth: "100%", padding: "8mm", fontSize: 12, lineHeight: 1.35, fontFamily: "Arial, sans-serif" }}>
+    <article className="ms-doc mx-auto bg-white text-black" style={{ width: paperWidth(setup.paper), maxWidth: "100%", padding: "8mm", fontSize: 12, lineHeight: 1.35, fontFamily: "Arial, sans-serif" }}>
       {look === "tax" && (
         <header className="border border-black">
           <p className="border-b border-black py-1 text-center font-bold uppercase tracking-wide">{title}</p>

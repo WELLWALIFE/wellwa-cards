@@ -1,0 +1,42 @@
+# Shubhora Desktop — the installer (see README.md; do not run from the web project's root: `cd desktop` first).
+appId: com.shubhora.desktop
+productName: Shubhora
+copyright: Shubhora
+directories:
+  output: dist
+  buildResources: assets
+files:
+  - main.js
+  - preload.js
+  - assets/**
+# No update server: the app loads shubhora.com, which is always the latest version; the shell itself seldom changes.
+publish: null
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: assets/icon.png
+  artifactName: Shubhora-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Shubhora
+  installerLanguages: [en_US]
+  license: LICENSE.txt
+mac:
+  target:
+    - target: dmg
+      arch: [universal]
+  icon: assets/icon.png
+  category: public.app-category.business
+  artifactName: Shubhora-${version}.${ext}
+  # Signing and notarising need an Apple Developer account (99 USD a year); without them macOS asks the person to right-click → Open once.
+  identity: null
+dmg:
+  title: Shubhora
+protocols:
+  - name: Shubhora link
+    schemes: [web+shubhora]

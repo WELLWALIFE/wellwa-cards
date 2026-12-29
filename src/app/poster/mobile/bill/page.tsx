@@ -23,6 +23,9 @@ import { Receipt, STATES } from "@/components/mobile/receipt";
 import { gstinLooksWrong } from "@/lib/gst";
 import { enqueue, keepItems, keptItems, newClientId } from "@/lib/mobile-offline";
 import { shopKey } from "@/lib/local-reset";
+import { printCss } from "@/lib/print-page";
+import { printDoc } from "@/lib/pc";
+import { ShortcutsHint, useBillShortcuts } from "@/components/pc/shortcuts";
 
 type Item = ItemRow & { stock: number };
 type Loaded = { items: Item[]; setup: MsSetup; access: MsAccess; store?: string | null; error?: string };
@@ -192,6 +195,18 @@ function NewBill() {
       setTick((t) => t + 1);
     }
   }
+  // A computer's keyboard (components/pc/shortcuts.tsx): F2 = the search box, Ctrl+S = Save, Ctrl+P = print the bill just kept without
+  // internet, Ctrl+N (Alt+N in Chrome / Edge) = the next bill. With lines on the screen, the next bill asks first — one key must not lose a sale.
+  useBillShortcuts({
+    search: () => { box.current?.focus(); box.current?.select(); },
+    save: () => { if (!busy && cart.length) void save(false); },
+    print: () => { if (offlineBill) void printDoc(setup?.paper); },
+    new: () => {
+      if (offlineBill) { fresh(); return; }
+      if (!cart.length) { fresh(); box.current?.focus(); return; }
+      void confirmSheet({ title: T("Start a new bill?", "नया बिल शुरू करें?"), body: T("The lines on this screen go away. To keep them, use “Hold this bill” instead.", "इस screen की lines हट जाएँगी। रखनी हों तो “ये बिल रोकें” दबाएँ।"), ok: T("New bill", "नया बिल"), hi }).then((yes) => { if (yes) { fresh(); box.current?.focus(); } });
+    },
+  }, !!d && !!setup);
   function fresh() {
     clientId.current = newClientId();
     setCart([]); setCust({ name: "", phone: "" }); setMore(NO_MORE); setKnown(null); setUsePts(""); setMode("cash"); setEmi(""); setEx({ open: false, model: "", imei: "", value: "" }); setPart({ amount: "", mode: "cash" }); setDisc(""); setNotes(""); setNote(""); setOfflineBill(null);
@@ -205,11 +220,12 @@ function NewBill() {
 
   if (offlineBill) return (
     <div className="space-y-3">
-      <style>{`@media print { body * { visibility: hidden !important; } .ms-doc, .ms-doc * { visibility: visible !important; } .ms-doc { position: absolute; left: 0; top: 0; } @page { margin: 3mm; } }`}</style>
+      <style>{printCss(setup.paper)}</style>
       <OfflineBar as={ws.as} tick={tick} />
       <p className="rounded-2xl border border-good/40 bg-good/10 px-3 py-2 text-sm font-semibold text-good print:hidden">{T("✅ Kept on this phone. It will be saved to your account when the internet is back — keep the app open then.", "✅ इस फ़ोन में रख लिया। इंटरनेट आते ही आपके खाते में save हो जाएगा — तब app खुला रखें।")}</p>
       <div className="flex flex-wrap gap-2 print:hidden">
-        <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold"><Printer className="h-4 w-4" /> Print</button>
+        <button type="button" onClick={() => void printDoc(setup.paper)} className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold"><Printer className="h-4 w-4" /> Print</button>
+        <ShortcutsHint only={["print", "new"]} />
         <button type="button" onClick={fresh} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> {T("Next bill", "अगला बिल")}</button>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-border py-3 shadow-card print:border-0 print:shadow-none"><Receipt bill={offlineBill} setup={setup} shop={setup.shopName} /></div>
@@ -219,7 +235,7 @@ function NewBill() {
   return (
     <div className="space-y-3">
       <Link href={`/poster/mobile${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
-      <h1 className="text-lg font-bold">{kind === "estimate" ? "Estimate" : T("New bill", "नया बिल")}</h1>
+      <div className="flex items-center justify-between gap-2"><h1 className="text-lg font-bold">{kind === "estimate" ? "Estimate" : T("New bill", "नया बिल")}</h1><ShortcutsHint /></div>
       {kind === "sale" && (cart.length > 0 || held.length > 0) && (
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
           {cart.length > 0 && <button type="button" onClick={() => { keepHeld(holdBill(held, { cart, cust, disc, notes, more }, cust.name || cust.phone || `${cart.length} item`, Date.now())); setCart([]); setCust({ name: "", phone: "" }); setMore(NO_MORE); setDisc(""); setNotes(""); }} className="rounded-full border border-border bg-surface px-3 py-1.5 font-semibold">⏸ {T("Hold this bill, serve the next customer", "ये बिल रोकें, अगला ग्राहक देखें")}</button>}

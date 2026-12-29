@@ -1,0 +1,5 @@
+Shubhora Desktop
+
+This programme opens shubhora.com in a window of its own. Using it means using Shubhora under the
+Terms of Service and the Privacy Policy at https://shubhora.com/terms and https://shubhora.com/privacy.
+No data is kept by this programme itself beyond the browser session that keeps you logged in.

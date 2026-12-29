@@ -6,7 +6,7 @@ import { BRAND, LEGAL_NAME, REGISTERED_OFFICE, SUPPORT_EMAIL, SUPPORT_PHONE, SUP
 const cols = [
   {
     title: "Business Suite",
-    links: [["AI Manager", "/ai-manager"], ["Features", "/features"], ["All tools", "/all-tools"], ["Websites we make", "/templates"], ["Pricing", "/pricing"], ["Get started", "/signup"], ["Log in", "/login"]],
+    links: [["AI Manager", "/ai-manager"], ["Features", "/features"], ["All tools", "/all-tools"], ["Websites we make", "/templates"], ["Shubhora for Windows / Mac", "/pc"], ["Pricing", "/pricing"], ["Get started", "/signup"], ["Log in", "/login"]],
   },
   {
     title: "Solutions",

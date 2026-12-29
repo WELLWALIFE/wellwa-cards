@@ -19,6 +19,9 @@ import { newClientId } from "@/lib/mobile-offline";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { MsAccess } from "@/lib/mobile-types";
 import type { GovNum } from "@/lib/gst-files";
+import { printCss } from "@/lib/print-page";
+import { printDoc } from "@/lib/pc";
+import { ShortcutsHint, useBillShortcuts } from "@/components/pc/shortcuts";
 
 /** A payment that can have a receipt of its own: money that came, not a return, exchange or points set against the bill. */
 const hasReceipt = (p: Payment) => p.paise > 0 && !!p.at && !/^(Return|Exchange|Points|TDS|Advance) /.test(p.ref || "");
@@ -50,6 +53,14 @@ function BillView() {
   const [reason, setReason] = useState("");
   const [ret, setRet] = useState<{ open: boolean; qty: Record<number, string>; mode: Payment["mode"]; why: string }>({ open: false, qty: {}, mode: "cash", why: "" });
   const asQ = ws.q ? `?${ws.q}` : "";
+  /** Print: silent to the default printer in the Electron shell (desktop/), the browser's print box elsewhere. */
+  const print = useCallback(async () => {
+    const paper = d?.setup.paper;
+    const how = await printDoc(paper === "58" || paper === "80" || paper === "a5" || paper === "a4" ? paper : undefined);
+    if (how === "silent") setNote({ ok: true, t: hi ? "🖨️ Printer पर भेज दिया।" : "🖨️ Sent to the printer." });
+  }, [d?.setup.paper, hi]);
+  // A computer's keyboard: Ctrl+P prints this bill, Ctrl+N (Alt+N in Chrome / Edge) starts the next one (components/pc/shortcuts.tsx).
+  useBillShortcuts({ print: () => void print(), new: () => { if (d?.access.owner || d?.access.rights.includes("bill" as never)) router.push(`/poster/mobile/bill${asQ}`); } }, !!d);
 
   const load = useCallback(async () => {
     try {
@@ -90,20 +101,20 @@ function BillView() {
   const open = bill.status === "open";
   const btn = "inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold disabled:opacity-50";
   const inp = "rounded-lg border border-border bg-surface px-2 py-2 text-sm";
-  const slip = setup.paper === "58" || setup.paper === "80";
 
   return (
     <div className="space-y-3">
-      {/* Only the slip goes to paper. */}
-      <style>{`@media print { body * { visibility: hidden !important; } .ms-doc, .ms-doc * { visibility: visible !important; } .ms-doc { position: absolute; left: 0; top: 0; } @page { margin: ${slip ? "2mm" : "8mm"}; } }`}</style>
-      <div className="flex items-center justify-between print:hidden">
+      {/* Only the slip goes to paper, at the paper's size (lib/print-page.ts). */}
+      <style>{printCss(setup.paper)}</style>
+      <div className="flex items-center justify-between gap-2 print:hidden">
         <Link href={`/poster/mobile${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
+        <span className="ml-auto"><ShortcutsHint only={["print", "new"]} /></span>
         {can("bill") && <Link href={`/poster/mobile/bill${asQ}`} className="inline-flex items-center gap-1 rounded-xl grad-brand px-3 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> {T("Next bill", "अगला बिल")}</Link>}
       </div>
       <MsHelp k="billView" />
 
       <div className="flex flex-wrap gap-2 print:hidden">
-        <button type="button" onClick={() => window.print()} className={btn}><Printer className="h-4 w-4" /> Print</button>
+        <button type="button" onClick={() => void print()} className={btn}><Printer className="h-4 w-4" /> Print</button>
         <button type="button" disabled={!!busy || !bill.customer_phone} onClick={() => void act("send")} className={`${btn} !border-[#25D366] !text-[#128C7E]`}>{busy === "send" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MessageCircle className="h-4 w-4" />} {T("Send on WhatsApp", "WhatsApp पर भेजें")}</button>
         <button type="button" onClick={() => { void navigator.clipboard?.writeText(d.link).catch(() => {}); setNote({ ok: true, t: T("✅ Customer link copied.", "✅ ग्राहक का लिंक कॉपी हो गया।"), open: d.link }); }} className={btn}><Link2 className="h-4 w-4" /> {T("Copy link", "लिंक कॉपी")}</button>
         {bill.kind === "estimate" && open && can("bill") && <button type="button" disabled={!!busy} onClick={() => void act("convert")} className={`${btn} grad-brand !border-transparent text-white`}><FileCheck2 className="h-4 w-4" /> {T("Make the bill", "बिल बनाएँ")}</button>}

@@ -1,0 +1,20 @@
+{
+  "name": "shubhora-desktop",
+  "productName": "Shubhora",
+  "version": "1.0.0",
+  "description": "Shubhora for Windows / Mac: the shop's bills, items, CRM and WhatsApp in a window of its own, with silent thermal printing.",
+  "main": "main.js",
+  "private": true,
+  "author": "Shubhora",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist:mac": "electron-builder --mac dmg",
+    "dist:all": "electron-builder --win nsis --mac dmg"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  }
+}

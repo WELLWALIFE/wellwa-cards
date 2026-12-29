@@ -11,6 +11,11 @@ const eslintConfig = defineConfig([
     rules: { "react-hooks/set-state-in-effect": "off" },
   },
   {
+    // desktop/: the Electron shell (CommonJS — a sandboxed preload must be require()d; no TypeScript there). Built apart from the site.
+    files: ["desktop/**/*.js"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
+  {
     files: ["bridge/**/*.mjs"],
     // Baileys exports useMultiFileAuthState; despite its name it is not a React hook.
     rules: { "react-hooks/rules-of-hooks": "off" },
