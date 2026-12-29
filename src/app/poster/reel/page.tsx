@@ -490,7 +490,7 @@ export default function Reel() {
         <h1 className="flex flex-1 items-center gap-1.5 text-lg font-bold"><Clapperboard className="h-5 w-5 text-brand" /> Reel</h1>
         {credits !== null && <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand-ink">{credits} credits</span>}
       </div>
-      {tab === "make" && stage === "choose" && <VideoAbout kind="reel" hi={hi} />}
+      {tab === "make" && <VideoAbout kind="reel" hi={hi} />}
 
       {/* Two tabs: make one / the ones made. */}
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface2 p-1 text-sm font-semibold">
