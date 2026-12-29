@@ -26,6 +26,7 @@ import { writeDraft } from "@/lib/gm-write";
 import { googleRow } from "@/lib/google-server";
 import { draftForm, keepDraft } from "@/lib/gform-server";
 import { ctxOf, ownApi, tellKeep, tellList, tellNo, tellReady, tellSay, tellUndo, tellYes, type Hands } from "@/lib/gm-tell-server";
+import { browserProgress, canBrowse, startBrowserJob } from "@/lib/live-browser";
 
 // A poster takes a minute or two to be drawn.
 export const maxDuration = 300;
@@ -101,6 +102,8 @@ Write what helps a customer of this kind of business (how to choose, how to care
       const text = r.text.replace(/^```(?:json)?|```$/g, "").trim();
       try { const o = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as { title?: unknown; body?: unknown }; return typeof o.title === "string" && typeof o.body === "string" ? { title: o.title, body: o.body } : null; } catch { return null; }
     },
+    // The live-window browser (src/lib/live-browser.ts): offered to the AI only while the key and this shop's switch are on.
+    browse: { can: () => canBrowse(me.id), start: (job, site) => startBrowserJob(me.id, job, site), progress: () => browserProgress(me.id, hi) },
   };
 }
 

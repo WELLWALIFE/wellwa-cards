@@ -11,6 +11,7 @@ import { Toggle } from "@/components/poster/automations";
 import { ManagerSetup, ManagerWatch } from "@/components/poster/manager-setup";
 import { ManagerLine } from "@/components/poster/manager-line";
 import { ManagerOwn } from "@/components/poster/manager-own";
+import { ManagerBrowserSwitch } from "@/components/poster/manager-browser";
 import { ManagerSelf } from "@/components/poster/manager-self";
 import { MANAGER, isOwnName, useManagerName } from "@/components/poster/manager-name";
 import { useManager } from "@/components/poster/use-manager";
@@ -70,6 +71,8 @@ export default function ManagerSetupPage() {
 
       {!d.missing && d.round7 && <ManagerSelf />}
       {!d.missing && <ManagerOwn />}
+      {/* The live-window browser: off until the key AND this switch are on (src/lib/live-browser.ts). */}
+      {!d.missing && <ManagerBrowserSwitch />}
       {d.round9 && st.enabled && (
         <Card title={T("The AI Manager's WhatsApp number", "AI Manager का WhatsApp number")} sub={T("Only you and your team talk to it. Customers stay on your business number.", "इस पर सिर्फ़ आप और आपके लोग बात करते हैं। ग्राहक आपके business number पर ही रहेंगे।")}>
           <ManagerLine linePhone={d.settings.line_phone ?? ""} people={d.people} busy={busy} act={act} reload={load} />

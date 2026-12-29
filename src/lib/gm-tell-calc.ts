@@ -114,6 +114,8 @@ export type Routed =
   | { kind: "profile" }
   | { kind: "gform"; about: string }
   | { kind: "outside"; key: string }
+  // A job on ANOTHER website through the live-window browser (src/lib/live-browser.ts), only offered while the key and the shop's switch are on.
+  | { kind: "browse"; job: string; site: string }
   | { kind: "none" };                                    // the answer could not be read
 
 const S = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : typeof v === "number" && Number.isFinite(v) ? String(v) : "");
@@ -204,6 +206,7 @@ export function cleanRouted(raw: unknown): Routed {
     case "profile": return { kind: "profile" };
     case "gform": return { kind: "gform", about: S(o.about, 600) };
     case "outside": { const key = S(o.key, 30); return { kind: "outside", key: OUTSIDE_KEYS.includes(key) ? key : "" }; }
+    case "browse": { const job = S(o.job, 1500); return job.length >= 3 ? { kind: "browse", job, site: S(o.site, 200) } : { kind: "none" }; }
     default: return { kind: "none" };
   }
 }
@@ -313,6 +316,11 @@ RULES
 - Times are India time; NOW is given. kal = tomorrow, parso = the day after. A day without a time = 10:00. No day at all = "".
 - If the owner only asks how something is or what happened, it is "answer", not an action.
 - Never invent anything the owner did not say.`;
+/** One more kind, given to the AI ONLY while the live-window browser is on for this shop (src/lib/live-browser.ts): a job on another
+ *  website, watched live by the owner. Never with a secret in it. */
+export const BROWSE_LINE = `{"kind":"browse","job":"...","site":"..."}   the owner wants a job DONE on ANOTHER website, by you, while they watch (the live browser): fill or update a listing on IndiaMART, JustDial or Amazon Seller, a form on a supplier's or a government portal, download a paper or a report from a portal, change something in an account of theirs elsewhere. "job": everything to do there, complete by itself, in the owner's words, with the business's details they gave or that stand in NOTES; "site": the website's name or address. NOT for their own Shubhora website (site_edit), not for reading pages to answer a question (web), not for a registration whose papers are prepared here (outside). NEVER put a password, an OTP, a PIN, a card or a bank detail into "job", even if the owner said one: leave it out, they type it in the window themself.`;
+/** The AI's rules with the browser line when the browser is on. */
+export const routerSystem = (browse: boolean) => (browse ? ROUTER_SYSTEM.replace("\n{\"kind\":\"hello\"}", `\n${BROWSE_LINE}\n{"kind":"hello"}`) : ROUTER_SYSTEM);
 
 export type RouterFacts = { now: string; business: string; products: string[]; items: string[]; itemsLeft: number; team: string[]; stages: Record<string, string> };
 const names = (list: string[], max: number) => list.slice(0, max).map((x) => x.replace(/[;\s]+/g, " ").trim().slice(0, 60)).filter(Boolean).join("; ");
@@ -422,9 +430,12 @@ export type Status = "waiting" | "doing" | "done" | "refused" | "failed" | "undo
 export type Result = { text?: string; /** done by itself, inside the owner's limits (gm-own-calc.ts) */ auto?: true; link?: Link; image?: string; caption?: string; sync?: "products" | "setup"; /** with sync "setup": the detail that changed, for the screen's website step */ set?: { field: BizField; value: string; was: string }; keep?: "wait" | "kept" | "dropped" };
 /** One thing it was told, as the screen shows it. */
 export type Shown = { id: string; said: string; kind: string; status: Status; card: TellCard; result: Result; can_undo: boolean; at: string };
+/** A job the live-window browser is doing or did (src/lib/live-browser.ts), as the popup shows it: the live view in a frame, the red Stop. */
+export type BrowserView = { id: string; job: string; site: string; live_url: string; status: "running" | "done" | "stopped" | "failed"; result: string; steps: number; started_at: string; ended_at: string | null; cost_estimate: number };
 /** Its answer to one sentence: a line of text, a question back, or the cards that wait for a yes. */
 export type Reply = { kind: "text"; text: string; link?: Link; /** the link is the screen where the owner does it: it opens under the AI Manager by itself */ open?: true;
-  /** a text written for the owner to send themself: shown under the answer, with the buttons that open it ready (gm-help-calc.ts) */ draft?: Draft; /** the web pages the answer stands on, and one more search */ sources?: Link[] } | { kind: "ask"; text: string } | { kind: "cards"; rows: Shown[]; notes: { text: string; link?: Link }[] };
+  /** a text written for the owner to send themself: shown under the answer, with the buttons that open it ready (gm-help-calc.ts) */ draft?: Draft; /** the web pages the answer stands on, and one more search */ sources?: Link[];
+  /** a job the live browser has started: its window is shown under the answer */ browser?: BrowserView } | { kind: "ask"; text: string } | { kind: "cards"; rows: Shown[]; notes: { text: string; link?: Link }[] };
 /** "Which one?" with the names it could be. */
 export function sayWhich(what: string, list: { name: string; more?: string }[], hi: boolean): string {
   const rows = list.slice(0, 5).map((x, i) => `${i + 1}) ${x.name}${x.more ? ` (${x.more})` : ""}`).join("  ");
