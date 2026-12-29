@@ -34,6 +34,7 @@ import { runStoryboard, runAnimate, sweepV2 } from "./ad-v2.mjs";
 import { processStockReel } from "./stock-reel.mjs";
 import { isEleven, elevenPcm, elevenReady } from "./eleven.mjs";
 import { processExplainer } from "./explainer-engine.mjs";
+import { runJingleJob } from "./jingle-job.mjs";
 import { guardedFetch, originOf } from "./url-guard.mjs";
 import { lookGate, wakeWatcher } from "./media-wake.mjs";
 
@@ -1499,8 +1500,8 @@ async function tick() {
   let worked = false;
   try {
     // This (legacy) path may only ever render pipeline-1 jobs: a pipeline-2 row is cost 0 until the owner approves its storyboard.
-    let r = await sb(`/rest/v1/media_jobs?kind=in.(reel,ad,explainer)&status=eq.queued&pipeline=eq.1&order=created_at.asc&limit=1`);
-    if (!r.ok && !HAS_PIPELINE_COL) r = await sb(`/rest/v1/media_jobs?kind=in.(reel,ad,explainer)&status=eq.queued&order=created_at.asc&limit=1`); // before migration 0044
+    let r = await sb(`/rest/v1/media_jobs?kind=in.(reel,ad,explainer,jingle)&status=eq.queued&pipeline=eq.1&order=created_at.asc&limit=1`);
+    if (!r.ok && !HAS_PIPELINE_COL) r = await sb(`/rest/v1/media_jobs?kind=in.(reel,ad,explainer,jingle)&status=eq.queued&order=created_at.asc&limit=1`); // before migration 0044
     else if (r.ok) HAS_PIPELINE_COL = true;
     const jobs = r.ok ? await r.json() : [];
     if (jobs.length) {
@@ -1516,7 +1517,8 @@ async function tick() {
       if (Array.isArray(mine) && mine.length > 0) {
         worked = true;
         const j = { ...job, ...mine[0] };
-        if (j.kind === "explainer") await runJob(j, () => processExplainer(j, v2Helpers()));   // long video from the owner's own text
+        if (j.kind === "jingle") await runJob(j, () => runJingleJob(j, { SUPA_URL, SUPA_KEY, ffmpeg: FFMPEG, geminiKey: GEMINI }));   // 10–20 s brand jingle (bridge/jingle-job.mjs, 29 Dec 2026)
+        else if (j.kind === "explainer") await runJob(j, () => processExplainer(j, v2Helpers()));   // long video from the owner's own text
         else if (j.kind === "ad" && j.input?.tier === "stock") await runJob(j, () => processStockReel(j, { ...v2Helpers(), PEXELS })); // Reel Maker: stock clips + own images, no AI video
         else if (j.kind === "ad") await runJob(j, () => processAd(j));
         else await runJob(j, () => processJob(j));
@@ -1642,7 +1644,7 @@ async function requeueInterrupted() {
   try {
     // Read the list ONCE, then decide row by row: re-reading it after the
     // requeue would catch the same job again the moment tick() picked it up.
-    const r = await sb(`/rest/v1/media_jobs?kind=in.(reel,ad,explainer)&status=eq.running&select=id,owner_id,kind,cost,input,attempts,updated_at`);
+    const r = await sb(`/rest/v1/media_jobs?kind=in.(reel,ad,explainer,jingle)&status=eq.running&select=id,owner_id,kind,cost,input,attempts,updated_at`);
     const running = r.ok ? await r.json().catch(() => []) : [];
     let back = 0, dropped = 0;
     for (const job of running) {

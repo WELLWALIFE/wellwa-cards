@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { CloudOff, Keyboard, Monitor, Printer, RefreshCw, ShieldCheck, FileSpreadsheet, Link2 } from "lucide-react";
 import { pageMeta } from "@/lib/site-brand";
 import { PcInstallButton, PcSteps } from "@/components/pc/pc-install";
@@ -88,9 +87,9 @@ export default function PcPage() {
         <div className="rounded-3xl border border-border bg-surface p-8 md:flex md:items-center md:justify-between gap-6">
           <div>
             <p className="text-xl font-semibold">Shubhora Desktop (Setup .exe / .dmg)</p>
-            <p className="mt-1 text-muted max-w-2xl">For a shop that wants a classic installer and silent thermal printing: the same app in a Windows / Mac programme with a tray icon and native menus. Being prepared — the install above gives you the same screens today. Ask us for the installer when you need it.</p>
+            <p className="mt-1 text-muted max-w-2xl">For a shop that wants a classic installer and silent thermal printing: the same app in a Windows / Mac programme with a tray icon and native menus. Windows: download the installer below (about 80 MB; Windows may say &ldquo;unknown publisher&rdquo; the first time — click More info → Run anyway, it is not signed yet). Mac: the .dmg comes next; the install above gives you the same screens today.</p>
           </div>
-          <Link href="/contact" className="mt-4 md:mt-0 inline-flex shrink-0 items-center justify-center rounded-xl border border-border bg-bg px-5 py-3 font-semibold hover:bg-surface2">Ask for the installer</Link>
+          <a href="/downloads/Shubhora-Setup-1.0.0.exe" className="mt-4 md:mt-0 inline-flex shrink-0 items-center justify-center rounded-xl border border-border bg-bg px-5 py-3 font-semibold hover:bg-surface2">Download for Windows (.exe)</a>
         </div>
       </section>
     </div>

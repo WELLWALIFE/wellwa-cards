@@ -153,3 +153,16 @@ test("a cart as the browser sends it is cleaned before anything is priced", () =
   assert.deepEqual(cleanCart([{ name: "Tea", qty: 1e9, price: "₹1" }, { name: "Tea", qty: 5 }, { name: "X", qty: -2 }, { name: "Y", qty: 0.2 }, null, "x", { qty: 3 }]), [{ name: "Tea", qty: 99, price: "₹1" }]);
   assert.equal(P.priceCart(shop([item("A  B", "₹10")]), addToCart([], " A   B ", "₹10")).total, 1000, "spaces in a name do not lose the product");
 });
+
+test("the shop's coupon and delivery charge become two more lines of the order; nothing without rules, a bad code is simply not applied", () => {
+  const priced = [{ name: "Tea", qty: 2, price: "₹120", paise: 24000 }];
+  const rules = { coupons: [{ code: "SAVE10", kind: "pct", value: 10, min: 0, cap: 0, until: "" }], delivery: { charge: 40, free: 500, pincodes: [] } };
+  assert.deepEqual(P.ruleLines(null, priced, "SAVE10", false, "2026-12-29"), []);
+  assert.deepEqual(P.ruleLines(rules, [], "SAVE10", false, "2026-12-29"), []);
+  const two = P.ruleLines(rules, priced, "save-10", true, "2026-12-29");
+  assert.deepEqual(two.map((l) => [l.name, l.paise]), [["कूपन SAVE10", -2400], ["डिलीवरी", 4000]]);
+  assert.equal(priced[0].paise + two[0].paise + two[1].paise, 25600, "₹240 − ₹24 + ₹40");
+  // a code nobody knows: no coupon line, the delivery line stays; a cart that reaches `free` pays no delivery
+  assert.deepEqual(P.ruleLines(rules, priced, "NOPE", false, "2026-12-29").map((l) => l.name), ["Delivery"]);
+  assert.deepEqual(P.ruleLines(rules, [{ name: "Box", qty: 1, price: "₹600", paise: 60000 }], "", false, "2026-12-29"), []);
+});

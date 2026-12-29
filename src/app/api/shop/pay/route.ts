@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   // One visitor, and one shop: nobody fills a shop's Razorpay account with payment pages that no customer asked for.
   if (rateLimited(clientKey(request, "shop-pay"), 15, 10 * 60_000) || rateLimited(`shop-pay:${username}`, 150, 10 * 60_000)) return NextResponse.json({ error: say("many", hi), code: "many" }, { status: 429 });
   const r = await startPayment({
-    username, key, hi, cart: cleanCart(b.lines), name: text(b.name, 100), phone: text(b.phone, 20), address: text(b.address, 300), note: text(b.note, 300), again: b.again === true, before: b.before === true,
+    username, key, hi, cart: cleanCart(b.lines), name: text(b.name, 100), phone: text(b.phone, 20), address: text(b.address, 300), note: text(b.note, 300), coupon: text(b.coupon, 16), again: b.again === true, before: b.before === true,
   }).catch((e) => { console.error("[shop-pay]", (e as Error)?.message); return null; });
   if (!r) { const code = b.before === true ? "wait" : "busy"; return NextResponse.json({ error: say(code, hi), code }, { status: 502 }); }
   if (!r.ok) return NextResponse.json({ error: r.error, code: r.code, ...(r.item ? { item: r.item } : {}), ...(r.prices ? { prices: r.prices } : {}) }, { status: r.status });

@@ -27,9 +27,10 @@ import { modulesOf } from "@/lib/site-modules";
 import { activeAdvanced } from "@/lib/site-advanced";
 import type { CartLine } from "@/lib/cart";
 import { cleanRules, type CartRules } from "@/lib/cart-rules";
+import { istDay } from "@/lib/booking-slots";
 import type { Card, CardLink } from "@/lib/types";
 import {
-  LINK_MINUTES, PAID_TAG, WA_CART, bookNames, bookOut, bookRows, cartOpen, nextLook, orderCode, paidText, payable, priceCart, rs, sameLines, say, shortLines,
+  LINK_MINUTES, PAID_TAG, WA_CART, bookNames, bookOut, bookRows, cartOpen, nextLook, orderCode, paidText, payable, priceCart, rs, ruleLines, sameLines, say, shortLines,
   type BookItem, type PayLine, type SayCode,
 } from "@/lib/shop-pay";
 
@@ -57,7 +58,7 @@ export const receiptLink = (o: Pick<ShopOrder, "id" | "token">) => `${SITE_URL}/
 
 /* ---------------- the shop ---------------- */
 
-type CardRow = { id: string; owner_id: string; username: string; active: boolean | null; data: Card; cart_pay?: boolean; site_paused?: boolean };
+type CardRow = { id: string; owner_id: string; username: string; active: boolean | null; data: Card; cart_pay?: boolean; site_paused?: boolean; cart_rules?: unknown };
 const cardOf = (row: CardRow): Card => {
   const c = row.data, pages = (Array.isArray(c.pages) ? c.pages : []).filter((p) => p && typeof p.slug === "string" && typeof p.id === "string");
   return {
@@ -66,14 +67,17 @@ const cardOf = (row: CardRow): Card => {
   };
 };
 /** The website this cart stands on, read fresh; null = it takes no payment (switched off, no cart, not live). */
-async function shopOfCart(username: string): Promise<{ row: CardRow; card: Card } | "busy" | null> {
-  const r = await rest<CardRow[]>(`cards?username=eq.${enc(username)}&select=id,owner_id,username,active,data,cart_pay,site_paused&limit=1`);
+async function shopOfCart(username: string): Promise<{ row: CardRow; card: Card; rules: CartRules | null } | "busy" | null> {
+  const q = (cols: string) => rest<CardRow[]>(`cards?username=eq.${enc(username)}&select=${cols}&limit=1`);
+  // The coupon and delivery rules (cards.cart_rules, migration 0155) come along; before that migration the column is unknown (400): no rules.
+  let r = await q("id,owner_id,username,active,data,cart_pay,site_paused,cart_rules");
+  if (r.status === 400) r = await q("id,owner_id,username,active,data,cart_pay,site_paused");
   // 400: the column is not there yet (before migration 0146), so nobody has switched it on.
   if (!r.ok) return r.status === 400 ? null : "busy";
   const row = list(r)[0];
   if (!row || row.active === false || row.cart_pay !== true || !row.data) return null;
   const card = cardOf(row);
-  return cartOpen(card) ? { row, card } : null;
+  return cartOpen(card) ? { row, card, rules: cleanRules(row.cart_rules) } : null;
 }
 const shopName = (c: Card) => ((c.lead === "business" && c.company) || c.company || c.name || "").replace(/\s+/g, " ").trim().slice(0, 80);
 
@@ -103,7 +107,7 @@ async function finished(ownerId: string, names: string[]): Promise<string[] | nu
 
 /* ---------------- the tap on "Pay online" ---------------- */
 
-export type StartInput = { username: string; cart: CartLine[]; /** the cart's own key, made up by the browser */ key: string; name: string; phone: string; address: string; note: string; hi: boolean; /** "yes, once more" */ again: boolean; /** this visitor has been on a payment page of this cart: only for the words */ before: boolean };
+export type StartInput = { username: string; cart: CartLine[]; /** the cart's own key, made up by the browser */ key: string; name: string; phone: string; address: string; note: string; /** the coupon code the cart applied (lib/cart-rules.ts); the rules are read again here */ coupon?: string; hi: boolean; /** "yes, once more" */ again: boolean; /** this visitor has been on a payment page of this cart: only for the words */ before: boolean };
 export type StartAnswer =
   | { ok: true; /** where to go: the payment page, or the receipt when this very cart is paid already */ url: string; paid: boolean; id: string; t: string; code: string }
   | { ok: false; status: number; code: SayCode; error: string; /** the thing it is about */ item?: string; prices?: { name: string; price: string }[] };
@@ -155,14 +159,16 @@ export async function startPayment(p: StartInput, now = Date.now()): Promise<Sta
   if (!out) return no("busy", 503);
   if (out.length) return no("sold", 409, { name: out[0] });
   if (priced.changed.length) return no("changed", 409, { ...priced.changed[0], count: priced.changed.length, prices: priced.changed });
-  if (priced.total < 100) return no("small", 400);
+  // The shop's coupon and delivery charge (lib/cart-rules.ts) as two more lines: the page then asks for what the cart showed.
+  const lines = [...priced.lines, ...ruleLines(shop.rules, priced.lines, p.coupon ?? "", p.hi, istDay(now))], total = lines.reduce((s, l) => s + l.paise, 0);
+  if (total < 100) return no("small", 400);
   const keys = await askMerchantKeys(owner);
   if (!keys || keys === "silent") return keys ? no("busy", 503) : no("off", 403);
 
   // The same things from the same number, in another window or a moment ago.
-  const near = await rest<ShopOrder[]>(`shop_orders?owner_id=eq.${owner}&phone=eq.${enc(phone)}&cart_key=neq.${p.key}&total_paise=eq.${priced.total}&created_at=gte.${enc(iso(now - 3 * HOUR))}&select=${COLS}&order=created_at.desc&limit=6`);
+  const near = await rest<ShopOrder[]>(`shop_orders?owner_id=eq.${owner}&phone=eq.${enc(phone)}&cart_key=neq.${p.key}&total_paise=eq.${total}&created_at=gte.${enc(iso(now - 3 * HOUR))}&select=${COLS}&order=created_at.desc&limit=6`);
   if (!near.ok) return no("busy", 503);
-  const twins = await Promise.all(list(near).filter((x) => sameLines(x.lines, priced.lines)).map((x) => asItIs(x, now)));
+  const twins = await Promise.all(list(near).filter((x) => sameLines(x.lines, lines)).map((x) => asItIs(x, now)));
   if (twins.includes("wait")) return no("wait", 503);
   if (!p.again && twins.some((x) => x !== "wait" && x.status === "paid")) return no("twice", 409);
 
@@ -171,7 +177,7 @@ export async function startPayment(p: StartInput, now = Date.now()): Promise<Sta
   for (const x of [...mine, ...twins]) {
     if (x === "wait" || x.status !== "open") continue;
     const own = x.cart_key === p.key;
-    if (own && x.total_paise === priced.total && sameLines(x.lines, priced.lines) && (!x.link_id || Date.parse(x.link_until ?? "") - now > 5 * MIN)) { open = x; continue; }
+    if (own && x.total_paise === total && sameLines(x.lines, lines) && (!x.link_id || Date.parse(x.link_until ?? "") - now > 5 * MIN)) { open = x; continue; }
     const shut = x.link_id ? await closePayLink(keys, x.link_id) : "closed";
     if (shut === "unknown") return no("wait", 503);
     if (shut === "paid") {                                              // paid in this very moment
@@ -194,19 +200,19 @@ export async function startPayment(p: StartInput, now = Date.now()): Promise<Sta
 
   const id = crypto.randomUUID(), token = crypto.randomBytes(12).toString("hex"), code = orderCode(crypto.randomBytes(6)), name = shopName(shop.card);
   const put = await rest<ShopOrder[]>(`shop_orders?select=${COLS}`, { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({
-    id, token, owner_id: owner, card_id: shop.row.id, code, cart_key: p.key, shop: name, lines: priced.lines, total_paise: priced.total, ...who, test: keys.keyId.startsWith("rzp_test_"), check_at: iso(now + 2 * MIN),
+    id, token, owner_id: owner, card_id: shop.row.id, code, cart_key: p.key, shop: name, lines, total_paise: total, ...who, test: keys.keyId.startsWith("rzp_test_"), check_at: iso(now + 2 * MIN),
   }) });
   if (put.status === 409) {
     // The lock of the table: a second tap of the same moment. Both get the one page.
     const first = await pageOf(`cart_key=eq.${p.key}&status=neq.void`);
-    return first && (first.link_id || first.status === "paid") && first.total_paise === priced.total && sameLines(first.lines, priced.lines) ? go(first) : no("busy", 503);
+    return first && (first.link_id || first.status === "paid") && first.total_paise === total && sameLines(first.lines, lines) ? go(first) : no("busy", 503);
   }
   if (!put.ok) return no("busy", 503);
   soonest(now + 2 * MIN);
 
   const until = Math.floor(now / 1000) + LINK_MINUTES * 60;
   const made = await makePayLink(keys, {
-    amount: priced.total, code, reference_id: `${code}-${id.slice(0, 8)}`, expire_by: until,
+    amount: total, code, reference_id: `${code}-${id.slice(0, 8)}`, expire_by: until,
     description: `${code} · ${name}: ${shortLines(priced.lines, 160)}`.slice(0, 250), name: p.name, contact: phone,
     notes: { order_id: id, order_code: code },
     callback_url: `${SITE_URL}/api/shop/paid?id=${id}&t=${token}`,

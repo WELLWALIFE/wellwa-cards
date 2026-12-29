@@ -91,7 +91,7 @@ type Trouble = { text: string; /** the thing that cannot be paid for */ item?: s
 
 /** The second button of the order sheet. `who`: what the visitor typed; `onPhone`: puts them on the box for their number; `onBack`: back from
  *  the payment page without paying, what they had typed goes into the empty boxes again. */
-export function CartPay({ x, lines, set, who, onPhone, onBack }: { x: CartCtx; lines: CartLine[]; set: (next: CartLine[]) => void; who: Who; onPhone: () => void; onBack: (typed: Who) => void }) {
+export function CartPay({ x, lines, set, who, coupon = "", onPhone, onBack }: { x: CartCtx; lines: CartLine[]; set: (next: CartLine[]) => void; who: Who; /** the coupon code that worked in the cart (lib/cart-rules.ts); the server reads the rules again */ coupon?: string; onPhone: () => void; onBack: (typed: Who) => void }) {
   const u = x.card.username, o = useOrder(u);
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState<Trouble | null>(null);
@@ -108,7 +108,7 @@ export function CartPay({ x, lines, set, who, onPhone, onBack }: { x: CartCtx; l
     // The key is kept before anything is sent: a second press after a lost answer finds the same order.
     const was = o && !o.paid ? o : null, key = was?.key ?? newKey(), sent = lines.map((l): [string, number] => [l.name, l.qty]);
     if (!was) keepOrder(u, { key, id: "", t: "", code: "", total: "", sent: [] });
-    const r = await fetch("/api/shop/pay", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: u, key, lines, ...who, hi: x.hi, again, before: !!was?.id }) }).catch(() => null);
+    const r = await fetch("/api/shop/pay", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: u, key, lines, ...who, coupon, hi: x.hi, again, before: !!was?.id }) }).catch(() => null);
     const j = (await r?.json().catch(() => null)) as { url?: string; paid?: boolean; id?: string; t?: string; code?: string; error?: string; item?: string; prices?: { name: string; price: string }[] } | null;
     if (r?.ok && j?.url && j.id && j.t) {
       const now: Began = { key, id: j.id, t: j.t, code: j.code ?? "", total: sum, sent, who };

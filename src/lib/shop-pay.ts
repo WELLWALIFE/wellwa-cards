@@ -6,6 +6,7 @@
 // only to notice that it has changed: then the visitor sees the new total first and presses again.
 import type { Card } from "@/lib/types";
 import { inr, orderText, readPrice, type CartLine } from "@/lib/cart";
+import { applyRules, type CartRules } from "@/lib/cart-rules";
 import { activeAdvanced, advancedItems } from "@/lib/site-advanced";
 import { publicCard } from "@/lib/site-ready";
 import { shownCard } from "@/lib/site-catalog";
@@ -104,6 +105,17 @@ export const bookNames = (names: string[]) => [...new Set(names.flatMap((n) => {
 
 /** An order begun on WhatsApp (lib/wa-catalogue.ts): its cart_key is "wa:<owner>:<number>"; the paid word goes back to WhatsApp. */
 export const WA_CART = "wa:";
+/** The coupon and the delivery charge of the shop's rules (lib/cart-rules.ts) as two more lines of the order, in paise, so that the
+ *  payment page, the receipt and the owner's WhatsApp all carry them: a coupon line below zero, a delivery line above. Nothing for no rules;
+ *  a code that does not work is simply not applied (the cart has told the visitor already). `today` is YYYY-MM-DD in India. */
+export function ruleLines(rules: CartRules | null, priced: PayLine[], code: string, hi: boolean, today: string): PayLine[] {
+  if (!rules || !priced.length) return [];
+  const a = applyRules(rules, priced.reduce((s, l) => s + l.paise, 0) / 100, code, today), out: PayLine[] = [];
+  if (a.coupon && a.discount > 0) { const p = -Math.round(a.discount * 100); out.push({ name: `${hi ? "कूपन" : "Coupon"} ${a.coupon.code}`, qty: 1, price: `−${inr(a.discount)}`, paise: p }); }
+  if (a.delivery > 0) out.push({ name: hi ? "डिलीवरी" : "Delivery", qty: 1, price: inr(a.delivery), paise: Math.round(a.delivery * 100) });
+  return out;
+}
+
 export const sameLines = (a: PayLine[], b: PayLine[]) => a.length === b.length && a.every((l) => b.some((m) => m.name === l.name && m.qty === l.qty && m.paise === l.paise));
 export const rs = (paise: number) => `₹${inr(paise / 100)}`;
 /** "W-7K2M9Q": no 0/O, 1/I/L, so that it can be read out on the phone. */

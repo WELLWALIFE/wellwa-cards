@@ -153,7 +153,7 @@ export function CartBar({ x, biz, accent }: { x: CartCtx; biz: string; accent: s
             <label className="ct-f"><span>{pay ? x.ui("Your mobile number (needed to pay online)", "आपका मोबाइल नंबर (online payment के लिए ज़रूरी)") : x.ui("Your mobile number (optional)", "आपका मोबाइल नंबर (वैकल्पिक)")}</span><input ref={phoneBox} value={phone} maxLength={15} inputMode="tel" autoComplete="tel" onChange={(e) => setPhone(e.target.value)} /></label>
             <a className="ct-send" href={x.waHref(text)} target="_blank" rel="noreferrer" onClick={() => { x.track("cart-send"); tell(); }}>{x.ui("Send order on WhatsApp", "WhatsApp पर ऑर्डर भेजें")}</a>
             {pay
-              ? <pay.CartPay x={x} lines={lines} set={set} who={{ name, phone, address: addr, note }} onPhone={() => phoneBox.current?.focus()} onBack={typedBefore} />
+              ? <pay.CartPay x={x} lines={lines} set={set} who={{ name, phone, address: addr, note }} coupon={ap.coupon ? ap.coupon.code : ""} onPhone={() => phoneBox.current?.focus()} onBack={typedBefore} />
               : <p className="ct-small">{x.ui("No payment here — the shop confirms your order and the total on WhatsApp.", "यहाँ कोई पेमेंट नहीं — दुकान WhatsApp पर ऑर्डर और कुल दाम पक्का करेगी।")}</p>}
             <button type="button" className="ct-clear" onClick={() => { set([]); setOpen(false); }}>{x.ui("Empty the cart", "कार्ट खाली करें")}</button>
           </div>
