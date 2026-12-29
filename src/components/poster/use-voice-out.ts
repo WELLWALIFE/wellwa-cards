@@ -4,9 +4,24 @@
 // What is said of a text, and by which voice: src/lib/voice-text.ts. A browser speaks only after a tap on the page: `ready()` is called
 // from the tap that sends, the answer comes later.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { bestVoice, inHindi, voiceParts } from "@/lib/voice-text";
+import { bestVoice, inHindi, voiceParts, voiceSex } from "@/lib/voice-text";
 
 const KEY = "gm-aloud";      // "0" = the owner switched the voice off
+/** The name of the phone's voice the owner picked on the set-up card (voices differ from phone to phone, so it is kept on this phone). */
+export const VOICE_KEY = "gm-voice-name";
+export const pickedVoice = (): string => { try { return localStorage.getItem(VOICE_KEY) ?? ""; } catch { return ""; } };
+export const keepVoice = (name: string) => { try { if (name) localStorage.setItem(VOICE_KEY, name); else localStorage.removeItem(VOICE_KEY); } catch { /* private mode */ } };
+export type Sex = "she" | "he";
+/** The Hindi voices this phone has, for the set-up card to choose from. */
+export const hindiVoices = (): { name: string; sex: Sex | "" }[] => (synth()?.getVoices() ?? []).filter((v) => /^hi[-_]/i.test(v.lang)).map((v) => ({ name: v.name, sex: voiceSex(v) }));
+/** Says one line in a voice, so the owner can hear it before choosing. */
+export function sampleVoice(text: string, name: string, sex: Sex) {
+  const s = synth(); if (!s) return;
+  s.cancel();
+  const voice = bestVoice(s.getVoices(), true, { name, sex }), u = new SpeechSynthesisUtterance(text);
+  u.lang = voice?.lang.replace("_", "-") ?? "hi-IN"; if (voice) u.voice = voice;
+  s.speak(u);
+}
 const synth = () => (typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined" ? window.speechSynthesis : null);
 
 export type VoiceOut = {
@@ -14,7 +29,7 @@ export type VoiceOut = {
   /** The owner wants the answers spoken. */ on: boolean;
   /** Which answer is being said now ("" = silent). */ saying: string;
   /** There is no Hindi voice on this device: the answer stays written only. */ noHindi: boolean;
-  ready: () => void; say: (text: string, key: string, asked?: boolean) => void; stop: () => void; turn: (on: boolean) => void;
+  ready: () => void; /** `sex`: a woman's or a man's voice is preferred (the manager's own setting) */ say: (text: string, key: string, asked?: boolean, sex?: Sex) => void; stop: () => void; turn: (on: boolean) => void;
 };
 
 export function useVoiceOut(): VoiceOut {
@@ -47,13 +62,13 @@ export function useVoiceOut(): VoiceOut {
     try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; s.speak(u); } catch { /* it stays silent */ }
   }, []);
 
-  const say = useCallback((text: string, key: string, asked = false) => {
+  const say = useCallback((text: string, key: string, asked = false, sex: Sex = "she") => {
     const s = synth();
     if (!s || (!want.current && !asked)) return;
     const parts = voiceParts(text);
     run.current += 1; kept.current = []; s.cancel();
     if (!parts.length) { setSaying(""); return; }
-    const mine = run.current, hindi = inHindi(text), voices = s.getVoices(), voice = bestVoice(voices, hindi);
+    const mine = run.current, hindi = inHindi(text), voices = s.getVoices(), voice = bestVoice(voices, hindi, { sex, name: hindi ? pickedVoice() : "" });
     // A device with voices but none for Hindi reads Hindi letters as nothing or as noise: it stays written.
     if (hindi && voices.length && !voice) { setNoHindi(true); setSaying(""); return; }
     setNoHindi(false);

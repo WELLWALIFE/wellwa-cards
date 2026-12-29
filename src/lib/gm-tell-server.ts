@@ -26,6 +26,9 @@ import { addRule, pauseRule, removeRule, rulesOf, rulesReady } from "@/lib/gm-ru
 import { partnerSpeak } from "@/lib/partner-server";
 import { calendarLink, type Draft, type WriteWant } from "@/lib/gm-help-calc";
 import { outsideOf } from "@/lib/outside-help";
+import { findTool, groupText, guideOf, guideText, startText, toolAt } from "@/lib/gm-guide";
+import { setupView, type SetupFacts } from "@/lib/setup-all";
+import { TOOL_GROUPS } from "@/lib/tool-catalog";
 import type { WebAnswer } from "@/lib/web-ask";
 import { TASKS_A_DAY, type Can, type StartOut } from "@/lib/live-browser";
 import {
@@ -81,6 +84,11 @@ export type Hands = {
   /** The live-window browser (src/lib/live-browser.ts): is it on for this shop, start a job on another website, and one line on the job
    *  that runs now. Left out = not there: the AI is not offered it. */
   browse?: { can: () => Promise<Can>; start: (job: string, site: string) => Promise<StartOut>; progress: () => Promise<string> };
+  /** Where the account's set-up stands (src/lib/setup-state-server.ts + what the phone knows is unknown here), for "where do I begin".
+   *  Left out: the Set-up page is pointed to. */
+  setup?: () => Promise<SetupFacts>;
+  /** The manager's own name, for its words about itself. */
+  name?: () => Promise<string>;
 };
 /** What it knows when a sentence comes: the talk before (src/lib/mgr-talk.ts) and its notes about the owner (partner-talk.ts; null = that
  *  table is not there yet). */
@@ -487,7 +495,7 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
       let accounts = (accs.data?.accounts ?? []).filter((a) => (a.provider === "facebook" || a.provider === "instagram") && isId(a.id) && a.is_active !== false && a.status === "ok" && wanted(a.provider))
         .slice(0, 6).map((a) => ({ id: a.id, provider: a.provider as Place, name: String(a.name || a.username || "").slice(0, 60) }));
       let google = goog.ok && !!goog.data?.connected && goog.data.status === "ok" && wanted("google");
-      if (!accounts.length && !google) return { no: T(hi, "इसके लिए कोई सोशल अकाउंट जुड़ा नहीं है, या उसका लॉगिन ख़त्म हो गया है। पहले जोड़ें:", "No social account is connected for this, or its login has run out. Connect it first:"), link: screenLink("social", hi) };
+      if (!accounts.length && !google) return { no: T(hi, "यह अभी चालू नहीं है: कोई सोशल अकाउंट जुड़ा नहीं, या उसका लॉगिन ख़त्म हो गया है। यहाँ जोड़ लीजिए, फिर मुझे दोबारा बोलिए, मैं कर दूँगा:", "No social account is connected for this, or its login has run out. Connect it first:"), link: screenLink("social", hi) };
       const t = await hands.api<{ poster?: { id?: string; title?: string; caption?: string | null }; error?: string }>(`/api/poster/today?profile=${prof.id}`, { ms: 240_000 });
       const poster = t.data?.poster?.id;
       if (!t.ok || !isId(poster)) return t.status === 402 ? { no: T(hi, "रोज़ का पोस्टर paid plan में मिलता है।", "The daily poster is part of the paid plan."), link: screenLink("plan", hi) }
@@ -534,7 +542,7 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
     case "google_post": {
       const g = await hands.api<{ connected?: boolean; status?: string; title?: string }>("/api/google/status");
       if (!g.ok) return { no: T(hi, "Google प्रोफ़ाइल अभी पढ़ी नहीं जा सकी। थोड़ी देर में फिर बोलें।", "I could not read the Google profile just now. Tell me again in a little while.") };
-      if (!g.data?.connected || g.data.status !== "ok") return { no: T(hi, "Google प्रोफ़ाइल जुड़ी नहीं है, या उसका लॉगिन ख़त्म हो गया है। पहले जोड़ें:", "The Google profile is not connected, or its login has run out. Connect it first:"), link: { href: "/poster/social?tab=google", label: "Google" } };
+      if (!g.data?.connected || g.data.status !== "ok") return { no: T(hi, "यह अभी चालू नहीं है: Google प्रोफ़ाइल जुड़ी नहीं, या उसका लॉगिन ख़त्म हो गया है। यहाँ जोड़ लीजिए, फिर मुझे दोबारा बोलिए, मैं कर दूँगा:", "The Google profile is not connected, or its login has run out. Connect it first:"), link: { href: "/poster/social?tab=google", label: "Google" } };
       return { plan: { do: "google_post", text: w.text }, card: { title: T(hi, "Google प्रोफ़ाइल पर यह पोस्ट जाएगी", "This update will go on the Google profile"), undo: false, lines: [`“${w.text}”`, ...(g.data.title ? [`${T(hi, "प्रोफ़ाइल", "Profile")}: ${clip(String(g.data.title), 80)}`] : [])],
         warn: [T(hi, "यह Google पर सबको दिखेगी और यहाँ से वापस नहीं होती।", "Everybody will see it on Google, and it cannot be taken back from here.")] } };
     }
@@ -761,7 +769,30 @@ async function tellOne(ctx: Ctx, said: string, prev?: { said: string; asked: str
     case "none": return talk(T(hi, "मैं ठीक से समझ नहीं पाया। एक बार दूसरे शब्दों में बताएँ कि क्या करना है।", "I did not follow. Tell me once more, in other words, what to do."));
     case "hello": return talk(T(hi, "जी, बताइए — क्या करना है, या क्या जानना है?", "Yes, tell me: what should I do, or what do you want to know?"));
     case "answer": { const a = (await hands.answer(said, mem).catch(() => "")).trim(); return { kind: "text", text: a || T(hi, "जवाब नहीं आया, फिर से पूछें।", "No answer came. Ask again.") }; }
-    case "ask": return { kind: "ask", text: routed.question };
+    case "ask": return { kind: "ask", text: routed.question, ...(routed.fields.length > 1 ? { fields: routed.fields } : {}) };
+    // The app itself: a tool told from the app's own list (gm-guide.ts), never from the AI's memory of it.
+    case "guide": {
+      const about = routed.about.trim();
+      if (/^(you|tum|aap|आप|तुम)\b|what (can|all) you|kya kya kar|क्या क्या कर/i.test(said) && !findTool(about)) {
+        const text = [T(hi, "मैं इस app का हर काम बोलने पर करता हूँ: बिल, poster, website का बदलाव, ग्राहक और follow-up, याद, staff का काम, Google/Facebook पर post, reviews के जवाब; internet पर देखना, mail/message लिखना, Google Form बनाना; और दूसरी websites पर काम (Live browser)।",
+          "I do every job of this app on your word: bills, posters, website changes, customers and follow-ups, reminders, staff work, posts on Google / Facebook, review replies; looking things up on the internet, writing a mail or message, making a Google Form; and work on other websites (Live browser)."),
+          "", T(hi, "81 tools, 7 हिस्सों में:", "81 tools in 7 groups:"), ...TOOL_GROUPS.map((g) => `• ${g.emoji} ${hi ? g.hi : g.en} (${g.tools.length})`), "", T(hi, "किसी भी एक के बारे में पूछिए: “बिल कैसे बनाऊँ”, “GST कहाँ भरूँ”।", "Ask about any one: “how do I make a bill”, “where do I fill GST”.")].join("\n");
+        return { kind: "text", text, link: { href: "/poster/tools", label: T(hi, "सभी tools", "All tools") } };
+      }
+      const grp = groupText(about, hi);
+      if (grp && !findTool(about)) return { kind: "text", text: grp.text, link: { href: grp.href, label: T(hi, "खोलें", "Open") } };
+      const hit = findTool(about) ?? findTool(said) ?? (about.startsWith("/poster") ? toolAt(about) : null);
+      if (!hit) return { kind: "text", text: T(hi, "इस नाम का tool मुझे नहीं मिला। सभी tools की list में देख लीजिए, या दूसरे शब्दों में पूछिए।", "I did not find a tool by that name. Look in the list of all tools, or ask in other words."), link: { href: "/poster/tools", label: T(hi, "सभी tools", "All tools") } };
+      const g = guideOf(hit, hi);
+      return { kind: "text", text: guideText(g, hi), link: { href: g.href, label: g.name }, open: true };
+    }
+    case "start": {
+      const name = (await (hands.name ? hands.name() : Promise.resolve("AI Manager")).catch(() => "AI Manager")) || "AI Manager";
+      const facts = hands.setup ? await hands.setup().catch(() => null) : null;
+      if (!facts) return { kind: "text", text: T(hi, "Set-up page पर आपके सारे काम क्रम से हैं: जो बाकी है, उस पर ‘Set up’ का बटन है। पहले वाले से शुरू कीजिए; पता, समय, UPI मुझे बोल दीजिए तो मैं भर दूँगा।", "The Set-up page has every step in order: the ones left have a ‘Set up’ button. Start with the first; tell me your address, hours or UPI and I fill them in."), link: { href: "/poster/setup/all", label: T(hi, "Set-up", "Set-up") }, open: true };
+      const s = startText(setupView(facts), hi, name);
+      return { kind: "text", text: s.text, link: { href: s.href, label: T(hi, "पहला काम खोलें", "Open the first step") }, open: true };
+    }
     // The screen where the owner does it: it opens under the AI Manager by itself (components/poster/manager-dock.tsx says that it did).
     case "cannot": return { kind: "text", text: T(hi, "यह काम मैं अभी ख़ुद नहीं कर सकता।", "I cannot do this myself yet."), link: screenLink(routed.screen, hi), open: true };
     case "open": return { kind: "text", text: T(hi, "ठीक है।", "All right."), link: screenLink(routed.screen, hi), open: true };
@@ -804,7 +835,7 @@ async function tellOne(ctx: Ctx, said: string, prev?: { said: string; asked: str
       const setup = { href: "/poster/manager/setup#browser", label: T(hi, "Live browser", "Live browser") };
       if (canBrowse !== "on" || !hands.browse) return { kind: "text", text: canBrowse === "no-key" ? T(hi, "दूसरी websites पर काम करने वाला live browser अभी चालू नहीं है: यह Shubhora के browser account के बाद चालू होगा (क़रीब ₹500 महीना)।", "The live browser that works on other websites is not switched on yet: it comes after Shubhora's browser account (about ₹500 a month).")
         : canBrowse === "not-ready" ? T(hi, "Live browser अभी चालू किया जा रहा है (database का एक step बाकी है)।", "The live browser is being switched on (one database step is pending).")
-        : T(hi, "दूसरी websites पर काम करने के लिए पहले Setup में ‘Live browser’ चालू करें। फिर मैं वहाँ काम करूँगा और आप देखते रहेंगे।", "To work on other websites, first switch ‘Live browser’ on in Setup. Then I do it there while you watch."), link: setup, ...(canBrowse === "off" ? { open: true as const } : {}) };
+        : T(hi, "यह मेरे पास अभी चालू नहीं है। दूसरी websites पर काम करने के लिए नीचे के बटन से ‘Live browser’ चालू कर दीजिए, फिर यही बात मुझे दोबारा बोलिए: मैं वहाँ काम करूँगा और आप देखते रहेंगे।", "To work on other websites, first switch ‘Live browser’ on in Setup. Then I do it there while you watch."), link: setup, ...(canBrowse === "off" ? { open: true as const } : {}) };
       const out = await hands.browse.start(routed.job, routed.site).catch((): StartOut => ({ ok: false, why: "provider" }));
       if (out.ok) {
         const t = out.task;

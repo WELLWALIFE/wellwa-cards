@@ -6,8 +6,10 @@ import { Loader2, Pencil, X } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { sayTime } from "@/lib/partner-calc";
+import { hindiVoices, keepVoice, pickedVoice, sampleVoice, type Sex } from "@/components/poster/use-voice-out";
+import { asVoice } from "@/lib/voice-text";
 
-type State = { ready: boolean; name: string; named: string; speak: "off" | "less" | "normal" | "more"; morning_hour: number; evening_hour: number; wa?: boolean; error?: string };
+type State = { ready: boolean; name: string; named: string; speak: "off" | "less" | "normal" | "more"; voice?: "he" | "she"; morning_hour: number; evening_hour: number; wa?: boolean; error?: string };
 const box = "w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-sm outline-none focus:border-brand";
 const btn = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60";
 const icon = "grid h-10 w-10 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface2 disabled:opacity-50";
@@ -20,6 +22,15 @@ export function ManagerSelf() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
   const [naming, setNaming] = useState<string | null>(null);
+  // The phone's own Hindi voices (they differ from phone to phone); the one picked is kept on this phone.
+  const [voices, setVoices] = useState<{ name: string; sex: Sex | "" }[]>([]);
+  const [picked, setPicked] = useState("");
+  useEffect(() => {
+    const read = () => setVoices(hindiVoices());
+    const t = setTimeout(() => { read(); setPicked(pickedVoice()); }, 0);
+    window.speechSynthesis?.addEventListener?.("voiceschanged", read);
+    return () => { clearTimeout(t); window.speechSynthesis?.removeEventListener?.("voiceschanged", read); };
+  }, []);
   const load = useCallback(async () => { const r = await api<State>("/api/manager/partner", { fresh: true }).catch(() => null); if (r?.ok) setS(r.data); }, []);
   useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
   async function post(action: string, json: Record<string, unknown>): Promise<boolean> {
@@ -55,6 +66,23 @@ export function ManagerSelf() {
         </form>
       )}
       {note && <p className="mt-2 text-sm text-danger">{note}</p>}
+      <div className="mt-3 border-t border-border pt-3">
+        <p className="text-xs font-semibold text-muted">{T("Its voice", "इसकी आवाज़")}</p>
+        <div className="mt-1.5 grid grid-cols-2 gap-1.5">{(["she", "he"] as const).map((v) => (
+          <button type="button" key={v} aria-pressed={(s.voice ?? "she") === v} disabled={!!busy} onClick={() => (s.voice ?? "she") !== v && void post("voice", { voice: v }).then((ok) => { if (ok) { window.dispatchEvent(new CustomEvent("gm-voice", { detail: v })); sampleVoice(asVoice(`नमस्ते, मैं ${s.name} हूँ। बताइए, क्या करना है?`, v), picked, v); } })}
+            className={`min-h-11 rounded-xl border px-3 py-2 text-sm ${(s.voice ?? "she") === v ? "border-brand bg-brand/10 font-semibold" : "border-border"}`}>{v === "she" ? T("Woman", "महिला") : T("Man", "पुरुष")}</button>))}</div>
+        <p className="mt-1.5 text-xs text-muted">{T("It speaks of itself that way (\"I will do it\") and reads its answers in such a voice of this phone.", "यह अपने बारे में वैसे ही बोलेगा (\"कर दूँगी\" / \"कर दूँगा\") और इस phone की वैसी आवाज़ में पढ़ेगा।")}</p>
+        {voices.length > 1 && (
+          <div className="mt-2 flex items-center gap-1.5">
+            <select value={picked} onChange={(e) => { setPicked(e.target.value); keepVoice(e.target.value); }} aria-label={T("Which voice of this phone", "इस phone की कौन-सी आवाज़")} className={`${box} min-h-11 flex-1`}>
+              <option value="">{T("Best voice for this choice", "इस चुनाव की सबसे अच्छी आवाज़")}</option>
+              {voices.map((v) => <option key={v.name} value={v.name}>{v.name}{v.sex ? ` · ${v.sex === "she" ? T("woman", "महिला") : T("man", "पुरुष")}` : ""}</option>)}
+            </select>
+            <button type="button" onClick={() => sampleVoice(asVoice(`नमस्ते, मैं ${s.name} हूँ। बताइए, क्या करना है?`, s.voice ?? "she"), picked, s.voice ?? "she")} className={`${btn} px-3`}>{T("Hear", "सुनें")}</button>
+          </div>
+        )}
+        {voices.length === 0 && <p className="mt-1.5 text-xs text-muted">{T("This phone has no Hindi voice: the answers stay written.", "इस phone में Hindi की आवाज़ नहीं है: जवाब लिखे हुए ही रहेंगे।")}</p>}
+      </div>
       {s.ready && (
         <div className="mt-3 border-t border-border pt-3">
           <p className="text-xs font-semibold text-muted">{T("How much shall I speak?", "मैं कितना बोलूँ?")}</p>

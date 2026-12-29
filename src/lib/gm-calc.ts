@@ -310,20 +310,26 @@ export type Limits = { /** hours (India) between which it writes nothing to the 
   /** the name the owner gave it ("" = "AI Manager"): its messages, its screen and its round button use it (owner, 26 Dec 2026) */ mgr_name: string;
   /** how much it speaks to the owner about their own day: "off" nothing at all · "less" only the reminders they set themselves · "normal" also one nudge when a reminder is
    *  not answered, one morning and one evening word · "more" also a mid-day word. New sending starts at the least: "less" until the owner chooses. */ speak: Speak;
-  /** small work it does by itself, inside these limits (gm-own-calc.ts); all off until the owner switches it on */ own: Own };
+  /** small work it does by itself, inside these limits (gm-own-calc.ts); all off until the owner switches it on */ own: Own;
+  /** how it speaks of itself in Hindi, and which of the phone's voices reads its answers (owner, 29 Dec 2026: "voice ladies ki hai, lekin
+   *  bolta hai main kar sakta hoon"): "she" = feminine verb forms and a woman's voice, "he" = masculine. Most phones' Hindi voice is a
+   *  woman's, so a new account starts as "she". */ voice: MgrVoice };
 export type Speak = "off" | "less" | "normal" | "more";
 export const SPEAKS: Speak[] = ["off", "less", "normal", "more"];
+export type MgrVoice = "he" | "she";
+export const VOICES: MgrVoice[] = ["she", "he"];
 /** A name for the manager: plain letters of any script, at most 24, nothing that WhatsApp or a screen would read as markup. */
 export const cleanMgrName = (v: unknown): string => (typeof v === "string" ? Array.from(v.replace(/[\u0000-\u001f\u007f<>*_`~[\]{}|\\]/g, " ").replace(/\s+/g, " ").trim()).slice(0, 24).join("").trim() : "");
 /** What it is called: the owner's name for it, else "AI Manager". */
 export const managerName = (l: { mgr_name?: string } | null | undefined): string => l?.mgr_name || "AI Manager";
 /** Anything that sends starts off, and the owner turns it on (owner, 24 Dec 2026: new sending goes on one switch at a time, on a yes). */
-export const LIMITS: Limits = { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less", own: OWN };
+export const LIMITS: Limits = { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less", own: OWN, voice: "she" };
 export function cleanLimits(v: unknown): Limits {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const hour = (x: unknown, d: number) => { const n = Math.round(Number(x)); return x !== undefined && x !== null && x !== "" && n >= 0 && n <= 23 ? n : d; };
   return { quiet_from: hour(o.quiet_from, LIMITS.quiet_from), quiet_to: hour(o.quiet_to, LIMITS.quiet_to), brief: o.brief === true, auto_team: o.auto_team === true, care: o.care === true,
-    mgr_name: cleanMgrName(o.mgr_name), speak: SPEAKS.includes(o.speak as Speak) ? (o.speak as Speak) : LIMITS.speak, own: cleanOwn(o.own) };
+    mgr_name: cleanMgrName(o.mgr_name), speak: SPEAKS.includes(o.speak as Speak) ? (o.speak as Speak) : LIMITS.speak, own: cleanOwn(o.own),
+    voice: VOICES.includes(o.voice as MgrVoice) ? (o.voice as MgrVoice) : LIMITS.voice };
 }
 /** In the quiet hours? (from 21 to 8 runs over midnight; the same hour twice = never quiet). */
 export const isQuiet = (l: Limits, hour: number) => (l.quiet_from === l.quiet_to ? false : l.quiet_from > l.quiet_to ? hour >= l.quiet_from || hour < l.quiet_to : hour >= l.quiet_from && hour < l.quiet_to);

@@ -191,9 +191,9 @@ test("what the owner types for a goal and for the limits is made safe", () => {
   assert.deepEqual(G.cleanGoal({ kind: "other", title: " Two more delivery boys ", target: 9, from_day: "2026-12-01", to_day: "2027-01-31" }, DAY).goal, { kind: "other", title: "Two more delivery boys", target: 0, from_day: "2026-12-01", to_day: "2027-01-31" });
   assert.equal(G.cleanGoal({ kind: "nonsense", target: 5, from_day: "2026-12-01", to_day: "2026-12-31" }, DAY).goal.kind, "sale");
   // Anything that sends starts off: only a plain true turns it on.
-  assert.deepEqual(G.cleanLimits(null), { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less", own: OWN });
-  assert.deepEqual(G.cleanLimits({ quiet_from: 0, quiet_to: "6", brief: true, auto_team: true, x: 1 }), { quiet_from: 0, quiet_to: 6, brief: true, auto_team: true, care: false, mgr_name: "", speak: "less", own: OWN });
-  assert.deepEqual(G.cleanLimits({ quiet_from: 99, quiet_to: "", brief: "yes", auto_team: 1 }), { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less", own: OWN });
+  assert.deepEqual(G.cleanLimits(null), { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less", own: OWN, voice: "she" });
+  assert.deepEqual(G.cleanLimits({ quiet_from: 0, quiet_to: "6", brief: true, auto_team: true, x: 1 }), { quiet_from: 0, quiet_to: 6, brief: true, auto_team: true, care: false, mgr_name: "", speak: "less", own: OWN, voice: "she" });
+  assert.deepEqual(G.cleanLimits({ quiet_from: 99, quiet_to: "", brief: "yes", auto_team: 1 }), { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less", own: OWN, voice: "she" });
   // its name and how much it speaks (26 Dec 2026)
   assert.equal(G.cleanLimits({ mgr_name: "  मीरा  " }).mgr_name, "मीरा");
   assert.equal(G.cleanLimits({ mgr_name: "*Riya*<b>" }).mgr_name, "Riya b");

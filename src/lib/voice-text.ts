@@ -51,12 +51,41 @@ export function voiceParts(text: string, max = 170): string[] {
 }
 
 type VoiceLike = { lang: string; name: string };
-/** The best voice for the language: the exact country first, then a natural or Google voice before a plain one. null = there is none. */
-export function bestVoice<V extends VoiceLike>(voices: readonly V[], hindi: boolean): V | null {
+/** Which of the phone's voices sounds like a woman or a man, by the names the makers give them (Google, Microsoft, Apple, Samsung).
+ *  Unknown names count as neither. */
+const WOMEN = /female|woman|swara|lekha|kalpana|heera|neerja|aditi|kajal|priya|ananya|aarohi|veena|sangeeta|hi-in-x-hi[ae]|हिन्दी|hindi female/i;
+const MEN = /\bmale\b|\bman\b|madhur|hemant|rishi|prabhat|arjun|ravi|hi-in-x-hi[cd]/i;
+export const voiceSex = (v: VoiceLike): "she" | "he" | "" => (WOMEN.test(v.name) ? "she" : MEN.test(v.name) ? "he" : "");
+/** The best voice for the language: the one the owner picked by name first, then the one of the wanted sex, then the exact country,
+ *  then a natural or Google voice before a plain one. null = there is none for the language. */
+export function bestVoice<V extends VoiceLike>(voices: readonly V[], hindi: boolean, pref: { sex?: "she" | "he"; name?: string } = {}): V | null {
   const code = (v: V) => v.lang.replace("_", "-").toLowerCase(), want = hindi ? "hi-in" : "en-in", base = want.slice(0, 2);
-  const worth = (v: V) => (code(v) === want ? 10 : 0) + (/natural|neural|online/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 3 : 0);
-  return voices.filter((v) => code(v).slice(0, 2) === base).sort((a, b) => worth(b) - worth(a))[0] ?? null;
+  const mine = voices.filter((v) => code(v).slice(0, 2) === base);
+  const picked = pref.name ? mine.find((v) => v.name === pref.name) : undefined;
+  if (picked) return picked;
+  const worth = (v: V) => (pref.sex && voiceSex(v) === pref.sex ? 20 : 0) + (pref.sex && voiceSex(v) && voiceSex(v) !== pref.sex ? -20 : 0) + (code(v) === want ? 10 : 0) + (/natural|neural|online/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 3 : 0);
+  return mine.sort((a, b) => worth(b) - worth(a))[0] ?? null;
 }
+
+/** The manager's Hindi, as a woman would say it of herself: "कर सकता हूँ" → "कर सकती हूँ", "दूँगा" → "दूँगी", "देख नहीं पाया" → "देख नहीं पाई".
+ *  Only the forms in which the manager speaks of ITSELF change; "हो सकता है", "पोस्टर नहीं बन पाया" (a thing, not the speaker) and the
+ *  owner's own words stay. Applied to what the manager says when its voice is set to "she" (gm-calc.ts). */
+export function sheSays(text: string): string {
+  if (!text || !/[\u0900-\u097F]/.test(text)) return text;
+  return text
+    .replace(/सकता हूँ/g, "सकती हूँ").replace(/सकता हूं/g, "सकती हूं")
+    // "मैं … कर सकता।" (the speaker); "हो सकता है" keeps its ता.
+    .replace(/(मैं[^।\n]*?)सकता(?=\s*[।.!,]|\s*$)/g, "$1सकती")
+    .replace(/(दूँ|दूं|करूँ|करूं|लूँ|लूं|रखूँ|रखूं|बनाऊँ|बनाऊं|लिखूँ|लिखूं|भेजूँ|भेजूं|देखूँ|देखूं|बताऊँ|बताऊं|पूछूँ|पूछूं)गा(?![\u0900-\u0963\u0966-\u097F])/g, "$1गी")
+    .replace(/(दे|कर|रख|लिख|बना|देख|बता|पूछ|भेज|सोच|जा|आ|ले|समझ|रह|चाह|भर|खोल|दिखा|सुन|पढ़)ता हूँ/g, "$1ती हूँ").replace(/(दे|कर|रख|लिख|बना|देख|बता|पूछ|भेज|सोच|जा|आ|ले|समझ|रह|चाह|भर|खोल|दिखा|सुन|पढ़)ता हूं/g, "$1ती हूं")
+    .replace(/रहा हूँ/g, "रही हूँ").replace(/रहा हूं/g, "रही हूं").replace(/गया हूँ/g, "गई हूँ").replace(/गया था/g, "गई थी")
+    // "देख / लिख / कर / समझ / पढ़ / भेज / खोज नहीं पाया" is the speaker; "बन / हो / मिल / खुल / जा नहीं पाया" is a thing and stays.
+    .replace(/((?:देख|लिख|कर|समझ|पढ़|भेज|खोज|ढूँढ|पहुँच|बना|सुन|निकाल|दे|ले|बदल|जोड़|रख)\s+(?:नहीं\s+)?)पाया(?![\u0900-\u0963\u0966-\u097F])/g, "$1पाई")
+    .replace(/(मैं[^।\n]*?)(समझा|पहुँचा|बैठा|आया|गया)(?=\s*[।.!,]|\s+(?:हूँ|था))/g, (m, a: string, v: string) => a + v.replace(/ा$/, "ी"))
+    .replace(/समझा नहीं/g, "समझी नहीं");
+}
+/** The manager's words for the owner, in the sex of its voice. */
+export const asVoice = (text: string, voice: "he" | "she" | undefined): string => (voice === "she" ? sheSays(text) : text);
 
 const plain = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/हां/g, "हाँ").replace(/\s+/g, " ").trim();
 const YES = new Set(["हाँ", "हाँ जी", "जी हाँ", "जी", "हाँ कर दो", "हाँ कर दीजिए", "कर दो", "कर दीजिए", "ठीक है", "ठीक है कर दो", "yes", "yes do it", "do it", "ok", "okay", "haan", "haan kar do", "kar do", "theek hai"]);

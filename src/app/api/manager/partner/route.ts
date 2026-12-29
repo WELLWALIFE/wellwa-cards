@@ -10,7 +10,7 @@
 //   Every POST answers with the fresh state. Before migration 0132: add, delete and done work the old way; the rest says so plainly.
 import { NextResponse } from "next/server";
 import { userFromRequest, restAsService } from "@/lib/poster-server";
-import { SPEAKS, managerName, type Limits, type Speak } from "@/lib/gm-calc";
+import { SPEAKS, VOICES, managerName, type Limits, type MgrVoice, type Speak } from "@/lib/gm-calc";
 import { cleanOwn } from "@/lib/gm-own-calc";
 import { saveLimits } from "@/lib/gm-server";
 import { cleanTime, istDayOf, type RingAnswer } from "@/lib/partner-calc";
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
   if (!me) return bad("Please log in.", 401);
   if (me.staff) return bad("Only the owner can open this.", 403);
   // ?name=1: only its name, for the round button on every screen (two small reads, nothing else).
-  if (new URL(request.url).searchParams.get("name")) return NextResponse.json({ name: managerName((await partnerOwner(me.id)).limits) });
+  if (new URL(request.url).searchParams.get("name")) { const l = (await partnerOwner(me.id)).limits; return NextResponse.json({ name: managerName(l), voice: l.voice }); }
   const s = await state(me.id);
   return s.ok ? NextResponse.json(s) : bad("Could not load. Try again.", 502);
 }
@@ -81,11 +81,13 @@ export async function POST(request: Request) {
       await answerRing(me.id, x, what, now, ring ? {} : { slot: hm ? `${istDayOf(now)} ${hm}` : "" });
       break;
     }
-    case "speak": case "name": {
+    case "speak": case "name": case "voice": {
       const o = await partnerOwner(me.id);
       if (b.action === "speak" && !SPEAKS.includes(b.speak as Speak)) return bad("Choose one.");
+      if (b.action === "voice" && !VOICES.includes(b.voice as MgrVoice)) return bad("Choose one.");
       // Every other limit stays as it is (quiet hours, advice on WhatsApp, …).
-      if (!(await saveLimits(me.id, b.action === "speak" ? { ...o.limits, speak: b.speak } : { ...o.limits, mgr_name: b.name }))) return bad("Could not save. Try again.", 502);
+      const next = b.action === "speak" ? { ...o.limits, speak: b.speak } : b.action === "voice" ? { ...o.limits, voice: b.voice } : { ...o.limits, mgr_name: b.name };
+      if (!(await saveLimits(me.id, next))) return bad("Could not save. Try again.", 502);
       break;
     }
     case "own": {

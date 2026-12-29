@@ -60,7 +60,7 @@ test("the AI's answer: a bill's lines", () => {
 test("the AI's answer: everything that is not understood is 'none'", () => {
   for (const raw of [null, undefined, "do it", [], {}, { kind: "run" }, { kind: "do" }, { kind: "do", actions: [] }, { kind: "do", actions: [{ do: "site_edit", words: "a" }] }, { kind: "ask", question: "  " }])
     assert.equal(C.cleanRouted(raw).kind, "none", JSON.stringify(raw));
-  assert.deepEqual(C.cleanRouted({ kind: "ask", question: "Which  fan?" }), { kind: "ask", question: "Which fan?" });
+  assert.deepEqual(C.cleanRouted({ kind: "ask", question: "Which  fan?" }), { kind: "ask", question: "Which fan?", fields: [] });
   assert.deepEqual(C.cleanRouted({ kind: "answer", text: "I think ₹5,000" }), { kind: "answer" });     // its own words are never passed on
   assert.deepEqual(C.cleanRouted({ kind: "hello" }), { kind: "hello" });
 });
@@ -288,4 +288,17 @@ test("a reminder from the AI: once as before; one that repeats keeps every time,
   assert.equal(got({ title: "Gym", repeat: "weekly", until: "soon" }).until, "");
   assert.equal(got({ title: "Rent", repeat: "yearly", at: "2026-12-25T10:00" }).repeat, undefined);
   assert.match(C.ROUTER_SYSTEM, /"do":"remind","title":"","at":"","repeat":"","times":\[\],"days":\[\],"until":"","kind":""/);
+});
+
+test("the AI's answer: guide, start, and a question with the fields of a small form", () => {
+  assert.deepEqual(C.cleanRouted({ kind: "guide", about: "New bill" }), { kind: "guide", about: "New bill" });
+  assert.deepEqual(C.cleanRouted({ kind: "start" }), { kind: "start" });
+  assert.deepEqual(C.cleanRouted({ kind: "ask", question: "Kiska bill?", fields: ["ग्राहक का नाम", "mobile", "", 7, "रक़म", "a", "b"] }), { kind: "ask", question: "Kiska bill?", fields: ["ग्राहक का नाम", "mobile", "रक़म", "a"] });
+  assert.deepEqual(C.cleanRouted({ kind: "ask", question: "Kitne ka?" }), { kind: "ask", question: "Kitne ka?", fields: [] });
+  // the rules name both new kinds, the browser line is there with the switch off too, and the tools are listed for the AI
+  const off = C.routerSystem(false), on = C.routerSystem(true);
+  assert.match(off, /"kind":"guide"/); assert.match(off, /"kind":"start"/); assert.match(off, /"kind":"browse"/); assert.match(off, /switched OFF/);
+  assert.match(on, /"kind":"browse","job"/); assert.doesNotMatch(on, /switched OFF/);
+  const input = C.routerInput({ now: "x", business: "B", products: [], items: [], itemsLeft: 0, team: [], stages: {} }, "hi");
+  assert.match(input, /TOOLS \(the app's screens, by group\): Posters & videos: Today's poster/);
 });

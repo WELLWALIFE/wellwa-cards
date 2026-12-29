@@ -8,6 +8,8 @@ import { OUTSIDE, OUTSIDE_KEYS } from "@/lib/outside-help";
 import type { EditOp } from "@/lib/card-edits";
 import { cleanDays, cleanKind, cleanTimes } from "@/lib/partner-calc";
 import { nearYear } from "@/lib/near-year";
+import { asVoice } from "@/lib/voice-text";
+import { toolNames } from "@/lib/gm-guide";
 
 export const STAGES = ["new", "contacted", "interested", "follow_up", "visit_fixed", "visit_done", "converted", "lost"] as const;
 export type Stage = (typeof STAGES)[number];
@@ -102,10 +104,13 @@ export type Want =
 export type Routed =
   | { kind: "do"; wants: Want[] }
   | { kind: "answer" }                                   // a question about the business: answered from the records, not here
-  | { kind: "ask"; question: string }                    // something needed was not said
+  | { kind: "ask"; question: string; fields: string[] }  // something needed was not said; `fields`: when it is more than one thing, each one's label (the screen shows a small form)
   | { kind: "cannot"; screen: string }                   // not in its hands yet: the screen where the owner can do it
   | { kind: "open"; screen: string }                     // the owner only wants to be on a screen, to do it themself there
   | { kind: "hello" }                                    // talk, not work: a greeting, thanks, how the owner feels
+  // The app itself (29 Dec 2026): how a tool is used, what is filled where and why (gm-guide.ts); and where a new owner begins.
+  | { kind: "guide"; about: string }
+  | { kind: "start" }
   // What it prepares on other people's apps and sites (27 Dec 2026): looked up on the web, written ready to send, put into the calendar,
   // the Google profile, and the papers for a registration or a listing. None of these changes anything, so none needs a card.
   | { kind: "web"; question: string; links: string[] }
@@ -197,7 +202,9 @@ export function cleanRouted(raw: unknown): Routed {
   switch (o.kind) {
     case "do": { const wants = (Array.isArray(o.actions) ? o.actions : []).slice(0, 3).map(cleanWant).filter((w): w is Want => !!w); return wants.length ? { kind: "do", wants } : { kind: "none" }; }
     case "answer": return { kind: "answer" };
-    case "ask": { const question = S(o.question, 300); return question ? { kind: "ask", question } : { kind: "none" }; }
+    case "ask": { const question = S(o.question, 300); return question ? { kind: "ask", question, fields: (Array.isArray(o.fields) ? o.fields : []).filter((x): x is string => typeof x === "string").map((x) => S(x, 40)).filter(Boolean).slice(0, 4) } : { kind: "none" }; }
+    case "guide": return { kind: "guide", about: S(o.about, 120) };
+    case "start": return { kind: "start" };
     case "open": case "cannot": { const screen = S(o.screen, 30); return { kind: o.kind, screen: Object.hasOwn(SCREENS, screen) ? screen : "tools" }; }
     case "hello": return { kind: "hello" };
     case "web": { const question = S(o.question, 600); return question.length >= 3 ? { kind: "web", question, links: (Array.isArray(o.links) ? o.links : []).filter((x): x is string => typeof x === "string").slice(0, 3).map((x) => x.trim().slice(0, 500)).filter(Boolean) } : { kind: "none" }; }
@@ -255,7 +262,7 @@ export const ROUTER_SYSTEM = `You are the AI Manager inside a business app used 
 Return exactly one of:
 {"kind":"do","actions":[...]}        the owner wants something done: at most 3 actions, only what was asked
 {"kind":"answer"}                    a question about their business (sales, money, stock, staff, leads, "what should I do"): do not answer it
-{"kind":"ask","question":"..."}      something you need was not said (a price, a number, a name, a date, which stage): ONE short question, in the owner's language
+{"kind":"ask","question":"...","fields":[]}   something you need was not said (a price, a number, a name, a date, which stage): ONE short question, in the owner's language. When MORE than one thing is missing, name each in "fields" (short labels in the owner's language, at most 4, e.g. ["ग्राहक का नाम","mobile","रक़म"]) and the question says what they are for; the screen shows a small form
 {"kind":"cannot","screen":"<key>"}   none of the actions can do it: the key of the screen in SCREENS where the owner can
 {"kind":"open","screen":"<key>"}     the owner only wants a screen opened, or wants to work on something themself without saying what to change ("open the website editor", "website edit karni hai", "bill kholo", "CRM dikhao"): the key of that screen in SCREENS. If they said what to change, it is "do" or "cannot"
 {"kind":"web","question":"...","links":[]}   the answer is NOT in their own records but on the internet: other businesses' prices or offers, a market rate, a supplier, a product's details, a rule, a fee or a last date (GST, FSSAI …), news of their trade, "look at this website and tell me". "question": the whole question, complete by itself, in the owner's language, with the city or product if it matters. "links": web addresses the owner gave, exactly as given. A comparison of their own prices with others' is this one too
@@ -264,6 +271,8 @@ Return exactly one of:
 {"kind":"profile"}                   they want their business ON Google: make a new Google Business Profile / Google Maps listing ("Google profile bana do", "Google Maps par dukaan daalo"). A post on a profile that exists is google_post
 {"kind":"gform","about":"..."}        they want a Google Form made (for enquiries, a booking, feedback, a survey, job applications), or answers collected in a Google Sheet. "about": what the form is for and every question they named, in their own words; "" when they did not say
 {"kind":"outside","key":"<key>"}     they want to register or list the business somewhere else and need help with that site: a key from OUTSIDE, or "" when it is not there
+{"kind":"guide","about":"..."}        the owner asks about THIS APP itself: how something here is done, what a tool is for, where to fill something in, what to fill, which tool to use ("poster kaise banaye", "GST kahan bhare", "ye Phone AI kya hai", "staff ki salary kaise nikale", "website me product kaise jode", "tum kya kya kar sakte ho"). "about": the tool's name copied from TOOLS when one fits, else the thing asked in a few English words. NOT for doing the thing (that is "do") and NOT for a question about their own business's numbers ("answer")
+{"kind":"start"}                     the owner is new or lost and asks where to begin, what to fill first, or to set the app up for them ("main naya hoon", "pehle kya bharun", "setup karwa do", "shuru kahan se karein", "kya kya set karna hai")
 {"kind":"hello"}                     talk, not work: a greeting, thanks, how the owner feels (tired, worried, sad, happy, unwell), or a small question that is neither about their business nor a request to do something ("how are you", "what is your name"), or they tell you something to keep in mind that needs no time and no work ("याद रखना, राजू डिलीवरी करता है")
 
 With "do" or "answer" you may add "remember":["..."]: a LASTING fact the owner said in THIS message that will help you later (who does which work, the weekly closed day, a regular supplier, how they like something done). One short plain English sentence each, at most 2, usually none. Never a password, a PIN, a card, bank or ID number, a phone number, a price, a sale or a stock figure, a customer's private matter, or anything already in NOTES.
@@ -320,7 +329,7 @@ RULES
  *  website, watched live by the owner. Never with a secret in it. */
 export const BROWSE_LINE = `{"kind":"browse","job":"...","site":"..."}   the owner wants a job DONE on ANOTHER website, by you, while they watch (the live browser): fill or update a listing on IndiaMART, JustDial or Amazon Seller, a form on a supplier's or a government portal, download a paper or a report from a portal, change something in an account of theirs elsewhere. "job": everything to do there, complete by itself, in the owner's words, with the business's details they gave or that stand in NOTES; "site": the website's name or address. NOT for their own Shubhora website (site_edit), not for reading pages to answer a question (web), not for a registration whose papers are prepared here (outside). NEVER put a password, an OTP, a PIN, a card or a bank detail into "job", even if the owner said one: leave it out, they type it in the window themself.`;
 /** The AI's rules with the browser line when the browser is on. */
-export const routerSystem = (browse: boolean) => (browse ? ROUTER_SYSTEM.replace("\n{\"kind\":\"hello\"}", `\n${BROWSE_LINE}\n{"kind":"hello"}`) : ROUTER_SYSTEM);
+export const routerSystem = (browse: boolean) => (browse ? ROUTER_SYSTEM.replace("\n{\"kind\":\"hello\"}", `\n${BROWSE_LINE}\n{"kind":"hello"}`) : ROUTER_SYSTEM.replace("\n{\"kind\":\"hello\"}", `\n${BROWSE_LINE.replace(/\s+"job":[\s\S]*$/, "")} (that browser is switched OFF for this shop: still return this kind, with \"job\" and \"site\" as above, so the owner is told how to switch it on)\n{"kind":"hello"}`));
 
 export type RouterFacts = { now: string; business: string; products: string[]; items: string[]; itemsLeft: number; team: string[]; stages: Record<string, string> };
 const names = (list: string[], max: number) => list.slice(0, max).map((x) => x.replace(/[;\s]+/g, " ").trim().slice(0, 60)).filter(Boolean).join("; ");
@@ -335,6 +344,7 @@ export function routerInput(f: RouterFacts, said: string, prev?: { said: string;
     `STAGES: ${STAGES.map((k) => `${k} = ${f.stages[k] || STAGE_NAMES[k].en}`).join("; ")}`,
     `OUTSIDE: ${OUTSIDE.map((x) => `${x.key} = ${x.en}`).join("; ")}`,
     `SCREENS: ${Object.entries(SCREENS).map(([k, s]) => `${k} = ${s.about}`).join("; ")}`,
+    `TOOLS (the app's screens, by group): ${toolNames()}`,
     ...(mem?.notes.length ? [`NOTES: ${mem.notes.map((n) => n.slice(0, 160)).join(" | ").slice(0, 8000)}`] : []),
     ...(mem?.talk.length ? [`EARLIER in this talk:\n${mem.talk.join("\n")}`] : []),
     ...(prev?.said && prev.asked ? [`EARLIER the owner said: "${prev.said.slice(0, 600)}"`, `You asked: "${prev.asked.slice(0, 300)}"`, "The owner now answers that question: put both together. If the new sentence is plainly a different request, read it alone."] : []),
@@ -435,7 +445,16 @@ export type BrowserView = { id: string; job: string; site: string; live_url: str
 /** Its answer to one sentence: a line of text, a question back, or the cards that wait for a yes. */
 export type Reply = { kind: "text"; text: string; link?: Link; /** the link is the screen where the owner does it: it opens under the AI Manager by itself */ open?: true;
   /** a text written for the owner to send themself: shown under the answer, with the buttons that open it ready (gm-help-calc.ts) */ draft?: Draft; /** the web pages the answer stands on, and one more search */ sources?: Link[];
-  /** a job the live browser has started: its window is shown under the answer */ browser?: BrowserView } | { kind: "ask"; text: string } | { kind: "cards"; rows: Shown[]; notes: { text: string; link?: Link }[] };
+  /** a job the live browser has started: its window is shown under the answer */ browser?: BrowserView } | { kind: "ask"; text: string; /** more than one thing is missing: a small form with these labels, answered in one go */ fields?: string[] } | { kind: "cards"; rows: Shown[]; notes: { text: string; link?: Link }[] };
+/** Everything the manager says, in the sex of its voice (gm-calc.ts): every Hindi string of a reply or a card row, except the owner's
+ *  own words (`said`) and addresses. */
+export function voiced<T>(v: T, voice: "he" | "she" | undefined, key = ""): T {
+  if (voice !== "she") return v;
+  if (typeof v === "string") return (key === "said" || key === "href" || key === "image" || key === "live_url" ? v : asVoice(v, voice)) as T;
+  if (Array.isArray(v)) return v.map((x) => voiced(x, voice, key)) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, voiced(x, voice, k)])) as T;
+  return v;
+}
 /** "Which one?" with the names it could be. */
 export function sayWhich(what: string, list: { name: string; more?: string }[], hi: boolean): string {
   const rows = list.slice(0, 5).map((x, i) => `${i + 1}) ${x.name}${x.more ? ` (${x.more})` : ""}`).join("  ");

@@ -25,8 +25,13 @@ import { webBiz, writeBiz } from "@/lib/web-biz";
 import { writeDraft } from "@/lib/gm-write";
 import { googleRow } from "@/lib/google-server";
 import { draftForm, keepDraft } from "@/lib/gform-server";
+import { voiced } from "@/lib/gm-tell-calc";
+import { partnerOwner } from "@/lib/partner-server";
 import { ctxOf, ownApi, tellKeep, tellList, tellNo, tellReady, tellSay, tellUndo, tellYes, type Hands } from "@/lib/gm-tell-server";
 import { browserProgress, canBrowse, startBrowserJob } from "@/lib/live-browser";
+import { setupFacts } from "@/lib/setup-state-server";
+import { NO_FACTS } from "@/lib/setup-all";
+import { managerName } from "@/lib/gm-calc";
 
 // A poster takes a minute or two to be drawn.
 export const maxDuration = 300;
@@ -104,6 +109,9 @@ Write what helps a customer of this kind of business (how to choose, how to care
     },
     // The live-window browser (src/lib/live-browser.ts): offered to the AI only while the key and this shop's switch are on.
     browse: { can: () => canBrowse(me.id), start: (job, site) => startBrowserJob(me.id, job, site), progress: () => browserProgress(me.id, hi) },
+    // "Where do I begin": the Set-up page's own facts; what only the phone knows (notifications, WhatsApp link) stays unknown here.
+    setup: async () => ({ ...NO_FACTS, ...(await setupFacts(me.id)) }),
+    name: async () => managerName((await partnerOwner(me.id)).limits),
   };
 }
 
@@ -111,7 +119,8 @@ export async function GET(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return bad("Please log in.", 401);
   if (!(await tellReady())) return NextResponse.json({ ready: false });
-  return NextResponse.json({ ready: true, rows: await tellList(me.id) });
+  const voice = (await partnerOwner(me.id).catch(() => null))?.limits.voice ?? "she";
+  return NextResponse.json({ ready: true, rows: voiced(await tellList(me.id), voice) });
 }
 
 export async function POST(request: Request) {
@@ -121,6 +130,8 @@ export async function POST(request: Request) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const hi = b.lang !== "en";
   const ctx = ctxOf(me.id, hi, handsFor(me, hi));
+  // It speaks of itself as the owner set its voice (gm-calc.ts): "कर दूँगी" with a woman's voice.
+  const voice = hi ? (await partnerOwner(me.id).catch(() => null))?.limits.voice ?? "she" : undefined;
   if (b.action === "say") {
     const text = S(b.text, 600);
     if (text.length < 2) return bad(hi ? "लिखें या बोलें कि क्या करना है।" : "Write or say what you want done.");
@@ -132,7 +143,7 @@ export async function POST(request: Request) {
     const reply = await tellSay(ctx, text, prev, { talk, notes }).catch((e) => { console.error("[gm-tell] say", e instanceof Error ? e.message : e); return null; });
     if (!reply) return bad(hi ? "अभी आपकी जानकारी पढ़ी नहीं जा सकी। थोड़ी देर में यही बात दोबारा भेजें।" : "Your details could not be read just now. Please send the same again in a moment.", 503);
     await keepTalk(me.id, [{ from: "owner", text }, { from: "you", text: replyLine(reply) }], at);
-    return NextResponse.json({ reply });
+    return NextResponse.json({ reply: voiced(reply, voice) });
   }
   if (!isId(b.id)) return bad("Not found.", 404);
   if (rateLimited(`gm-tell-do:${me.id}`, 120, 60 * 60_000)) return bad(hi ? "थोड़ी देर बाद कोशिश करें।" : "Try again in a little while.", 429);
@@ -141,5 +152,5 @@ export async function POST(request: Request) {
   if (row === undefined) return bad("Unknown action.");
   // What became of the card is part of the talk: "वापस कर दो", "now make it 900".
   if (row) await keepTalk(me.id, [{ from: "you", text: cardLine(row) }]);
-  return row ? NextResponse.json({ row }) : bad("Not found.", 404);
+  return row ? NextResponse.json({ row: voiced(row, voice) }) : bad("Not found.", 404);
 }

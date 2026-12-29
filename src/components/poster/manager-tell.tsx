@@ -15,8 +15,8 @@ import type { Draft } from "@/lib/gm-help-calc";
 import { TellDraft } from "@/components/poster/tell-draft";
 import { BrowserLive } from "@/components/poster/manager-browser";
 import { MGR_DESK, MGR_SETUP, underHref } from "@/lib/manager-place";
-import { cardsAloud, inHindi, yesNo } from "@/lib/voice-text";
-import { MANAGER, isOwnName, useManagerName } from "@/components/poster/manager-name";
+import { asVoice, cardsAloud, inHindi, yesNo } from "@/lib/voice-text";
+import { MANAGER, isOwnName, useManagerSelf } from "@/components/poster/manager-name";
 import { useMic, type MicTrouble, type Voice } from "@/components/poster/use-mic";
 import { useVoiceOut } from "@/components/poster/use-voice-out";
 
@@ -61,7 +61,7 @@ function useKeyboard(on: boolean): number {
 type Act = "yes" | "no" | "undo" | "keep" | "drop";
 /** One thing the owner said in this visit, and what came back. `full`: with what was said before, while a question is being answered.
  *  `aloud`: what is spoken of the answer. `under`: the screen it opened, or did not open because something was typed there. */
-type Turn = { key: number; said: string; full: string; busy?: boolean; text?: string; link?: GoTo; ask?: string; ids?: string[]; notes?: { text: string; link?: GoTo }[]; aloud?: string; under?: { how: Under; label: string }; draft?: Draft; sources?: GoTo[]; /** a job the live browser started: its window */ browser?: BrowserView };
+type Turn = { key: number; said: string; full: string; busy?: boolean; text?: string; link?: GoTo; ask?: string; fields?: string[]; ids?: string[]; notes?: { text: string; link?: GoTo }[]; aloud?: string; under?: { how: Under; label: string }; draft?: Draft; sources?: GoTo[]; /** a job the live browser started: its window */ browser?: BrowserView };
 /** "opened": the screen now stands under the popup. "same": it stood there already. "kept": the owner has typed on the screen under it, so that one stays. */
 export type Under = "opened" | "same" | "kept";
 
@@ -89,9 +89,9 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
   /** How many things wait for the owner in the work part. */ needs?: number; /** Above the conversation (a reminder that is ringing). */ top?: ReactNode }) {
   const { lang } = useT();
   const hi = lang !== "en";
-  const T = (en: string, h: string) => (hi ? h : en);
+  const T = (en: string, h: string) => (hi ? asVoice(h, sex) : en);
   // The owner's own name for the manager (components/poster/manager-name.ts).
-  const mgrName = useManagerName();
+  const { name: mgrName, she } = useManagerSelf(), sex = she ? "she" as const : "he" as const;
   const [text, setText] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);                       // oldest first, as people talk
   const [rows, setRows] = useState<Record<string, Shown>>({});
@@ -167,8 +167,8 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
     if (word && wait.length) {
       setText("");
       if (word === "no" && wait.length === 1) { void act(wait[0], "no"); return; }
-      const t = word === "yes" ? (inHi ? "कार्ड पर ‘हाँ, कर दो’ दबाइए, तभी करूँगा।" : "Press “Yes, do it” on the card: I do it only on that.") : inHi ? "जो नहीं करना है उस कार्ड पर ‘नहीं’ दबाइए।" : "Press “No” on the card you do not want.";
-      setTip(t); out.say(t, "tip");
+      const t = word === "yes" ? (inHi ? asVoice("कार्ड पर ‘हाँ, कर दो’ दबाइए, तभी करूँगा।", sex) : "Press “Yes, do it” on the card: I do it only on that.") : inHi ? "जो नहीं करना है उस कार्ड पर ‘नहीं’ दबाइए।" : "Press “No” on the card you do not want.";
+      setTip(t); out.say(t, "tip", false, sex);
       return;
     }
     const prev = asked?.ask ? { said: asked.full, asked: asked.ask } : null;
@@ -190,9 +190,9 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
     const aloud = [rep.kind === "cards" ? [...rep.rows.filter((x) => x.status !== "waiting").map((x) => x.result?.text ?? ""), cardsAloud(rep.rows.filter((x) => x.status === "waiting").map((x) => x.card), rep.notes.map((n) => n.text), inHi)].filter(Boolean).join("\n") : rep.text, under ? underSay(under, inHi) : ""].filter(Boolean).join("\n");
     const done = (patch: Partial<Turn>) => setTurns((t) => t.map((x) => (x.key === key ? { ...x, busy: false, aloud, under, ...patch } : x)));
     if (rep.kind === "text") done({ text: rep.text, ...(rep.link ? { link: rep.link } : {}), ...(rep.draft ? { draft: rep.draft } : {}), ...(rep.sources?.length ? { sources: rep.sources } : {}), ...(rep.browser ? { browser: rep.browser } : {}) });
-    else if (rep.kind === "ask") done({ ask: rep.text });
+    else if (rep.kind === "ask") done({ ask: rep.text, ...(rep.fields?.length ? { fields: rep.fields } : {}) });
     else { setRows((m) => ({ ...m, ...Object.fromEntries(rep.rows.map((x) => [x.id, x])) })); done({ ids: rep.rows.map((x) => x.id), notes: rep.notes }); rep.rows.forEach(follow); }
-    if (live.current) out.say(aloud, String(key));
+    if (live.current) out.say(aloud, String(key), false, sex);
   }
 
   /** The big button: listen; tapped again, the answer comes. While it speaks, a tap stops it and listens. */
@@ -264,7 +264,7 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
     }
     setRows((m) => ({ ...m, [id]: row }));
     if (action === "yes" || action === "undo") follow(row);
-    if (live.current && (action === "yes" || action === "undo")) out.say(row.result?.text || (row.status === "failed" ? (inHi ? "यह काम पूरा नहीं हो पाया।" : "This could not be finished.") : row.status === "undone" ? (inHi ? "वापस ले लिया।" : "Taken back.") : inHi ? "हो गया।" : "Done."), `row:${id}`);
+    if (live.current && (action === "yes" || action === "undo")) out.say(row.result?.text || (row.status === "failed" ? (inHi ? "यह काम पूरा नहीं हो पाया।" : "This could not be finished.") : row.status === "undone" ? (inHi ? "वापस ले लिया।" : "Taken back.") : inHi ? "हो गया।" : "Done."), `row:${id}`, false, sex);
   }
 
   function copy(id: string, what: string) {
@@ -442,13 +442,13 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
                 {t.sources && <div className="mt-3 border-t border-border pt-2.5"><p className="mb-1.5 text-[11px] text-muted">{T("Seen on these pages. Prices there can change.", "इन पेजों पर देखा। वहाँ के दाम बदल सकते हैं।")}</p><div className="flex flex-wrap gap-1.5">{t.sources.map((x) => <a key={x.href} href={x.href} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex min-h-8 max-w-full items-center rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-brand-ink"><span className="truncate">{x.label}</span></a>)}</div></div>}</div>}
               {t.draft && <TellDraft draft={t.draft} hi={hi || inHindi(t.said)} />}
               {t.browser && <BrowserLive view={t.browser} hi={hi || inHindi(t.said)} />}
-              {t.ask && <div className={bubble}><p>{t.ask}</p>{t === asked && <button type="button" onClick={() => { out.stop(); setTurns((all) => all.map((x) => (x.key === t.key ? { ...x, ask: undefined, aloud: undefined, text: T("Left it.", "ठीक है, छोड़ दिया।") } : x))); }} className="mt-1 min-h-9 text-xs font-semibold text-muted underline">{T("Leave it", "रहने दो")}</button>}</div>}
+              {t.ask && <div className={bubble}><p>{t.ask}</p>{t === asked && t.fields && <AskForm fields={t.fields} hi={hi || inHindi(t.said)} busy={!!busy} onSend={(answer) => void say(answer)} />}{t === asked && <button type="button" onClick={() => { out.stop(); setTurns((all) => all.map((x) => (x.key === t.key ? { ...x, ask: undefined, aloud: undefined, text: T("Left it.", "ठीक है, छोड़ दिया।") } : x))); }} className="mt-1 min-h-9 text-xs font-semibold text-muted underline">{T("Leave it", "रहने दो")}</button>}</div>}
               {/* What could not be done comes first: under two tall cards it would be missed. */}
               {(t.notes ?? []).map((n, i) => <div key={i} className={bubble}><p>{n.text}</p>{t.under && <UnderRow u={t.under} hi={hi} onShrink={onShrink} />}{n.link && (!t.under || t.under.how === "kept") && <p className="mt-2"><Go to={n.link} /></p>}</div>)}
               {(t.ids ?? []).map((id) => (rows[id] ? card(rows[id]) : null))}
               {out.can && t.aloud && (out.saying === String(t.key)
                 ? <button type="button" onClick={out.stop} className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-brand-ink"><Square className="h-3.5 w-3.5 fill-current" /> {T("Stop", "रोकें")}</button>
-                : <button type="button" onClick={() => out.say(t.aloud ?? "", String(t.key), true)} className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-muted"><Volume2 className="h-4 w-4" /> {T("Listen", "सुनें")}</button>)}
+                : <button type="button" onClick={() => out.say(t.aloud ?? "", String(t.key), true, sex)} className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-muted"><Volume2 className="h-4 w-4" /> {T("Listen", "सुनें")}</button>)}
             </div>
           ))}
         </div>
@@ -496,5 +496,17 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
         </div>
       </footer>
     </section>
+  );
+}
+
+/** More than one thing was missing: one small form, sent as one answer ("ग्राहक का नाम: Asha; mobile: 98…; रक़म: 500"). */
+function AskForm({ fields, hi, busy, onSend }: { fields: string[]; hi: boolean; busy: boolean; onSend: (answer: string) => void }) {
+  const [vals, setVals] = useState<string[]>(() => fields.map(() => ""));
+  const filled = vals.filter((v) => v.trim()).length;
+  return (
+    <form className="mt-2 grid gap-1.5" onSubmit={(e) => { e.preventDefault(); if (!filled || busy) return; onSend(fields.map((f, i) => (vals[i].trim() ? `${f}: ${vals[i].trim()}` : "")).filter(Boolean).join("; ")); }}>
+      {fields.map((f, i) => <label key={f} className="grid gap-0.5 text-xs text-muted">{f}<input value={vals[i]} onChange={(e) => setVals((v) => v.map((x, j) => (j === i ? e.target.value : x)))} className="min-h-10 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-sm text-text outline-none focus:border-brand" /></label>)}
+      <button disabled={!filled || busy} className="mt-0.5 min-h-10 rounded-lg bg-brand px-3 text-sm font-semibold text-white disabled:opacity-50">{hi ? "भेजें" : "Send"}</button>
+    </form>
   );
 }

@@ -41,20 +41,24 @@ const IMAGE_USD: Record<string, number> = { "gemini-3.1-flash-image": 0.067, "ge
 /** Approximate rupees per generated picture (image models bill per image, not per token). */
 export const IMAGE_RUPEES: Record<string, number> = Object.fromEntries(Object.entries(IMAGE_USD).map(([m, usd]) => [m, Math.round(usd * USD_INR * 100) / 100]));
 
-export type Usage = { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number; thoughtsTokenCount?: number };
+export type Usage = { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number; thoughtsTokenCount?: number;
+  /** of promptTokenCount, the part Google served from its cache (implicit caching on Gemini 2.5+): billed at a quarter of the input price */ cachedContentTokenCount?: number };
+/** Cached input tokens cost this share of the input price (Google's price page, 26 Dec 2026: "context caching price" = 0.25 × input for the flash models). */
+export const CACHED_SHARE = 0.25;
 
 /** What one call cost, in rupees (0 when the model is unknown). The thinking is charged as output. */
 export function costRupees(model: string, usage: Usage | undefined | null, at: number = Date.now()): number {
   const inT = Number(usage?.promptTokenCount ?? 0), outT = Number(usage?.candidatesTokenCount ?? 0) + Number(usage?.thoughtsTokenCount ?? 0);
+  const cached = Math.min(inT, Number(usage?.cachedContentTokenCount ?? 0));
   const r = rateOf(model, at);
-  return r ? (inT * r.in + outT * r.out) / 1_000_000 : 0;
+  return r ? ((inT - cached) * r.in + cached * r.in * CACHED_SHARE + outT * r.out) / 1_000_000 : 0;
 }
 
 /** One log line for a call; returns the rupee estimate (0 when the model is unknown). */
 export function logUsage(tag: string, model: string, usage: Usage | undefined | null): number {
   const inT = Number(usage?.promptTokenCount ?? 0), outT = Number(usage?.candidatesTokenCount ?? 0) + Number(usage?.thoughtsTokenCount ?? 0);
-  const known = !!rateOf(model), rupees = costRupees(model, usage);
-  console.log(`[ai] ${tag} ${model} in=${inT} out=${outT}${known ? ` ≈₹${rupees.toFixed(2)}` : ""}`);
+  const known = !!rateOf(model), rupees = costRupees(model, usage), cached = Number(usage?.cachedContentTokenCount ?? 0);
+  console.log(`[ai] ${tag} ${model} in=${inT}${cached ? ` cached=${cached}` : ""} out=${outT}${known ? ` ≈₹${rupees.toFixed(2)}` : ""}`);
   return rupees;
 }
 

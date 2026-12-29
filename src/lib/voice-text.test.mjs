@@ -47,3 +47,28 @@ test("cards said aloud: what could not be done, each card, then how to say yes",
   assert.match(V.cardsAloud([{ title: "A" }, { title: "B" }], ["Not found."], false), /^Not found\.\nA\nB\nPress “Yes, do it” on each one\.$/);
   assert.equal(V.cardsAloud([], ["Not found."], false), "Not found.");
 });
+
+test("a woman's voice: the manager's own verbs become feminine, things and the owner's words stay", () => {
+  assert.equal(V.sheSays("यह काम मैं अभी ख़ुद नहीं कर सकता।"), "यह काम मैं अभी ख़ुद नहीं कर सकती।");
+  assert.equal(V.sheSays("Google के लिए जो मैं भर सकता हूँ, वह भरा है।"), "Google के लिए जो मैं भर सकती हूँ, वह भरा है।");
+  assert.equal(V.sheSays("जवाब आपके अपने हिसाब से दूँगा।"), "जवाब आपके अपने हिसाब से दूँगी।");
+  assert.equal(V.sheSays("Google profile मैं बना देता हूँ।"), "Google profile मैं बना देती हूँ।");
+  assert.equal(V.sheSays("अभी internet पर देख नहीं पाया। फिर पूछें।"), "अभी internet पर देख नहीं पाई। फिर पूछें।");
+  assert.equal(V.sheSays("कर रहा हूँ…"), "कर रही हूँ…");
+  assert.equal(V.sheSays("कार्ड पर ‘हाँ, कर दो’ दबाइए, तभी करूँगा।"), "कार्ड पर ‘हाँ, कर दो’ दबाइए, तभी करूँगी।");
+  assert.equal(V.sheSays("मैं ठीक से समझ नहीं पाया। एक बार फिर बताएँ।"), "मैं ठीक से समझ नहीं पाई। एक बार फिर बताएँ।");
+  // things, not the speaker
+  assert.equal(V.sheSays("ऑफ़र तीन महीने का हो सकता है।"), "ऑफ़र तीन महीने का हो सकता है।");
+  assert.equal(V.sheSays("पोस्टर नहीं बन पाया"), "पोस्टर नहीं बन पाया");
+  assert.equal(V.sheSays("यह काम पूरा नहीं हो पाया।"), "यह काम पूरा नहीं हो पाया।");
+  assert.equal(V.sheSays("ग्राहक आ सकता है"), "ग्राहक आ सकता है");
+  assert.equal(V.sheSays("Today 5 bills"), "Today 5 bills");
+  assert.equal(V.asVoice("दूँगा", "he"), "दूँगा"); assert.equal(V.asVoice("दूँगा", "she"), "दूँगी");
+});
+test("the voice follows the chosen sex or name", () => {
+  const list = [{ lang: "hi-IN", name: "Microsoft Madhur Online (Natural) - Hindi (India)" }, { lang: "hi-IN", name: "Microsoft Swara Online (Natural) - Hindi (India)" }, { lang: "hi-IN", name: "Google हिन्दी" }];
+  assert.equal(V.voiceSex(list[0]), "he"); assert.equal(V.voiceSex(list[1]), "she"); assert.equal(V.voiceSex({ lang: "hi-IN", name: "Hindi" }), "");
+  assert.match(V.bestVoice(list, true, { sex: "he" }).name, /Madhur/); assert.match(V.bestVoice(list, true, { sex: "she" }).name, /Swara|हिन्दी/);
+  assert.equal(V.bestVoice(list, true, { name: "Google हिन्दी" }).name, "Google हिन्दी");
+  assert.equal(V.bestVoice(list, true, { name: "gone" }).name, V.bestVoice(list, true).name);
+});

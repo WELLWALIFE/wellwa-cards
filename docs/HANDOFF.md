@@ -17,6 +17,39 @@ Admissions pages (site-adv/page-more.tsx).
 src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY folder named dev (or cache) in .next, so its compiled
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is live since 28 Dec 2026, 23:34 IST (54b87f7d).
 
+## 29 Dec 2026 (evening): the AI Manager knows the app, a voice of its own, "turn this on first", one small form, cheaper thinking. BUILT, NOT YET DEPLOYED
+Owner, 29 Dec: "voice ladies ki hai lekin bolta hai main kar sakta hoon … AI Manager ko fully trained kijiye sabhi applications ke liye:
+kya fill-up karna hai, kahan, kis purpose se; main naya hoon to bataye pehle kya bharun; jo cheez nahi hai bole pehle ye active kariye
+phir main kar dunga". Seven steps, all code, tests 131/131, tsc clean, eslint clean. No migration (the voice lives in gm_settings.limits).
+1. **Voice** (`Limits.voice` "she" | "he", default she = most phones' Hindi voice is a woman's): AI Manager set-up → "इसकी आवाज़" row
+   (manager-self.tsx): महिला / पुरुष, a list of this phone's Hindi voices (kept on the phone, `gm-voice-name`), "सुनें". Every Hindi
+   sentence of the manager passes `asVoice()` (voice-text.ts `sheSays`: कर सकता हूँ → कर सकती हूँ, कर दूँगा → कर दूँगी, रहा हूँ → रही
+   हूँ, "मैं … पाया" → पाई; never "ऑफ़र हो सकता है" or "पोस्टर नहीं बन पाया"); the server does it in /api/manager/tell (`voiced()`
+   maps every string of a reply except said/href/image/live_url), the screen for its own fixed lines (`T()` in manager-tell.tsx); the
+   phone picks a voice of that sex (`bestVoice(..., { sex, name })`).
+2. **Knowledge pack** `src/lib/gm-guide.ts`: the 81 tools of tool-catalog.ts are given to the AI as one TOOLS line; FILLS says for
+   ~37 screens what is filled in and why (Hindi + English). New kinds of the router: `guide` (how / what / where about the app →
+   `findTool` over names, notes, hrefs, Hindi nouns and Hinglish words; the reply is the catalogue's own text + "क्या भरना है" +
+   "क्यों" + the link, never the AI's words) and `start` (new or lost owner → the Set-up page's own `setupView` → "आपका set-up N of M,
+   पहले ये: 1… 2… 3…" in the page's order + "पता, समय, UPI मुझे बोल दीजिए तो मैं भर दूँगा"). "तुम क्या क्या कर सकते हो" → the 7 groups
+   with counts. `gm-guide.test.mjs` fails if a FILLS key stops being a real screen.
+3. **Set-up facts as a library** `src/lib/setup-state-server.ts` `setupFacts(id)` (moved out of /api/setup/state, which keeps the door);
+   the tell route gives the manager `hands.setup` and `hands.name`.
+4. **"Turn this on first"**: the browser line is ALWAYS in the AI's rules (with the switch off it says so), so a job on another website
+   with Live browser OFF answers "यह मेरे पास अभी चालू नहीं है… ‘Live browser’ चालू कर दीजिए, फिर यही बात दोबारा बोलिए" + the button to
+   Set-up#browser; social and Google not connected say "यह अभी चालू नहीं है … यहाँ जोड़ लीजिए, फिर मुझे दोबारा बोलिए, मैं कर दूँगा" with
+   the link (the WhatsApp line already did).
+5. **One small form**: an `ask` may carry `fields` (≤ 4 labels, the owner's language) when more than one thing is missing; the popup
+   draws one input per label and sends "label: value; label: value" as the answer (the usual `prev` joins it with the sentence).
+6. **Cost**: `cachedContentTokenCount` is read, printed in the `[ai]` line (`cached=`) and billed at a quarter (`CACHED_SHARE`, Google's
+   context-caching price); Gemini 2.5+/3.5 caches the 4.3k-token rules by itself when the same prefix repeats, so the ₹0.17 a talk
+   should fall on the server log over the next days — measure with `grep "\[ai\] gm-tell" ~/.pm2/logs/neuraledge-app-out*.log`.
+   Monthly spend per account: NOT built as a screen (users do not pay per use; the ₹3/day cap in ai_spend stands); the log is the measure.
+7. **Test**: 40 sentences for the live test are in docs/FINAL-TEST.md under "AI Manager, 29 Dec"; run them in @Next_Level after the
+   deploy (the owner's Chrome), write PASS/FAIL per group.
+Left for the owner: nothing to buy. After the deploy: open /poster/manager/setup → "इसकी आवाज़", hear both; talk: "मैं नया हूँ",
+"बिल कैसे बनाऊँ", "IndiaMART पर listing बदल दो" (browser off → the turn-on reply).
+
 ## 29 Dec 2026 (afternoon): the three left-overs live (da742747, 13:35 IST) + the Set-up page in the order a shop really sets up
 - Left-overs: jingle job in bridge/media-worker.mjs (my hunks only), coupon + delivery lines on the online cart payment (shop-pay.ts ruleLines), Shubhora-Setup-1.0.0.exe on the server's public/downloads/ and on /pc (details in the midday and night blocks).
 - **Set-up page** (owner's review, 29 Dec): lib/setup-all.ts now has EIGHT numbered groups, each with the order of its lines (`SETUP_GROUPS[].keys`): 1 Who you are (business, logo, login mobile) · 2 How customers reach you (WhatsApp, who answers, AI training, products, hours) · 3 Website and card (website, address, UPI/social links, booking, SEO) · 4 Bills and payment (bill, online payment, items, monthly bills) · 5 Marketing (Google, Facebook, Instagram, daily posts, ads, automations, poster profiles) · 6 Team and AI Manager (staff, manager, its number, phone AI) · 7 CRM advanced (sources, integrations, follow-ups, list, orders, jewellery, rate) · 8 This phone and account. The ten counted lines (STEP) follow the same order: business, mobile, WhatsApp, who, training, hours, website, bills, Google, posts. A Def no longer carries group/step; a line in no group throws at load. Each heading shows "N of M done".

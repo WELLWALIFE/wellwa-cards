@@ -212,4 +212,51 @@ Owner's decisions, do not offer again: AI poster as the default, slide words ove
 | 9 | The three left-overs of 29 Dec (afternoon): jingle job wired into the media worker, coupon + delivery charge on the online payment (ruleLines test: ₹240 − ₹24 + ₹40 = ₹256, bad code not applied, free delivery from `free`), Shubhora-Setup-1.0.0.exe built and on /pc | PASS in tests (shop-pay 1 new test, whole set 2,200 pass) | tsc clean, eslint clean, exe 81,734,776 bytes | see HANDOFF |
 | 9 | The same for real: a jingle job through the live media worker, a cart paid with a coupon on a real Razorpay page, the .exe installed on a Windows PC other than the build PC | NOT TESTED | needs a real jingle order, a real payment, a second PC | — |
 | 9 | Set-up page in a shop's order (0720077e, live 13:52 IST): 8 numbered groups, counted steps in page order, "N of M done" per heading, "Set-up · Next: …" bar on every screen opened from a line | PASS | 29 Dec 2026 in the owner's Chrome (@Next_Level): every line of the 8 groups opened its own page (business, logo, mobile, WhatsApp, who, training, products, hours, website, address, links, booking, SEO, bills, online pay, items, monthly, Google, FB/IG tabs, posts, ads, profiles, staff, manager, phone AI, sources, integrations, follow-ups, list, plan, password, delete); the bar showed the next open line on each and was gone back on Set-up. Not seen: orders/jewellery/rate lines (this account has no such app), a phone screen | 0720077e |
+| 9 | AI Manager of 29 Dec (evening), BUILT: voice she/he + the phone's Hindi voices, every sentence in that gender; the 81 tools taught ("guide"), "where do I begin" from the Set-up page ("start"), "turn this on first" for browser / social / Google / WhatsApp, a small form when 2–4 things are missing, cached tokens counted at ¼ | PASS in tests | 131 tests (gm-guide 5, gm-tell-calc 25, gm-tell-server 53, voice-text 9, ai-usage, gm-calc, setup-all); tsc 0 errors; eslint 0 | (this commit)
+| 9 | The same live in @Next_Level: the 40 sentences below, the voice row on /poster/manager/setup, a feminine reply in the popup | NOT TESTED | after the deploy, in the owner's Chrome | — 
 | 9 | The same with a real shop: a statement sent to the test phone, a part payment on a real link, the hourly udhaar cron on the server, a waitlist told on a cancel | NOT TESTED | needs a real payment or a real customer; every switch OFF | |
+
+## AI Manager, 29 Dec: the 40 sentences for the live test (say each in the popup, signed in as @Next_Level; nothing is sent to a real person)
+Expected: a reply in the voice's gender (she by default); "guide" = the tool's name, what to fill, why, a button; "start" = "आपका set-up N of M, पहले ये"; "turn on" = the switch/link, never a silent fail.
+| # | say | expect |
+|---|---|---|
+| 1 | मैं नया हूँ, कहाँ से शुरू करूँ | start |
+| 2 | पहले क्या भरूँ | start |
+| 3 | setup करवा दो | start |
+| 4 | तुम क्या क्या कर सकते हो | the 7 groups with counts |
+| 5 | बिल कैसे बनाऊँ | guide → New bill |
+| 6 | GST कहाँ भरूँ | guide → GST |
+| 7 | ये Phone AI क्या है | guide → Phone AI |
+| 8 | staff की salary कैसे निकालूँ | guide → Salary / Add staff |
+| 9 | website में product कैसे जोड़ूँ | guide → My products |
+| 10 | poster कैसे बनेगा | guide → Today's poster / AI poster |
+| 11 | reel बनानी है, कैसे | guide → Reel |
+| 12 | उधार कैसे वसूल करूँ | guide → Collect today / All bills |
+| 13 | CA को books कैसे दूँ | guide → Books for your CA |
+| 14 | Google पर दुकान कैसे दिखे | guide → SEO / Google |
+| 15 | WhatsApp पर AI जवाब कैसे दे | guide → WhatsApp |
+| 16 | बिल में क्या-क्या भरना पड़ता है | guide (fill list) |
+| 17 | Live browser क्या है | guide → Live browser |
+| 18 | staff कैसे जोड़ूँ | guide → Add staff |
+| 19 | बिल बनाओ | ask with fields (ग्राहक, mobile, सामान…) or one question |
+| 20 | Sharma ji का बिल बनाओ, 2 pankhe | ask → price/phone if missing |
+| 21 | कल 11 बजे Verma को call करना याद दिलाना | do → reminder card |
+| 22 | पंखे का दाम 950 कर दो | do → price |
+| 23 | आज कितनी बिक्री हुई | answer |
+| 24 | कल कौन-कौन आने वाला है | answer |
+| 25 | Diwali का poster बनाओ | do → poster |
+| 26 | website पर timing 10 से 8 कर दो | do → site_edit |
+| 27 | IndiaMART पर मेरी listing का दाम बदल दो | browse → "turn on Live browser first" (switch off) |
+| 28 | Facebook पर post कर दो | social → connected? else "turn on first" |
+| 29 | Google review का जवाब दो | Google → connected? else "turn on first" |
+| 30 | ग्राहकों को offer भेज दो | offer card (nothing sent without yes) |
+| 31 | नमस्ते | hello, feminine |
+| 32 | थक गया हूँ आज | hello / friend, feminine |
+| 33 | मेरा पता बदल दो, नया पता Sector 5 | profile → bizMeta |
+| 34 | UPI id मेरी shubhora@upi है | profile |
+| 35 | GST नंबर जोड़ दो | ask (number not said) |
+| 36 | सबसे पहले क्या ज़रूरी है | start |
+| 37 | AI Manager की आवाज़ कैसे बदलूँ | guide → AI Manager |
+| 38 | Paytm से payment कैसे लूँ | guide → Bill design & online payment |
+| 39 | कोई बकवास वाक्य: आसमान नीला क्यों है | web / hello, not a crash |
+| 40 | (English) how do I add a product | guide in English |
