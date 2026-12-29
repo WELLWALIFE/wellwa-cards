@@ -51,7 +51,7 @@ export async function GET(request: Request) {
   if (!brand) return NextResponse.json({ error: "Make your business profile first (Logo and brand).", code: "no_profile" }, { status: 404 });
   const { pack, lines: saved } = await readPack(me.id);
   const write = new URL(request.url).searchParams.get("write") === "1";
-  const lines = (!write && saved) || (write ? await aiLines(brand, me.id) : null) || saved || fallbackLines(brand.group);
+  const lines = (!write && saved) || (write ? await aiLines(brand, me.id) : null) || saved || fallbackLines(brand.group, undefined, brand.lang);
   return NextResponse.json({ brand: { name: brand.name, logo_url: brand.logo_url, colour: stickerColour(brand.accent), category: brand.categoryName }, lines, pack, steps: ADD_STEPS, aiWrote: write && !saved });
 }
 

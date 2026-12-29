@@ -57,8 +57,26 @@ export default function StickersPage() {
     setD((x) => (x ? { ...x, pack: r.data.pack } : x)); setLines(r.data.lines); setDirty(false);
     setMsg(hi ? `${r.data.pack.stickers.length} stickers तैयार ✅` : `${r.data.pack.stickers.length} stickers ready ✅`);
   }
+  // One sticker sent or saved by itself is a PICTURE (PNG, see-through): a .webp file opens in a browser on a computer and
+  // many phones show it as a document (owner, 30 Dec 2026). The pack keeps WebP, which is what WhatsApp's sticker tray needs.
+  async function asPng(s: PackSticker): Promise<Blob | null> {
+    try {
+      const bm = await createImageBitmap(await fetch(s.url).then((r) => r.blob()));
+      const c = document.createElement("canvas"); c.width = bm.width; c.height = bm.height;
+      c.getContext("2d")!.drawImage(bm, 0, 0);
+      return await new Promise((done) => c.toBlob((b) => done(b), "image/png"));
+    } catch { return null; }
+  }
+  const pngName = (s: PackSticker) => s.file.replace(/\.webp$/i, ".png");
+  async function save(s: PackSticker) {
+    const png = await asPng(s);
+    if (!png) { const ok = await downloadPoster(s.url, s.file); setMsg(ok ? (hi ? "Save हो गया" : "Saved") : (hi ? "Save नहीं हुआ" : "Could not save")); return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(png); a.download = pngName(s); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    setMsg(hi ? "Save हो गया" : "Saved");
+  }
   async function share(s: PackSticker) {
-    const out = await shareFile(s.url, s.line, s.file, "image/webp");
+    const png = await asPng(s);
+    const out = png ? await shareFile(s.url, s.line, pngName(s), "image/png", png) : await shareFile(s.url, s.line, s.file, "image/webp");
     setMsg(out === "failed" ? (hi ? "Share नहीं हुआ — Save करें।" : "Not shared — try Save.") : out === "shared" ? (hi ? "भेज दिया" : "Sent") : (hi ? "Phone में save हो गया" : "Saved to your phone"));
   }
 
@@ -111,7 +129,7 @@ export default function StickersPage() {
                     <img src={s.url} alt={s.line} className="aspect-square w-full object-contain" />
                     <div className="flex justify-between gap-1 px-0.5">
                       <button type="button" onClick={() => share(s)} className="text-[11px] font-semibold text-brand"><Share2 className="inline h-3 w-3" /> {hi ? "भेजें" : "Share"}</button>
-                      <button type="button" onClick={async () => { const ok = await downloadPoster(s.url, s.file); setMsg(ok ? (hi ? "Save हो गया" : "Saved") : (hi ? "Save नहीं हुआ" : "Could not save")); }} className="text-[11px] font-semibold text-muted"><Download className="inline h-3 w-3" /> Save</button>
+                      <button type="button" onClick={() => save(s)} className="text-[11px] font-semibold text-muted"><Download className="inline h-3 w-3" /> Save</button>
                     </div>
                   </div>
                 ))}

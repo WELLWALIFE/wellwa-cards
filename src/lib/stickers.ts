@@ -44,9 +44,22 @@ const BY_GROUP: Record<string, string[]> = {
   Industry: ["Order dispatch ✅", "Quality guaranteed 🏭", "Bulk rate पूछें 📦"],
   Personal: ["शुभकामनाएँ 🌸", "मिलते हैं 👋", "बधाई हो 🎊"],
 };
-/** The lines when the AI is not asked (or does not answer): the common ones, with the trade's own three in front. */
-export function fallbackLines(group: string, count = DEFAULT_LINES): string[] {
-  return cleanLines([...(BY_GROUP[group] ?? []), ...COMMON]).slice(0, Math.min(Math.max(count, MIN_LINES), MAX_LINES));
+const COMMON_EN: string[] = ["Thank you 🙏", "Order ready ✅", "Today's offer 🔥", "Happy Diwali 🪔", "Open now 🟢", "Payment received ✅", "Good morning ☀️", "Happy New Year 🎉", "Visit us today 🏃", "See you soon 👋"];
+const BY_GROUP_EN: Record<string, string[]> = {
+  Retail: ["New stock is here 🆕", "Best price here 💯", "Home delivery 🚚"],
+  Food: ["Hot and ready 🍽️", "Today's special 🍛", "Order on the way 🛵"],
+  Services: ["Work done ✅", "Booking confirmed 📅", "5 ⭐ service"],
+  Health: ["Appointment confirmed 🩺", "Get well soon 💐", "Please come on time ⏰"],
+  Education: ["Admission open 🎓", "Class today 📚", "Well done 👏"],
+  Sales: ["Call for a demo 📞", "Offer only today 🔥", "Deal done 🤝"],
+  Industry: ["Order dispatched ✅", "Quality guaranteed 🏭", "Ask for bulk rate 📦"],
+  Personal: ["Best wishes 🌸", "See you 👋", "Congratulations 🎊"],
+};
+/** The lines when the AI is not asked (or does not answer): the common ones, with the trade's own three in front. A brand
+ *  whose posts are in English gets them in English (owner, 30 Dec 2026: "ye kuch part hindi me kyo hai?"). */
+export function fallbackLines(group: string, count = DEFAULT_LINES, lang = "hi"): string[] {
+  const en = lang === "en";
+  return cleanLines([...((en ? BY_GROUP_EN : BY_GROUP)[group] ?? []), ...(en ? COMMON_EN : COMMON)]).slice(0, Math.min(Math.max(count, MIN_LINES), MAX_LINES));
 }
 
 /** What the AI is asked for: short WhatsApp sticker lines in the shop's own words. The answer is a JSON array of strings. */
@@ -82,11 +95,25 @@ export function wrapRows(text: string): string[] {
   for (let i = 1; i < words.length; i++) { const a = words.slice(0, i).join(" ").length, b = words.slice(i).join(" ").length; const diff = Math.abs(a - b); if (diff < bestDiff) { bestDiff = diff; best = i; } }
   return [words.slice(0, best).join(" "), words.slice(best).join(" ")];
 }
-/** The font size for the longest row: Devanagari carries matras above and below, so it gets a touch more room. */
+/** How wide a row is, in letters: a Devanagari mark that sits above or below its letter (ु ू े ै ं ् …) takes no room of
+ *  its own; the ones that stand beside it (ा ि ी ो ौ) do. */
+const rowUnits = (r: string) => [...r].filter((ch) => !/[\u0900-\u0902\u093A\u093C\u0941-\u0948\u094D\u0951-\u0957\u0962\u0963]/.test(ch)).length;
+/** The coloured bubble is 396 wide; the words keep to this much of it. */
+const WORDS_W = 336;
+/** The font size for the longest row: big for a short word, and never wider than the bubble (until 30 Dec 2026 the size
+ *  went by letter count alone and "Appointment" or "Thank you" ran out of both sides). Devanagari carries matras above
+ *  and below, so it gets a touch more room. */
 export function fontSize(rows: string[]): number {
   const longest = Math.max(...rows.map((r) => r.length)), dev = rows.some((r) => /[\u0900-\u097F]/.test(r));
   const px = longest <= 6 ? 104 : longest <= 9 ? 86 : longest <= 12 ? 70 : longest <= 16 ? 56 : longest <= 20 ? 46 : 40;
-  return dev ? Math.round(px * 0.9) : px;
+  const fits = Math.floor(WORDS_W / (Math.max(1, ...rows.map(rowUnits)) * (dev ? 0.66 : 0.6)));
+  return Math.max(24, Math.min(dev ? Math.round(px * 0.9) : px, fits));
+}
+/** The shop's name as it fits at the foot: without "Private Limited" and the like, cut at a word, never mid-word. */
+export function footName(name: string): string {
+  let n = name.trim().replace(/[\s,]+(private\s+limited|pvt\.?\s*ltd\.?|limited|ltd\.?|llp|opc)\s*$/i, "").trim() || name.trim();
+  if (n.length > 30) { const cut = n.slice(0, 30); n = cut.includes(" ") ? cut.slice(0, cut.lastIndexOf(" ")) : cut; }
+  return n;
 }
 export type StickerLook = { colour: string; /** the shop's name under the words (when there is no logo it is the mark) */ name: string; withLogo: boolean };
 /** The SVG of one sticker: a rounded speech bubble in the shop's colour with a white edge (the WhatsApp look), the words in white,
@@ -94,10 +121,13 @@ export type StickerLook = { colour: string; /** the shop's name under the words 
 export function stickerSvg(text: string, look: StickerLook): string {
   const rows = wrapRows(text), size = fontSize(rows), lineH = Math.round(size * 1.18);
   const logoRoom = look.withLogo ? 56 : 0;
-  const centre = 256 + logoRoom / 2 - 10, startY = centre - ((rows.length - 1) * lineH) / 2 + size * 0.35;
+  const centre = 256 + logoRoom / 2 - (look.name.trim() ? 20 : 10), startY = centre - ((rows.length - 1) * lineH) / 2 + size * 0.35;
   const words = rows.map((r, i) => `<text x="256" y="${Math.round(startY + i * lineH)}" text-anchor="middle" font-family="'Baloo 2', Mukta, 'Noto Sans Devanagari', sans-serif" font-weight="800" font-size="${size}" fill="#ffffff">${esc(r)}</text>`).join("");
-  const name = look.name.trim().slice(0, 26);
-  const foot = name ? `<text x="256" y="446" text-anchor="middle" font-family="'Baloo 2', Mukta, 'Noto Sans Devanagari', sans-serif" font-weight="700" font-size="26" fill="#ffffff" opacity="0.92">${esc(name)}</text>` : "";
+  // The name sits INSIDE the coloured bubble (it ends at y 434). At y 446 it lay on the white edge, white on white, and
+  // only the tops of its letters showed (owner's screenshot, 30 Dec 2026).
+  const name = footName(look.name);
+  const footPx = Math.max(15, Math.min(26, Math.floor(WORDS_W / (Math.max(1, rowUnits(name)) * 0.56))));
+  const foot = name ? `<text x="256" y="412" text-anchor="middle" font-family="'Baloo 2', Mukta, 'Noto Sans Devanagari', sans-serif" font-weight="700" font-size="${footPx}" fill="#ffffff" opacity="0.92">${esc(name)}</text>` : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${look.colour}" stop-opacity="1"/><stop offset="1" stop-color="#000000" stop-opacity="0.22"/></linearGradient></defs>
   <path d="M96 40 h320 a56 56 0 0 1 56 56 v304 a56 56 0 0 1 -56 56 h-200 l-70 46 l14 -46 h-64 a56 56 0 0 1 -56 -56 v-304 a56 56 0 0 1 56 -56 z" fill="#ffffff"/>

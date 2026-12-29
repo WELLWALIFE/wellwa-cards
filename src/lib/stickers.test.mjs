@@ -33,7 +33,13 @@ test("the AI's answer is taken only as a usable list", () => {
 test("the sticker's picture: a dark enough colour, words in one or two rows, a size that fits, see-through outside the bubble", () => {
   assert.equal(S.stickerColour("#1d4ed8"), "#1d4ed8"); assert.equal(S.stickerColour("#ffff00"), "#8c8c00"); assert.equal(S.stickerColour(""), "#b45309"); assert.equal(S.stickerColour("red"), "#b45309");
   assert.deepEqual(S.wrapRows("Order ready"), ["Order ready"]); assert.deepEqual(S.wrapRows("Payment मिल गया"), ["Payment", "मिल गया"]); assert.deepEqual(S.wrapRows("Supercalifragilistic"), ["Supercalifragilistic"]);
-  assert.ok(S.fontSize(["Hi"]) > S.fontSize(["A much longer line here"])); assert.ok(S.fontSize(["शुभ दीपावली"]) < S.fontSize(["Diwali wish"]));
+  assert.ok(S.fontSize(["Hi"]) > S.fontSize(["A much longer line here"])); assert.ok(S.fontSize(["शुभ दीपावली"]) <= S.fontSize(["Diwali wish"]));
+  // Never wider than the bubble: "Appointment" and "Thank you" ran out of both sides (owner, 30 Dec 2026).
+  for (const row of ["Appointment", "Thank you", "Open now", "Order ready", "Supercalifragilistic"]) assert.ok(S.fontSize([row]) * row.length * 0.6 <= 336, row);
+  assert.equal(S.footName("Wellwa Life India Private Limited"), "Wellwa Life India"); assert.equal(S.footName("Sharma Sweets Pvt. Ltd."), "Sharma Sweets"); assert.equal(S.footName("Limited"), "Limited");
+  assert.ok(S.footName("A very long shop name that goes on and on and on").length <= 30);
+  assert.match(S.stickerSvg("Hi", { colour: "#1d4ed8", name: "Wellwa Life India Private Limited", withLogo: false }), /y="412"[^>]*>Wellwa Life India</, "the name is inside the bubble, short");
+  assert.ok(S.fallbackLines("Health", 10, "en").every((l) => !/[\u0900-\u097F]/.test(l)), "an English brand gets English lines");
   const svg = S.stickerSvg("Order ready", { colour: "#1d4ed8", name: "Sharma <Sweets> & Co", withLogo: true });
   assert.match(svg, /^<svg[^>]*width="512" height="512"/); assert.ok(!/<rect[^>]*width="512"/.test(svg), "no full square behind the bubble");
   assert.ok(svg.includes("Order ready") && svg.includes("Sharma &lt;Sweets&gt; &amp; Co") && svg.includes("#1d4ed8"));
