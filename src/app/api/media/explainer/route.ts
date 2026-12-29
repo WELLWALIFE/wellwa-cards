@@ -5,10 +5,10 @@ import { NextResponse } from "next/server";
 import { requireUser, sameOrigin, workerAlive, WORKER_DOWN } from "@/lib/api-security";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { EXPLAINER_MAX_MIN, EXPLAINER_CREDITS_PER_MIN, explainerCredits, explainerMinutes } from "@/lib/media/ad-pricing";
-import { VOICE_KEYS } from "@/lib/media/voices";
 // The ElevenLabs voices the reel offers (owner, 29 Dec 2026: the subscription is paid for, the long video should speak with them too).
 // bridge/media-worker.mjs ttsLine() already sends an "el-…" key to ElevenLabs.
 import { EL_KEYS } from "@/lib/reel-voices";
+import { VOICE_OPTIONS } from "@/lib/media/voices";
 
 const S = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
 const MAX_CHARS = 9000;
@@ -56,7 +56,9 @@ export async function POST(request: Request) {
     title: S(b.title, 70),
     lang: ["en", "hi", "hinglish"].includes(b.lang) ? b.lang : "hinglish",
     voice: b.voice !== false,
-    voiceStyle: VOICE_KEYS.includes(S(b.voiceStyle, 20)) || EL_KEYS.includes(S(b.voiceStyle, 20)) ? S(b.voiceStyle, 20) : "warm",
+    // ElevenLabs only (owner, 29 Dec 2026). A key from a screen that still lists the older voices (Text video, the AI
+    // Manager) becomes the nearest ElevenLabs voice: a woman's voice Anika, anything else Raju.
+    voiceStyle: EL_KEYS.includes(S(b.voiceStyle, 20)) ? S(b.voiceStyle, 20) : VOICE_OPTIONS.female.some((v) => v.key === S(b.voiceStyle, 20)) ? "el-anika" : "el-raju",
     music: S(b.music, 40),
     // What the viewer sees. "images" = a picture made for each paragraph, changing with the topic (the default —
     // it matches what is being said far more closely than anything filmed). "footage" = real stock clips mixed with
@@ -64,6 +66,8 @@ export async function POST(request: Request) {
     style: ["slides", "footage", "images"].includes(String(b.style)) ? String(b.style) : "images",
     // Subtitles, cut word by word from the voice. On unless the owner switches them off.
     captions: b.captions !== false,
+    // The AI places the audio tags ([thoughtful], [short pause] …) for an ElevenLabs voice, unless switched off or the text already has tags.
+    autoTags: b.autoTags !== false,
     // Silence between paragraphs, in seconds. We place each paragraph on the timeline ourselves, so this is exact
     // (the voice engine's own pause markup is not — it ignores the length asked for).
     pause: Number.isFinite(Number(b.pause)) ? Math.min(3, Math.max(0.15, Number(b.pause))) : 1.5,

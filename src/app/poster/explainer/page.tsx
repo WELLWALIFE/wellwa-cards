@@ -22,8 +22,8 @@ type Job = { id: string; kind?: string; status: string; output_url: string | nul
 type MyProduct = { id: string; name: string; photo_url: string | null; photos?: { url: string; role?: string }[] };
 type BrandProfile = { id: string; name: string; phone?: string | null; logo_url?: string | null; is_default?: boolean; layout?: { accent?: string } };
 const MUSIC = [["", "No music"], ["calm-ambient", "Calm"], ["inspiring-motivational", "Inspiring"], ["upbeat-corporate", "Upbeat"], ["indian-sitar", "Indian"], ["festive-diwali", "Festive"]] as const;
-// The ElevenLabs voices first (the same six the reel offers, 29 Dec 2026), then the app's own.
-const VOICES: readonly (readonly [string, string])[] = [...EL_VOICES.map((v) => [v.key, v.en] as const), ["warm", "Warm (man)"], ["warmf", "Warm (woman)"], ["clear", "Clear"], ["calm", "Calm"]];
+// ElevenLabs voices only (owner, 29 Dec 2026: "वीडियो में जेमिनी वॉइस नहीं यूज करना चाहता").
+const VOICES: readonly (readonly [string, string])[] = EL_VOICES.map((v) => [v.key, v.en] as const);
 const OFFLINE = "No internet — please try again.";
 const MONEY_BACK = "Your credits have been returned.";
 function failLine(raw: string | null | undefined): string {
@@ -57,9 +57,10 @@ export default function LongVideo() {
   const [script, setScript] = useState("");
   const [title, setTitle] = useState("");
   const [lang, setLang] = useState("hinglish");
-  const [voiceStyle, setVoiceStyle] = useState("warm");
+  const [voiceStyle, setVoiceStyle] = useState("el-raju");
   const [music, setMusic] = useState("calm-ambient");
   const [captions, setCaptions] = useState(true);
+  const [autoTags, setAutoTags] = useState(true);   // the AI directs the ElevenLabs voice (owner, 29 Dec 2026: "ऑटो होना चाहिए")
   const [wide, setWide] = useState(true);
   const [photos, setPhotos] = useState<string[]>([]);
   // Whose video this is. Somebody with two businesses should not have to switch their default profile to make a
@@ -169,7 +170,7 @@ export default function LongVideo() {
     try {
       const r = await fetch("/api/media/explainer", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ script, title, lang, voiceStyle, music, photos, voiceUrl: ownVoice || undefined, audioSeconds: ownVoice ? ownSeconds : undefined, style: "images", captions, formats: [wide ? "wide" : "reel"],
+        body: JSON.stringify({ script, title, lang, voiceStyle, music, photos, voiceUrl: ownVoice || undefined, audioSeconds: ownVoice ? ownSeconds : undefined, style: "images", captions, autoTags, formats: [wide ? "wide" : "reel"],
           brandName: brand?.name ?? "", phone: brand?.phone ?? "", logoUrl: brand?.logo_url ?? "", accent: brand?.layout?.accent ?? "" }),
       }).then(async (x) => ({ ok: x.ok, status: x.status, data: (await x.json().catch(() => ({}))) as Record<string, unknown> }))
         .catch(() => ({ ok: false, status: 0, data: {} as Record<string, unknown> }));
@@ -284,11 +285,18 @@ export default function LongVideo() {
           ) : (
             <div className="flex flex-wrap gap-1.5">{VOICES.map(([k, l]) => <button key={k} type="button" onClick={() => { setVoiceStyle(k); hear(k); }} className={`${chip(voiceStyle === k)} inline-flex items-center gap-1`}>{playing === k ? <Square className="h-3 w-3 fill-current" /> : <Volume2 className="h-3 w-3" />}{l}</button>)}</div>
           )}
-          {!ownVoice && <p className="mt-1 text-[11px] text-muted">Tap a voice to hear it. The first six are ElevenLabs voices; they also follow the direction tags below.</p>}
+          {!ownVoice && <p className="mt-1 text-[11px] text-muted">Tap a voice to hear it. These are ElevenLabs voices.</p>}
           {!ownVoice && (EL_KEYS as readonly string[]).includes(voiceStyle) && (
             <div className="mt-2 rounded-lg border border-border bg-surface2 px-2.5 py-2">
-              <p className="mb-1 text-[11px] font-semibold text-muted">Direction for the voice — tap to drop it where your cursor is in the text. Nobody hears the tag; the voice follows it. Subtitles never show it.</p>
-              <div className="flex flex-wrap gap-1.5">{AUDIO_TAGS.map((t) => <button key={t.tag} type="button" onClick={() => insertTag(t.tag)} className="rounded-full border border-border px-2.5 py-1 text-[11px]">{t.hi} · {t.en}</button>)}</div>
+              <p className="mb-1 text-[11px] font-semibold text-muted">Direction for the voice — where to pause, think, get excited</p>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => setAutoTags(true)} className={chip(autoTags)}>Auto — the AI decides</button>
+                <button type="button" onClick={() => setAutoTags(false)} className={chip(!autoTags)}>I will place them</button>
+              </div>
+              {autoTags
+                ? <p className="mt-1 text-[11px] text-muted">You do nothing. The AI reads your text and tells the voice where to pause, sound thoughtful or excited. Your words are never changed, and subtitles never show the directions.</p>
+                : <><p className="mb-1 mt-1.5 text-[11px] text-muted">Tap one to drop it where your cursor is in the text. Nobody hears the tag; the voice follows it.</p>
+                  <div className="flex flex-wrap gap-1.5">{AUDIO_TAGS.map((t) => <button key={t.tag} type="button" onClick={() => insertTag(t.tag)} className="rounded-full border border-border px-2.5 py-1 text-[11px]">{t.hi} · {t.en}</button>)}</div></>}
             </div>
           )}
           <label className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-brand-ink">

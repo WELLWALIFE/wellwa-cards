@@ -18,7 +18,8 @@ import sharp from "sharp";
 import { FPS, DELIVERY_V, DELIVERY_A, MASTER_AF, DUCK, MUSIC_VOL, MUSIC_SOLO, SAFE } from "./caption-engine.mjs";
 import { planShots, understandScript, reviewOrders } from "./shotlist.mjs";
 import { pacing, splitSentences, packBeats, allocatePictures, quantise, measureBeats, trimSilence, headSilence, MAX_SHOTS_PER_SOURCE } from "./explainer-beats.mjs";
-import { stripTags } from "./eleven.mjs";
+import { stripTags, hasTags, isEleven } from "./eleven.mjs";
+import { autoTag } from "./auto-tags.mjs";
 import { buildShots, stillShot, wordCardPng, lastFrame } from "./explainer-shots.mjs";
 import { findClip } from "./stock-reel.mjs";
 import { makePicture, pictureStats, resetPictureStats, pictureCostRupees } from "./explainer-picture.mjs";
@@ -328,6 +329,15 @@ export async function processExplainer(job, H) {
     // sees them stripped. An edit re-render works from the saved, stripped paragraphs — the tags were spoken once.
     const spokenParts = parts.slice();
     parts = parts.map(stripTags);
+    // AUTO-TAG (owner, 29 Dec 2026: "ऑटो होना चाहिए"): with an ElevenLabs voice and a script the owner did not tag by
+    // hand, the AI places the tags, paragraph by paragraph. It may only add tags — auto-tags.mjs checks word for word.
+    if (!prior && inp.autoTags !== false && isEleven(inp.voiceStyle) && !inp.voiceUrl && !spokenParts.some(hasTags)) {
+      await patch({ progress: { text: "Directing the voice…" } });
+      let tagged = 0;
+      const out = await Promise.all(parts.map((p, i) => autoTag(p, { geminiKey: H.GEMINI, lang: inp.lang || "hinglish", position: `paragraph ${i + 1} of ${parts.length}`, log })));
+      out.forEach((t, i) => { if (hasTags(t)) { spokenParts[i] = t; tagged++; } });
+      log(`auto-tag: ${tagged} of ${parts.length} paragraphs directed`);
+    }
     // No text but a recording: the recording IS the script. It is transcribed below and cut into paragraphs at
     // the speaker's own long pauses; every later step (planner, headings, subtitles) runs on that transcript.
     const autoScript = !parts.length && !!inp.voiceUrl;

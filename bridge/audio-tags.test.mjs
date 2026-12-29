@@ -47,3 +47,24 @@ test("headSilence measures the quiet head of a wav", () => {
   try { const t = headSilence(f.pathname.replace(/^\/([A-Za-z]):/, "$1:"), { rate }); assert.ok(Math.abs(t - 0.45) < 0.01, String(t)); }
   finally { fs.rmSync(f, { force: true }); }
 });
+
+// AUTO-TAG: the AI may only add tags. Run with the rest of this file.
+import { acceptTagged, autoTag } from "./auto-tags.mjs";
+test("auto-tag: same words + allowed tags is accepted; anything else is refused", () => {
+  const o = "एक सच बताइए... आज आप अपना बिज़नेस चला रहे हैं? कभी वेबसाइट की टेंशन!";
+  const good = "[thoughtful] एक सच बताइए... [short pause] आज आप अपना बिज़नेस चला रहे हैं? [sighs] कभी वेबसाइट की टेंशन!";
+  assert.equal(acceptTagged(o, good), good);
+  assert.equal(acceptTagged(o, good.replace("बिज़नेस", "व्यापार")), null);          // a word changed
+  assert.equal(acceptTagged(o, good.replace("[sighs]", "[angry shouting]")), null);   // a tag we do not offer
+  assert.equal(acceptTagged(o, o), null);                                              // no tag at all
+  assert.equal(acceptTagged(o, good.replace("कभी", "[excited] कभी [warm] [happy] [serious]")), null);   // far too many
+  assert.equal(acceptTagged(o, good + " (pause)"), null);
+});
+test("auto-tag: a bad answer or no key leaves the paragraph as typed", async () => {
+  const o = "यह एक लंबा वाक्य है जो बीस अक्षरों से ज़्यादा है।";
+  const reply = (text) => async () => ({ json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) });
+  assert.equal(await autoTag(o, { geminiKey: "" }), o);
+  assert.equal(await autoTag(o, { geminiKey: "k", fetchFn: reply("[excited] कुछ और ही लिख दिया।") }), o);
+  assert.equal(await autoTag(o, { geminiKey: "k", fetchFn: reply(`[warm] ${o}`) }), `[warm] ${o}`);
+  assert.equal(await autoTag(o, { geminiKey: "k", fetchFn: async () => { throw new Error("down"); } }), o);
+});
