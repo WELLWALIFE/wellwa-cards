@@ -1098,7 +1098,10 @@ function bizLines(raw: BizRaw, day: string, all: All): string[] {
     m.items.length ? `• ज़्यादा बिका: ${m.items.slice(0, 3).map((x) => `${x.name} × ${x.qty}`).join(", ")}` : "",
     b.customers_owe.total ? `• ग्राहकों से लेना: ${rupees(b.customers_owe.total)} (${b.customers_owe.bills} bill)` : "",
     b.we_owe_suppliers.total ? `• Supplier को देना: ${rupees(b.we_owe_suppliers.total)}` : "",
-    b.stock_low.length ? `• 📦 कम है: ${b.stock_low.slice(0, 6).map((x) => `${x.name} (${x.left})`).join(", ")}` : "");
+    b.stock_low.length ? `• 📦 कम है: ${b.stock_low.slice(0, 6).map((x) => `${x.name} (${x.left})`).join(", ")}` : "",
+    // Expiry: what has gone past its date (send back or take out), and what goes within 30 days (sell first). Told, not sent to anyone.
+    b.stock_expiring.expired.length ? `• ⏳ Expiry निकल गई: ${b.stock_expiring.expired.slice(0, 4).map((x) => `${x.name}${x.batch ? ` ${x.batch}` : ""} (${x.left})`).join(", ")}${b.stock_expiring.expired.length > 4 ? ` +${b.stock_expiring.expired.length - 4}` : ""} — supplier को लौटाएँ या स्टॉक से निकालें` : "",
+    b.stock_expiring.soon.length ? `• ⏳ 30 दिन में expiry: ${b.stock_expiring.soon.slice(0, 4).map((x) => `${x.name}${x.batch ? ` ${x.batch}` : ""} (${x.left}, ${x.expiry.slice(8, 10)}/${x.expiry.slice(5, 7)})`).join(", ")}${b.stock_expiring.soon.length > 4 ? ` +${b.stock_expiring.soon.length - 4}` : ""} — पहले बेचें` : "");
   if (b.leads.not_contacted) out.push(`\n📇 ${b.leads.not_contacted} नई lead से अभी बात नहीं हुई: ${b.leads.not_contacted_names.slice(0, 4).join(", ")}`);
   const found = all.tasks.filter((x) => x.ref && istNow(new Date(x.created_at).getTime()).day === day).length;
   if (found) out.push(`🤖 आज ${found} काम मैंने खुद निकालकर दिए।`);

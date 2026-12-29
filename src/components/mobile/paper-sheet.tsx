@@ -1,7 +1,7 @@
 // The printed paper (A4, black and white): proforma, order, challan, purchase order, goods received note, debit note, receipt and
 // payment voucher. The same sheet for the owner's screen and the link sent to the other side. The goods' cost to us is never drawn.
 import { inr, inWords } from "@/lib/jewellery";
-import type { MsSetup } from "@/lib/mobile";
+import { batchLabel, type MsSetup } from "@/lib/mobile";
 import { PURPOSES, paperDef, paperTotals, type PaperRow } from "@/lib/papers";
 import { GovNumbers } from "@/components/mobile/gov-print";
 import { stateName } from "@/components/mobile/receipt";
@@ -83,7 +83,7 @@ function One({ p, base, shop, rates, packing, label, last }: { p: PaperRow; base
           <tbody>{p.lines.map((l, i) => (
             <tr key={i} className="align-top">
               <td className={c}>{i + 1}</td>
-              <td className={c}>{l.name}{l.imei && <span className="block opacity-80">IMEI {l.imei}</span>}{rates && !grn && l.discount > 0 && <span className="block opacity-80">Discount − {inr(l.discount)}</span>}</td>
+              <td className={c}>{l.name}{l.imei && <span className="block opacity-80">IMEI {l.imei}</span>}{batchLabel(l) && <span className="block opacity-80">{batchLabel(l)}</span>}{rates && !grn && l.discount > 0 && <span className="block opacity-80">Discount − {inr(l.discount)}</span>}</td>
               {(gst || p.kind === "challan") && <td className={c}>{l.hsn || "—"}</td>}
               {grn ? <><td className={r}>{l.ordered ?? "—"}</td><td className={r}>{l.qty}</td><td className={r}>{l.ordered === undefined ? "—" : Math.max(0, l.ordered - l.qty)}</td><td className={r}>{l.broken || "—"}</td></> : <td className={r}>{l.qty}</td>}
               {back && <td className={r}>{l.back || "—"}</td>}

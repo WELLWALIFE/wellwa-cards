@@ -1,18 +1,19 @@
 "use client";
 // Items and stock: everything the shop sells, with price, the phones an accessory fits, and how many are left. A counted item
-// (covers, glasses, parts) has a number; a phone is kept one IMEI at a time.
+// (covers, glasses, parts) has a number; a phone is kept one IMEI at a time. An item that "tracks batch and expiry" keeps its
+// pieces in batches (number, mfg, expiry); the Expiry view on top lists what expires in 30/60/90 days and what has expired.
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, LoaderCircle, Pencil, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, Hourglass, LoaderCircle, Pencil, Plus, Search, X } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf } from "@/lib/jewellery";
-import { CATEGORIES, ITEM_KINDS, itemMatches, itemsFromCsv, itemTitle, storeName, type ItemKind, type ItemRow, type MsSetup, type UnitRow } from "@/lib/mobile";
+import { CATEGORIES, ITEM_KINDS, expiryWord, itemMatches, itemsFromCsv, itemTitle, storeName, type BatchRow, type ExpiryBuckets, type ItemKind, type ItemRow, type MsSetup, type UnitRow } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
 
@@ -20,9 +21,14 @@ type Item = ItemRow & { stock: number; places?: Record<string, number> };
 /** With branches: the place this phone works at (picked on the bill screen; "" = main shop). */
 const here = () => { try { return localStorage.getItem("shubhora.ms-store") ?? ""; } catch { return ""; } };
 type Loaded = { items: Item[]; setup: MsSetup; access: MsAccess; error?: string };
-type Form = { id: string; kind: ItemKind; category: string; name: string; brand: string; model: string; variant: string; price: string; mrp: string; cost: string; barcode: string; low: string; fits: string; warranty: string; gst: string; hsn: string; qty: string; serial: boolean; active: boolean };
-const BLANK: Form = { id: "", kind: "accessory", category: "cover", name: "", brand: "", model: "", variant: "", price: "", mrp: "", cost: "", barcode: "", low: "", fits: "", warranty: "", gst: "18", hsn: "", qty: "", serial: false, active: true };
+type Form = { id: string; kind: ItemKind; category: string; name: string; brand: string; model: string; variant: string; price: string; mrp: string; cost: string; barcode: string; low: string; fits: string; warranty: string; gst: string; hsn: string; qty: string; serial: boolean; active: boolean; trackBatch: boolean };
+const BLANK: Form = { id: "", kind: "accessory", category: "cover", name: "", brand: "", model: "", variant: "", price: "", mrp: "", cost: "", barcode: "", low: "", fits: "", warranty: "", gst: "18", hsn: "", qty: "", serial: false, active: true, trackBatch: false };
 const rs = (p: number) => (p ? String(p / 100) : "");
+type ExpiryList = ExpiryBuckets<BatchRow & { item: string }> & { ready: boolean; today: string };
+type BatchForm = { batch_no: string; mfg_date: string; expiry_date: string; qty: string; cost: string; mrp: string };
+const BLANK_BATCH: BatchForm = { batch_no: "", mfg_date: "", expiry_date: "", qty: "", cost: "", mrp: "" };
+/** The view asked for in the address (Home's expiry line opens /items?view=expiry). */
+const startView = (): "all" | "low" | "expiry" => { try { return new URLSearchParams(window.location.search).get("view") === "expiry" ? "expiry" : "all"; } catch { return "all"; } };
 
 export default function ItemsPage() {
   const router = useRouter();
@@ -34,13 +40,17 @@ export default function ItemsPage() {
   const [d, setD] = useState<Loaded | null>(null);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
-  const [only, setOnly] = useState<"all" | "low">("all");
+  const [only, setOnly] = useState<"all" | "low" | "expiry">(startView);
   const [f, setF] = useState<Form | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [units, setUnits] = useState<UnitRow[] | null>(null);
   const [imeis, setImeis] = useState("");
   const [count, setCount] = useState("");
+  const [batches, setBatches] = useState<{ ready: boolean; today: string; batches: BatchRow[] } | null>(null);
+  const [bf, setBf] = useState<BatchForm>(BLANK_BATCH);
+  const [exp, setExp] = useState<ExpiryList | null>(null);
+  const [outQty, setOutQty] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     try {
@@ -50,6 +60,11 @@ export default function ItemsPage() {
     } catch { setErr("No internet."); }
   }, [ws.q]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
+  const loadExpiry = useCallback(async () => {
+    const r = await api<ExpiryList>(`/api/mobile/items?expiry=1${ws.q ? `&${ws.q}` : ""}`, { fresh: true }).catch(() => null);
+    setExp(r?.ok ? r.data : { ready: false, today: "", expired: [], d30: [], d60: [], d90: [] });
+  }, [ws.q]);
+  useEffect(() => { if (only === "expiry" && !exp) void loadExpiry(); }, [only, exp, loadExpiry]);
 
   const shown = useMemo(() => (d?.items ?? []).filter((i) => itemMatches(i, q) && (only === "all" || (i.active && i.kind !== "service" && (i.low_qty > 0 ? i.stock <= i.low_qty : i.stock <= 0)))), [d, q, only]);
 
@@ -58,10 +73,16 @@ export default function ItemsPage() {
     const r = await api<{ units?: UnitRow[] }>(`/api/mobile/items?units=${id}${ws.q ? `&${ws.q}` : ""}`, { fresh: true }).catch(() => null);
     setUnits(r?.ok ? r.data.units ?? [] : []);
   }
+  async function loadBatches(id: string) {
+    setBatches(null);
+    const r = await api<{ ready: boolean; today: string; batches: BatchRow[] }>(`/api/mobile/items?batches=${id}${ws.q ? `&${ws.q}` : ""}`, { fresh: true }).catch(() => null);
+    setBatches(r?.ok ? r.data : { ready: false, today: "", batches: [] });
+  }
   function edit(i: Item) {
-    setNote(""); setImeis(""); setCount(String(i.places ? i.places[here()] ?? 0 : i.stock));
-    setF({ id: i.id, kind: i.kind, category: i.category, name: i.name, brand: i.brand, model: i.model, variant: i.variant, price: rs(i.price_paise), mrp: rs(i.mrp_paise), cost: rs(i.cost_paise), barcode: i.barcode, low: i.low_qty ? String(i.low_qty) : "", fits: (i.fits ?? []).join(", "), warranty: i.warranty_months ? String(i.warranty_months) : "", gst: String(i.gst_bp / 100), hsn: i.hsn, qty: "", serial: i.serial, active: i.active });
+    setNote(""); setImeis(""); setCount(String(i.places ? i.places[here()] ?? 0 : i.stock)); setBf(BLANK_BATCH); setBatches(null);
+    setF({ id: i.id, kind: i.kind, category: i.category, name: i.name, brand: i.brand, model: i.model, variant: i.variant, price: rs(i.price_paise), mrp: rs(i.mrp_paise), cost: rs(i.cost_paise), barcode: i.barcode, low: i.low_qty ? String(i.low_qty) : "", fits: (i.fits ?? []).join(", "), warranty: i.warranty_months ? String(i.warranty_months) : "", gst: String(i.gst_bp / 100), hsn: i.hsn, qty: "", serial: i.serial, active: i.active, trackBatch: i.track_batch === true });
     if (i.serial) void loadUnits(i.id);
+    if (i.track_batch) void loadBatches(i.id);
   }
   async function post(json: Record<string, unknown>) {
     setBusy(true); setNote("");
@@ -76,7 +97,7 @@ export default function ItemsPage() {
     if (!f) return;
     if (!f.name.trim()) { setNote(T("Type the item's name.", "item का नाम लिखें।")); return; }
     if (f.kind !== "service" && !paiseOf(f.price)) { setNote(T("Type the selling price.", "बेचने का दाम लिखें।")); return; }
-    const r = await post({ id: f.id || undefined, kind: f.kind, category: g ? "other" : f.category, name: f.name, brand: f.brand, model: f.model, variant: f.variant, price_paise: paiseOf(f.price), mrp_paise: paiseOf(f.mrp), cost_paise: paiseOf(f.cost), barcode: f.barcode, low_qty: Number(f.low) || 0, fits: f.fits, warranty_months: Number(f.warranty) || 0, gst_bp: Math.round((Number(f.gst) || 0) * 100), hsn: f.hsn, serial: f.kind === "phone", qty: Number(f.qty) || 0, active: f.active });
+    const r = await post({ id: f.id || undefined, kind: f.kind, category: g ? "other" : f.category, name: f.name, brand: f.brand, model: f.model, variant: f.variant, price_paise: paiseOf(f.price), mrp_paise: paiseOf(f.mrp), cost_paise: paiseOf(f.cost), barcode: f.barcode, low_qty: Number(f.low) || 0, fits: f.fits, warranty_months: Number(f.warranty) || 0, gst_bp: Math.round((Number(f.gst) || 0) * 100), hsn: f.hsn, serial: f.kind === "phone", qty: Number(f.qty) || 0, active: f.active, track_batch: f.kind !== "service" && f.kind !== "phone" && f.trackBatch });
     if (r) { setF(null); void load(); }
   }
 
@@ -111,6 +132,7 @@ export default function ItemsPage() {
             <label className={lab}>GST %{(g ? tip("The GST rate of this item, already inside the selling price: 0, 5, 12, 18 or 28. Ask your CA if you are not sure.", "इस item की GST दर, जो बेचने के दाम में शामिल है: 0, 5, 12, 18 या 28। पक्का न हो तो अपने CA से पूछें।") : tip("The tax inside the selling price. Most mobile items are 18%.", "बेचने के दाम में शामिल tax। ज़्यादातर mobile सामान पर 18%।"))}<input className={inp} inputMode="decimal" value={f.gst} onChange={(e) => setF({ ...f, gst: e.target.value })} /></label>
             <label className={lab}>HSN <span className="font-normal">({g ? T("from your CA or the product's box", "अपने CA या सामान के डिब्बे से") : T("empty = by category", "खाली = category से")})</span><input className={inp} inputMode="numeric" value={f.hsn} onChange={(e) => setF({ ...f, hsn: e.target.value })} /></label>
           </>}
+          {f.kind !== "service" && f.kind !== "phone" && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={f.trackBatch} onChange={(e) => setF({ ...f, trackBatch: e.target.checked })} /> {T("Track batch and expiry", "Batch और expiry रखें")}{tip("For medicines, food, cosmetics: each purchase goes in as a batch with its number and expiry. The bill takes the batch that expires first, and the Expiry view on top warns you in time.", "दवा, खाने-पीने, cosmetics के लिए: हर ख़रीद batch number और expiry के साथ चढ़ती है। बिल पहले वो batch लेता है जो पहले expire होगा, और ऊपर Expiry view समय रहते बताता है।")}</label>}
           {f.id && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> {T("Show on the bill screen (untick to stop selling it)", "बिल screen पर दिखाएँ (बेचना बंद हो तो हटाएँ)")}</label>}
         </section>
         {f.kind === "phone" && !f.id && <p className="rounded-xl bg-bg px-3 py-2 text-[12px] text-muted">{T("Save the phone model first. Then add its IMEIs from Purchase (or here, for stock you already have).", "पहले फ़ोन model save करें। फिर IMEI ख़रीद से चढ़ाएँ (या जो माल पहले से है, उसके यहीं से)।")}</p>}
@@ -122,6 +144,27 @@ export default function ItemsPage() {
             <span className="font-semibold">{T("Correct the count", "गिनती ठीक करें")}{d.setup.stores.length > 0 ? ` (${storeName(d.setup, d.access.store || here(), hi)})` : ""}{tip("Counted the shelf and the number is different? Type the real count here. For new stock use Purchase.", "shelf गिनी और संख्या अलग निकली? असली गिनती यहाँ लिखें। नए माल के लिए ख़रीद इस्तेमाल करें।")}</span>
             <input className="w-24 rounded-lg border border-border bg-surface px-2 py-1.5" inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} />
             <button type="button" disabled={busy || count.trim() === ""} onClick={async () => { const r = await post({ action: "adjust", id: f.id, qty: Number(count), store: here() }); if (r) { setNote(T("✅ Count saved.", "✅ गिनती save हो गई।")); void load(); } }} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-3 py-1.5 font-semibold disabled:opacity-50">{T("Save count", "गिनती save")}</button>
+          </section>
+        )}
+        {f.id && f.trackBatch && !f.serial && f.kind !== "service" && (
+          <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 text-sm">
+            <p className="font-semibold">{T("Batches", "Batch")} ({(batches?.batches ?? []).filter((b) => b.qty > 0).length} {T("with pieces", "में माल है")}){tip("Every batch of this item with its pieces, expiry and cost. New stock comes in as a batch from Purchase; correcting the count above does not touch the batches.", "इस item का हर batch, उसके पीस, expiry और लागत के साथ। नया माल ख़रीद से batch बनकर आता है; ऊपर गिनती ठीक करने से batch नहीं बदलते।")}</p>
+            {!batches ? <LoaderCircle className="h-4 w-4 animate-spin text-muted" /> : !batches.ready ? <p className="text-muted">{T("Batches are being switched on for this account. Try again in a while.", "इस account में batch अभी चालू हो रहे हैं। थोड़ी देर में फिर देखें।")}</p> : (
+              <ul className="max-h-56 space-y-1 overflow-y-auto text-[12px]">
+                {batches.batches.map((b) => <li key={b.id} className="flex items-center justify-between gap-2 rounded-lg bg-bg px-2 py-1.5"><span className="min-w-0"><span className="block font-semibold">{b.batch_no || T("(no number)", "(बिना नंबर)")}{b.expiry_date ? ` · ${expiryWord(b.expiry_date)}` : ""}</span><span className="block text-muted">{b.mfg_date ? `Mfg ${b.mfg_date.slice(5, 7)}/${b.mfg_date.slice(0, 4)} · ` : ""}{can("cost") && b.cost ? `${T("cost", "लागत")} ${inr(b.cost)}` : ""}{b.mrp ? ` · MRP ${inr(b.mrp)}` : ""}</span></span><span className={`shrink-0 font-bold tabular-nums ${b.qty > 0 ? "" : "text-muted"}`}>{b.qty} {T("pcs", "पीस")}</span></li>)}
+                {batches.batches.length === 0 && <li className="text-muted">{T("No batch yet. The next purchase of this item makes one, or add the stock you already have below.", "अभी कोई batch नहीं। इस item की अगली ख़रीद से बनेगा, या जो माल पहले से है उसे नीचे जोड़ें।")}</li>}
+              </ul>
+            )}
+            {batches?.ready && <div className="grid gap-2 border-t border-border pt-2 sm:grid-cols-3">
+              <p className="text-[12px] font-semibold text-muted sm:col-span-3">{T("Add a batch you already have (its pieces are added to the stock)", "जो batch पहले से है उसे जोड़ें (पीस स्टॉक में जुड़ेंगे)")}</p>
+              <label className={lab}>{T("Batch no.", "Batch नंबर")}<input className={inp} value={bf.batch_no} onChange={(e) => setBf({ ...bf, batch_no: e.target.value })} /></label>
+              <label className={lab}>{T("Mfg date", "बनने की तारीख़")}<input className={inp} type="date" value={bf.mfg_date} onChange={(e) => setBf({ ...bf, mfg_date: e.target.value })} /></label>
+              <label className={lab}>{T("Expiry date", "Expiry तारीख़")}<input className={inp} type="date" value={bf.expiry_date} onChange={(e) => setBf({ ...bf, expiry_date: e.target.value })} /></label>
+              <label className={lab}>{T("Pieces", "पीस")}<input className={inp} inputMode="numeric" value={bf.qty} onChange={(e) => setBf({ ...bf, qty: e.target.value })} /></label>
+              {can("cost") && <label className={lab}>{T("Cost ₹ (one)", "लागत ₹ (एक की)")}<input className={inp} inputMode="decimal" value={bf.cost} onChange={(e) => setBf({ ...bf, cost: e.target.value })} /></label>}
+              <label className={lab}>MRP ₹<input className={inp} inputMode="decimal" value={bf.mrp} onChange={(e) => setBf({ ...bf, mrp: e.target.value })} /></label>
+              <button type="button" disabled={busy || !(Number(bf.qty) > 0) || !(bf.batch_no.trim() || bf.expiry_date)} onClick={async () => { const r = await post({ action: "batch", id: f.id, batch_no: bf.batch_no, mfg_date: bf.mfg_date || null, expiry_date: bf.expiry_date || null, qty: Number(bf.qty), cost: paiseOf(bf.cost || f.cost), mrp: paiseOf(bf.mrp) }); if (r) { setBf(BLANK_BATCH); setNote(T("✅ Batch added.", "✅ Batch जुड़ गया।")); void loadBatches(f.id); void load(); } }} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-3 py-1.5 font-semibold disabled:opacity-50 sm:col-span-3">{T("Add batch", "Batch जोड़ें")}</button>
+            </div>}
           </section>
         )}
         {f.id && f.serial && (
@@ -153,9 +196,11 @@ export default function ItemsPage() {
       <div className="flex gap-2 text-sm">
         <button type="button" onClick={() => setOnly("all")} className={`rounded-xl border px-3 py-1.5 font-semibold ${only === "all" ? "border-brand bg-brand text-white" : "border-border bg-surface"}`}>{T("All", "सभी")} ({d.items.length})</button>
         <button type="button" onClick={() => setOnly("low")} className={`rounded-xl border px-3 py-1.5 font-semibold ${only === "low" ? "border-brand bg-brand text-white" : "border-border bg-surface"}`}>{T("Low stock", "कम स्टॉक")}</button>
+        <button type="button" onClick={() => setOnly("expiry")} className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 font-semibold ${only === "expiry" ? "border-brand bg-brand text-white" : "border-border bg-surface"}`}><Hourglass className="h-3.5 w-3.5" /> Expiry</button>
       </div>
+      {only === "expiry" && <ExpiryView exp={exp} hi={hi} can={can("stock")} cost={can("cost")} asQ={asQ} outQty={outQty} setOutQty={setOutQty} busy={busy} onOut={async (b, n, reason) => { const r = await post({ action: "batch_out", batch_id: b.id, qty: n, reason }); if (r) { setNote(T(`✅ ${n} pieces of ${b.item} taken out.`, `✅ ${b.item} के ${n} पीस निकाल दिए।`)); setOutQty((o) => ({ ...o, [b.id]: "" })); setExp(null); void load(); } }} note={note} />}
       {only === "low" && shown.length > 0 && <Link href={`/poster/mobile/purchase${asQ}`} className="inline-flex rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">📦 {T("Order these from a supplier → tap “Order”, then “Add all low-stock items”", "ये सप्लायर से मँगाएँ → “Order” दबाएँ, फिर “कम स्टॉक वाले सारे item जोड़ें”")}</Link>}
-      {shown.length === 0 && (d.items.length
+      {only !== "expiry" && shown.length === 0 && (d.items.length
         ? <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("Nothing matches.", "कुछ नहीं मिला।")}</p>
         : (
           <div className="rounded-2xl border border-dashed border-border p-6 text-center">
@@ -164,7 +209,7 @@ export default function ItemsPage() {
             {can("stock") && <button type="button" onClick={() => { setNote(""); setF({ ...BLANK }); }} className="mt-4 inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> {T("Add your first item", "अपना पहला item जोड़ें")}</button>}
           </div>
         ))}
-      <div className="space-y-2">
+      {only !== "expiry" && <div className="space-y-2">
         {shown.map((i) => (
           <button key={i.id} type="button" disabled={!can("stock")} onClick={() => edit(i)} className={`flex w-full items-center justify-between gap-2 rounded-2xl border border-border bg-surface px-3 py-2.5 text-left ${i.active ? "" : "opacity-50"}`}>
             <span className="min-w-0"><span className="block truncate text-sm font-semibold">{itemTitle(i)}{!i.active && ` (${T("off", "बंद")})`}</span>
@@ -173,7 +218,42 @@ export default function ItemsPage() {
               {i.kind !== "service" && <span className={`text-[12px] font-semibold ${i.stock <= i.low_qty && i.low_qty > 0 || i.stock <= 0 ? "text-danger" : "text-muted"}`}>{T("Stock", "स्टॉक")} {i.stock}</span>}{i.places && i.kind !== "service" && <span className="block text-[12px] text-muted">{Object.entries(i.places).map(([k, v]) => `${storeName(d.setup, k, hi)} ${v}`).join(" · ")}</span>}</span>{can("stock") && <Pencil className="h-3.5 w-3.5 text-muted" />}</span>
           </button>
         ))}
-      </div>
+      </div>}
+    </div>
+  );
+}
+
+type ExpRow = BatchRow & { item: string };
+/** The expiring list: expired, within 30, 60, 90 days. Each batch can go back to the supplier (a debit note, prefilled) or be taken
+ *  out by hand with a reason. */
+function ExpiryView({ exp, hi, can, cost, asQ, outQty, setOutQty, busy, onOut, note }: { exp: ExpiryList | null; hi: boolean; can: boolean; cost: boolean; asQ: string; outQty: Record<string, string>; setOutQty: (f: (o: Record<string, string>) => Record<string, string>) => void; busy: boolean; onOut: (b: ExpRow, n: number, reason: string) => Promise<void>; note: string }) {
+  const T = (en: string, h: string) => (hi ? h : en);
+  if (!exp) return <div className="grid place-items-center py-10"><LoaderCircle className="h-5 w-5 animate-spin text-muted" /></div>;
+  if (!exp.ready) return <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("Batches are being switched on for this account. Try again in a while.", "इस account में batch अभी चालू हो रहे हैं। थोड़ी देर में फिर देखें।")}</p>;
+  const groups: { key: keyof ExpiryBuckets<ExpRow>; en: string; hi: string; tone: string }[] = [
+    { key: "expired", en: "Expired", hi: "Expiry निकल गई", tone: "text-danger" }, { key: "d30", en: "Within 30 days", hi: "30 दिन में", tone: "text-amber-700" },
+    { key: "d60", en: "Within 60 days", hi: "60 दिन में", tone: "text-ink" }, { key: "d90", en: "Within 90 days", hi: "90 दिन में", tone: "text-ink" }];
+  const total = groups.reduce((a, gr) => a + exp[gr.key].length, 0);
+  return (
+    <div className="space-y-3">
+      <p className="text-[12px] text-muted">{T("Batches with pieces on the shelf, by expiry. Sell the ones that expire first; send expired ones back to the supplier or take them out.", "shelf पर रखे batch, expiry के हिसाब से। जो पहले expire हों उन्हें पहले बेचें; expired माल सप्लायर को वापस करें या निकाल दें।")}</p>
+      {total === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("Nothing expires in the next 90 days. 👍", "अगले 90 दिन में कुछ expire नहीं होता। 👍")}</p>}
+      {note && <p className="text-sm font-semibold text-danger">{note}</p>}
+      {groups.filter((gr) => exp[gr.key].length).map((gr) => (
+        <section key={gr.key} className="space-y-1.5">
+          <h2 className={`text-sm font-bold ${gr.tone}`}>{hi ? gr.hi : gr.en} ({exp[gr.key].length})</h2>
+          {exp[gr.key].map((b) => (
+            <div key={b.id} className="rounded-2xl border border-border bg-surface px-3 py-2.5 text-sm">
+              <div className="flex items-start justify-between gap-2"><span className="min-w-0"><span className="block truncate font-semibold">{b.item}</span><span className="block text-[12px] text-muted">{b.batch_no ? `Batch ${b.batch_no} · ` : ""}{expiryWord(b.expiry_date)} · {b.expiry_date}{cost && b.cost ? ` · ${T("cost", "लागत")} ${inr(b.cost)}` : ""}</span></span><span className="shrink-0 font-bold tabular-nums">{b.qty} {T("pcs", "पीस")}</span></div>
+              {can && <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
+                <Link href={`/poster/mobile/papers/new?kind=debit&batch=${b.id}${asQ ? `&${asQ.slice(1)}` : ""}`} className="inline-flex min-h-9 items-center rounded-lg border border-border px-2.5 font-semibold text-brand-ink">{T("Return to supplier (debit note) →", "सप्लायर को वापस (debit note) →")}</Link>
+                <span className="inline-flex items-center gap-1"><input className="w-16 rounded-lg border border-border bg-surface px-2 py-1.5" inputMode="numeric" placeholder={String(b.qty)} value={outQty[b.id] ?? ""} onChange={(e) => setOutQty((o) => ({ ...o, [b.id]: e.target.value }))} />
+                  <button type="button" disabled={busy} onClick={() => { const n = Number(outQty[b.id] || b.qty); if (n > 0 && n <= b.qty) void onOut(b, n, gr.key === "expired" ? "expired, thrown away" : "taken out"); }} className="inline-flex min-h-9 items-center rounded-lg border border-border px-2.5 font-semibold disabled:opacity-50">{T("Throw away", "फेंक दिया")}</button></span>
+              </div>}
+            </div>
+          ))}
+        </section>
+      ))}
     </div>
   );
 }

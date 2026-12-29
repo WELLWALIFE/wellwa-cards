@@ -14,8 +14,8 @@ import { SITE_URL } from "@/lib/site-url";
 import { finYear } from "@/lib/jewellery";
 import { istDay, isUuid, linkCustomerPhone } from "@/lib/jewellery-server";
 import {
-  BILL_COLS, DEFAULT_MS_SETUP, cardLogo, type AccountFacts, ITEM_COLS, MS_ALL_RIGHTS, MS_MANAGER_RIGHTS, UNIT_COLS, billInputOf, billMessage, billTotals, cleanCode, cleanMsSetup, pointsBalance, pointsEarned, remindMessage, validUpi,
-  type BillKind, type BillLine, type BillRow, type ItemRow, type MsRight, type MsSetup, type UnitRow,
+  BATCH_COLS, BILL_COLS, DEFAULT_MS_SETUP, cardLogo, type AccountFacts, ITEM_COLS, ITEM_COLS_BATCH, MS_ALL_RIGHTS, MS_MANAGER_RIGHTS, UNIT_COLS, billInputOf, billMessage, billTotals, cleanCode, cleanMsSetup, pickBatches, pointsBalance, pointsEarned, remindMessage, splitByBatches, validUpi,
+  type BatchRow, type BillKind, type BillLine, type BillRow, type ItemRow, type MsRight, type MsSetup, type UnitRow,
 } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
 import { billRights } from "@/lib/staff";
@@ -98,13 +98,58 @@ export function hideBillCost(b: BillRow, a: MsAccess): BillRow {
 
 /* ---------------- items and units ---------------- */
 
+/* Batches and expiry (migration 0147). Every screen must answer before the migration has run: the table is probed once (and again after
+ * five minutes while it is missing); without it items are read without the batch switch and there are no batches. */
+let batchMemo: { ok: boolean; until: number } | null = null;
+export async function batchReady(): Promise<boolean> {
+  if (batchMemo && (batchMemo.ok || batchMemo.until > Date.now())) return batchMemo.ok;
+  const r = await restAsService("ms_batches?select=id&limit=1").catch(() => ({ ok: false }));
+  batchMemo = { ok: r.ok, until: Date.now() + 5 * 60_000 };
+  return r.ok;
+}
+/** The fields of an item as the table can take them today: the batch switch only once migration 0147 has run. */
+export async function itemFieldsFor<T extends { track_batch?: boolean }>(f: T): Promise<T> {
+  if (await batchReady()) return f;
+  const { track_batch, ...rest } = f; void track_batch;
+  return rest as T;
+}
+/** Items, with the batch switch where the table has it. */
+async function readItems(q: string): Promise<ItemRow[]> {
+  if (await batchReady()) { const r = await restAsService<ItemRow[]>(`ms_items?${q}&select=${ITEM_COLS_BATCH}`); if (r.ok) return list(r); }
+  return list(await restAsService<ItemRow[]>(`ms_items?${q}&select=${ITEM_COLS}`)).map((i) => ({ ...i, track_batch: false }));
+}
 export async function itemsOf(ownerId: string, all = false): Promise<ItemRow[]> {
-  return list(await restAsService<ItemRow[]>(`ms_items?owner_id=eq.${ownerId}${all ? "" : "&active=is.true"}&select=${ITEM_COLS}&order=name&limit=5000`));
+  return readItems(`owner_id=eq.${ownerId}${all ? "" : "&active=is.true"}&order=name&limit=5000`);
 }
 export async function itemsByIds(ownerId: string, ids: string[]): Promise<ItemRow[]> {
   const ok = [...new Set(ids.filter(isUuid))];
   if (!ok.length) return [];
-  return list(await restAsService<ItemRow[]>(`ms_items?owner_id=eq.${ownerId}&id=in.(${ok.join(",")})&select=${ITEM_COLS}`));
+  return readItems(`owner_id=eq.${ownerId}&id=in.(${ok.join(",")})`);
+}
+export const itemById = async (ownerId: string, id: unknown): Promise<ItemRow | null> => (isUuid(id) ? (await readItems(`owner_id=eq.${ownerId}&id=eq.${id}&limit=1`))[0] ?? null : null);
+/** The batches of the shop (or of these items), the soonest expiry first. None before the migration. */
+export async function batchesOf(ownerId: string, itemIds?: string[], onlyInStock = false): Promise<BatchRow[]> {
+  if (!(await batchReady())) return [];
+  const ids = itemIds ? [...new Set(itemIds.filter(isUuid))] : null;
+  if (ids && !ids.length) return [];
+  return list(await restAsService<BatchRow[]>(`ms_batches?owner_id=eq.${ownerId}${ids ? `&item_id=in.(${ids.join(",")})` : ""}${onlyInStock ? "&qty=gt.0" : ""}&select=${BATCH_COLS}&order=expiry_date.asc.nullslast,created_at.asc&limit=20000`));
+}
+export const batchById = async (ownerId: string, id: unknown): Promise<BatchRow | null> => (isUuid(id) && (await batchReady()) ? list(await restAsService<BatchRow[]>(`ms_batches?owner_id=eq.${ownerId}&id=eq.${id}&select=${BATCH_COLS}&limit=1`))[0] ?? null : null);
+/** A batch's count moves in one statement (never below what two counters at once would lose). The item's own count moves apart, as before. */
+export async function batchQtyAdd(ownerId: string, batchId: string, delta: number): Promise<void> {
+  if (!delta) return;
+  await restAsService("rpc/ms_batch_qty_add", { method: "POST", body: JSON.stringify({ p_owner: ownerId, p_batch: batchId, p_delta: delta }) });
+}
+/** Goods of a purchase came in as a batch: the same number and expiry already on the shelf grows; else a new batch. The item's count is
+ *  moved by the caller (qtyAdd), as it always was. Returns the batch's id, or null when the table is not there yet. */
+export async function batchIn(ownerId: string, itemId: string, b: { batch_no: string; mfg_date: string | null; expiry_date: string | null; qty: number; cost: number; mrp: number }, purchaseId: string | null): Promise<string | null> {
+  if (!(await batchReady())) return null;
+  if (b.batch_no) {
+    const same = list(await restAsService<BatchRow[]>(`ms_batches?owner_id=eq.${ownerId}&item_id=eq.${itemId}&batch_no=eq.${encodeURIComponent(b.batch_no)}&expiry_date=${b.expiry_date ? `eq.${b.expiry_date}` : "is.null"}&select=${BATCH_COLS}&limit=1`))[0];
+    if (same) { await batchQtyAdd(ownerId, same.id, b.qty); return same.id; }
+  }
+  const r = await restAsService<{ id: string }[]>("ms_batches?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ owner_id: ownerId, item_id: itemId, batch_no: b.batch_no, mfg_date: b.mfg_date, expiry_date: b.expiry_date, qty: b.qty, cost: b.cost, mrp: b.mrp, purchase_id: purchaseId }) });
+  return list(r)[0]?.id ?? null;
 }
 /** How many units of each serial item are in stock (in one place when `store` is given: "" = the main shop). */
 export async function unitCounts(ownerId: string, store?: string | null): Promise<Record<string, number>> {
@@ -146,13 +191,30 @@ export type NewBill = { from_paper?: string } & Partial<Pick<BillRow, "ref_bill_
  */
 export async function trueLines(ownerId: string, lines: BillLine[], kind: BillKind, store: string | null = null): Promise<{ error: string } | { lines: BillLine[] }> {
   const items = await itemsByIds(ownerId, lines.map((l) => l.itemId));
+  // The batches of the items that keep them: a sale takes the batch that expires first unless the counter picked one (lib/mobile.ts).
+  const tracked = items.filter((i) => i.track_batch && !i.serial).map((i) => i.id);
+  const batches = tracked.length ? await batchesOf(ownerId, tracked) : [], today = istDay();
   const seen = new Set<string>();
   const out: BillLine[] = [];
   for (const l of lines) {
     const it = items.find((i) => i.id === l.itemId);
-    if (!it) { out.push({ ...l, itemId: "", unitId: "", imei: "", cost: 0 }); continue; }   // a free-typed line (no stock)
+    if (!it) { out.push(noBatch({ ...l, itemId: "", unitId: "", imei: "", cost: 0 })); continue; }   // a free-typed line (no stock)
     const base = { ...l, name: l.name || it.name, hsn: it.hsn, gstBp: it.gst_bp, warrantyMonths: it.warranty_months, cost: it.cost_paise };
-    if (!it.serial) { out.push({ ...base, imei: "", unitId: "" }); continue; }
+    if (!it.serial && it.track_batch) {
+      const mine = batches.filter((b) => b.item_id === it.id), plain = { ...base, imei: "", unitId: "" };
+      if (l.batchId) {
+        // Picked on purpose (an expired batch too — a debit note sends it back): it must be this item's.
+        const b = mine.find((x) => x.id === l.batchId);
+        if (!b) return { error: `Batch${l.batchNo ? ` ${l.batchNo}` : ""} of ${it.name} was not found. Pick the batch again.` };
+        out.push(withBatch(plain, b, it)); continue;
+      }
+      // An estimate moves no stock, so it names no batch yet; the bill made from it picks then.
+      if (kind !== "sale") { out.push(noBatch(plain)); continue; }
+      const { picks, left } = pickBatches(mine, l.qty, today);
+      for (const part of splitByBatches(noBatch(plain), picks, left)) { const b = mine.find((x) => x.id === part.batchId); out.push(b ? withBatch(part, b, it) : part); }
+      continue;
+    }
+    if (!it.serial) { out.push(noBatch({ ...base, imei: "", unitId: "" })); continue; }
     if (!l.imei) return { error: `Scan the IMEI of ${it.name}.` };
     if (seen.has(l.imei)) return { error: `IMEI ${l.imei} is on the bill twice.` };
     seen.add(l.imei);
@@ -160,10 +222,14 @@ export async function trueLines(ownerId: string, lines: BillLine[], kind: BillKi
     if (!u || u.item_id !== it.id) return { error: `IMEI ${l.imei} is not in your stock of ${it.name}.` };
     if (kind === "sale" && u.status !== "in_stock") return { error: `IMEI ${l.imei} is already ${u.status === "sold" ? "sold" : u.status}.` };
     if (kind === "sale" && store !== null && (u.store || "") !== store) return { error: `IMEI ${l.imei} is in the stock of another branch. Move it here first (Mobile shop → Stock transfer).` };
-    out.push({ ...base, qty: 1, imei: u.imei1, unitId: u.id, cost: u.cost_paise || it.cost_paise });
+    out.push(noBatch({ ...base, qty: 1, imei: u.imei1, unitId: u.id, cost: u.cost_paise || it.cost_paise }));
   }
   return { lines: out };
 }
+/** A line of an item without batches carries no batch, whatever the app sent. */
+const noBatch = (l: BillLine): BillLine => { const { batchId, batchNo, expiry, ...rest } = l; void batchId; void batchNo; void expiry; return rest; };
+/** The line with its batch: number and expiry for the print, the batch's own cost for the profit (else the item's). */
+const withBatch = (l: BillLine, b: BatchRow, it: ItemRow): BillLine => ({ ...noBatch(l), batchId: b.id, ...(b.batch_no ? { batchNo: b.batch_no } : {}), ...(b.expiry_date ? { expiry: b.expiry_date } : {}), cost: b.cost || it.cost_paise });
 
 /** noStock: a repair bill — its parts already left the stock when they were put on the job. */
 export async function createBill(scope: Scope, setup: MsSetup, kind: BillKind, f: NewBill, noStock = false): Promise<BillRow | null> {
@@ -201,7 +267,8 @@ export async function createBill(scope: Scope, setup: MsSetup, kind: BillKind, f
   return null;
 }
 
-/** Stock out on a sale (dir −1), back in on a cancel (dir +1): counted items by qty, serial items by their unit. */
+/** Stock out on a sale (dir −1), back in on a cancel (dir +1): counted items by qty, serial items by their unit. A line of a batch
+ *  moves its batch's count too (the item's count is the whole stock, as before). */
 export async function moveStock(ownerId: string, bill: BillRow, dir: 1 | -1): Promise<void> {
   const now = new Date().toISOString();
   for (const l of bill.lines ?? []) {
@@ -209,7 +276,10 @@ export async function moveStock(ownerId: string, bill: BillRow, dir: 1 | -1): Pr
     if (l.unitId) {
       const patch = dir === -1 ? { status: "sold", bill_id: bill.id, sold_at: now } : { status: "in_stock", bill_id: null, sold_at: null };
       await restAsService(`ms_units?id=eq.${l.unitId}&owner_id=eq.${ownerId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(patch) });
-    } else await qtyAdd(ownerId, l.itemId, dir * l.qty, undefined, bill.store || "");
+    } else {
+      await qtyAdd(ownerId, l.itemId, dir * l.qty, undefined, bill.store || "");
+      if (l.batchId) await batchQtyAdd(ownerId, l.batchId, dir * l.qty).catch((e) => console.error("[mobile] batch qty", e));
+    }
   }
 }
 

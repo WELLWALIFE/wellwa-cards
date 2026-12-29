@@ -1,7 +1,8 @@
 "use client";
 // New bill / estimate — the counter screen. The item list sits on the phone, so the search is instant ("cover redmi 13" finds the
 // cover that fits it) and a barcode scanner (it types the code and presses Enter) adds the item by itself. A phone is added by
-// scanning its IMEI. With no internet the bill is kept on the phone and sent later (lib/mobile-offline.ts).
+// scanning its IMEI. With no internet the bill is kept on the phone and sent later (lib/mobile-offline.ts). An item that tracks
+// batches takes the batch that expires first by itself (FEFO); the counter can pick another one on the line.
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -14,7 +15,7 @@ import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf, type Payment } from "@/lib/jewellery";
-import { buyerState, holdBill, overLimit, readHeld, stateAfterGstin, type HeldBill, billTotals, cleanCode, comboOff, itemMatches, itemTitle, storeName, validUpi, type BillLine, type BillRow, type ItemRow, type MsSetup, type UnitRow } from "@/lib/mobile";
+import { buyerState, holdBill, overLimit, readHeld, stateAfterGstin, type HeldBill, billTotals, cleanCode, comboOff, expiryWord, fefoOrder, itemMatches, itemTitle, storeName, validUpi, type BatchRow, type BillLine, type BillRow, type ItemRow, type MsSetup, type UnitRow } from "@/lib/mobile";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
@@ -29,14 +30,14 @@ type Loaded = { items: Item[]; setup: MsSetup; access: MsAccess; store?: string 
 type Cust = { name: string; bills: number; due: { count: number; paise: number }; points: { balance: number; worth: number; min: number } | null };
 const STORE_KEY = "shubhora.ms-store";
 const keptStore = () => { try { return localStorage.getItem(STORE_KEY) ?? ""; } catch { return ""; } };
-type CL = { key: string; itemId: string; name: string; qty: number; price: string; disc: string; imei: string; serial: boolean; gstBp: number; stock: number | null };
+type CL = { key: string; itemId: string; name: string; qty: number; price: string; disc: string; imei: string; serial: boolean; gstBp: number; stock: number | null; batch?: boolean; batchId?: string };
 type PayMode = "cash" | "upi" | "card" | "emi" | "part";
 
 const HOLD_KEY = "ms_hold_v1";
 /** What a business buyer's bill needs besides the name: the GSTIN, the state the goods go to (GST), and the day udhaar is to be paid by. */
 const NO_MORE = { gstin: "", state: "", due: "" };
 let seq = 0;
-const lineOf = (c: CL): BillLine => ({ itemId: c.itemId, name: c.name.trim(), hsn: "", qty: Math.max(1, c.qty), price: paiseOf(c.price), discount: paiseOf(c.disc), gstBp: c.gstBp, imei: cleanCode(c.imei, 20), unitId: "", warrantyMonths: 0, cost: 0 });
+const lineOf = (c: CL): BillLine => ({ itemId: c.itemId, name: c.name.trim(), hsn: "", qty: Math.max(1, c.qty), price: paiseOf(c.price), discount: paiseOf(c.disc), gstBp: c.gstBp, imei: cleanCode(c.imei, 20), unitId: "", warrantyMonths: 0, cost: 0, ...(c.batchId ? { batchId: c.batchId } : {}) });
 
 function NewBill() {
   const router = useRouter();
@@ -78,6 +79,17 @@ function NewBill() {
   const [usePts, setUsePts] = useState("");
   const clientId = useRef(newClientId());
   const box = useRef<HTMLInputElement>(null);
+  // The batches of the tracked items in the cart, loaded once per item (null = loading). "" on a line = auto, FEFO.
+  const [batches, setBatches] = useState<Record<string, { today: string; list: BatchRow[] } | null>>({});
+  useEffect(() => {
+    for (const c of cart) {
+      if (!c.batch || !c.itemId || c.itemId in batches) continue;
+      setBatches((b) => ({ ...b, [c.itemId]: null }));
+      api<{ ready: boolean; today: string; batches: BatchRow[] }>(`/api/mobile/items${asQ ? `${asQ}&` : "?"}batches=${c.itemId}`, { fresh: true })
+        .then((r) => setBatches((b) => ({ ...b, [c.itemId]: { today: r.ok ? r.data.today : "", list: r.ok && r.data.ready ? r.data.batches : [] } })))
+        .catch(() => setBatches((b) => ({ ...b, [c.itemId]: { today: "", list: [] } })));
+    }
+  }, [cart, batches, asQ]);
 
   const load = useCallback(async () => {
     try {
@@ -126,7 +138,7 @@ function NewBill() {
         const at = c.findIndex((x) => x.itemId === i.id);
         if (at >= 0) return c.map((x, n) => (n === at ? { ...x, qty: x.qty + 1 } : x));
       } else if (imei && c.some((x) => x.imei === imei)) return c;
-      return [...c, { key: `l${++seq}`, itemId: i.id, name: itemTitle(i), qty: 1, price: String(i.price_paise / 100), disc: "", imei, serial: i.serial, gstBp: i.gst_bp, stock: i.serial ? null : i.stock }];
+      return [...c, { key: `l${++seq}`, itemId: i.id, name: itemTitle(i), qty: 1, price: String(i.price_paise / 100), disc: "", imei, serial: i.serial, gstBp: i.gst_bp, stock: i.serial ? null : i.stock, batch: !i.serial && i.kind !== "service" && i.track_batch === true }];
     });
     setQ(""); box.current?.focus();
   }
@@ -277,6 +289,21 @@ function NewBill() {
               <span className="ml-auto text-sm font-bold tabular-nums">{inr(Math.max(0, c.qty * paiseOf(c.price) - paiseOf(c.disc)))}</span>
             </div>
             {kind === "sale" && c.stock !== null && c.qty > c.stock && <p className="text-[12px] font-semibold text-amber-700">{T(`Stock shows only ${c.stock}. The bill will still save.`, `स्टॉक में सिर्फ़ ${c.stock} दिख रहे हैं। बिल फिर भी बन जाएगा।`)}</p>}
+            {kind === "sale" && c.batch && (() => {
+              const got = batches[c.itemId]; if (got === undefined || got === null) return <p className="text-[12px] text-muted">Batch…</p>;
+              if (!got.list.length) return null;
+              const order = fefoOrder(got.list, got.today), first = order[0], picked = got.list.find((b) => b.id === c.batchId);
+              const label = (b: BatchRow) => `${b.batch_no || T("(no number)", "(बिना नंबर)")}${b.expiry_date ? ` · ${expiryWord(b.expiry_date)}` : ""} · ${b.qty} ${T("pcs", "पीस")}`;
+              return <div className="space-y-0.5 text-[12px] text-muted">
+                <label className="flex flex-wrap items-center gap-1">Batch<FieldTip lang={lang} en="Auto = the batch that expires first goes out first. Pick a batch yourself if the customer wants another one." hi="Auto = जो batch पहले expire होगा वो पहले जाता है। ग्राहक दूसरा चाहे तो ख़ुद चुनें।" />
+                  <select className={`${small} min-w-0 flex-1`} value={c.batchId ?? ""} onChange={(e) => change(c.key, { batchId: e.target.value })}>
+                    <option value="">{T("Auto (first expiry first)", "Auto (पहले expiry वाला पहले)")}{first ? ` — ${first.batch_no || ""}${first.expiry_date ? ` ${expiryWord(first.expiry_date)}` : ""}` : ""}</option>
+                    {got.list.map((b) => <option key={b.id} value={b.id}>{label(b)}{(fefoOrder([b], got.today).length === 0 && b.qty > 0) ? ` — ${T("expired", "expired")}` : ""}</option>)}
+                  </select></label>
+                {picked && c.qty > picked.qty && <p className="font-semibold text-amber-700">{T(`This batch has only ${picked.qty}. The rest goes out without a batch.`, `इस batch में सिर्फ़ ${picked.qty} हैं। बाकी बिना batch के जाएँगे।`)}</p>}
+                {picked && picked.expiry_date && fefoOrder([picked], got.today).length === 0 && <p className="font-semibold text-danger">{T("This batch has expired.", "इस batch की expiry निकल चुकी है।")}</p>}
+              </div>;
+            })()}
           </div>
         ))}
         {custom.open ? (

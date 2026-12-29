@@ -9,7 +9,7 @@ import { cleanPhone } from "@/lib/jobs";
 import { billTotalOf, cleanPurchaseGst } from "@/lib/gst";
 import { cleanPurchaseLine, validImei, type PurchaseLine } from "@/lib/mobile";
 import { poMoved, purchasePaper } from "@/lib/papers-server";
-import { itemsByIds, msCtx, msDenied, msHas, qtyAdd } from "@/lib/mobile-server";
+import { batchIn, itemsByIds, msCtx, msDenied, msHas, qtyAdd } from "@/lib/mobile-server";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
 const txt = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -75,6 +75,8 @@ export async function POST(request: Request) {
     const it = items.find((i) => i.id === l.itemId);
     if (!it) return NextResponse.json({ error: "An item on this purchase was not found." }, { status: 400 });
     l.name = it.name;
+    // A batch rides only on a counted item that keeps batches; an order has none yet (the batch comes with the goods).
+    if (order || !it.track_batch || it.serial) delete l.batch;
     if (order) { l.imeis = []; continue; }   // an order is only names and numbers; IMEIs come with the goods
     if (it.serial) {
       if (!l.imeis.length) return NextResponse.json({ error: `Scan the IMEIs of ${it.name}.` }, { status: 400 });
@@ -111,7 +113,13 @@ export async function POST(request: Request) {
     if (l.imeis.length) {
       await restAsService("ms_units", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(l.imeis.map((x) => ({ owner_id: o, item_id: l.itemId, imei1: x, cost_paise: l.cost, purchase_id: pid, store }))) });
       if (l.cost) await restAsService(`ms_items?id=eq.${l.itemId}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ cost_paise: l.cost, updated_at: new Date().toISOString() }) });
-    } else await qtyAdd(o, l.itemId, l.qty, l.cost || undefined, store);
+    } else {
+      await qtyAdd(o, l.itemId, l.qty, l.cost || undefined, store);
+      // An item that keeps batches: these pieces are a batch of their own (with whatever was typed of number, dates and MRP), so the
+      // bill can take the batch that expires first and the expiring list can see it. The item's count above is the whole stock, as before.
+      const it = items.find((i) => i.id === l.itemId);
+      if (it?.track_batch) await batchIn(o, l.itemId, { batch_no: l.batch?.batch_no ?? "", mfg_date: l.batch?.mfg_date || null, expiry_date: l.batch?.expiry_date || null, qty: l.qty, cost: l.cost, mrp: l.batch?.mrp ?? 0 }, pid).catch((e) => console.error("[mobile] batch in", e));
+    }
   }
   // The purchase is safe already; its tax details are written after it.
   const saved = gst ? (await restAsService(`ms_purchases?id=eq.${pid}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ gst }) })).ok : true;
