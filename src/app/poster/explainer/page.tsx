@@ -96,7 +96,7 @@ export default function LongVideo() {
   const [busy, setBusy] = useState("");
   // Every message sits next to the control that caused it: makeErr right above "Make my video", voiceErr under the recording link,
   // photoErr under the photo strip. Job rows keep their own line (and their own credit packs).
-  const [makeErr, setMakeErr] = useState(""); const [voiceErr, setVoiceErr] = useState(""); const [photoErr, setPhotoErr] = useState("");
+  const [makeErr, setMakeErr] = useState(""); const [voiceErr, setVoiceErr] = useState(""); const [photoErr, setPhotoErr] = useState(""); const [logoErr, setLogoErr] = useState("");
   // textErr: why "Make my video" did nothing for want of words — shown right under the words box (where the owner is taken), not down at the button.
   const [textErr, setTextErr] = useState("");
   const textErrRef = useRef<HTMLParagraphElement | null>(null);
@@ -199,11 +199,11 @@ export default function LongVideo() {
 
   async function addLogo(file: File | null) {
     if (!file) return;
-    setBusy("logo"); setPhotoErr("");
+    setBusy("logo"); setLogoErr("");
     let u: string | null = null;
     try { u = await uploadImage(file, "logo"); } catch { u = null; }
     setBusy("");
-    if (u) { setLogoOwn(u); setShowLogo(true); } else setPhotoErr("Could not upload the logo. Please try again.");
+    if (u) { setLogoOwn(u); setShowLogo(true); } else setLogoErr("This file could not be uploaded. Use a JPG or PNG picture under 12 MB and try again.");
   }
 
   /** The AI writes the voice directions INTO the text, where they can be seen, moved or deleted. Words are never changed. */
@@ -513,6 +513,7 @@ export default function LongVideo() {
             </div>
           </div>
         </div>
+        {logoErr && <p className="rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger">{logoErr}</p>}
         {showLogo && !!logoPick && logoPick === logoBad && <p className="text-[11px] font-semibold text-danger">This logo file could not be opened. Tap &quot;Use a different logo&quot; and upload it again.</p>}
         <p className="text-[11px] text-muted">The video can be about anything — your own business or somebody else&apos;s. Put the logo that belongs to it.</p>
         <div>
