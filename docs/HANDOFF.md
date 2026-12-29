@@ -2143,7 +2143,7 @@ karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
 ## 29 Dec 2026 (night, 2): the Long video speaks with the ElevenLabs voices too
 The owner wants the launch promo made by the app itself with the paid ElevenLabs voices. `/api/media/explainer` now accepts the six `el-*` keys of `reel-voices.ts` beside the Gemini styles (bridge/media-worker.mjs `ttsLine` already routed them), and the Long video screen lists them first. Nothing else changed.
 
-## 29 Dec 2026 (night, 11): the video tools reviewed, doubles removed. BUILT, NOT YET DEPLOYED (9033bfe9 + this), not seen in a browser
+## 29 Dec 2026 (night, 11): the video tools reviewed, doubles removed. LIVE e5b87ec1 (seen at desktop width: the one Video list, the old address going there, Video from your words opening on the words, the box on Reel and Product video; not at phone width). Owner the same evening: fal has $25 again, so "fal balance EMPTY" below was true only until about 13:36 UTC
 Owner: "ये जितने भी ऑप्शन है वो जस्टिफाई है ना… उसमें भी कुछ खोखरापंती है? … कंफ्यूजन बिल्कुल नहीं चाहिए… देखिए सारे काम कर रहे हैं या नहीं".
 What the review found (29 Dec, @Next_Level's last ten jobs + the code + the media log):
 - **Seen working:** Reel (3 done; 1 failed 25 Dec, the memory fault repaired that day), Product video (2 done), Long video (3 done).
