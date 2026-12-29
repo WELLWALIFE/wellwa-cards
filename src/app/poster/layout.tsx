@@ -20,6 +20,7 @@ import { BrandProvider } from "@/components/brand-context";
 import { EmbedMode } from "@/components/poster/embed-mode";
 import { DesktopWidth } from "@/components/poster/desktop-width";
 import { OwnerOnly, StaffChrome } from "@/components/staff/staff-shell";
+import { PcTitlebar } from "@/components/pc/titlebar";
 
 export const metadata: Metadata = {
   title: "Shubhora",
@@ -44,6 +45,8 @@ export default function PosterLayout({ children }: { children: React.ReactNode }
           {/* data-chrome: hidden when this screen is shown inside another one (components/poster/embed-mode.tsx). */}
           <EmbedMode />
           <DesktopWidth />
+          {/* The installed app on a computer paints its own title bar (window-controls-overlay); drawn only there (components/pc/titlebar.tsx). */}
+          <PcTitlebar />
           <OwnerOnly><div data-chrome data-topmenu className="contents"><TopMenu /></div></OwnerOnly>
           {/* A staff login (24 Dec 2026) has its own bar and menu instead of the owner's. */}
           <div data-chrome className="contents"><StaffChrome /></div>

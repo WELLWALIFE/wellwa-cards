@@ -2,7 +2,7 @@
 // Items and stock: everything the shop sells, with price, the phones an accessory fits, and how many are left. A counted item
 // (covers, glasses, parts) has a number; a phone is kept one IMEI at a time.
 import { shopLabel, useGeneral } from "@/components/mobile/general";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, LoaderCircle, Pencil, Plus, Search, X } from "lucide-react";
@@ -79,6 +79,21 @@ export default function ItemsPage() {
     const r = await post({ id: f.id || undefined, kind: f.kind, category: g ? "other" : f.category, name: f.name, brand: f.brand, model: f.model, variant: f.variant, price_paise: paiseOf(f.price), mrp_paise: paiseOf(f.mrp), cost_paise: paiseOf(f.cost), barcode: f.barcode, low_qty: Number(f.low) || 0, fits: f.fits, warranty_months: Number(f.warranty) || 0, gst_bp: Math.round((Number(f.gst) || 0) * 100), hsn: f.hsn, serial: f.kind === "phone", qty: Number(f.qty) || 0, active: f.active });
     if (r) { setF(null); void load(); }
   }
+  /** A CSV of items: from the button above, or a file opened with the installed app on a computer (manifest file_handlers → launchQueue). */
+  async function importCsv(file: File) {
+    const got = itemsFromCsv(await file.text()); if (got.error) { setNote(got.error); return; }
+    const r = await post({ action: "import_csv", rows: got.items }) as { added?: number; found?: number } | null;
+    if (r) { setNote(r.added ? T(`${r.added} of ${r.found} items brought in. Check their stock and GST.`, `${r.found} में से ${r.added} item आ गए। इनका stock और GST जाँच लें।`) : T("Every item of this file is already here.", "इस file का हर item पहले से यहाँ है।")); if (r.added) void load(); }
+  }
+  const importRef = useRef(importCsv);
+  useEffect(() => { importRef.current = importCsv; });
+  useEffect(() => {
+    // "Shubhora on the PC": a .csv dropped on the app's icon, or opened with Shubhora, lands here (window.launchQueue, Chrome / Edge only).
+    type LaunchQueue = { setConsumer: (f: (p: { files?: { getFile: () => Promise<File> }[] }) => void) => void };
+    const lq = (window as Window & { launchQueue?: LaunchQueue }).launchQueue;
+    if (!lq || !d) return;
+    lq.setConsumer((params) => { void (async () => { for (const h of params.files ?? []) { try { const f = await h.getFile(); if (/\.csv$/i.test(f.name) || /csv|text\/plain/.test(f.type)) await importRef.current(f); } catch { /* a file that would not open */ } } })(); });
+  }, [d]);
 
   if (err) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
@@ -141,7 +156,7 @@ export default function ItemsPage() {
       <Link href={`/poster/mobile${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       {can("stock") && <label className="block w-full cursor-pointer rounded-xl border border-border bg-surface px-3 py-2 text-[13px] font-semibold">📄 {T("Bring in items from a CSV file", "CSV file से items लाएँ")}
         <span className="mt-0.5 block text-[12px] font-normal text-muted">{T("First row = column names: Name, Price, MRP, Cost, Stock, Barcode, Brand, GST, HSN. Save your Excel sheet as CSV. Items already here are skipped.", "पहली row = column के नाम: Name, Price, MRP, Cost, Stock, Barcode, Brand, GST, HSN। अपनी Excel sheet को CSV में save करें। जो item पहले से हैं वो छोड़ दिए जाते हैं।")}</span>
-        <input type="file" accept=".csv,text/csv,text/plain" className="hidden" disabled={busy} onChange={async (e) => { const file = e.target.files?.[0]; e.target.value = ""; if (!file) return; const got = itemsFromCsv(await file.text()); if (got.error) { setNote(got.error); return; } const r = await post({ action: "import_csv", rows: got.items }) as { added?: number; found?: number } | null; if (r) { setNote(r.added ? T(`${r.added} of ${r.found} items brought in. Check their stock and GST.`, `${r.found} में से ${r.added} item आ गए। इनका stock और GST जाँच लें।`) : T("Every item of this file is already here.", "इस file का हर item पहले से यहाँ है।")); if (r.added) void load(); } }} />
+        <input type="file" accept=".csv,text/csv,text/plain" className="hidden" disabled={busy} onChange={async (e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) await importCsv(file); }} />
       </label>}
       {can("stock") && <button type="button" disabled={busy} onClick={async () => { const r = await post({ action: "import_products" }) as { added?: number; found?: number } | null; if (r) { setNote(r.added ? T(`${r.added} products of your website are items now. Set their stock and GST.`, `आपकी website के ${r.added} products अब items हैं। इनका stock और GST भर दें।`) : r.found ? T("Every product of your website is already here.", "आपकी website का हर product पहले से यहाँ है।") : T("No products on your website yet.", "आपकी website पर अभी कोई product नहीं है।")); if (r.added) void load(); } }} className="w-full rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-left text-[13px] font-semibold text-brand-ink disabled:opacity-50">🛍️ {T("Bring in my website's products — no typing twice", "मेरी website के products यहाँ लाएँ — दोबारा लिखना नहीं")}</button>}
       <div className="flex items-center justify-between gap-2"><h1 className="text-lg font-bold">{T("Items & stock", "Items और स्टॉक")}</h1>

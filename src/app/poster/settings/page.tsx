@@ -8,7 +8,7 @@ import { initials } from "@/lib/initials";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, Camera, ChevronRight, CreditCard, FileText, KeyRound, Landmark, Languages, LogOut, Mail, MapPin, MessageCircle, Pencil, Phone, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Camera, ChevronRight, CreditCard, FileText, KeyRound, Landmark, Languages, LogOut, Mail, MapPin, MessageCircle, Monitor, Pencil, Phone, type LucideIcon } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { api, authHeaders, isLoggedIn, type Profile } from "@/lib/poster-client";
 import type { FactsResponse } from "@/lib/card-facts";
@@ -210,6 +210,7 @@ export default function MePage() {
           <LineBox title={T("My account", "मेरा account")}>
             <Row href="/poster/plan" icon={CreditCard} label={!plan ? T("My plan", "मेरा plan") : planName || "Free plan"} sub={planLine} note={cardLine} />
             <Row href="/poster/account/password" icon={KeyRound} label={T("Change password", "Password बदलें")} sub={loginLine} />
+            <Row href="/pc" icon={Monitor} label={T("Shubhora on the computer", "Computer पर Shubhora")} sub={T("Windows / Mac install, keyboard, printer, offline bills", "Windows / Mac install, keyboard, printer, बिना internet बिल")} />
             <div className="flex min-h-14 items-center gap-3 px-4 py-2"><Languages className="h-5 w-5 shrink-0 text-brand" /><span className="flex-1 text-sm font-semibold">{t.uiLang}</span><LangToggle /></div>
             <button type="button" onClick={logout} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left text-sm font-semibold text-danger"><LogOut className="h-5 w-5 shrink-0" />{t.logout}</button>
           </LineBox>

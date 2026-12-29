@@ -44,9 +44,14 @@ self.addEventListener("notificationclick", (event) => {
 /* ---- Mobile Shop without internet (owner, 23 Nov 2026) ----
  * Only the Mobile Shop screens (/poster/mobile…) and the app's own static files are kept on the phone, so the bill screen opens
  * with no network. Pages: network first, the kept copy only when the network fails. Static files carry a hash in their name, so a
- * kept copy is always the right one. No API answer and no other page is ever kept here. */
+ * kept copy is always the right one. No API answer and no other page is ever kept here.
+ * 29 Dec 2026, "Shubhora on the PC": the CRM (/poster/crm) is kept the same way, so a computer with the internet gone still opens the
+ * bill, the items, the bill list and the customers (src/lib/pc.ts PC_OFFLINE_PAGES names the pages the app warms; the same list here).
+ * When a page of a family was never kept, the family's first page stands in: a bill → /poster/mobile/bill, the CRM → /poster/crm. */
 const MS_SHELL = "ms-shell-v1";
-const msPage = (p) => p === "/poster/mobile" || p.startsWith("/poster/mobile/");
+const msPage = (p) => p === "/poster/mobile" || p.startsWith("/poster/mobile/") || p === "/poster/crm" || p.startsWith("/poster/crm/");
+/** The page that stands in for one of its family that was never kept (null: nothing stands in for a bill's own page). */
+const msStandIn = (p) => (/^\/poster\/mobile\/bill\/[^/]+$/.test(p) ? null : p.startsWith("/poster/crm") ? "/poster/crm" : p.startsWith("/poster/mobile/items") ? "/poster/mobile/items" : "/poster/mobile/bill");
 
 async function msTrim(cache) {
   const keys = await cache.keys();
@@ -89,7 +94,8 @@ self.addEventListener("fetch", (event) => {
         if (r.ok && !r.redirected) event.waitUntil(msKeep(url.pathname, r.clone()).catch(() => undefined));
         return r;
       } catch (e) {
-        const kept = (await cache.match(url.pathname)) || (/^\/poster\/mobile\/bill\/[^/]+$/.test(url.pathname) ? null : await cache.match("/poster/mobile/bill"));
+        const stand = msStandIn(url.pathname);
+        const kept = (await cache.match(url.pathname)) || (stand ? await cache.match(stand) : null) || (stand && stand.startsWith("/poster/mobile/") ? await cache.match("/poster/mobile/bill") : null);
         if (kept) return kept;
         throw e;
       }

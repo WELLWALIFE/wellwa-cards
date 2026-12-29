@@ -6,6 +6,7 @@ import { useT } from "@/lib/poster-i18n";
 import { inr } from "@/lib/jewellery";
 import { errWords } from "@/lib/err-words";
 import { askAgain, canSend, dropQueued, isOf, queued, syncQueue, type Queued } from "@/lib/mobile-offline";
+import { PC_OFFLINE_PAGES } from "@/lib/pc";
 
 export function OfflineBar({ as, onSynced, tick = 0 }: { as: string | null; onSynced?: () => void; tick?: number }) {
   const { lang } = useT(); const hi = lang !== "en";
@@ -37,7 +38,8 @@ export function OfflineBar({ as, onSynced, tick = 0 }: { as: string | null; onSy
         if (!(await navigator.serviceWorker.getRegistration("/"))) await navigator.serviceWorker.register("/sw.js");
         const reg = await navigator.serviceWorker.ready;
         if (!live || !reg.active) return;
-        reg.active.postMessage({ type: "ms-warm", paths: ["/poster/mobile", "/poster/mobile/bill"] });
+        // The bill, the items, the bill list and the CRM (PC_OFFLINE_PAGES): a computer keeps billing when the internet drops.
+        reg.active.postMessage({ type: "ms-warm", paths: [...PC_OFFLINE_PAGES] });
         localStorage.setItem("ms.warm", String(Date.now()));
       } catch { /* a browser without service workers: bills still queue while the page stays open */ }
     })();
