@@ -5,7 +5,7 @@
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
 
-## First-open card on every tool, and the AI Manager's knowledge and voice (30 Dec 2026, built; deploy asked by the owner the same night)
+## First-open card on every tool, and the AI Manager's knowledge and voice. LIVE 30 Dec 2026 (72f77119)
 
 Owner: "jo hai usko user easily use kar paye, how to use" and "AI Manager ko saari knowledge honi chahiye … ek senior manager ki tarah
 jawab de … language aisi lagti hai jaise angrezi se Hindi mein convert kiya ho".
@@ -25,7 +25,7 @@ jawab de … language aisi lagti hai jaise angrezi se Hindi mein convert kiya ho
    messages, the staff translation, the report's tip. Other languages get the same rule in their own name. Twelve stiff passive lines of
    the fixed replies in `gm-tell-server.ts` were said again ("पढ़ी नहीं जा सकी" → "खुल नहीं पाई").
 
-Not seen: the AI's real answers before the deploy (this PC has no AI key); to be asked live after it.
+Seen live as @Next_Level: the card on New bill; "WhatsApp AI aur aap mein kya fark, Growth plan mein kya milta hai" and "is mahine bikri kaisi rahi" answered in spoken Hindi, the price right. Not seen: phone width, other languages. Open: amounts without commas (₹241900).
 
 ## MASTER PLAN (30 Nov 2026): **docs/website-engine-roadmap.md** — kit + AI designer, phases 0–7
 Phase 0 BUILT: the engine test bench (a developer tool). `npm run bench:cards` (in WSL with nvm) builds 25 TEST shops into
