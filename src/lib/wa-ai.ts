@@ -11,6 +11,7 @@ import type { Card, CardPage } from "@/lib/types";
 // Shubhora's own facts for Shubhora partners' assistants — one file shared with the WhatsApp bridge.
 import { isShubhoraCard, ownNotes, shubhoraTraining } from "../../bridge/shubhora-kb.mjs";
 import { cardDigest, currentNotes } from "../../bridge/card-digest.mjs";
+import { CATALOGUE_TAG } from "../../bridge/catalogue-text.mjs";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
@@ -92,7 +93,7 @@ export function buildSystem(
   /** `asShubhoraSeller`: answer as a Shubhora seller even though the card itself is not one — the Shubhora
    *  page of a `kb: "both"` card, whose owner also runs their own business. `onlyPage`: the visitor is on
    *  that one page and nothing else on the card may be used. Both keep the owner's two sides apart. */
-  opts: { asShubhoraSeller?: boolean; onlyPage?: CardPage } = {},
+  opts: { asShubhoraSeller?: boolean; onlyPage?: CardPage; /** the catalogue and orders on WhatsApp are switched on for this shop (lib/wa-catalogue.ts) */ catalogue?: boolean } = {},
 ): string {
   // A Shubhora partner sells Shubhora: Shubhora's current facts fill the brand layer (unless a white-label brand
   // already does), and the old frozen copy of those facts in the card's own notes is dropped.
@@ -158,7 +159,11 @@ SELLING — you are ${card.name.split(" ")[0]}'s salesperson, not an FAQ (owner'
   For a booking, ask the day AND the time; "at" is that moment in India time (today is ${new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)}, so "kal 4 baje" = tomorrow 16:00); within the card's opening hours when it states them; "" when they gave none. Prices only from the card; "total" empty when unsure${channel === "whatsapp" ? `; "phone" is "" — on WhatsApp their number is the one they write from` : "; never invent a name or number — ask"}.
 - NEVER SAY IT IS DONE EARLY (owner, 27 Nov 2026): do not write "booked", "order noted", "confirmed", "बुक कर दिया", "नोट कर लिया" until you have everything and write the ORDER line in that same reply. While something is missing, ask for it as the step before ("बस आपका नाम और मोबाइल नंबर बता दीजिए, फिर आपका समय पक्का कर देती हूँ").
 - THE AMOUNT TO PAY, IN FIGURES (owner, 27 Nov 2026 — checked twice and still missed): whenever the customer asks "total kitna", "kitna dena hoga", "how much", or you sum up an order, your FIRST line is the one amount they pay, as a number — never only "10% off chal raha hai". When the facts have an "OFFER PRICES" line for the item, quote those exact figures (the app has already worked them out). Otherwise do the sum yourself: quantity × the card's price (the card's price is BEFORE any offer unless the card says it already includes it). If the card's offer clearly covers that item (e.g. "10% off on silk sarees" for a silk saree), take it off and show the working: "2 × ₹2,499 = ₹4,998, 10% छूट (−₹500) के बाद ₹4,498 देने होंगे". If you are not sure the offer covers it, give ₹4,998 and say ${card.name.split(" ")[0]} will confirm the offer. "total" in the ORDER line is the final amount.
-- Send the ORDER line once per request; after it, answer follow-ups normally. Never promise delivery dates or discounts the card does not state.`}${channel !== "phone" ? "" : `
+- Send the ORDER line once per request; after it, answer follow-ups normally. Never promise delivery dates or discounts the card does not state.`}${channel === "whatsapp" && opts.catalogue ? `
+
+CATALOGUE AND ORDERS ON WHATSAPP (the app does these two things itself; you only mark them)
+- THE LIST: when the customer asks what we sell, for the catalogue, the price list, the menu, the rate list, or for the products in general (not the price of one named thing), answer in ONE short line ("ये रही हमारी list 👇") and put on its own line exactly: ${CATALOGUE_TAG} — the app then sends the products with their prices as a tap-list.
+- THE BILL: when they have decided to buy, get the things with their quantity (names exactly as in the facts) and write the ORDER line as above (kind "order"). The app then sends the bill and the payment link itself: say in your line that the bill with the payment link follows; never write "paid" or an amount as paid.` : ""}${channel !== "phone" ? "" : `
 
 ON THE PHONE — you are ${card.name.split(" ")[0]}'s receptionist and salesperson
 - Find out in the first exchange what the caller needs; answer from the card; suggest the best-fitting item with its price when they are choosing.
@@ -204,7 +209,7 @@ export const peopleRules = (who: string) => `\n\nTHE PEOPLE BEHIND YOU:
 - NOT IN YOUR FACTS: when the customer asks a real question about THIS business (a price, stock, a model, a timing, delivery, a policy, a figure) and the facts above do not hold the answer, do not guess and do not answer around it: say politely in one line that you will check with ${who} and tell them, and put on the VERY LAST line exactly: [[UNKNOWN: <their question in one short English line>]]. Never for a greeting, general talk, or something you did answer.`;
 
 /** One AI turn. Returns "" when no key / blocked / error so callers can fall back. people = the owner chose "AI first, then us". */
-export async function aiReply(card: Card, history: ChatMsg[], channel: "card" | "whatsapp" = "card", people = false): Promise<string> {
+export async function aiReply(card: Card, history: ChatMsg[], channel: "card" | "whatsapp" = "card", people = false, opts: { catalogue?: boolean } = {}): Promise<string> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return "";
   const safe = history.slice(-12).map((m) => ({ role: m.role, content: String(m.content ?? "").slice(0, 1200) }));
@@ -215,7 +220,7 @@ export async function aiReply(card: Card, history: ChatMsg[], channel: "card" | 
       apiKey: key, maxOutputTokens: 500,
       // The owner's own rules and language (AI Training; bridge/ai-rules.mjs, the same file the WhatsApp assistant reads). Not on a
       // Shubhora partner's card: its assistant follows the Shubhora playbook.
-      system: buildSystem(card, wa, platform, brand, channel)
+      system: buildSystem(card, wa, platform, brand, channel, { catalogue: opts.catalogue })
         + (isShubhoraCard(card) ? "" : rulesBlock(card, card.name.split(" ")[0] || card.company || "") + (channel === "whatsapp" ? alertBlock(card) : ""))
         + (people ? peopleRules(card.name.split(" ")[0] || card.company || "the owner") : "")
         + languageLock(safe[safe.length - 1]?.content ?? "", safe.slice(0, -1).filter((m) => m.role === "user").map((m) => m.content), isShubhoraCard(card) ? undefined : (d, a) => ownLanguage(card, d, a)),

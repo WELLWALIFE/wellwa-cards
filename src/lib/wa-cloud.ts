@@ -20,6 +20,7 @@ import { asksForPerson, handOver, splitMarks } from "../../bridge/answer-mode.mj
 import { accountNews, isBsuid, OFF_MARK, PHONE_FIELDS, PHONE_FIELDS_BASIC, PLATFORM_SECRET, receiver, sharedNumber, WA_GRAPH_VERSION, whoGot, whoWrote, type AccountNews, type PhoneInfo, type WaContact } from "@/lib/wa-api-calc";
 import type { Card } from "@/lib/types";
 import { asksStock, bookDays, bookedText, bookTurn, cardAnswer, dayMenu, deskBill, deskDue, deskIntent, deskNothing, deskStatus, formQuestions, formTurn, matchItems, orderDoneText, orderList, orderMenu, orderOwnerLine, orderTurn, shopItems, stockAnswer } from "../../bridge/shop-desk.mjs";
+import { splitCatalogue } from "../../bridge/catalogue-text.mjs";
 
 export const GRAPH = `https://graph.facebook.com/${WA_GRAPH_VERSION}`;
 
@@ -72,7 +73,9 @@ export type SendPayload =
   /** A menu the customer taps: up to 3 reply buttons (20 letters each), or a list of up to 10 rows (24 letters each). */
   | { interactive: { body: string; buttons?: string[]; rows?: string[]; button?: string } }
   /** Asks a person whose number WhatsApp hides to share it with one tap. */
-  | { askNumber: string };
+  | { askNumber: string }
+  /** A whole interactive object in Meta's own shape (a list with sections, a catalog message, order_details): lib/wa-catalogue.ts builds them. */
+  | { interactiveRaw: Record<string, unknown> };
 
 /** Send one message; returns the WhatsApp message id. Throws GraphError (131047 = outside 24h window → use a template). */
 export async function sendCloud(acc: Pick<CloudAccount, "access_token" | "phone_number_id">, to: string, p: SendPayload): Promise<string> {
@@ -82,6 +85,7 @@ export async function sendCloud(acc: Pick<CloudAccount, "access_token" | "phone_
   else if ("videoUrl" in p) Object.assign(body, { type: "video", video: { link: p.videoUrl, caption: p.caption?.slice(0, 1024) || undefined } });
   else if ("documentUrl" in p) Object.assign(body, { type: "document", document: { link: p.documentUrl, filename: p.fileName?.slice(0, 80) || "document.pdf", caption: p.caption?.slice(0, 1024) || undefined } });
   else if ("askNumber" in p) Object.assign(body, { type: "interactive", interactive: { type: "request_contact_info", body: { text: p.askNumber.slice(0, 1024) }, action: { name: "request_contact_info" } } });
+  else if ("interactiveRaw" in p) Object.assign(body, { type: "interactive", interactive: p.interactiveRaw });
   else if ("interactive" in p) {
     const text = p.interactive.body.slice(0, 1024);
     Object.assign(body, { type: "interactive", interactive: p.interactive.buttons?.length
@@ -330,7 +334,8 @@ async function deskCloud(c: DeskCtx, text: string, flow: Flow | null): Promise<D
 }
 
 /* ---------------- inbound webhook handling ---------------- */
-type WaMsg = { id: string; from?: string; from_user_id?: string; timestamp?: string; type: string; text?: { body: string }; image?: { caption?: string }; video?: { caption?: string }; document?: { caption?: string; filename?: string }; interactive?: { button_reply?: { title: string }; list_reply?: { title: string } }; button?: { text: string }; location?: { name?: string; address?: string }; contacts?: unknown[]; audio?: unknown; sticker?: unknown; reaction?: unknown };
+type WaMsg = { id: string; from?: string; from_user_id?: string; timestamp?: string; type: string; text?: { body: string }; image?: { caption?: string }; video?: { caption?: string }; document?: { caption?: string; filename?: string }; interactive?: { button_reply?: { id?: string; title: string }; list_reply?: { id?: string; title: string } }; button?: { text: string };
+  /** What the customer picked in the shop's Meta catalog (lib/wa-catalogue.ts). */ order?: { catalog_id?: string; product_items?: { product_retailer_id?: string; quantity?: number; item_price?: number }[] }; location?: { name?: string; address?: string }; contacts?: unknown[]; audio?: unknown; sticker?: unknown; reaction?: unknown };
 type WaValue = { metadata?: { phone_number_id?: string }; contacts?: WaContact[]; messages?: WaMsg[]; message_echoes?: (WaMsg & { to?: string; to_user_id?: string })[]; statuses?: { id: string; status: string; recipient_id?: string; errors?: { code: number; title?: string }[] }[] };
 const seen = new Map<string, number>(); // message id → ts (webhook retries)
 const silent = (why: string, phone: string) => console.warn(`[wa-cloud] ${why}: no automatic answer to`, phone.slice(0, 6) + "…");
@@ -347,6 +352,7 @@ function textOf(m: WaMsg): { kind: string; text: string } {
     case "sticker": return { kind: "sticker", text: "" };
     case "location": return { kind: "location", text: [m.location?.name, m.location?.address].filter(Boolean).join(", ") };
     case "contacts": return { kind: "contact", text: "" };
+    case "order": return { kind: "order", text: (m.order?.product_items ?? []).map((p) => `${p.quantity ?? 1} × ${p.product_retailer_id ?? ""}`).join(", ") };
     default: return { kind: "", text: "" };
   }
 }
@@ -425,6 +431,11 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     if (botRecent >= 6 && lastIn.length === 5 && lastIn.every((r) => (r.text ?? "").trim().length > 80)) { console.warn("[wa-cloud] loop guard: no reply to", phone.slice(0, 6) + "…"); continue; }
     const firstContact = rows.filter((r) => r.direction === "in").length <= 1;
     const ctx: DeskCtx = { ownerId: acc.owner_id, card, site, from: phone, phone, name, leadId };
+    // The catalogue on WhatsApp (lib/wa-catalogue.ts; off for the shop → nothing): a tap on the list, "Pay now", a Meta-catalog order, "what
+    // do you have?". Loaded lazily: that module imports this one.
+    const catCtx = { acc, cardId: card.id, phone, name, leadId, text, msg: { interactive: m.interactive, order: m.order } };
+    if (await import("@/lib/wa-catalogue").then((w) => w.catalogueTurn(catCtx)).catch((e) => { console.error("[wa-cloud] catalogue", e); return false; })) continue;
+    if (kind === "order") continue;   // a Meta-catalog order with the catalogue off: it is in the CRM, the owner answers
     // The shop's own counter first (a talk in progress, "mera phone ban gaya?", "X hai kya?"), then the menu.
     const desk = text ? await deskCloud(ctx, text, await flowFor(acc.owner_id)).catch((e) => { console.error("[wa-cloud] desk", e); return null; }) : null;
     if (desk) {
@@ -456,7 +467,9 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     if (ask !== text && history.length && history[history.length - 1].role === "user") history.pop();   // the menu number → the option's own words
     if (!history.length || history[history.length - 1].content !== ask) history.push({ role: "user", content: ask });
     const mode = await apiMode(acc.owner_id, acc.ai_enabled), people = mode === "ai_then_me";
-    const ai = await aiReply(card, history, "whatsapp", people);
+    const wc = await import("@/lib/wa-catalogue").catch(() => null);
+    const catalogueOn = !!wc && (await wc.catalogueSettings(acc.owner_id).catch(() => null))?.on === true;
+    const ai = await aiReply(card, history, "whatsapp", people, { catalogue: catalogueOn });
     // "AI first, then us": the customer asks for a person, or the AI does not know → the answer goes, then the chat is the people's.
     const marks = people ? splitMarks(ai) : null;
     const why = marks ? handOver({ mode, human: marks.human, unknown: marks.unknown, asked: asksForPerson(text) }) : null;
@@ -464,16 +477,21 @@ export async function handleCloudValue(acc: CloudAccount, v: WaValue): Promise<v
     const say = why === "human" ? `Wants to talk to a person. The AI is quiet in this chat now: please answer.${alert ? ` (${alert})` : ""}`
       : why === "unknown" ? `The AI did not know: "${String(marks?.unknown ?? "").slice(0, 70)}". It is quiet in this chat now: please answer, or teach it on the AI page.` : alert;
     const { text: out1, order } = splitOrder(out0);
+    // The AI's catalogue mark (lib/wa-catalogue.ts): taken out of the words; the list itself goes after them.
+    const { text: out1b, catalogue } = wc ? splitCatalogue(out1) : { text: out1, catalogue: false };
     // Demo talk → the demo video link goes along (once per chat: an earlier bot message already carrying it counts).
     const demoShared = !!demoLink(card.botFiles) && rows.some((r) => r.direction === "out" && r.text?.includes(demoLink(card.botFiles)!.url));
-    const out = ensureDemoLink(out1, ask, card.botFiles, demoShared);
-    if (out || order) {
+    const out = ensureDemoLink(out1b, ask, card.botFiles, demoShared);
+    if (out || order || catalogue) {
       if (out) await reply(acc, card, phone, out);
+      // The two tools of the catalogue: the list, and the bill with the payment page for an order of listed things (off → nothing).
+      const { billed } = wc && catalogueOn ? await wc.afterAi(catCtx, { catalogue, order }).catch((e) => { console.error("[wa-cloud] catalogue after AI", e); return { billed: false }; }) : { billed: false };
       if (firstContact && isBsuid(phone)) await sendCloud(acc, phone, { askNumber: "ज़रूरत पड़ने पर हम आपको call कर सकें, इसके लिए नीचे के बटन से अपना नंबर भेज दें 🙏" }).catch(() => null);
       if (alert && leadId) await note(acc.owner_id, leadId, `🔔 AI alert: ${alert}`, true);
       // With a sound on the owner's phone (owner, 27 Nov 2026) — a CRM note alone tells nobody (lib/owner-alert.ts).
       // An order or a booking is the owner's to hear; a complaint or "I want a person" is customer care's when the owner turned that on (care-alert.ts).
-      if (say || order) await (order ? ownerAlert : customerAlert)(acc.owner_id, { name: order?.name || name, phone, ...(why === "human" && !order ? { hint: "human" as const } : {}), alert: order ? `${order.kind === "booking" ? "Booking" : order.kind === "callback" ? "Call back" : "Order"}: ${orderSummary(order)}` : say, inbound: text });
+      // An order that got its payment link was already told by the catalogue (with the order code): not twice.
+      if ((say || order) && !billed) await (order ? ownerAlert : customerAlert)(acc.owner_id, { name: order?.name || name, phone, ...(why === "human" && !order ? { hint: "human" as const } : {}), alert: order ? `${order.kind === "booking" ? "Booking" : order.kind === "callback" ? "Call back" : "Order"}: ${orderSummary(order)}` : say, inbound: text });
       // The salesman closed on WhatsApp: the lead carries the order (name, what, value) and goes hot.
       if (order && leadId) {
         const kind = order.kind === "booking" ? "Booking" : order.kind === "callback" ? "Call back" : "Order";

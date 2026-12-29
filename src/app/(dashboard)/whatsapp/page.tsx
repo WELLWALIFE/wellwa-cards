@@ -10,6 +10,7 @@ import { useT } from "@/lib/poster-i18n";
 import { usePlanStatus } from "@/lib/plan-status-client";
 import { day, GROWTH_PATH, GROWTH_PRICE } from "@/lib/plan-status";
 import { WaCloudPanel } from "@/components/wa-cloud-panel";
+import { WaCatalogueSwitch } from "@/components/wa-catalogue-switch";
 import { api } from "@/lib/poster-client";
 
 import { authHeaders } from "@/lib/auth-headers";
@@ -95,6 +96,7 @@ function WhatsappPageInner({ free = false }: { free?: boolean }) {
       </div>
 
       {mode === "mobile" ? <MobileMode free={free} /> : <ApiMode />}
+      <WaCatalogueSwitch />
       <FeatureTable />
     </div>
   );

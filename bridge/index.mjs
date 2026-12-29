@@ -43,6 +43,7 @@ import {
 } from "./shop-desk.mjs";
 import { isRefusal, isStop, followLimit, endReason, leadClosed, onInbound } from "./followup-rules.mjs";
 import { isMode, modeOf, waitMinutes, splitMarks, asksForPerson, handOver, noteWaiting, dueWaiting, stopAllIn, WAITING_DROP_MS } from "./answer-mode.mjs";
+import { CATALOGUE_TAG, catalogueItems, catalogueOn, catalogueText, splitCatalogue } from "./catalogue-text.mjs";
 import QRCode from "qrcode";
 import pino from "pino";
 
@@ -1500,6 +1501,10 @@ async function aiReply(jid, text, opts = {}) {
   const memoryRule = opts.history && opts.history.length
     ? `\n- MEMORY: the earlier messages in this chat may be from days ago (marked "[… later]"). Continue from them — no fresh greeting, don't repeat what you already sent.`
     : "";
+  // "Catalogue and orders on WhatsApp" (the shop's switch; bridge/catalogue-text.mjs): the AI marks, deliver() sends the list as text.
+  const catalogueRule = (await catalogueSwitch())
+    ? `\n- THE LIST: when the customer asks what we sell, for the catalogue, the price list, the menu or the products in general (not one thing's price), answer in ONE short line and put on its own line exactly: ${CATALOGUE_TAG} — the app sends the products with prices and the website link itself.`
+    : "";
 
   try {
     const { text: out, blocked } = await geminiComplete({
@@ -1532,7 +1537,7 @@ Rules:
 - ESCALATION (IMPORTANT): if the customer asks for a call / callback, says it is urgent, asks to talk to ${card?.name?.split(" ")[0] || "the seller"} personally, gives a name + area + time for a demo/home visit, shares an address, or wants to buy/order now — then say ${card?.name?.split(" ")[0] || config.businessName} has been informed and will contact them soon, AND put on the VERY LAST line exactly: [[ALERT: <one short English line — what they want, plus any name/area/time/phone they gave>]]. Never say a request was passed on or forwarded unless you include this tag. Do not add the tag for ordinary questions.${modeOf(config) === "ai_then_me" ? `\n- A PERSON: when the customer asks to talk to a person — a human, ${card?.name?.split(" ")[0] || "the seller"}, the staff, customer care, "not a bot" — say in one warm line that ${card?.name?.split(" ")[0] || config.businessName} will answer them here soon, ask nothing more, and put on its own line exactly: [[HUMAN]] (together with the [[ALERT: …]] line).` : ""}
 - WEBSITE LINK: share ${sellerLink()} ONLY in the first reply, when the customer asks for the website / link / more details online, or when closing — at most once in a chat. Never add it to an ordinary answer.
 - ANSWER FIRST: answer exactly what was asked, with the facts (figures, prices, timings) in the first lines. Do not reply with only a counter-question like "kya aap … jaanna chahte hain?" when you can answer now.
-- CLOSING: if the customer is saying goodbye ("bye", "thanks", "theek hai", "ok ji"), don't push another question. Close warmly in 1-2 lines and share our website for full details: ${sellerLink()} — always call it our "website", never "card". Skip the link if it was just shared. This is the one reply without an ending question.${memoryRule}${personalRule}
+- CLOSING: if the customer is saying goodbye ("bye", "thanks", "theek hai", "ok ji"), don't push another question. Close warmly in 1-2 lines and share our website for full details: ${sellerLink()} — always call it our "website", never "card". Skip the link if it was just shared. This is the one reply without an ending question.${memoryRule}${personalRule}${catalogueRule}
 
 ${rulesBlock(card, card?.name?.split(" ")[0] || config.businessName)}${alertBlock(card)}
 
@@ -2087,6 +2092,16 @@ setInterval(() => { tickNobody().catch((e) => console.error("[wa] nobody-answere
  * own senders ask the same switch (src/lib/customer-send.ts). The last answer is kept when the database does not reply; null = it has not
  * answered since this worker started. */
 const stopAllState = { at: 0, on: false, read: false };
+/** "Catalogue and orders on WhatsApp" (src/lib/wa-catalogue.ts), the same switch read the same way, once a minute; off when it cannot be read. */
+const catalogueState = { at: 0, on: false };
+async function catalogueSwitch() {
+  if (!ownerId() || !SUPA_URL || !SUPA_KEY) return false;
+  if (Date.now() - catalogueState.at < 60_000) return catalogueState.on;
+  catalogueState.at = Date.now();
+  const rows = await rowsOf(`owner_prefs?owner_id=eq.${ownerId()}&select=crm`);
+  if (rows) catalogueState.on = catalogueOn(rows[0]?.crm);
+  return catalogueState.on;
+}
 async function stopAllOn() {
   if (!ownerId() || !SUPA_URL || !SUPA_KEY) return stopAllState.on;
   if (stopAllState.read && Date.now() - stopAllState.at < 60_000) return stopAllState.on;
@@ -2883,6 +2898,14 @@ function onceSiteLink(jid, reply) {
 
 async function deliver(jid, reply) {
   bump("replies");
+  // The catalogue on WhatsApp (the shop's switch, owner_prefs.crm.waCatalogue): the AI's mark becomes the plain text list; the tap-lists are
+  // the official number's (src/lib/wa-catalogue.ts). With the switch off the mark only goes away.
+  if (String(reply ?? "").includes(CATALOGUE_TAG)) {
+    const c = splitCatalogue(reply), card = cardContext?.data;
+    const list = (await catalogueSwitch()) ? catalogueText(catalogueItems(card ? ownCard(card) : null), { shop: card?.company || card?.name || config.businessName || "", link: sellerLink(), hi: card?.language !== "en" }) : "";
+    reply = [c.text, list].filter(Boolean).join("\n\n");
+    if (!reply) return;
+  }
   reply = onceSiteLink(jid, preferOwnSite(completeFileSets(String(reply ?? ""))));
   const link = cardLink();
   if (config.cardUsername && reply.includes(link) && !cardImageSentAt.has(jid)) {

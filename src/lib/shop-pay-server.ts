@@ -27,7 +27,7 @@ import { activeAdvanced } from "@/lib/site-advanced";
 import type { CartLine } from "@/lib/cart";
 import type { Card, CardLink } from "@/lib/types";
 import {
-  LINK_MINUTES, PAID_TAG, bookNames, bookOut, bookRows, cartOpen, nextLook, orderCode, paidText, payable, priceCart, rs, sameLines, say, shortLines,
+  LINK_MINUTES, PAID_TAG, WA_CART, bookNames, bookOut, bookRows, cartOpen, nextLook, orderCode, paidText, payable, priceCart, rs, sameLines, say, shortLines,
   type BookItem, type PayLine, type SayCode,
 } from "@/lib/shop-pay";
 
@@ -281,6 +281,8 @@ async function record(x: ShopOrder, link: PayLink | null, now: number): Promise<
     title: `${x.test ? "TEST " : "💰 "}${rs(x.total_paise)} paid online: ${x.name || x.phone}`.slice(0, 80), body: `${twice.length ? "Paid twice, please look. " : ""}${shortLines(x.lines)} · ${x.code}`,
     path: orderHref(lead), ref: `shop-order:${x.id}`, channels: ["push"],
   }).catch(() => undefined);
+  // An order begun on WhatsApp (lib/wa-catalogue.ts): the customer hears there that it is paid. Loaded lazily: that module imports this one.
+  if (x.cart_key.startsWith(WA_CART)) await import("@/lib/wa-catalogue").then((m) => m.tellPaid(x)).catch((e) => console.warn("[shop-pay] paid word to WhatsApp failed:", (e as Error)?.message));
   return list(await change(x.id, "", { lead_id: lead, recorded_at: iso(now), check_at: null }))[0] ?? x;
 }
 /** The row in the shop's customers: the one with this number, else a new one. null = the account has no card any more to hang it on;
@@ -341,6 +343,8 @@ export async function cameBack(q: URLSearchParams, now = Date.now()): Promise<vo
 // when an order is due, and once an hour in case another process made one. After a restart nothing is known, so the first minute asks.
 const G = ((globalThis as { __shopOrders?: { due: number; read: number; busy: boolean } }).__shopOrders ??= { due: 0, read: 0, busy: false });
 const soonest = (t: number) => { G.due = Math.min(G.due, t); };
+/** An order made elsewhere (lib/wa-catalogue.ts) is due for a look by then. */
+export const wakeOrders = soonest;
 
 /** One order: asked, and the next look set. */
 async function look(x: ShopOrder, now: number): Promise<number | null> {

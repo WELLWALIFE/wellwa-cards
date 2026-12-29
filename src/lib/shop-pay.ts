@@ -102,6 +102,8 @@ export const bookNames = (names: string[]) => [...new Set(names.flatMap((n) => {
 
 /* ---------------- an order ---------------- */
 
+/** An order begun on WhatsApp (lib/wa-catalogue.ts): its cart_key is "wa:<owner>:<number>"; the paid word goes back to WhatsApp. */
+export const WA_CART = "wa:";
 export const sameLines = (a: PayLine[], b: PayLine[]) => a.length === b.length && a.every((l) => b.some((m) => m.name === l.name && m.qty === l.qty && m.paise === l.paise));
 export const rs = (paise: number) => `₹${inr(paise / 100)}`;
 /** "W-7K2M9Q": no 0/O, 1/I/L, so that it can be read out on the phone. */
