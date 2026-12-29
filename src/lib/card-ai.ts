@@ -8,7 +8,6 @@ import { logUsage } from "@/lib/ai-usage";
 import { aiImage, storeImage } from "@/lib/media/ai-image";
 import type { Reference } from "@/lib/reference-site";
 import { isLangCode, langInstruction, type LangCode } from "@/lib/langs";
-import { isLangCode, langInstruction, type LangCode } from "@/lib/langs";
 import type { CardBlock, CardLink, CardPage, FaqItem, HoursRow, ServiceItem } from "@/lib/types";
 import type { TemplateCard } from "@/lib/templates";
 import { TITLE_KEYS, fallbackTitles, titlesFor, type TitleKey } from "@/lib/card-compose";
@@ -78,10 +77,6 @@ export type CardCopy = {
 };
 
 const LANG = { en: "simple Indian English", hi: "Hindi (Devanagari)", hinglish: "Hinglish (Hindi in Roman letters)" } as const;
-type CardLang = keyof typeof LANG | LangCode;
-const knownLang = (l: unknown): l is CardLang => typeof l === "string" && (l in LANG || isLangCode(l));
-/** What the prompt says about the language: the three old words, or the line of src/lib/langs.ts for Marathi, Tamil… */
-const langWords = (l: CardLang): string => (l in LANG ? LANG[l as keyof typeof LANG] : langInstruction(l));
 type CardLang = keyof typeof LANG | LangCode;
 const knownLang = (l: unknown): l is CardLang => typeof l === "string" && (l in LANG || isLangCode(l));
 /** What the prompt says about the language: the three old words, or the line of src/lib/langs.ts for Marathi, Tamil… */
@@ -421,7 +416,7 @@ export async function makeCardPhotos(userId: string, brief: CardBrief, count: nu
 /** Assemble the card document the editor opens (the paid AI card). */
 export function assembleCard(brief: CardBrief, c: CardCopy, photos: { key: string; url: string }[]): TemplateCard {
   const lang = brief.lang ?? "en";
-  const t = titlesFor(lang, c.titles, !!brief.booking);
+  const t = titlesFor(lang in LANG ? (lang as keyof typeof LANG) : "en", c.titles, !!brief.booking);
   const photo = (k: string) => photos.find((p) => p.key === k)?.url;
   const digits = (brief.phone ?? "").replace(/\D/g, "");
   const phone = digits.length === 10 ? `+91${digits}` : digits ? `+${digits}` : "+91";

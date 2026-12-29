@@ -20,7 +20,7 @@ export function forecastByMonth(rows: DatedDeal[], today: string, n = 3): MonthF
 export const monthWord = (k: string, hi: boolean) => { const [y, m] = k.split("-").map(Number); return `${(hi ? ["जन", "फ़र", "मार्च", "अप्रै", "मई", "जून", "जुला", "अग", "सित", "अक्टू", "नव", "दिस"] : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])[m - 1]} ${String(y).slice(2)}`; };
 
 /* ---------------- speed to lead ---------------- */
-export type FreshLead = { id: string; phone: string; name: string; created_at: string; assigned_to: string | null; first_response_at?: string | null };
+export type FreshLead = { id: string; phone: string; name: string; created_at: string; assigned_to: string | null; first_response_at?: string | null; source?: string | null };
 export type Touch = { phone?: string | null; lead_id?: string | null; at: string };
 /** Of the fresh leads, which have an answer (the first outbound message or call after they came) and which have none after `minutes`.
  *  `outs` = outbound messages by phone (last 10 digits compared); `calls` = calls by lead id. */

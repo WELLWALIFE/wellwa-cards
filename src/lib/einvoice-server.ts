@@ -78,7 +78,7 @@ export async function saveGsp(o: string, b: Raw): Promise<Done<GspShown>> {
   const secretTyped = str(b.clientSecret, 500), passTyped = str(b.password, 200);
   const secret = secretTyped ? seal(secretTyped, SEAL) : had?.secret ?? "", password = passTyped ? seal(passTyped, SEAL) : had?.password ?? "";
   if ((secretTyped && !secret) || (passTyped && !password)) return no("Could not save safely. Try again later.", "सुरक्षित save नहीं हो सका। बाद में कोशिश करें।", 502);
-  const next: Kept = { provider, env, irpUrl, ewbUrl, clientId, secret, username, password, pubkey: pubkey || had?.pubkey || "", at: now() };
+  const next: Kept = { provider, env, irpUrl, ewbUrl, clientId, secret: secret ?? "", username, password: password ?? "", pubkey: pubkey || had?.pubkey || "", at: now() };
   const kept = await changeCrm(o, (c) => ({ ...c, msGsp: next }));
   return kept ? { ok: true, data: gspShown(kept) } : LATER();
 }

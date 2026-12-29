@@ -193,7 +193,7 @@ export function ReportsSection() {
           )}
           <div className="rounded-xl border border-border bg-surface p-2.5">
             <div className="mb-1 text-xs font-semibold text-muted">{L.hi ? "कहाँ से आए, कितने बिके" : "By source"}</div>
-            {r.bySource.map((s) => <div key={s.source} className="flex items-center gap-2 py-0.5 text-xs"><span className="w-24 truncate text-ink">{(SOURCE_WORDS[s.source] ?? [s.source, s.source])[L.hi ? 1 : 0]}</span><div className="h-2.5 flex-1 overflow-hidden rounded-full bg-surface2"><div className="h-full rounded-full bg-brand/70" style={{ width: `${(s.leads / Math.max(1, r.bySource[0].leads)) * 100}%` }} /></div><span className="w-28 text-right text-muted">{s.leads} · <b className="text-good">{s.won}</b>{s.pct !== null && s.leads >= 3 ? <span className="text-faint"> · {s.pct}%</span> : null}</span></div>)}
+            {r.bySource.map((s) => <div key={s.source} className="flex items-center gap-2 py-0.5 text-xs"><span className="w-24 truncate text-ink">{(SOURCE_WORDS[s.source] ?? [s.source, s.source])[L.hi ? 1 : 0]}</span><div className="h-2.5 flex-1 overflow-hidden rounded-full bg-surface2"><div className="h-full rounded-full bg-brand/70" style={{ width: `${(s.leads / Math.max(1, r.bySource[0].leads)) * 100}%` }} /></div><span className="w-28 text-right text-muted">{s.leads} · <b className="text-good">{s.won}</b>{s.pct != null && s.leads >= 3 ? <span className="text-faint"> · {s.pct}%</span> : null}</span></div>)}
             {r.bySource.length === 0 && <p className="text-xs text-faint">{L.hi ? "इन दिनों में कोई नया lead नहीं।" : "No new leads in these days."}</p>}
           </div>
           <CsatCard days={days} />
@@ -223,7 +223,7 @@ function CsatCard({ days }: { days: number }) {
     </div>
   );
 }
-type Rep = { days: number; calls: { made: number; connected: number; avgSeconds: number; byDay: { day: string; made: number; connected: number }[]; byAgent: { id: string; made: number; connected: number; seconds: number }[]; outcomes: { outcome: string; count: number }[] }; tasks: { done: number; onTime: number; overdueOpen: number; openTotal: number }; bySource: { source: string; leads: number; won: number; value: number }[]; lost: { reason: string; count: number }[]; stages: { stage: string; count: number; value: number }[]; leads: { total: number; newInRange: number; wonInRange: number; wonValue: number; customers: number; idle7: number } };
+type Rep = { days: number; calls: { made: number; connected: number; avgSeconds: number; byDay: { day: string; made: number; connected: number }[]; byAgent: { id: string; made: number; connected: number; seconds: number }[]; outcomes: { outcome: string; count: number }[] }; tasks: { done: number; onTime: number; overdueOpen: number; openTotal: number }; bySource: { source: string; leads: number; won: number; value: number; pct?: number | null }[]; lost: { reason: string; count: number }[]; stages: { stage: string; count: number; value: number }[]; leads: { total: number; newInRange: number; wonInRange: number; wonValue: number; customers: number; idle7: number } };
 
 /** Personal numbers (lib/crm-block.ts): never in the CRM, never answered by the AI. Add one by number, or bring one back. */
 function PersonalNumbers() {

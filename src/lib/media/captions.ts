@@ -95,7 +95,7 @@ export function hookVariants(x: HookIn): { kind: "question" | "benefit" | "call"
   const b = hi ? (x.offer ? `सिर्फ़ आज: ${x.offer.trim()} — ${biz} पर।` : `3 वजहें ${biz} चुनने की — 10 सेकंड में।`)
     : (x.offer ? `Today only: ${x.offer.trim()} — at ${biz}.` : `3 reasons to choose ${biz} — in 10 seconds.`);
   const c = hi ? `रुकिए! ${thing ? `${thing} ` : ""}लेने से पहले ये देख लीजिए — ${biz}।` : `Wait! Before you buy ${thing || "anything"}, see this — ${biz}.`;
-  return [{ kind: "question", text: q }, { kind: "benefit", text: b }, { kind: "call", text: c }].map((h) => ({ ...h, text: h.text.replace(/\s+/g, " ").trim().slice(0, 120) }));
+  return ([{ kind: "question", text: q }, { kind: "benefit", text: b }, { kind: "call", text: c }] as { kind: "question" | "benefit" | "call"; text: string }[]).map((h) => ({ ...h, text: h.text.replace(/\s+/g, " ").trim().slice(0, 120) }));
 }
 
 /* ---------------- music that is safe to use ---------------- */

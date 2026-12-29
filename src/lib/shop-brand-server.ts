@@ -34,7 +34,7 @@ export async function listMedia(prefix: string, limit = 100): Promise<MediaFile[
 }
 /** Writes bytes at a key (over an older file of the same name); the public address, or "" when the bucket refused. */
 export async function uploadMedia(key: string, bytes: Uint8Array, contentType: string, cache = "max-age=31536000"): Promise<string> {
-  const r = await fetch(`${SUPA_URL}/storage/v1/object/media/${key}`, { method: "POST", headers: { ...serviceHeaders(), "Content-Type": contentType, "x-upsert": "true", "Cache-Control": cache }, body: bytes }).catch(() => null);
+  const r = await fetch(`${SUPA_URL}/storage/v1/object/media/${key}`, { method: "POST", headers: { ...serviceHeaders(), "Content-Type": contentType, "x-upsert": "true", "Cache-Control": cache }, body: new Uint8Array(bytes) as BodyInit }).catch(() => null);
   return r?.ok ? mediaUrl(key) : "";
 }
 /** Reads a file of our own bucket (a logo), or null. */

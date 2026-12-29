@@ -82,7 +82,7 @@ export function useT() {
 export function useCardLang(username: string, card?: { customerLang?: string | null } | null) {
   // The shop's pin (card.customerLang, src/lib/langs.ts): that language alone, nothing saved or asked for changes it.
   const pin = pinnedLang(card);
-  const [lang, setLang] = useState(pin ?? "en");
+  const [lang, setLang] = useState<string>(pin ?? "en");
   const [dict, setDict] = useState<Record<string, string>>({});
   const [translating, setTranslating] = useState(false);
   useEffect(() => {

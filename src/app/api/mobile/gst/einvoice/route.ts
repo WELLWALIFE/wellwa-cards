@@ -48,7 +48,7 @@ export async function POST(request: Request) {
     case "irn": case "ewb": {
       const own = await shopOf(o, setup).then((shop) => sellerOf(o, setup, shop)); if (!own) return NextResponse.json({ error: NOT_READ }, { status: 503 });
       const seller = b?.seller && (msHas(access, "setup") || !own.saved) ? cleanSeller(b.seller) : own.seller, gov = cleanGov(b?.gov);
-      return answer(action === "irn" ? await makeIrn(ctx, { gov, withMove: b?.withMove === true, seller }) : await makeEwb(ctx, { gov, seller }));
+      return action === "irn" ? answer(await makeIrn(ctx, { gov, withMove: b?.withMove === true, seller })) : answer(await makeEwb(ctx, { gov, seller }));
     }
     case "look": return answer(await lookIrn(ctx));
     case "cancel-irn": return answer(await cancelIrn(ctx, b?.reason, b?.remark));

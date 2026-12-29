@@ -65,7 +65,7 @@ export function readinessSheets(r: Readiness, shop: string, today: string, hi: b
     ...r.score.lines.map((l): OutCell[] => [t(`  ${l.ok === null ? "·" : l.ok ? "✓" : "✗"} ${hi ? l.hi : l.en}`), t(l.ok === null ? "—" : `${l.points}/${l.of}`)]),
   ];
   const months: OutCell[][] = [
-    [T("Month", "महीना"), T("Sales", "बिक्री"), T("Returns", "वापसी"), T("Net", "शुद्ध"), T("Bills", "बिल"), T("On udhaar", "उधार पर"), T("Bank credits", "Bank में आया"), T("GSTR-3B")].map((s) => t(s, true)),
+    [T("Month", "महीना"), T("Sales", "बिक्री"), T("Returns", "वापसी"), T("Net", "शुद्ध"), T("Bills", "बिल"), T("On udhaar", "उधार पर"), T("Bank credits", "Bank में आया"), T("GSTR-3B", "GSTR-3B")].map((s) => t(s, true)),
     ...r.months.map((m): OutCell[] => [t(monthWord(m.month, hi)), p(m.sales), p(m.returns), p(m.net), { n: m.bills }, p(m.credit), p(m.bankIn), t(m.gstFiled === null ? "—" : m.gstFiled ? T("filed", "भरी") : T("not seen", "नहीं दिखी"))]),
     [t(T("Total", "कुल"), true), p(r.months.reduce((a, m) => a + m.sales, 0)), p(r.months.reduce((a, m) => a + m.returns, 0)), p(r.turnover12), { n: r.months.reduce((a, m) => a + m.bills, 0), b: true }, p(r.months.reduce((a, m) => a + m.credit, 0)), p(r.bankIn12), null],
   ];

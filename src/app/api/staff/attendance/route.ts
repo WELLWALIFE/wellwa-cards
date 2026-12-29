@@ -17,7 +17,7 @@ async function personOf(ownerId: string, phone: string): Promise<Person | null> 
 }
 export async function GET(request: Request) {
   const me = await userFromRequest(request);
-  if (!me?.staff) return NextResponse.json({ error: "Staff login only." }, { status: 401 });
+  if (!me?.staff) return NextResponse.json({ error: "For staff accounts only." }, { status: 401 });
   const p = await personOf(me.staff.ownerId, me.staff.phone);
   if (!p) return NextResponse.json({ ready: false, today: null });
   const day = istToday();
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
 }
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
-  if (!me?.staff) return NextResponse.json({ error: "Staff login only." }, { status: 401 });
+  if (!me?.staff) return NextResponse.json({ error: "For staff accounts only." }, { status: 401 });
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const owner = me.staff.ownerId, p = await personOf(owner, me.staff.phone);
   if (!p) return NextResponse.json({ error: "You are not in the owner's people list yet. Ask the owner to add you under Staff with the 'Work' tick." }, { status: 404 });

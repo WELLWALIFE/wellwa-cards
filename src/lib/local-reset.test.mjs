@@ -119,7 +119,7 @@ const PHONE = new Set(["akp-ui-lang", "ne-card-lang", "sg-lang", "wellwa-theme",
   "ne-attribution", "gm-voice", "gm-aloud", "gm-tell", "shubhora.side", "shubhora.calendar-view", "jw-label-size", "shubhora.ms-store", "ms.warm", "shubhora.installed", "shubhora-push-invite-dismissed",
   "shubhora-push-home-later", "akp-push-token", "shubhora.push-for", "shubhora.joinNudge.done", "shubhora.joinNudge.snooze", "shubhora.joinNudge.seen", "hdr-guide-done", "hdr-guide-at", "bn-guide-done", "ed-more", "ed-add-n",
   "shubhora-edit-at", "nav-moves", "shubhora.preview-ok", "shubhora.uid", "shubhora.shop", "shubhora.sess-uid", "shubhora.reset-at", "ne-tabs-nudged", "wellwa-site-settings",
-  "ne-admin-key", "ne-admin-scope", "ne-admin-who", "ne-admin-slot", "ne-admin-last-slot", "ne-admin-view-as", "ne-superadmin-ok", "shubhora.admin.return"]);
+  "shubhora.device", "shubhora.pay-sound", "shubhora.pay-sound.seen", "ne-admin-key", "ne-admin-scope", "ne-admin-who", "ne-admin-slot", "ne-admin-last-slot", "ne-admin-view-as", "ne-superadmin-ok", "shubhora.admin.return"]);
 /** Written with an id: of a card, a product, a finished video, a login, a business profile, or the visitor of one website. */
 const WITH_ID = ["adv-tries:", "site-finish-skip:", "plan-strip:", "fb:", "pro.usage.", "ms.stocktake.", "shubhora.cleared:", "shubhora.site-cleared:", "shubhora.franchise:", "tpl-asked:", "reel.endcard",
   "sh-chat:", "sh-chat-id:", "site-cart:", "site-order:", "site-bar:", "ne-popup-done:", "ne-popup-snooze:", "ne-popup-shown:", "ne-notice-seen:", "shtag:", "bench-"];

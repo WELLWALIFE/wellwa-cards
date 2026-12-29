@@ -25,7 +25,7 @@
 //   - written with the account's id from the start: PER_UID_PREFIXES.
 
 /** Browser storage that belongs to one account but is not scoped by account id where it is written. */
-export const PER_ACCOUNT_KEYS = ["akp-draft", "akp-video-draft", "akp-profile", "akp-crm-ws", "vcard-preview", "site-edit",
+export const PER_ACCOUNT_KEYS = ["akp-draft", "akp-video-draft", "akp-jingle-draft", "akp-profile", "akp-crm-ws", "vcard-preview", "site-edit",
   "vcard-adv-preview", "site-choose", "site-taste-pick", "ms_general"];
 /** The same with something after the name: the preview of each design, each shop's item list for a day without internet. */
 export const PER_ACCOUNT_PREFIXES = ["vcard-adv-preview-", "site-choose-", "ms.items."];

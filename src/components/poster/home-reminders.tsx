@@ -65,9 +65,9 @@ export function HomeReminders({ hi, ch, logo }: { hi: boolean; ch: ReturnType<ty
   if (due > 0) rows.push({ key: "due", tone: "plain", I: Wallet, text: T(`Udhaar to collect: ₹${Math.round(due / 100).toLocaleString("en-IN")}`, `उधार लेना बाक़ी: ₹${Math.round(due / 100).toLocaleString("en-IN")}`), sub: T(`${shopNow!.due!.count} bills · remind in one tap`, `${shopNow!.due!.count} बिल · एक tap में याद दिलाएँ`), act: T("Open", "खोलें"), href: "/poster/mobile/bills" });
   if (low > 0) rows.push({ key: "low", tone: "plain", I: Package, text: T(`Running low: ${low}${low >= 50 ? "+" : ""} items`, `माल कम है: ${low}${low >= 50 ? "+" : ""} items`), sub: T("To order again", "दोबारा मँगाने हैं"), act: T("Open", "खोलें"), href: "/poster/mobile/items" });
   // Expiry (migration 0147): one line — what has expired is to be done (sent back or thrown away); what expires soon is good to know.
-  const ex = shopNow?.expiring, expired = ex?.expired ?? 0, soon = ex?.soon ?? 0;
-  if (expired + soon > 0) rows.push({ key: "expiry", tone: expired > 0 ? "amber" : "plain", I: Hourglass,
-    text: expired > 0 ? T(`Expired stock: ${expired} ${expired === 1 ? "batch" : "batches"}${soon ? ` · ${soon} more within 30 days` : ""}`, `Expiry निकल गई: ${expired} batch${soon ? ` · ${soon} और 30 दिन में` : ""}`) : T(`Expiring within 30 days: ${soon} ${soon === 1 ? "batch" : "batches"}`, `30 दिन में expiry: ${soon} batch`),
+  const ex = shopNow?.expiring, expired = ex?.expired ?? 0, soonExp = ex?.soon ?? 0;
+  if (expired + soonExp > 0) rows.push({ key: "expiry", tone: expired > 0 ? "amber" : "plain", I: Hourglass,
+    text: expired > 0 ? T(`Expired stock: ${expired} ${expired === 1 ? "batch" : "batches"}${soonExp ? ` · ${soonExp} more within 30 days` : ""}`, `Expiry निकल गई: ${expired} batch${soonExp ? ` · ${soonExp} और 30 दिन में` : ""}`) : T(`Expiring within 30 days: ${soonExp} ${soonExp === 1 ? "batch" : "batches"}`, `30 दिन में expiry: ${soonExp} batch`),
     sub: expired > 0 ? T("Send back to the supplier or take out of stock", "सप्लायर को लौटाएँ या स्टॉक से निकालें") : T("Sell these first", "इन्हें पहले बेचें"), act: T("Open", "खोलें"), href: "/poster/mobile/items?view=expiry" });
 
   const show = shownReminders(rows, all);
