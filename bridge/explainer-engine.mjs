@@ -644,6 +644,11 @@ export async function processExplainer(job, H) {
 
     // Whole frames, carried, so picture and voice come from the same integer and cannot drift apart.
     const GAPe = ownVoice ? 0 : GAP;
+    // The breath between two paragraphs is PICTURE time too: the last shot of a paragraph stays on screen through
+    // it. Until 30 Dec 2026 only the voice was given the breath, so pictures, headings and subtitles ran 1.5 s
+    // further ahead of the voice with every paragraph (18 s by the end of a 12-paragraph film; owner: "वॉइस
+    // टेक्स्ट अभी भी मैच नहीं हो रहा वॉइस के साथ").
+    if (GAPe > 0) for (let i = 0; i < shots.length - 1; i++) if (shots[i + 1].para !== shots[i].para) shots[i].sec += GAPe;
     const shotFrames = quantise(shots.map((s) => s.sec), FPS);
     shots.forEach((s, i) => { s.frames = shotFrames[i]; });
     // Rebuild the timeline from those frames: the voice is placed where the picture actually is.
@@ -651,10 +656,9 @@ export async function processExplainer(job, H) {
     let cursor = headSec;
     for (let p = 0; p < parts.length; p++) {
       paraStart.push(cursor);
-      const own = shots.filter((s) => s.para === p).reduce((a, s) => a + s.frames, 0) / FPS;
-      cursor += own + GAPe;
+      cursor += shots.filter((s) => s.para === p).reduce((a, s) => a + s.frames, 0) / FPS;   // the breath is inside its last shot
     }
-    spoken = cursor - headSec - GAPe;
+    spoken = cursor - headSec;
     total = headSec + spoken + tailSec;
     // Where each shot sits on the film's clock — the subtitles and the dissolves are placed against this.
     const shotStart = [];
