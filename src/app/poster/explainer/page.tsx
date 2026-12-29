@@ -6,6 +6,7 @@ import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useT } from "@/lib/poster-i18n";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { VideoAbout } from "@/components/poster/video-about";
 import { ChevronLeft, Clapperboard, Download, Eraser, ImagePlus, LoaderCircle, Mic, Pencil, Share2, Sparkles, X, Trash2, Volume2, Square, Wand2, WifiOff, Type, Music, BadgeCheck, ChevronRight, Check } from "lucide-react";
 import { api, isLoggedIn, uploadImage, shareFile, downloadPoster, LANGS, uploadAudio } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
@@ -339,6 +340,7 @@ export default function LongVideo() {
         <h1 className="flex flex-1 items-center gap-1.5 text-lg font-bold"><Clapperboard className="h-5 w-5 text-brand" /> Long video</h1>
         {credits !== null && <span className="rounded-full bg-surface2 px-2.5 py-1 text-xs font-semibold text-muted">{credits} credits</span>}
       </div>
+      <VideoAbout kind="long" />
       <VideoSteps step={canMake ? 3 : 2} hi={false} note={canMake ? "voice, pictures, sound, logo — then Make" : "your words (or a recording)"} />
 
       {offline && (

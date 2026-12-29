@@ -16,6 +16,7 @@ import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { MadeVideoPost } from "@/components/poster/made-video-post";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { VideoAbout } from "@/components/poster/video-about";
 import { LoaderCircle, ChevronLeft, Download, Share2, Clapperboard, Trash2, Check, Copy, ChevronDown, Pencil, RotateCw, Plus, ArrowRight, Play, Pause, Coins, SlidersHorizontal } from "lucide-react";
 import { api, isLoggedIn, shareFile, downloadPoster, LANGS } from "@/lib/poster-client";
 import { AddCredits } from "@/components/poster/add-credits";
@@ -314,6 +315,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
         <h1 className="flex flex-1 items-center gap-1.5 text-lg font-bold"><Clapperboard className="h-5 w-5 text-brand" /> {real ? "Pro video" : "Product video"}{real && <span className="ml-1 rounded-full bg-ai-soft px-2 py-0.5 text-[11px] font-semibold text-ai">{hi ? "असली video" : "Real video"}</span>}</h1>
         {credits !== null && <span className="inline-flex items-center gap-1 rounded-full bg-surface2 px-2.5 py-1 text-xs font-semibold"><Coins className="h-3.5 w-3.5 text-brand" /> {credits}</span>}
       </div>
+      {tab === "make" && stage === "choose" && <VideoAbout kind={real ? "pro" : "product"} hi={hi} />}
 
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface2 p-1 text-sm font-semibold">
         <button type="button" onClick={() => setTab("make")} className={`rounded-lg py-2 ${tab === "make" ? "bg-surface shadow-sm" : "text-muted"}`}>{hi ? "नई video" : "New video"}</button>

@@ -9,6 +9,7 @@ import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useT } from "@/lib/poster-i18n";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { VideoAbout } from "@/components/poster/video-about";
 import { ChevronLeft, Clapperboard, Download, Film, ImagePlus, LoaderCircle, Mic, Pencil, Share2, Sparkles, UserRound, Wand2, X, Trash2, Volume2, Square } from "lucide-react";
 import { api, isLoggedIn, uploadImage, shareFile, downloadPoster, LANGS, uploadAudio, type Profile } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
@@ -338,6 +339,7 @@ export default function TextToVideo() {
         <h1 className="flex flex-1 items-center gap-1.5 text-lg font-bold"><Wand2 className="h-5 w-5 text-brand" /> Video from your words</h1>
         {credits !== null && <span className="rounded-full bg-surface2 px-2.5 py-1 text-xs font-semibold text-muted">{credits} credits</span>}
       </div>
+      <VideoAbout kind="words" />
       <VideoSteps step={!kind ? 1 : !tooShort && !tooLong ? 3 : 2} hi={false} note={!kind ? "short ad, realistic, presenter or long" : !tooShort && !tooLong ? "pictures, voice & music — then Make" : "write what the video should say"} />
 
       {!kind && (<>

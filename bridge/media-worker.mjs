@@ -32,7 +32,7 @@ import * as CAPTION from "./caption-engine.mjs";
 import { nativeScript, nativeLatinRuns } from "./tts-script.mjs";
 import { runStoryboard, runAnimate, sweepV2 } from "./ad-v2.mjs";
 import { processStockReel } from "./stock-reel.mjs";
-import { isEleven, elevenPcm, elevenReady, keepTags, stripTags } from "./eleven.mjs";
+import { isEleven, elevenPcm, elevenReady, keepTags, stripTags, spareVoice } from "./eleven.mjs";
 import { processExplainer } from "./explainer-engine.mjs";
 import { runJingleJob } from "./jingle-job.mjs";
 import { guardedFetch, originOf } from "./url-guard.mjs";
@@ -336,9 +336,16 @@ async function elevenOnce(text, voiceId, lang) {
   return Buffer.from(await r.arrayBuffer());
 }
 
+// ElevenLabs could not be reached, or its account has no money left: for the next ten minutes every line goes to the
+// spare Gemini voice straight away, so one video is not half one voice and half another (owner, 29 Dec 2026:
+// "11 लैब कनेक्ट नहीं हो पाता या फंड नहीं होता तो जेमिनी कनेक्ट हो जाए… सभी में").
+let elevenDownUntil = 0;
 async function ttsLine(text, outWav, voice = "warm", lang = "", glossary = null, model = undefined, opts = {}) {
-  // The reel's ElevenLabs voices (owner, 25 Dec 2026). A failure is thrown: the reel then reads EVERY line with the spare Gemini voice.
-  if (isEleven(voice)) {
+  // The ElevenLabs voices (owner, 25 Dec 2026), on every video screen since 29 Dec 2026. When ElevenLabs fails the line is
+  // read by the voice's spare Gemini voice (eleven.mjs `spare`) instead of failing the video. The Reel passes
+  // { spare: false }: it wants the failure thrown, because it then reads EVERY line again with the spare voice.
+  if (isEleven(voice) && opts?.spare !== false && Date.now() < elevenDownUntil) voice = spareVoice(voice);
+  if (isEleven(voice)) try {
     // Audio tags ([thoughtful], <break …/>) are direction for the voice: kept out of the Devanagari rewrite, handed to
     // ElevenLabs as written. The words come back on the clock and are left beside the wav (<name>.words.json) for the
     // subtitles — the long video reads that file instead of paying a second service to listen.
@@ -348,6 +355,11 @@ async function ttsLine(text, outWav, voice = "warm", lang = "", glossary = null,
     writeFileSync(outWav, Buffer.concat([wavHeader(pcm.length), pcm]));
     try { if (words.length) writeFileSync(outWav.replace(/\.wav$/, "") + ".words.json", JSON.stringify(words)); } catch { /* subtitles then fall back to letter count */ }
     return pcm.length / (24000 * 2);
+  } catch (e) {
+    if (opts?.spare === false) throw e;
+    elevenDownUntil = Date.now() + 10 * 60_000;
+    console.log(`[tts] ElevenLabs failed (${e instanceof Error ? e.message : e}) → Gemini voice "${spareVoice(voice)}" for 10 minutes`);
+    voice = spareVoice(voice);
   }
   text = stripTags(text);   // the Gemini voices would read "[thoughtful]" aloud
   if (ELEVEN_KEY && ELEVEN_VOICES[voice]) {
@@ -1526,7 +1538,7 @@ async function tick() {
         const j = { ...job, ...mine[0] };
         if (j.kind === "jingle") await runJob(j, () => runJingleJob(j, { SUPA_URL, SUPA_KEY, ffmpeg: FFMPEG, geminiKey: GEMINI }));   // 10–20 s brand jingle (bridge/jingle-job.mjs, 29 Dec 2026)
         else if (j.kind === "explainer") await runJob(j, () => processExplainer(j, v2Helpers()));   // long video from the owner's own text
-        else if (j.kind === "ad" && j.input?.tier === "stock") await runJob(j, () => processStockReel(j, { ...v2Helpers(), PEXELS })); // Reel Maker: stock clips + own images, no AI video
+        else if (j.kind === "ad" && j.input?.tier === "stock") await runJob(j, () => processStockReel(j, { ...v2Helpers(), PEXELS, ttsLine: (t, w, v, l, g, m) => ttsLine(t, w, v, l, g, m, { spare: false }) })); // Reel Maker: stock clips + own images, no AI video
         else if (j.kind === "ad") await runJob(j, () => processAd(j));
         else await runJob(j, () => processJob(j));
       }

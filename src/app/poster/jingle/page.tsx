@@ -4,6 +4,7 @@
 // caller tune to download, and sits in All my work. Half-made choices are kept on this phone until the jingle is made.
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { VideoAbout } from "@/components/poster/video-about";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, LoaderCircle, Download, Sparkles, Play, Pause, Music, Film } from "lucide-react";
 import { api } from "@/lib/poster-client";
@@ -75,6 +76,7 @@ export default function JinglePage() {
         <button type="button" onClick={() => goBack(router, "/poster/create")} className="text-muted" aria-label={hi ? "पीछे" : "Back"}><ChevronLeft className="h-5 w-5" /></button>
         <div><h1 className="text-lg font-bold">{hi ? "Brand jingle" : "Brand jingle"}</h1><p className="text-xs text-muted">{hi ? "आपकी दुकान की अपनी धुन — reels का sound, ringtone, caller tune" : "Your shop's own tune — the sound of your reels, a ringtone, a caller tune"}</p></div>
       </div>
+      <VideoAbout kind="jingle" hi={hi} />
       <Guide hi="दो lines, एक आवाज़ और music — 10 से 20 सेकंड का jingle बन जाता है। यही आपकी हर reel के पीछे बज सकता है और phone की ringtone या caller tune बन सकता है। AI lines लिखता है, आप बदल सकते हैं।" en="Two lines, a voice and music make a 10–20 second jingle. It can play behind every reel of yours and be your ringtone or caller tune. The AI writes the lines; you can change them." />
       {noProfile && <div className="rounded-2xl border border-border p-4 text-sm"><p>{hi ? "पहले अपना business profile बनाएँ — नाम और काम वहीं से आते हैं।" : "Make your business profile first — the name and the trade come from there."}</p><Link href="/poster/brand/setup" className="mt-2 inline-block rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white">{hi ? "Logo और brand" : "Logo and brand"}</Link></div>}
       {!d && !noProfile && !err && <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>}
