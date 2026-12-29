@@ -116,7 +116,7 @@ test("an account cleared by itself: its drafts, held bills and waiting bills go,
 
 /** The phone's own, whoever is logged in: how it looks and sounds, how somebody came here, what was put away, whose turn it is. */
 const PHONE = new Set(["akp-ui-lang", "ne-card-lang", "sg-lang", "wellwa-theme", "akp-ref", "shubhora.by", "shubhora.by.leg", "shubhora-franchise", "shubhora-seller", "shubhora.site-intent", "wellwa-src",
-  "ne-attribution", "gm-voice", "gm-aloud", "gm-tell", "shubhora.side", "shubhora.calendar-view", "jw-label-size", "shubhora.ms-store", "ms.warm", "shubhora.installed", "shubhora-push-invite-dismissed",
+  "ne-attribution", "gm-voice", "gm-aloud", "gm-tell", "shubhora.side", "shubhora.calendar-view", "jw-label-size", "ms.labels", "shubhora.ms-store", "ms.warm", "shubhora.installed", "shubhora-push-invite-dismissed",
   "shubhora-push-home-later", "akp-push-token", "shubhora.push-for", "shubhora.joinNudge.done", "shubhora.joinNudge.snooze", "shubhora.joinNudge.seen", "hdr-guide-done", "hdr-guide-at", "bn-guide-done", "ed-more", "ed-add-n",
   "shubhora-edit-at", "nav-moves", "shubhora.preview-ok", "shubhora.uid", "shubhora.shop", "shubhora.sess-uid", "shubhora.reset-at", "ne-tabs-nudged", "wellwa-site-settings",
   "ne-admin-key", "ne-admin-scope", "ne-admin-who", "ne-admin-slot", "ne-admin-last-slot", "ne-admin-view-as", "ne-superadmin-ok", "shubhora.admin.return"]);

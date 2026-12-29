@@ -40,3 +40,12 @@ test("a repeat bill with a last day: no bill is made after it", () => {
   assert.equal(R.duePlans([{ ...p, next: "2027-02-05" }], "2027-02-05").length, 0);
   assert.equal(R.duePlans([{ ...p, until: "", next: "2027-02-05" }], "2027-02-05").length, 1);
 });
+
+test("a recurring bill is to be paid in seven days, and its WhatsApp says what for, which month, by when, and where to pay", () => {
+  assert.equal(R.recurDueDate("2026-12-29"), "2027-01-05"); assert.equal(R.recurDueDate("2027-02-25"), "2027-03-04");
+  const hi = R.recurMessage({ name: "Ravi", what: "Monthly fees" }, { code: "MB/2026-27/41", total_paise: 150000, due_date: "2027-01-05" }, "Sharma Classes", "https://x/mb/1?t=2", "2026-12-29");
+  assert.match(hi, /^नमस्ते Ravi जी 🙏\nSharma Classes: Monthly fees — दिसंबर 2026\nबिल MB\/2026-27\/41: ₹1,500\nकृपया 5 जन\S* तक भर दें।\nयहाँ भरें \/ बिल देखें: https:\/\/x\/mb\/1\?t=2\n/);
+  const en = R.recurMessage({ name: "", what: "Shop rent" }, { code: "MB/2026-27/42", total_paise: 1200000, due_date: null }, "Gupta Estates", "https://x/mb/2?t=3", "2027-01-01", false);
+  assert.equal(en, "Hello  🙏\nGupta Estates: Shop rent — January 2027\nBill MB/2026-27/42: ₹12,000\nPay here / see the bill: https://x/mb/2?t=3\nAlready paid? Thank you 🙏");
+  assert.ok(!hi.includes("खरीदारी"), "not the counter bill's thank-you");
+});

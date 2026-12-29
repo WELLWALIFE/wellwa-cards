@@ -56,6 +56,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
     t("/poster/mobile/papers", "🚚", "Challan, order & other papers", "चालान, order और बाक़ी काग़ज़", "Proforma, order, challan, PO, receipt, voucher, debit note", "Proforma, order, चालान, PO, रसीद, voucher, debit note"),
     t("/poster/mobile/bills", "💰", "All bills & udhaar", "सारे बिल और उधार", "Who has to pay how much, with one-tap reminders", "किसे कितना देना है, एक tap में याद दिलाएँ"),
     t("/poster/mobile/ledger", "📔", "Customer account (khaata)", "ग्राहक का खाता", "Every bill and payment of one customer, with the balance", "एक ग्राहक का हर बिल और जमा, बाक़ी के साथ"),
+    t("/poster/mobile/collect", "🤲", "Collect today", "आज किससे लेना है", "Today's udhaar list: one-tap WhatsApp reminder with a pay link", "आज की उधार लिस्ट: एक tap में WhatsApp याद, भुगतान लिंक के साथ"),
     t("/poster/mobile/items", "📦", "Items & stock", "Items और stock", "What you have, what is running low", "क्या माल है, क्या ख़त्म होने वाला है"),
     t("/poster/mobile/purchase", "🛒", "Purchases", "ख़रीद", "What you bought from whom, and what you still owe", "किससे क्या ख़रीदा, और कितना देना बाक़ी है"),
     t("/poster/mobile/expenses", "💸", "Expenses", "ख़र्चे", "Rent, electricity, salary, tea — written in seconds", "किराया, बिजली, तनख़्वाह, चाय — सेकंडों में लिखें"),

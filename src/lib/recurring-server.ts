@@ -3,10 +3,21 @@ import "server-only";
 import { changeCrm, readCrm } from "@/lib/shop-settings";
 import { istDay } from "@/lib/jewellery-server";
 import { cleanLine, type MsSetup } from "@/lib/mobile";
-import { createBill, sendBill } from "@/lib/mobile-server";
+import { billLink, createBill, shopOf } from "@/lib/mobile-server";
 import { autoStopFor, stopAllOn } from "@/lib/customer-send";
 import { notify } from "@/lib/notify";
-import { cleanPlans, duePlans, nextDue, type RecurPlan } from "@/lib/recurring";
+import { cleanPlans, duePlans, nextDue, recurDueDate, recurMessage, type RecurPlan } from "@/lib/recurring";
+import { shopSend } from "@/lib/jobs-server";
+
+/** Does this shop send its recurring bills to the customers by itself (owner_prefs.crm.msRecurSend)? OFF until the owner switches it on
+ *  (Bills → Recurring bills): the bills are made all the same, and the owner is told to send them. null = the database gave no answer. */
+export async function recurSendOn(ownerId: string): Promise<boolean | null> {
+  const crm = await readCrm(ownerId);
+  return crm && crm.msRecurSend === true;
+}
+export async function setRecurSend(ownerId: string, on: boolean): Promise<boolean> {
+  return !!(await changeCrm(ownerId, (crm) => ({ ...crm, msRecurSend: on })));
+}
 
 /** null = the database gave no answer: not the same as a shop without monthly bills. */
 export async function plansOf(ownerId: string): Promise<RecurPlan[] | null> {
@@ -28,24 +39,28 @@ export async function runPlans(ownerId: string, setup: MsSetup): Promise<{ made:
   const due = duePlans(plans, today);
   if (!due.length) return { made: 0, sent: 0 };
   const scope = { ownerId, role: "owner" as const, userId: ownerId, token: "" };
+  const sendOn = await recurSendOn(ownerId), shop = await shopOf(ownerId, setup);
   let made = 0, sent = 0;
   for (const p of due.slice(0, 100)) {
     try {
       const line = cleanLine({ name: p.what, qty: 1, price: p.paise, gstBp: setup.gstOn ? p.gstBp : 0, hsn: p.hsn });
       const bill = await createBill(scope, setup, "sale", { customer_name: p.name, customer_phone: `+91${p.phone}`, customer_gstin: "", customer_state: "", lines: [line], payments: [], discount_paise: 0,
-        notes: "", due_date: null, client_id: `rec-${p.id}-${p.next}`, created_by: null, created_by_name: "Recurring bill" }, true);
+        notes: "", due_date: recurDueDate(today), client_id: `rec-${p.id}-${p.next}`, created_by: null, created_by_name: "Recurring bill" }, true);
       if (!bill) continue;
       // Its next day is saved before it goes out (the plan as it stands now: the owner may have changed it meanwhile). When that cannot be
       // saved, the bill waits: tomorrow's run finds the same one by its client id and sends it then. Sent now, the customer got it twice.
       if (!(await changePlans(ownerId, (now) => now.map((x) => (x.id === p.id ? { ...x, next: nextDue(today, x.day, x.every), lastCode: bill.code, lastAt: today } : x))))) { console.error("[recurring]", ownerId, p.id, "made, not sent: its next day could not be saved"); continue; }
       made += 1;
-      // The bill is always made; it goes out by itself only when nothing says stop (the owner's switch, or this customer).
-      const s = (await autoStopFor(ownerId, p.phone)) ? null : await sendBill(scope, setup, bill).catch(() => null);
-      if (s?.sent) sent += 1;
+      // The bill is always made; it goes out by itself only when the shop switched sending on, and nothing says stop (the owner's
+      // stop-all, or this customer). Its own words: what for, which month, by when, and the link that takes the payment.
+      if (sendOn && !(await autoStopFor(ownerId, p.phone))) {
+        const ok = await shopSend(scope, bill.customer_phone, recurMessage(p, bill, shop, billLink(bill), today)).catch(() => false);
+        if (ok) sent += 1;
+      }
     } catch (e) { console.error("[recurring]", ownerId, p.id, e); }
   }
   if (made) {
-    await notify(ownerId, "announcement", { title: `🔁 ${made} recurring bill${made > 1 ? "s" : ""} made today`, body: sent === made ? "All sent to the customers on WhatsApp." : (await stopAllOn(ownerId)) ? "Not sent: you have stopped all automatic sending. Open them and send them yourself." : `${sent} sent on WhatsApp; open the others and send them yourself.`, path: "/poster/mobile/recurring", ref: `recur:${today}`, channels: ["push"] }).catch(() => undefined);
+    await notify(ownerId, "announcement", { title: `🔁 ${made} recurring bill${made > 1 ? "s" : ""} made today`, body: sent === made ? "All sent to the customers on WhatsApp." : !sendOn ? "Not sent: sending by itself is off (switch it on in Recurring bills). Open them and send them yourself." : (await stopAllOn(ownerId)) ? "Not sent: you have stopped all automatic sending. Open them and send them yourself." : `${sent} sent on WhatsApp; open the others and send them yourself.`, path: "/poster/mobile/recurring", ref: `recur:${today}`, channels: ["push"] }).catch(() => undefined);
   }
   return { made, sent };
 }

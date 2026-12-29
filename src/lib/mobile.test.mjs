@@ -141,7 +141,7 @@ test("setup: branches, combos, points and staff commission are cleaned; a staff 
   });
   assert.deepEqual(s.stores.map((x) => x.id), ["b1"]);
   assert.deepEqual(s.combos.map((x) => x.id), ["c1"]);
-  assert.deepEqual(s.points, { on: true, per100: 2, worth: 50, min: 10 });
+  assert.deepEqual(s.points, { on: true, per100: 2, worth: 50, min: 10, auto: false });
   assert.equal(s.remindDays, 7);
   const st = s.staff["44444444-4444-4444-4444-444444444444"];
   assert.deepEqual(st.rights, ["bill", "expense"]); assert.equal(st.store, ""); assert.equal(st.commissionBp, 200); assert.equal(st.target, 5000000);

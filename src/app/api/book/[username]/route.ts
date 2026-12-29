@@ -3,7 +3,8 @@
 // owner told at once. Public (no sign-in): same-origin, rate-limited, a honeypot.
 //
 // GET  ?day=YYYY-MM-DD → { days: [...], day, free: [9…20] }  the days offered and the free hours of that day (src/lib/booking-slots.ts)
-// POST { name, phone, day, hour, service?, note?, website? } → { ok, when, waText }
+// POST { name, phone, day, hour, service?, note?, website? } → { ok, when, waText, startIso }
+//      … with wait: true when the time is taken → { ok, waiting: true, when, waText }: the customer waits for it (booking_waits)
 //        The customer is NOT messaged from here — a number that never wrote to the business must not get an automatic WhatsApp (it can
 //        get the owner's number banned; src/lib/lead-in.ts). The page instead offers "confirm on WhatsApp": the customer sends the
 //        prepared line themself, and the owner's AI answers in that chat.
@@ -114,13 +115,25 @@ export async function POST(req: Request, { params }: { params: Promise<{ usernam
   const rules = rulesOf(card);
   const days = daysFor(card, rules);
   if (!days || (bookOwnerSwitch() && !days.includes(day))) return NextResponse.json({ ok: false, error: "closed" }, { status: 409 });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(hour) || !freeSlots(day, await takenOn(card.owner_id, day), Date.now(), rules).includes(hour)) {
+  const dayOk = /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(hour) && hour >= 0 && hour < 24;
+  const hindi = card.data?.language !== "en";
+  const what = service || (hindi ? "बुकिंग" : "booking");
+  // The time is taken and the customer wants to wait for it (booking_waits, migration 0153): the owner hears when it frees up. Nobody is
+  // messaged by itself. Asked twice: still one row.
+  if (b.wait === true) {
+    if (!dayOk) return NextResponse.json({ ok: false, error: "slot_taken" }, { status: 409 });
+    const w = await restAsService<{ id: string }[]>("booking_waits?on_conflict=owner_id,phone,day,hour", { method: "POST", headers: { Prefer: "return=representation,resolution=ignore-duplicates" }, body: JSON.stringify({ owner_id: card.owner_id, card_id: card.id, name, phone: `+91${phone}`, service: what, day, hour, note }) });
+    if (!w.ok) return NextResponse.json({ ok: false, error: "save" }, { status: 502 });
+    const when = fmtWhen(slotInstant(day, hour).toISOString(), hindi), biz = (card.data?.company || card.data?.name || "").trim();
+    void alertNewLead(card.owner_id, { name, phone: `+91${phone}`, message: `⏳ ${what} — ${when} (${hindi ? "इंतज़ार में: समय भरा है" : "waiting: the time is taken"})`, source: "website booking" });
+    const waText = hindi ? `नमस्ते${biz ? ` ${biz}` : ""} 🙏 ${when} का समय भरा था; खाली हो तो मुझे बताइए। ${what}, नाम: ${name}।` : `Hello${biz ? ` ${biz}` : ""} 🙏 ${when} was taken; please tell me if it frees up. ${what}, name: ${name}.`;
+    return NextResponse.json({ ok: true, waiting: true, when, slot: hourLabel(hour, hindi), waText });
+  }
+  if (!dayOk || !freeSlots(day, await takenOn(card.owner_id, day), Date.now(), rules).includes(hour)) {
     return NextResponse.json({ ok: false, error: "slot_taken" }, { status: 409 });
   }
   const at = slotInstant(day, hour);
-  const hindi = card.data?.language !== "en";
   const when = fmtWhen(at.toISOString(), hindi);
-  const what = service || (hindi ? "बुकिंग" : "booking");
   // The CRM lead first (the booking points at it), then the booking.
   // A customer who is already a lead keeps that one row (one per mobile number): the booking is written into it.
   const leadText = `📅 ${what} — ${when}${note ? ` · ${note}` : ""}`;
@@ -137,5 +150,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ usernam
   const waText = hindi
     ? `नमस्ते${biz ? ` ${biz}` : ""} 🙏 मैंने website से बुक किया है: ${what}, ${when}। नाम: ${name}।`
     : `Hello${biz ? ` ${biz}` : ""} 🙏 I booked on your website: ${what}, ${when}. Name: ${name}.`;
-  return NextResponse.json({ ok: true, when, slot: hourLabel(hour, hindi), waText });
+  // startIso: the customer's "add to calendar" (lib/booking-calendar.ts).
+  return NextResponse.json({ ok: true, when, slot: hourLabel(hour, hindi), waText, startIso: at.toISOString() });
 }

@@ -56,3 +56,17 @@ export function cleanPlans(v: unknown, today: string): RecurPlan[] {
 }
 /** The plans whose bill is to be made today (or was missed: the server was down, the plan was switched on late). */
 export const duePlans = (plans: RecurPlan[], today: string) => plans.filter((p) => p.on && p.next <= today && (!p.until || p.next <= p.until));
+
+/** The day a recurring bill is to be paid by: seven days after it is made (printed on the bill, read by the udhaar list). */
+export function recurDueDate(made: string): string { const d = new Date(`${made}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7); return d.toISOString().slice(0, 10); }
+/** The WhatsApp of a recurring bill: what it is for and which month, the amount, by when, and the link that takes the payment (UPI QR,
+ *  and "Pay online" when the shop connected Razorpay). Not the "thank you for shopping" of a counter bill. */
+export function recurMessage(p: Pick<RecurPlan, "name" | "what">, b: { code: string; total_paise: number; due_date: string | null }, shop: string, link: string, made: string, hi = true): string {
+  const rs = `₹${Math.round(b.total_paise / 100).toLocaleString("en-IN")}`;
+  const month = new Date(`${made}T00:00:00Z`).toLocaleDateString(hi ? "hi-IN" : "en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+  const by = b.due_date ? new Date(`${b.due_date}T00:00:00Z`).toLocaleDateString(hi ? "hi-IN" : "en-IN", { day: "numeric", month: "short", timeZone: "UTC" }) : "";
+  const who = p.name.trim() ? (hi ? `${p.name.trim()} जी` : p.name.trim()) : "";
+  return (hi
+    ? [`नमस्ते ${who} 🙏`, `${shop}: ${p.what} — ${month}`, `बिल ${b.code}: ${rs}`, by ? `कृपया ${by} तक भर दें।` : "", `यहाँ भरें / बिल देखें: ${link}`, "भर दिया हो तो धन्यवाद 🙏"]
+    : [`Hello ${who} 🙏`, `${shop}: ${p.what} — ${month}`, `Bill ${b.code}: ${rs}`, by ? `Please pay by ${by}.` : "", `Pay here / see the bill: ${link}`, "Already paid? Thank you 🙏"]).filter(Boolean).join("\n");
+}

@@ -4,7 +4,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Download, LoaderCircle, MessageCircle, Printer, Search } from "lucide-react";
+import { ArrowLeft, Download, FileText, LoaderCircle, MessageCircle, Printer, Search } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
@@ -27,6 +27,18 @@ function LedgerScreen() {
   const [d, setD] = useState<Ans | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [pdf, setPdf] = useState<{ busy: boolean; text: string; link?: string } | null>(null);
+  // One tap: the statement as a PDF file on the customer's WhatsApp (lib/ledger-server.ts); a wa.me link when the shop's WhatsApp cannot send.
+  async function sendPdf() {
+    if (!d) return;
+    setPdf({ busy: true, text: "" });
+    try {
+      const r = await api<{ sent?: boolean; url?: string; link?: string; error?: string }>("/api/mobile/ledger", { method: "POST", json: { as: ws.as || undefined, phone: d.phone, action: "send", hi } });
+      if (r.ok && r.data.sent) setPdf({ busy: false, text: T("✅ PDF sent on WhatsApp.", "✅ PDF WhatsApp पर भेज दिया।") });
+      else if (r.ok && r.data.link) setPdf({ busy: false, text: T("Your WhatsApp is not linked — the PDF is ready; send it with this button:", "आपका WhatsApp जुड़ा नहीं — PDF तैयार है; इस बटन से भेजें:"), link: r.data.link });
+      else setPdf({ busy: false, text: r.data?.error || T("Could not send.", "भेज नहीं पाए।") });
+    } catch { setPdf({ busy: false, text: T("No internet.", "इंटरनेट नहीं है।") }); }
+  }
 
   const find = useCallback(async (p: string) => {
     if (p.replace(/\D/g, "").length < 10) { setErr(hi ? "10 अंकों का मोबाइल नंबर लिखें।" : "Type the 10-digit mobile number."); return; }
@@ -64,9 +76,12 @@ function LedgerScreen() {
           </section>
           <div className="flex flex-wrap gap-2 print:hidden">
             <a href={`https://wa.me/${d.phone.replace(/\D/g, "")}?text=${encodeURIComponent(ledgerText(l, d.name, d.shop, hi))}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-[#25D366] px-3 py-2 text-sm font-semibold text-[#128C7E]"><MessageCircle className="h-4 w-4" /> {T("Send on WhatsApp", "WhatsApp पर भेजें")}</a>
+            <button type="button" disabled={pdf?.busy} onClick={() => void sendPdf()} className="inline-flex items-center gap-1.5 rounded-xl bg-[#25D366] px-3 py-2 text-sm font-bold text-white disabled:opacity-60">{pdf?.busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />} {T("Send PDF statement", "PDF statement भेजें")}</button>
+            <a href={`/api/mobile/ledger?phone=${encodeURIComponent(d.phone)}&f=pdf${hi ? "&hi=1" : ""}${ws.q ? `&${ws.q}` : ""}`} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold"><Download className="h-4 w-4" /> PDF</a>
             <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold"><Printer className="h-4 w-4" /> {T("Print", "छापें")}</button>
             <button type="button" onClick={() => save(`account_${d.phone.slice(-10)}.csv`, ledgerCsv(l, d.name, d.phone))} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold"><Download className="h-4 w-4" /> Excel</button>
           </div>
+          {pdf && !pdf.busy && <p className="text-[13px] font-semibold print:hidden">{pdf.text} {pdf.link && <a href={pdf.link} target="_blank" rel="noreferrer" className="text-[#128C7E] underline">WhatsApp</a>}</p>}
           <section className="overflow-x-auto rounded-2xl border border-border bg-surface">
             <table className="w-full text-left text-[13px]">
               <thead><tr className="border-b border-border text-[11px] text-muted"><th className="px-3 py-2 font-semibold">{T("Date", "तारीख़")}</th><th className="px-2 py-2 font-semibold">{T("Bill", "बिल")}</th><th className="px-2 py-2 text-right font-semibold">{T("Bill ₹", "बिल ₹")}</th><th className="px-2 py-2 text-right font-semibold">{T("Received ₹", "जमा ₹")}</th><th className="px-3 py-2 text-right font-semibold">{T("Balance", "बाक़ी")}</th></tr></thead>

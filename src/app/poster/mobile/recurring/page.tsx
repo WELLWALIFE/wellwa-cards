@@ -14,7 +14,7 @@ import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { inr, paiseOf } from "@/lib/jewellery";
 import { RECUR_EVERY, type RecurPlan } from "@/lib/recurring";
 
-type Ans = { plans: RecurPlan[]; gstOn: boolean; today: string; error?: string };
+type Ans = { plans: RecurPlan[]; gstOn: boolean; today: string; /** the bills go to the customers by themselves (owner's switch, off until on) */ send?: boolean; error?: string };
 const EMPTY = { id: "", name: "", phone: "", what: "", amount: "", gstBp: 1800, day: 1, every: 1, until: "" };
 const nice = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
@@ -73,6 +73,7 @@ export default function RecurringPage() {
         "For money that comes again and again from the same customer — fees, rent, tiffin, a yearly service. Add the customer once: on its day the bill is made by itself (around 11 am) and sent to the customer on your WhatsApp. It shows in All bills and in Udhaar until they pay.",
         "उस पैसे के लिए जो एक ही ग्राहक से बार-बार आता है — fees, किराया, tiffin, सालाना service। ग्राहक एक बार जोड़ें: उसकी तारीख़ पर बिल अपने आप बनता है (सुबह 11 बजे के आस-पास) और आपके WhatsApp से ग्राहक को जाता है। पैसा आने तक वो सारे बिल और उधार में दिखता है।")}</p>
 
+      <label className="flex items-start gap-2 rounded-2xl border border-border bg-surface px-3 py-2.5 text-sm"><input type="checkbox" className="mt-1" disabled={busy === "send"} checked={d.send === true} onChange={(e) => void (async () => { setBusy("send"); try { const r = await api<{ send?: boolean; error?: string }>("/api/mobile/recurring", { method: "POST", json: { as: ws.as || undefined, send: e.target.checked } }); if (r.ok) setD((x) => (x ? { ...x, send: r.data.send === true } : x)); else setNote({ ok: false, t: r.data?.error || T("Could not save.", "Save नहीं हुआ।") }); } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); } setBusy(""); })()} /><span>{T("Send each bill to the customer by itself on WhatsApp", "हर बिल अपने-आप ग्राहक को WhatsApp पर भेजें")} <span className="text-[12px] text-muted">{T("— from your linked WhatsApp, with what it is for, the month, by when, and the link to pay. Off: the bills are still made; you get a push and send them yourself.", "— आपके जुड़े WhatsApp से, किस चीज़ का, कौन सा महीना, कब तक, और भरने का लिंक। बंद: बिल फिर भी बनते हैं; आपको push आता है और आप खुद भेजते हैं।")}</span></span></label>
       {!f && <button type="button" onClick={() => { setF({ ...EMPTY }); setNote(null); }} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> {T("Add a customer", "ग्राहक जोड़ें")}</button>}
       {f && (
         <section className="space-y-3 rounded-2xl border border-border bg-surface p-3">

@@ -4,7 +4,7 @@
 //   PUT { cart: { id, on } }    → online payment in that website's cart, on or off
 //   DELETE                      → forgets them; the cart's switch goes off with them
 import { NextResponse } from "next/server";
-import { msCtx, msDenied } from "@/lib/mobile-server";
+import { msCtx, msDenied, msSetup, saveMsSetup } from "@/lib/mobile-server";
 import { merchantPayState, removeMerchantKeys, saveMerchantKeys } from "@/lib/merchant-pay";
 import { cartSites, closeOpenOrders, setCartPay } from "@/lib/shop-pay-server";
 import { rateLimited } from "@/lib/api-security";
@@ -14,7 +14,8 @@ import { NOT_READ } from "@/lib/shop-settings";
 async function answer(ownerId: string, more: { ok?: true } = {}) {
   const s = await merchantPayState(ownerId).catch(() => null);
   if (!s) return NextResponse.json({ error: NOT_READ }, { status: 503 });
-  return NextResponse.json({ ...more, ...s, owner: true, carts: s.connected ? await cartSites(ownerId).catch(() => null) : null });
+  const part = (await msSetup(ownerId).catch(() => null))?.payPart === true;
+  return NextResponse.json({ ...more, ...s, owner: true, part, carts: s.connected ? await cartSites(ownerId).catch(() => null) : null });
 }
 
 export async function GET(request: Request) {
@@ -25,11 +26,17 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const b = (await request.json().catch(() => null)) as { as?: string; keyId?: unknown; keySecret?: unknown; cart?: { id?: unknown; on?: unknown } } | null;
+  const b = (await request.json().catch(() => null)) as { as?: string; keyId?: unknown; keySecret?: unknown; cart?: { id?: unknown; on?: unknown }; part?: unknown } | null;
   if (!b) return NextResponse.json({ error: "Bad request." }, { status: 400 });
   const c = await msCtx(request, b.as ?? null);
   if (!c.ok) return c.res;
   if (!c.access.owner) return msDenied("set up online payment");
+  // "A part may be paid": the customer picks an amount on the payment page (lib/merchant-pay.ts createBillLink). Off = the whole balance.
+  if (typeof b.part === "boolean") {
+    const setup = await msSetup(c.scope.ownerId).catch(() => null);
+    if (!setup || !(await saveMsSetup(c.scope.ownerId, { ...setup, payPart: b.part }))) return NextResponse.json({ error: NOT_READ }, { status: 503 });
+    return answer(c.scope.ownerId, { ok: true });
+  }
   if (b.cart) {
     const r = await setCartPay(c.scope.ownerId, String(b.cart.id ?? ""), b.cart.on === true);
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
