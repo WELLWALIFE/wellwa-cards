@@ -31,16 +31,16 @@ test("a tool is told in the owner's language, with what to fill and why, and a l
   assert.ok(hi.fill.length === 3 && hi.fill.every((x) => /[\u0900-\u097F]/.test(x)));
   assert.ok(en.fill.every((x) => !/[\u0900-\u097F]/.test(x)));
   const text = G.guideText(hi, true);
-  assert.match(text, /क्या भरना है:/); assert.match(text, /क्यों:/); assert.match(text, /बिल और हिसाब/);
+  assert.match(text, /क्या भरना है:/); assert.match(text, /क्यों:/); assert.match(text, /बिल और payment/);
   // a tool with no FILLS entry still has a name, a note and a group
   const plain = G.guideOf(G.findTool("All my work"), false);
-  assert.equal(plain.fill.length, 0); assert.equal(plain.why, ""); assert.match(G.guideText(plain, false), /It is under Posters/);
+  assert.equal(plain.fill.length, 0); assert.equal(plain.why, ""); assert.match(G.guideText(plain, false), /It is under Brand, posters/);
 });
 test("the names list for the AI holds every tool once; a group can be told whole", () => {
   const names = G.toolNames();
   for (const g of C.TOOL_GROUPS) for (const t of g.tools) assert.ok(names.includes(t.en), t.en);
   const grp = G.groupText("bills", true);
-  assert.match(grp.text, /बिल और हिसाब — 19 tools/); assert.equal(grp.href, "/poster/mobile");
+  assert.match(grp.text, /बिल और payment — 9 tools/); assert.equal(grp.href, "/poster/mobile");
   assert.equal(G.groupText("nothing", true), null);
 });
 test("a new owner is told the first open steps from the Set-up page's own order, never a guess", () => {

@@ -1,5 +1,5 @@
 "use client";
-// "All tools": everything the app does on one screen — how many tools there are, in seven groups, each with one line saying what
+// "All tools": everything the app does on one screen — how many tools there are, in twelve groups, each with one line saying what
 // it does for the business (lib/tool-catalog.ts; owner, 23 Dec 2026). A tool the account's plan does not open is still shown, with
 // a lock: a tap says what it does and where to turn it on — seeing it is what makes a person want it.
 import { useMemo, useState } from "react";

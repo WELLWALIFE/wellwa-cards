@@ -13,6 +13,7 @@ import { AddCredits } from "@/components/poster/add-credits";
 import { confirmSpend } from "@/components/poster/confirm-spend";
 import { VideoFeedback } from "@/components/poster/video-feedback";
 import { goBack } from "@/lib/nav-back";
+import { ownKey } from "@/lib/local-reset";
 import { VideoSteps, CostLine } from "@/components/poster/video-steps";
 import { EXPLAINER_MAX_MIN, explainerCredits, explainerMinutes, stripTags } from "@/lib/media/ad-pricing";
 import { EXPLAINER_CREDITS_PER_MIN } from "@/lib/media/ad-pricing";
@@ -29,7 +30,7 @@ const OFFLINE = "No internet — please try again.";
 const TAG_SPLIT = /(\[(?:[a-z][a-z \-]{1,28})\]|<break\s+time="[0-9.]+s"\s*\/>)/gi;
 const MOODS = [["expressive", "Expressive — more feeling"], ["natural", "Natural"], ["steady", "Steady — same tone"]] as const;
 // Everything the owner filled in is kept on this device, so a refresh or a lost connection changes nothing (owner, 29 Dec 2026).
-const DRAFT_KEY = "sh-longvideo-draft-v1";
+// Kept under this login's own name (lib/local-reset.ts ownKey), so another login on the same phone never sees it.
 // The five parts as raised tabs (owner, 29 Dec 2026: "टैब्स टाइप बनाइए, उभरा हुआ लगे" — one flat page looked printed).
 const TABS = [["Words", Type], ["Voice", Mic], ["Pictures", ImagePlus], ["Sound", Music], ["Logo", BadgeCheck]] as const;
 const RAISED = "rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)]";
@@ -100,6 +101,7 @@ export default function LongVideo() {
   const textErrRef = useRef<HTMLParagraphElement | null>(null);
   const scriptRef = useRef<HTMLTextAreaElement | null>(null);
   const tabsRef = useRef<HTMLDivElement | null>(null);
+  const draftKey = useRef("");
   // Every voice has a short sample at /voices/<key>.mp3 (public/voices) — tap a voice to hear it (owner, 29 Dec 2026).
   const sample = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState("");
@@ -158,7 +160,8 @@ export default function LongVideo() {
     if (!(await isLoggedIn())) { router.replace("/login?next=/poster/explainer"); return; }
     // The draft first, so the screen opens exactly as it was left.
     try {
-      const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null") as Record<string, unknown> | null;
+      draftKey.current = ownKey("explainer.draft");
+      const d = JSON.parse(localStorage.getItem(draftKey.current) || "null") as Record<string, unknown> | null;
       if (d) {
         const s = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : null), b = (k: string) => (typeof d[k] === "boolean" ? (d[k] as boolean) : null);
         if (s("script") !== null) setScript(s("script")!.slice(0, 9000));
@@ -186,7 +189,7 @@ export default function LongVideo() {
   useEffect(() => { if (!offline && !jobs.some((j) => j.status === "queued" || j.status === "running")) return; const t = setInterval(refresh, 6000); return () => clearInterval(t); }, [jobs, offline]);
   useEffect(() => {
     if (!drafted) return;
-    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ script, title, lang, voiceStyle, music, musicOn, mood, captions, autoTags, wide, photos, showLogo, logoOwn, endCard, endLine })); } catch { /* storage full or blocked */ }
+    try { localStorage.setItem(draftKey.current, JSON.stringify({ at: Date.now(), script, title, lang, voiceStyle, music, musicOn, mood, captions, autoTags, wide, photos, showLogo, logoOwn, endCard, endLine })); } catch { /* storage full or blocked */ }
   }, [drafted, script, title, lang, voiceStyle, music, musicOn, mood, captions, autoTags, wide, photos, showLogo, logoOwn, endCard, endLine]);
   // The words box grows with the text, so the coloured tags behind it always sit exactly under their words.
   useEffect(() => { const el = scriptRef.current; if (!el) return; el.style.height = "auto"; el.style.height = `${Math.max(224, el.scrollHeight)}px`; }, [script, ready, tab]);

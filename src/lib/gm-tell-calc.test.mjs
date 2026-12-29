@@ -300,5 +300,5 @@ test("the AI's answer: guide, start, and a question with the fields of a small f
   assert.match(off, /"kind":"guide"/); assert.match(off, /"kind":"start"/); assert.match(off, /"kind":"browse"/); assert.match(off, /switched OFF/);
   assert.match(on, /"kind":"browse","job"/); assert.doesNotMatch(on, /switched OFF/);
   const input = C.routerInput({ now: "x", business: "B", products: [], items: [], itemsLeft: 0, team: [], stages: {} }, "hi");
-  assert.match(input, /TOOLS \(the app's screens, by group\): Posters & videos: Today's poster/);
+  assert.match(input, /TOOLS \(the app's screens, by group\): Brand, posters & photos: Logo and brand/);
 });

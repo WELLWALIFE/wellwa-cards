@@ -92,14 +92,14 @@ export function PosterNav() {
   // it is the photo at the top corner of every page (components/poster/top-menu.tsx).
   const phoneTabs: Tab[] = [...tabs.filter((x) => x.href !== "/poster/more"), { href: "/poster/tools", label: "Tools", icon: LayoutGrid }];
   // The screens opened most, one click away on a computer.
-  // The sidebar's lower part: "All tools · N", then the same seven groups as the All tools screen, each with its count and
+  // The sidebar's lower part: "All tools · N", then the same twelve groups as the All tools screen, each with its count and
   // opening on a click (owner, 23 Dec 2026 — step 3 of the UI roadmap: one long list said nothing about how much is here).
   // The trade group shows only the shop modules this account has.
   const groups = TOOL_GROUPS.map((g) => (g.key !== "trade" ? g : { ...g, tools: g.tools.filter((x) => (x.href === "/poster/orders" ? ordersOn : x.href === "/poster/jewellery" ? shop.jewellery : true)) })).filter((g) => g.tools.length && !(g.key === "trade" && dukaan));   // My Shop opens these: not said twice
   const cur = toolAt(p);
   // A screen that is one of the main items is lit there only: its group neither opens nor lights up too.
   const main = sideTabs.some((x) => x.href === cur) || cur === "/poster/setup/all";   // Set-up has its own line at the foot
-  const curGroup = main ? "" : groups.find((g) => g.tools.some((x) => x.href === cur) || (g.home && (p === g.home || p.startsWith(`${g.home}/`))))?.key ?? "";
+  const curGroup = main ? "" : (groups.find((g) => g.tools.some((x) => x.href === cur)) ?? groups.find((g) => g.home && (p === g.home || p.startsWith(`${g.home}/`))))?.key ?? "";
   const rest: Tab[] = [
     { href: "/poster/plan", label: hi ? "मेरा plan" : "My plan", icon: CreditCard },
     { href: "/poster/setup/all", label: "Set-up", icon: Settings },

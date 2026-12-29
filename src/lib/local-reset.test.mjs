@@ -126,7 +126,7 @@ const WITH_ID = ["adv-tries:", "site-finish-skip:", "plan-strip:", "fb:", "pro.u
 /** Small helpers that are handed the whole key: what is handed to them stands in the file itself and is read below. */
 const HELPERS = { "app/poster/products/page.tsx": ["key"], "app/poster/site/advanced/page.tsx": ["key"], "app/poster/card/build/page.tsx": ["key"], "components/poster/banner-panel.tsx": ["guideKey"], "components/poster/home-reminders.tsx": ["k"],
   "components/poster/live-window.tsx": ["k"], "components/poster/plan-strip.tsx": ["k"], "components/editor/card-editor.tsx": ["draftKey", "key"], "app/poster/site/choose/page.tsx": ["key"], "lib/local-reset.ts": ["its"],
-  "app/poster/ads/page.tsx": ["draftKey"], "app/poster/reel/page.tsx": ["draftKey"], "components/poster/video-maker.tsx": ["draftKey"], "lib/mobile-offline.ts": ["k"],
+  "app/poster/ads/page.tsx": ["draftKey"], "app/poster/reel/page.tsx": ["draftKey"], "app/poster/explainer/page.tsx": ["draftKey"], "components/poster/video-maker.tsx": ["draftKey"], "lib/mobile-offline.ts": ["k"],
   // The server's own browser, which draws a page for a picture: nobody's phone.
   "lib/kit-bench-server.ts": ["key"], "lib/render-page.ts": ["key"], "lib/site-quality-gate-server.ts": ["key"] };
 

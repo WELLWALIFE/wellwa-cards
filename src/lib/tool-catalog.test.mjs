@@ -28,11 +28,17 @@ test("which tools need a plan, and which tool a screen belongs to", () => {
   assert.equal(C.toolAt("/poster"), ""); assert.equal(C.toolAt("/poster/plan"), "");
 });
 
-test("the groups follow a shop's day, the WhatsApp assistant opens its own tab, and the blog sits with the website", () => {
-  assert.deepEqual(C.TOOL_GROUPS.map((g) => g.key), ["make", "customers", "bills", "site", "trade", "team", "office"]);
+test("twelve headings in the order of a shop's day, and every tool under its own heading", () => {
+  assert.deepEqual(C.TOOL_GROUPS.map((g) => g.key), ["make", "video", "marketing", "customers", "ai", "bills", "stock", "accounts", "site", "trade", "team", "office"]);
   const of = (href) => C.TOOL_GROUPS.find((g) => g.tools.some((x) => x.href === href))?.key;
-  assert.equal(of("/poster/leads?tab=wa"), "customers"); assert.equal(of("/poster/leads"), undefined);   // bare /poster/leads goes to Customers
-  assert.equal(of("/poster/biz/blog"), "site"); assert.equal(of("/poster/manager"), "team"); assert.equal(of("/poster/biz/refer"), "customers");
+  assert.equal(of("/poster/leads?tab=wa"), "ai"); assert.equal(of("/poster/leads"), undefined);   // bare /poster/leads goes to Customers
+  const want = { "/poster/brand": "make", "/poster/explainer": "video", "/poster/jingle": "video", "/poster/ads": "marketing", "/poster/biz/refer": "marketing",
+    "/poster/testimonials": "marketing", "/poster/crm": "customers", "/poster/biz/ticket": "customers", "/poster/manager": "ai", "/poster/crm/phone-ai": "ai",
+    "/poster/mobile/bill": "bills", "/poster/mobile/items": "stock", "/poster/mobile/purchase": "stock", "/poster/mobile/gst": "accounts", "/poster/mobile/expenses": "accounts",
+    "/poster/biz/blog": "site", "/poster/crm?tag=order": "site", "/poster/mobile/repairs": "trade", "/poster/biz/table": "trade", "/poster/biz/course": "trade",
+    "/poster/crm/leaderboard": "team", "/poster/biz/salary": "team", "/poster/connect": "office", "/poster/biz/task": "office" };
+  for (const [href, key] of Object.entries(want)) assert.equal(of(href), key, href);
+  for (const g of C.TOOL_GROUPS) assert.ok(g.tools.length >= 3 && g.tools.length <= 9, `${g.key} has ${g.tools.length}`);
   const emo = C.ALL_TOOLS.map((x) => x.emoji); const twice = emo.filter((e, i) => emo.indexOf(e) !== i);
   assert.ok(twice.length <= 3, `same icon on several tools: ${twice.join(" ")}`);
 });
