@@ -4,9 +4,12 @@ import { getAdminSupabase } from "@/lib/supabase/admin";
 import { leadPhone, mergeIntoLead } from "@/lib/lead-in";
 import { enquiryConfirmText } from "@/lib/customer-confirm";
 import { confirmToCustomer } from "@/lib/customer-confirm-server";
+import { langParam } from "@/lib/langs";
 
 type Body = {
   cardUsername?: string;
+  /** The language the visitor read the page in (src/lib/langs.ts): the confirmation goes in it, a new lead keeps it. */
+  lang?: string;
   name?: string;
   phone?: string;
   email?: string;
@@ -51,12 +54,14 @@ export async function POST(request: Request) {
   const a = body.attribution ?? {};
   const source = LEAD_SOURCES.has(String(body.source ?? "")) ? String(body.source) : "form";
   // The same number again: its old lead takes the new words (one row per person).
+  const lang = langParam(body.lang);   // null = not one of ours: the card's language decides, as before
   const merged = phone ? await mergeIntoLead(card.owner_id, phone, message, { name }) : false;
   const { error } = merged ? { error: null } : await admin.from("leads").insert({
     card_id: card.id,
     owner_id: card.owner_id,
     name, phone: leadPhone(phone) || phone, email, message,
     source,
+    ...(lang && lang !== "en" && lang !== "hi" ? { lang } : {}),   // a Tamil reader's follow-ups go in Tamil (crm-followup-server textFor)
     src: clean(a.src, 80) || null,
     utm_source: clean(a.utm_source, 120) || null,
     utm_medium: clean(a.utm_medium, 120) || null,
@@ -68,7 +73,7 @@ export async function POST(request: Request) {
   if (error) return Response.json({ ok: false, error: "Could not save the lead." }, { status: 500 });
 
   // CUSTOMER_CONFIRM=1 only (off): "thank you, <shop> got your message" to the number typed here, once, from the owner's WhatsApp.
-  if (phone) void confirmToCustomer(card.owner_id, phone, enquiryConfirmText({ biz: String(card.company || card.name || "").trim(), name, hindi: card.lang !== "en" }), `lead:${card.id}:${phone}:${message.slice(0, 80)}`);
+  if (phone) void confirmToCustomer(card.owner_id, phone, enquiryConfirmText({ biz: String(card.company || card.name || "").trim(), name, hindi: card.lang !== "en", lang }), `lead:${card.id}:${phone}:${message.slice(0, 80)}`);
   await notify(card.owner_id, "new_lead", { title: `New lead: ${name}`, body: [phone || email, message.slice(0, 100)].filter(Boolean).join(" · "), path: "/leads", channels: ["push"] }).catch(() => undefined);
   const { data: owner } = await admin.from("profiles").select("plan,plan_expires_at").eq("id", card.owner_id).maybeSingle();
   const expiry = owner?.plan_expires_at || "2999-12-31T23:59:59.000Z";

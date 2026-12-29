@@ -7,6 +7,8 @@ import { logUsage } from "@/lib/ai-usage";
 // The result is NOT saved here: the owner checks it and publishes.
 import { aiImage, storeImage } from "@/lib/media/ai-image";
 import type { Reference } from "@/lib/reference-site";
+import { isLangCode, langInstruction, type LangCode } from "@/lib/langs";
+import { isLangCode, langInstruction, type LangCode } from "@/lib/langs";
 import type { CardBlock, CardLink, CardPage, FaqItem, HoursRow, ServiceItem } from "@/lib/types";
 import type { TemplateCard } from "@/lib/templates";
 import { TITLE_KEYS, fallbackTitles, titlesFor, type TitleKey } from "@/lib/card-compose";
@@ -23,7 +25,7 @@ export type CardBrief = {
   phone?: string;        // WhatsApp / call number
   email?: string;
   details: string;       // the owner's own words (+ their own website's text): products/services, prices, timings, speciality
-  lang?: "en" | "hi" | "hinglish";
+  lang?: "en" | "hi" | "hinglish" | LangCode;   // a code of src/lib/langs.ts: the card's words in that language (29 Dec 2026)
   persona?: string;      // the category's persona, e.g. "business", "professional"
   booking?: boolean;     // a trade that takes appointments (doctor, salon, CA …)
   products?: string[];   // the exact product names on the card
@@ -76,6 +78,14 @@ export type CardCopy = {
 };
 
 const LANG = { en: "simple Indian English", hi: "Hindi (Devanagari)", hinglish: "Hinglish (Hindi in Roman letters)" } as const;
+type CardLang = keyof typeof LANG | LangCode;
+const knownLang = (l: unknown): l is CardLang => typeof l === "string" && (l in LANG || isLangCode(l));
+/** What the prompt says about the language: the three old words, or the line of src/lib/langs.ts for Marathi, Tamil… */
+const langWords = (l: CardLang): string => (l in LANG ? LANG[l as keyof typeof LANG] : langInstruction(l));
+type CardLang = keyof typeof LANG | LangCode;
+const knownLang = (l: unknown): l is CardLang => typeof l === "string" && (l in LANG || isLangCode(l));
+/** What the prompt says about the language: the three old words, or the line of src/lib/langs.ts for Marathi, Tamil… */
+const langWords = (l: CardLang): string => (l in LANG ? LANG[l as keyof typeof LANG] : langInstruction(l));
 const COLORS = ["#2f5bf5", "#0e9e90", "#c2410c", "#7c3aed", "#be185d", "#15803d", "#0369a1", "#b45309"];
 // The card's words decide whether it looks premium, so they come from the stronger model (owner's call, 27 Sep 2026:
 // "AI expert jaisa card banaye, ek baar me hi accha"); the light model is the fallback when it does not answer.
@@ -135,19 +145,19 @@ const briefFacts = (brief: CardBrief) =>
 /** Words built by code from the facts alone. Used only when the AI's tagline or about was thrown away for
  *  carrying an invented number ("since 1985" for a shop that never gave a year): a card that says just what
  *  the owner told us is far better than a failed build, which would also cost one of the 6 builds an hour. */
-function plainCopy(brief: CardBrief, lang: keyof typeof LANG): { tagline: string; about: string } {
+function plainCopy(brief: CardBrief, lang: CardLang): { tagline: string; about: string } {
   const where = brief.city ? (lang === "en" ? ` in ${brief.city}` : `, ${brief.city}`) : "";
   const line = `${brief.business}${isOther(brief.category) ? "" : ` — ${brief.category}`}${where}`.replace(/\s+/g, " ").trim();
   return { tagline: words(line, 90), about: `${line}${lang === "hi" ? "।" : "."}` };
 }
 
-function prompt(brief: CardBrief, lang: keyof typeof LANG, ref?: Reference | null): string {
+function prompt(brief: CardBrief, lang: CardLang, ref?: Reference | null): string {
   const products = (brief.products ?? []).filter(Boolean).slice(0, 12);
   const en = fallbackTitles("en");
   const titleMeaning = TITLE_KEYS.map((k) => `${k} = "${en[k]}"`).join("; ");
   const trade = tradeIn(brief);
   const tradeFact = isOther(brief.category) ? "not named — a local business; take what it does or sells from the owner's words below" : brief.category;
-  return `You are a senior brand copywriter and web designer. You write the words for the digital business card (V-Card) of a small business in India, so that it looks and reads like a premium brand's website — the owner is not an expert, you are, and it must be excellent on the first try. Write every text value in ${LANG[lang]}. Return ONLY JSON.
+  return `You are a senior brand copywriter and web designer. You write the words for the digital business card (V-Card) of a small business in India, so that it looks and reads like a premium brand's website — the owner is not an expert, you are, and it must be excellent on the first try. Write every text value in ${langWords(lang)}. Return ONLY JSON.
 
 QUALITY (what makes it premium)${brief.voice ? `\n- ${brief.voice}` : ""}
 - Specific, never generic: use this business's own product names, services, specialities, city and website details. Every line must be true of THIS business, not of any shop.
@@ -307,9 +317,9 @@ function textGaps(c: CardCopy): string[] {
 
 /** One short, text-only second ask for the fields the first reply left empty or too short (owner's call,
  *  1 Oct 2026: a thin reply used to go through unnoticed). Same facts, the light model, a few hundred tokens. */
-function gapPrompt(brief: CardBrief, lang: keyof typeof LANG, gaps: string[]): string {
+function gapPrompt(brief: CardBrief, lang: CardLang, gaps: string[]): string {
   const want = gaps.map((g) => g === "hero" ? `"hero":{"sub":""} — one short line, at most 14 words and under 85 characters: what they offer and where` : g === "about" ? `"about":"" — 110-170 words in 2-3 short paragraphs, first person plural, from the facts only${brief.guide ? `, and it must explain: ${brief.guide.explain.join("; ")}` : ""}` : g === "more" ? `"more":"" — 60-110 words for the website's About section, worded differently from the about` : `"tagline":"" — 4-8 memorable words, no claims`).join("\n");
-  return `You write the words for a small Indian business's website. Write in ${LANG[lang]}. Use ONLY these facts; never invent numbers, years, prices, awards or claims. Return ONLY a JSON object with exactly these keys:
+  return `You write the words for a small Indian business's website. Write in ${langWords(lang)}. Use ONLY these facts; never invent numbers, years, prices, awards or claims. Return ONLY a JSON object with exactly these keys:
 ${want}
 
 Business: ${brief.business}${brief.person ? ` (owner ${brief.person})` : ""}
@@ -325,9 +335,9 @@ ${brief.details.slice(0, 5000)}`;
 export async function fillThinText(brief: CardBrief, thin: ThinSpot[]): Promise<Record<string, string>> {
   const key = process.env.GEMINI_API_KEY;
   if (!key || !thin.length) return {};
-  const lang = brief.lang && LANG[brief.lang] ? brief.lang : "en";
+  const lang: CardLang = knownLang(brief.lang) ? brief.lang : "en";
   const list = thin.slice(0, 18).map((t) => `"${t.id}": ${t.want}${t.have ? ` (now: "${t.have.replace(/\s+/g, " ").slice(0, 160)}")` : ""}`).join("\n");
-  const text = `You finish the words of a small Indian business's website. Write in ${LANG[lang]}. Use ONLY the facts below; never invent numbers, years, prices, awards or claims. No filler ("best quality", "one-stop solution", "customer satisfaction", "wide range", "top-notch"). Be specific to THIS business. Return ONLY a JSON object whose keys are exactly these ids and whose values are the text asked for:
+  const text = `You finish the words of a small Indian business's website. Write in ${langWords(lang)}. Use ONLY the facts below; never invent numbers, years, prices, awards or claims. No filler ("best quality", "one-stop solution", "customer satisfaction", "wide range", "top-notch"). Be specific to THIS business. Return ONLY a JSON object whose keys are exactly these ids and whose values are the text asked for:
 ${list}
 
 Business: ${brief.business}${brief.person ? ` (owner ${brief.person})` : ""}
@@ -351,7 +361,7 @@ ${brief.details.slice(0, 5000)}`;
 /** The card's words from the facts. One call; a short second one only for the text it left thin; then it throws. */
 export async function writeCard(brief: CardBrief, ref?: Reference | null): Promise<CardCopy> {
   const key = process.env.GEMINI_API_KEY; if (!key) throw new Error("AI not configured");
-  const lang = brief.lang && LANG[brief.lang] ? brief.lang : "en";
+  const lang: CardLang = knownLang(brief.lang) ? brief.lang : "en";
   const text = prompt(brief, lang, ref);
   let last: unknown = null;
   let partial: CardCopy | null = null;

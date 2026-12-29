@@ -386,14 +386,16 @@ export function detectLanguage(text: string): string {
   if (!t) return "English";
 
   // Script first — these are unambiguous.
-  if (/[ऀ-ॿ]/.test(t)) return "Hindi (Devanagari script)";
+  // Not the danda । ॥ (U+0964–5): it sits in this block but ends sentences in Bengali, Odia, Assamese and Punjabi too (29 Dec 2026).
+  if (/[\u0900-\u0963\u0966-\u097F]/.test(t)) return "Hindi (Devanagari script)";
   if (/[઀-૿]/.test(t)) return "Gujarati";
   if (/[஀-௿]/.test(t)) return "Tamil";
   if (/[ఀ-౿]/.test(t)) return "Telugu";
-  if (/[ঀ-৿]/.test(t)) return "Bengali";
+  if (/[ঀ-৿]/.test(t)) return /[\u09F0\u09F1]/.test(t) ? "Assamese (Bengali-Assamese script)" : "Bengali";   // ৰ / ৱ are Assamese alone
   if (/[ಀ-೿]/.test(t)) return "Kannada";
   if (/[ഀ-ൿ]/.test(t)) return "Malayalam";
   if (/[਀-੿]/.test(t)) return "Punjabi (Gurmukhi)";
+  if (/[\u0B00-\u0B7F]/.test(t)) return "Odia";
 
   // Latin script: Hinglish or English?
   //

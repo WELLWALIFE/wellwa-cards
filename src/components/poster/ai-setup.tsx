@@ -10,6 +10,7 @@ import { publishCard } from "@/lib/cloud";
 import { api } from "@/lib/poster-client";
 import { waAiOn } from "@/components/poster/automations";
 import { WHO_ANSWERS_EVENT, tellWhoAnswers } from "@/components/poster/who-answers";
+import { LANGS, customerLangOf, langInfo, type CustomerLang } from "@/lib/langs";
 
 type P = { card: Card; onSaved: (c: Card) => void; hi: boolean };
 const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? "border-brand bg-brand-soft text-brand-ink" : "border-border bg-surface text-muted"}`;
@@ -116,6 +117,38 @@ export function AiSwitch({ hi, onState }: { hi: boolean; onState?: (s: { linked:
   );
 }
 
+/** The customers' language (card.customerLang, src/lib/langs.ts; 29 Dec 2026): "their own" = each customer in their own language (the
+ *  website's switcher, the script of a WhatsApp message), or ONE of the twelve, which pins the website (switcher gone), bills, follow-ups,
+ *  confirmations and the AI's replies. A tap saves at once, like the chips above. */
+function CustomersLanguage({ card, onSaved, hi }: P) {
+  const T = (en: string, h: string) => (hi ? h : en);
+  const [cur, setCur] = useState<CustomerLang>(() => customerLangOf(card));
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  async function pick(v: CustomerLang) {
+    setCur(v); setBusy(true); setNote(null);
+    const next: Card = { ...card }; if (v === "auto") delete next.customerLang; else next.customerLang = v;
+    const res = await publishCard(next).catch(() => ({ ok: false }));
+    setBusy(false);
+    if (!res.ok) { setCur(customerLangOf(card)); setNote({ text: T("Could not save — try again.", "Save नहीं हुआ — दोबारा try करें।"), bad: true }); return; }
+    onSaved(next);
+    setNote({ text: v === "auto" ? T("✅ Saved. Each customer in their own language.", "✅ Save हो गया। हर customer अपनी भाषा में।") : T(`✅ Saved. Website, bills, messages and the AI: ${langInfo(v).english}.`, `✅ Save हो गया। Website, बिल, message और AI: ${langInfo(v).native}।`) });
+  }
+  return (
+    <div className="border-t border-border pt-3">
+      <p className="text-sm font-bold">{T("Customers' language", "Customers की भाषा")}<Help k="custLang" /></p>
+      <div className="mt-1.5 flex flex-wrap gap-2">
+        <button type="button" disabled={busy} onClick={() => void pick("auto")} className={chip(cur === "auto")}>{T("Their own (auto)", "उनकी अपनी (auto)")}</button>
+        {LANGS.map((l) => <button key={l.code} type="button" disabled={busy} onClick={() => void pick(l.code)} className={chip(cur === l.code)} lang={l.code}>{l.native}</button>)}
+      </div>
+      <p className="mt-1 text-[11px] text-muted">{cur === "auto"
+        ? T("Website: a language switcher with 12 languages. Bills and messages: the customer's language when known, else Hindi. AI: as set above.", "Website: 12 भाषाओं का switcher। बिल और message: customer की भाषा पता हो तो वही, नहीं तो हिंदी। AI: ऊपर की setting।")
+        : T("Everything a customer sees comes in this language; the website's switcher is hidden. A customer who asks the AI for another language still gets it.", "Customer को सब इसी भाषा में मिलेगा; website का switcher छिप जाएगा। AI से कोई दूसरी भाषा माँगे, तो वो फिर भी मिलेगी।")}</p>
+      {note && <p className={`mt-1 text-xs font-semibold ${note.bad ? "text-danger" : "text-good"}`}>{note.text}</p>}
+    </div>
+  );
+}
+
 /** Language, what the AI may do, prices — one tap each, saved at once. `partner`: a Shubhora partner's number, whose assistant
  *  follows the language only (it sells Shubhora at Shubhora's prices; orders and bookings are not its work). */
 export function AiQuickSetup(props: P & { partner?: boolean }) {
@@ -134,6 +167,8 @@ export function AiQuickSetup(props: P & { partner?: boolean }) {
         <div className="mt-1.5 flex flex-wrap gap-2">{LANGS.map(([k, en, h]) => <button key={k} type="button" disabled={busy} onClick={() => tap({ ...r, lang: k })} className={chip(cur === k)}>{T(en, h)}</button>)}</div>
         <p className="mt-1 text-[11px] text-muted">{T("If a customer asks for another language, the AI switches for them.", "Customer कोई और भाषा माँगे, तो AI उसी में बात करेगा।")}</p>
       </div>
+
+      {!partner && <CustomersLanguage {...props} />}
 
       {!partner && <div className="border-t border-border pt-3">
         <p className="text-sm font-bold">{T("What the AI may do", "AI क्या-क्या करे")}<Help k="aiTasks" /></p>

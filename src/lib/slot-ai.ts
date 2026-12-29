@@ -4,6 +4,7 @@
 // number the owner's own words do not have is dropped. Pure module (the route and the tests use it).
 import { slotDef, slotKey } from "./site-slots";
 import { toneLine } from "./site-taste";
+import { isLangCode, langInstruction, type LangCode } from "./langs";
 
 export type SlotAiAsk = {
   slot: string;
@@ -11,8 +12,8 @@ export type SlotAiAsk = {
   words: string;
   /** What the owner wants, in their words (or one of the quick asks). */
   ask: string;
-  /** The language of the page ("hi" | "en"). */
-  lang: "hi" | "en";
+  /** The language of the page ("hi" | "en", or a code of src/lib/langs.ts). */
+  lang: "hi" | "en" | LangCode;
   company?: string;
   trade?: string;
   city?: string;
@@ -43,7 +44,7 @@ export function slotAiPrompt(a: SlotAiAsk): { system: string; user: string; max:
   const user = [
     `Business: ${a.company || "-"}${a.trade ? ` (${a.trade})` : ""}${a.city ? `, ${a.city}` : ""}`,
     `The piece: ${what}`,
-    `Page language: ${a.lang === "hi" ? "Hindi (write Hindi unless asked otherwise)" : "English (write English unless asked otherwise)"}`,
+    `Page language: ${a.lang === "hi" ? "Hindi (write Hindi unless asked otherwise)" : a.lang === "en" || !isLangCode(a.lang) ? "English (write English unless asked otherwise)" : langInstruction(a.lang)}`,
     `Original: ${a.words || "(empty — write a first version from the business details)"}`,
     `The owner wants: ${a.ask}`,
     ...(toneLine(a.tone) ? [toneLine(a.tone)] : []),

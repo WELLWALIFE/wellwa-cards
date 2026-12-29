@@ -1421,7 +1421,8 @@ function replyLanguage(text, earlier = []) {
 function detectLanguage(t) {
   t = (t || "").trim();
   if (!t) return "English";
-  if (/[\u0900-\u097F]/.test(t)) return "Hindi (Devanagari script)";
+  // Not the danda । ॥ (U+0964–5): in this block, but Bengali, Odia, Assamese and Punjabi end sentences with it too (29 Dec 2026).
+  if (/[\u0900-\u0963\u0966-\u097F]/.test(t)) return "Hindi (Devanagari script)";
   // Whisper often writes spoken Hindustani in Urdu script — same language,
   // and our customers read Devanagari. Treat it as Hindi.
   if (/[\u0600-\u06FF]/.test(t)) return "Hindi (Devanagari script)";
@@ -1432,6 +1433,7 @@ function detectLanguage(t) {
   if (/[\u0C80-\u0CFF]/.test(t)) return "Kannada";
   if (/[\u0D00-\u0D7F]/.test(t)) return "Malayalam";
   if (/[\u0A00-\u0A7F]/.test(t)) return "Punjabi (Gurmukhi)";
+  if (/[\u0B00-\u0B7F]/.test(t)) return "Odia";
   // Only never-English words. "to", "me", "par", "hum" were in an earlier list
   // and made "need TO add" / "tell ME about" answer in the wrong language.
   return /\b(kya|kyu|kyun|kyo|hai|hain|haan|nahi|nahin|kaise|kaisa|kaisi|kaun|kaunsa|kitna|kitne|kitni|aap|aapka|aapko|aapke|mujhe|mera|meri|mere|hamara|humara|apna|apni|apne|chahiye|karna|karo|kijiye|batao|bataye|bataiye|hoga|hogi|hota|hoti|sakta|sakti|sakte|zyada|jyada|thoda|accha|acha|theek|thik|bahut|bohot|paani|ghar|kimat|daam|sasta|mehnga|wala|wali|milega|milegi|dijiye|chalega|lagega|krna|kro|bhejo|bhej|bhejiye|bhejna|dikhao|dikhaiye|dikhana|dekho|dekhna|dekhiye|suniye|sunao|batana|lena|leni|dena|deni|lunga|lungi|dunga|dungi|milta|milti|chahta|chahti|chahte|jaldi|sirf|saath|sath|paisa|paise|rupaye|rupay|mahina|mahine|hafta|hafte|kal|parso|shaam|subah|dopahar|kharcha|kharida|kharidna|khareed|leke|deke|karke|hokar|wahan|yahan|idhar|udhar|andar|bahar|upar|neeche|pehle|pehale|baad|turant|dhanyawad|shukriya|namaste|namaskar|bhaiya|bhai|didi|ji)\b/i.test(t)

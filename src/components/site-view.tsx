@@ -292,7 +292,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
        ...flatMenu(resolveMenu([...navPages0.map((p) => ({ id: p.id === "__updates" ? "updates" : p.id, home: p.slug === first, p })), ...menuLines.map((l) => ({ id: l.id, home: false, p: { id: l.id, slug: l.id, label: l.label, blocks: [] } as CardPage }))], hdr)).map(({ entry, label }) => (label ? { ...entry.p, label } : entry.p))]
     : navPages0;
   const navMain = navPages.slice(0, MAX_NAV), navMore = navPages.slice(MAX_NAV);
-  const L = useCardLang(card.username);
+  const L = useCardLang(card.username, card);
   const t = L.t;
   const hiNow = L.lang === "hi";
   // The hero, as one model (site-hero.ts): kicker, claim, one line, trust row, the two buttons, the picture — in
@@ -601,7 +601,7 @@ function SiteViewInner({ card: cardIn, qr, brand, shareUrl, free = false, initia
       )}
 
       {/* ---- header (site-head.tsx): wordmark (or the owner's logo) · pages · language · WhatsApp once the hero has scrolled; a full-height menu on phones ---- */}
-      <SiteHeader username={card.username} name={hm.name} tradeWord={trade} logo={logo} lang={L.lang} setLang={L.setLang} translating={L.translating} theme={theme}
+      <SiteHeader username={card.username} name={hm.name} tradeWord={trade} logo={logo} lang={L.lang} setLang={L.setLang} translating={L.translating} langChoices={L.choices} theme={theme}
         isHome={isHome} scrolled={scrolled} active={active} navMain={navMain} navMore={navMore} allPages={navPages} hrefFor={hrefFor} go={go}
         waHref={wa ? waHref() : undefined} phoneHref={phone ? linkHref(phone.type, phone.value) : undefined} t={t}
         startHref={card.site?.signupNav ? (joinHandle ? `/signup?by=${encodeURIComponent(joinHandle)}` : "/signup") : undefined} />

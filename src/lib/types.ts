@@ -304,6 +304,9 @@ export interface Card {
   /** Local search: where and what, so the card shows up for "<type> in <city>" and "<type> near me". */
   seo?: { city?: string; areas?: string[]; category?: string; /** The trade's key (poster-categories.ts), so search data can name the right schema.org type. */ categoryKey?: string; keywords?: string[]; googleVerify?: string };
   language?: string;
+  /** The customers' language (src/lib/langs.ts, 29 Dec 2026): one code pins the public pages, the WhatsApp AI's replies, bills and
+   *  messages to that language; unset or "auto" = the customer's own (the website's switcher, the script they write in), as before. */
+  customerLang?: string;
   locked?: boolean;
   /** Header order: 'business' puts the business name first (shops); absent or
    *  'person' keeps the person-first layout, so older cards render unchanged. */

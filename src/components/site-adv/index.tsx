@@ -155,7 +155,7 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
   // The spec comes from the AI or the database: it is repaired here too, so a hand-edited row can never crash the page.
   // "Show prices: off" (site.catalog, lib/site-catalog.ts): the prices are taken out of the card here, once, for every page drawn below.
   const card = useMemo(() => shownCard(card0), [card0]);
-  const L = useCardLang(card.username);
+  const L = useCardLang(card.username, card);
   const setLang = L.setLang;
   useEffect(() => { if (initialLang) setLang(initialLang); }, [initialLang, setLang]);
   const hi = L.lang === "hi";
@@ -329,7 +329,7 @@ export function AdvancedSite({ card: card0, spec: rawSpec, qr, brand, shareUrl, 
     ? <SeeMore x={x} quiet={spec.shape !== "sharp"} href={catPage.href} slug={catPage.slug} label={hi ? `सभी ${catCount} देखें` : `See all ${catCount}`} count={t(catPage.label)} />
     : null;
 
-  const lang = <LanguagePicker lang={L.lang} setLang={L.setLang} busy={L.translating} theme={theme} />;
+  const lang = <LanguagePicker lang={L.lang} setLang={L.setLang} busy={L.translating} theme={theme} choices={L.choices} />;
   const logo = c.hm.logo ? <Pic src={c.hm.logo} alt="" eager w={170} /> : <Wordmark name={t(c.name)} lang={L.lang} />;
   const bodyProps = { c, spec, x, chrome, slot, has, items, updates, slotWith, lang: L.lang, hasContact };
   const homePage = card.pages.find((p) => p.slug === first);

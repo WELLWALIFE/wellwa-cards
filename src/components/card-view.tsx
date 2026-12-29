@@ -2,6 +2,7 @@
 import { CatalogueStrip } from "@/components/jewellery/catalogue";
 import { TodayRate } from "@/components/jewellery/today-rate";
 import { initials } from "@/lib/initials";
+import { LANGS, langParam, pinnedLang, publicLangs } from "@/lib/langs";
 import { SITE_URL } from "@/lib/site-url";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -60,18 +61,15 @@ export const safeMapUrl = (u?: string | null) => (u && /^https?:\/\//i.test(u.tr
  * The card's text is whatever its owner typed. When a visitor picks another
  * language we fetch an AI translation map (original → translated) once and
  * every string on the card runs through `t()`. */
-const CARD_LANGS: { code: string; label: string }[] = [
-  { code: "en", label: "English" },
-  { code: "hi", label: "हिन्दी" },
-  { code: "mr", label: "मराठी" },
-  { code: "gu", label: "ગુજરાતી" },
-  { code: "ta", label: "தமிழ்" },
-  { code: "te", label: "తెలుగు" },
-  { code: "bn", label: "বাংলা" },
-  { code: "kn", label: "ಕನ್ನಡ" },
-  { code: "ml", label: "മലയാളം" },
-  { code: "pa", label: "ਪੰਜਾਬੀ" },
-];
+// The twelve of src/lib/langs.ts (29 Dec 2026: Odia and Assamese joined), English first as the originals' baseline.
+const CARD_LANGS: { code: string; label: string }[] = [{ code: "en", label: "English" }, ...LANGS.filter((l) => l.code !== "en").map((l) => ({ code: l.code, label: l.native }))];
+const LANG_KEY = "ne-card-lang";
+const NOOP = () => undefined;
+/** The visitor's language, kept for a year in a cookie as well (the server may read it one day; the browser's storage stays the source). */
+function keepLang(lang: string) {
+  try { localStorage.setItem(LANG_KEY, lang); } catch { /* ignore */ }
+  try { document.cookie = `${LANG_KEY}=${encodeURIComponent(lang)}; path=/; max-age=31536000; samesite=lax`; } catch { /* ignore */ }
+}
 
 export const TranslateCtx = createContext<(s: string) => string>((s) => s);
 /** Translate a card string into the visitor's chosen language. */
@@ -81,15 +79,20 @@ export function useT() {
 
 /** Visitor language state + translation map for one card — shared by the
  *  phone card and the website view so both speak the same language. */
-export function useCardLang(username: string) {
-  const [lang, setLang] = useState("en");
+export function useCardLang(username: string, card?: { customerLang?: string | null } | null) {
+  // The shop's pin (card.customerLang, src/lib/langs.ts): that language alone, nothing saved or asked for changes it.
+  const pin = pinnedLang(card);
+  const [lang, setLang] = useState(pin ?? "en");
   const [dict, setDict] = useState<Record<string, string>>({});
   const [translating, setTranslating] = useState(false);
   useEffect(() => {
-    try { const saved = localStorage.getItem("ne-card-lang"); if (saved && saved !== "en") setLang(saved); } catch { /* ignore */ }
-  }, []);
+    if (pin) { setLang(pin); return; }
+    // `?lang=ta` in the link (a WhatsApp message, a QR) wins over what this browser saved last time.
+    try { const asked = langParam(new URLSearchParams(window.location.search).get("lang")); if (asked) { setLang(asked); return; } } catch { /* ignore */ }
+    try { const saved = localStorage.getItem(LANG_KEY); if (saved && saved !== "en") setLang(saved); } catch { /* ignore */ }
+  }, [pin]);
   useEffect(() => {
-    try { localStorage.setItem("ne-card-lang", lang); } catch { /* ignore */ }
+    if (!pin) keepLang(lang);
     if (lang === "en") { setDict({}); return; }
     let cancelled = false;
     setTranslating(true);
@@ -99,19 +102,25 @@ export function useCardLang(username: string) {
       .catch(() => { if (!cancelled) setDict({}); })
       .finally(() => { if (!cancelled) setTranslating(false); });
     return () => { cancelled = true; };
-  }, [lang, username]);
+  }, [lang, username, pin]);
   // Own keys only: a card line that reads "constructor" or "toString" must not pick up Object.prototype's function.
   const t = (s: string) => { if (typeof s !== "string" || !s) return s; const k = s.trim(); return Object.prototype.hasOwnProperty.call(dict, k) && typeof dict[k] === "string" ? dict[k] : s; };
-  return { lang, setLang, translating, t };
+  // `choices`: what the switcher offers — one language when the shop pinned it (the switcher then draws nothing), all twelve otherwise.
+  const choices = useMemo(() => publicLangs(card), [card]);
+  return { lang, setLang: pin ? NOOP : setLang, translating, t, choices };
 }
 
 export function LanguagePicker({
-  lang, setLang, busy, theme,
+  lang, setLang, busy, theme, choices,
 }: {
   lang: string; setLang: (l: string) => void; busy: boolean; theme: string;
+  /** The languages offered (useCardLang().choices); one or none = no switcher at all. */
+  choices?: string[];
 }) {
   const [open, setOpen] = useState(false);
+  const offered = choices ? CARD_LANGS.filter((l) => choices.includes(l.code)) : CARD_LANGS;
   const current = CARD_LANGS.find((l) => l.code === lang) ?? CARD_LANGS[0];
+  if (offered.length <= 1) return null;
   return (
     <div className="relative">
       <button
@@ -127,7 +136,7 @@ export function LanguagePicker({
         <>
           <div className="fixed inset-0 z-20" onClick={() => setOpen(false)} />
           <div className="absolute right-0 z-30 mt-1 w-40 max-h-64 overflow-y-auto rounded-xl border border-border bg-surface shadow-float p-1">
-            {CARD_LANGS.map((l) => (
+            {offered.map((l) => (
               <button
                 key={l.code}
                 onClick={() => { setLang(l.code); setOpen(false); }}
@@ -339,7 +348,7 @@ export function CardView({ card: rawCard, qr, brand, expired = false, shareUrl, 
   }, [active]);
 
   // ---- visitor-chosen language (shared hook with the website view) ----
-  const { lang, setLang, translating, t } = useCardLang(card.username);
+  const { lang, setLang, translating, t, choices } = useCardLang(card.username, card);
   const cfg = headerCfg(card.template, theme, !!card.coverUrl);
   const primary = card.links.find((l) => l.type === "whatsapp") ?? card.links[0];
   const quicks = quickTypes
@@ -445,7 +454,7 @@ export function CardView({ card: rawCard, qr, brand, expired = false, shareUrl, 
               the right of the avatar — never covers the cover art, and its menu
               opens inward. `top-14` clears the banner edge (avatar is -mt-12). */}
           <div className="absolute right-5 top-14 z-30">
-            <LanguagePicker lang={lang} setLang={setLang} busy={translating} theme={theme} />
+            <LanguagePicker lang={lang} setLang={setLang} busy={translating} theme={theme} choices={choices} />
           </div>
           <div className={cfg.centered ? "flex justify-center" : ""}>
             <Avatar card={card} />

@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { clientKey, rateLimited, requireUser, sameOrigin } from "@/lib/api-security";
 import { restAsService, stockEngineMod } from "@/lib/poster-server";
 import { readReference } from "@/lib/reference-site";
+import { isLangCode } from "@/lib/langs";
 import { assembleCard, writeCard, type CardBrief } from "@/lib/card-ai";
 import { cardAiCost } from "@/lib/site-pricing";
 
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
   const brief: CardBrief = {
     business: S(b.business, 80), person: S(b.person, 60) || undefined, category: S(b.category, 60), city: S(b.city, 60) || undefined,
     phone: S(b.phone, 20) || undefined, email: S(b.email, 120) || undefined, details: S(b.details, 3000),
-    lang: ["en", "hi", "hinglish"].includes(b.lang) ? b.lang : "en",
+    lang: ["en", "hi", "hinglish"].includes(b.lang) || isLangCode(b.lang) ? b.lang : "en",
   };
   if (brief.business.length < 2 || brief.category.length < 2) return NextResponse.json({ error: "Write the business name and what you do." }, { status: 400 });
   if (brief.details.length < 30) return NextResponse.json({ error: "Tell the AI a little more about your business (at least a couple of lines)." }, { status: 400 });

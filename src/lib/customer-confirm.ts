@@ -6,6 +6,7 @@
 // (the reason api/book chose "confirm on WhatsApp" in the customer's own hands). The owner decides when to switch it on.
 //
 // Pure: the texts and the switch; the sending is lib/customer-confirm-server.ts.
+import { fill, greeting, isLangCode, tOf } from "@/lib/langs";
 
 export const customerConfirmOn = (env: Record<string, string | undefined> = process.env) => env.CUSTOMER_CONFIRM === "1";
 
@@ -13,17 +14,25 @@ const firstName = (name: string) => String(name ?? "").trim().split(/\s+/)[0]?.s
 const clean = (s: string, max: number) => String(s ?? "").replace(/[\r\n]+/g, " ").replace(/\s{2,}/g, " ").trim().slice(0, max);
 
 /** "Thank you, <name>. <shop> got your booking for <what>, <when>. …" — only facts the form and the card gave. */
-export function bookingConfirmText(o: { biz: string; name: string; what: string; when: string; hindi: boolean }): string {
+export function bookingConfirmText(o: { biz: string; name: string; what: string; when: string; hindi: boolean; /** The customer's language (src/lib/langs.ts); set, it wins over `hindi`. */ lang?: string | null }): string {
   const biz = clean(o.biz, 80), first = firstName(o.name), what = clean(o.what, 120), when = clean(o.when, 80);
-  return o.hindi
+  if (o.lang && isLangCode(o.lang) && o.lang !== "hi" && o.lang !== "en") {
+    const w = tOf(o.lang);
+    return `${greeting(o.lang, first)} ${w.thankYou}! ${fill(w.bookingGot, { shop: biz ? `*${biz}*` : "", what, when })} ${w.changeReply}`;
+  }
+  return (isLangCode(o.lang) ? o.lang === "hi" : o.hindi)
     ? `नमस्ते${first ? ` ${first} जी` : ""} 🙏 धन्यवाद! *${biz || "हमें"}* को आपकी बुकिंग मिल गई है: ${what}, ${when}। कुछ बदलना हो तो इसी चैट में लिख दें।`
     : `Hello${first ? ` ${first}` : ""} 🙏 Thank you! *${biz || "We"}* got your booking: ${what}, ${when}. To change anything, just reply in this chat.`;
 }
 
 /** The enquiry form's confirmation: the business got the message and will reply. No promise of a time. */
-export function enquiryConfirmText(o: { biz: string; name: string; hindi: boolean }): string {
+export function enquiryConfirmText(o: { biz: string; name: string; hindi: boolean; /** The customer's language (src/lib/langs.ts); set, it wins over `hindi`. */ lang?: string | null }): string {
   const biz = clean(o.biz, 80), first = firstName(o.name);
-  return o.hindi
+  if (o.lang && isLangCode(o.lang) && o.lang !== "hi" && o.lang !== "en") {
+    const w = tOf(o.lang);
+    return `${greeting(o.lang, first)} ${w.thankYou}! ${fill(w.gotMessage, { shop: biz ? `*${biz}*` : "" })}`;
+  }
+  return (isLangCode(o.lang) ? o.lang === "hi" : o.hindi)
     ? `नमस्ते${first ? ` ${first} जी` : ""} 🙏 धन्यवाद! *${biz || "हमें"}* को आपका संदेश मिल गया है। हम जल्द जवाब देंगे।`
     : `Hello${first ? ` ${first}` : ""} 🙏 Thank you! *${biz || "We"}* got your message and will reply soon.`;
 }
