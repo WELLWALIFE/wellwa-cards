@@ -608,7 +608,9 @@ export async function processExplainer(job, H) {
         if (shots[i].slice > 0 && lines.length && lines[lines.length - 1].text === shots[i].text) { lines[lines.length - 1].sec += shots[i].frames / FPS; continue; }
         lines.push({ text: shots[i].text, start: shotStart[i], sec: shots[i].frames / FPS, para: shots[i].para });
       }
-      const spread = wordCues(lines, { perGroup: 1 }).map((c) => ({ text: c.words[0], start: c.start, end: c.end }));
+      // Each cue is one word of a pair: its OWN word (owner, 29 Dec 2026: c.words[0] put the first word of every pair on
+      // both — "पोस्टर पोस्टर रील रील लिए" — whenever the voice could not be listened to).
+      const spread = wordCues(lines, { perGroup: 1 }).map((c) => ({ text: c.words[c.hi] ?? c.words[0], start: c.start, end: c.end }));
       wordTimes.push(...spread);
       wordTimes.sort((a, b) => a.start - b.start);
     }
@@ -660,6 +662,20 @@ export async function processExplainer(job, H) {
         if (pictureStats.rewritten || pictureStats.codeFixed) log(`order check: ${pictureStats.codeFixed} order(s) fixed in code, ${pictureStats.rewritten} rewritten by review, of ${unitPlan.length} — before any picture was made`);
       }
       try { fs.writeFileSync(planFile, JSON.stringify({ brief, unitPlan })); await keep(planFile); } catch { /* a retry plans again */ }
+    }
+    // THE OWNER'S PHOTOS ARE SHOWN (owner, 29 Dec 2026: eleven screenshots uploaded, the planner used one). When the
+    // planner leaves uploaded photos out, lines are turned into "photo" lines — one per photo, up to 60% of the lines,
+    // spread evenly over the film, never a "text" line — before any picture is paid for. Photos run in upload order.
+    if (photoFiles.length && style !== "slides") {
+      const want = Math.min(photoFiles.length, Math.ceil(unitPlan.length * 0.6));
+      const chosen = unitPlan.filter((p) => p.kind === "photo").length;
+      const open = unitPlan.map((p, u) => (p.kind === "image" || p.kind === "stock" ? u : -1)).filter((u) => u >= 0);
+      const need = Math.min(want - chosen, open.length);
+      if (need > 0) {
+        const step = open.length / need;
+        for (let k = 0; k < need; k++) unitPlan[open[Math.min(open.length - 1, Math.floor(k * step + step / 2))]].kind = "photo";
+        log(`own photos: ${chosen + need} of ${unitPlan.length} lines show one (${photoFiles.length} uploaded, the planner chose ${chosen})`);
+      }
     }
     // Every shot of one spoken line carries that line's heading and that line's picture.
     const plan = shots.map((_, i) => unitPlan[unitOf[i]]);

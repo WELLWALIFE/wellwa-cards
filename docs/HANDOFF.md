@@ -2142,3 +2142,9 @@ karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
 
 ## 29 Dec 2026 (night, 2): the Long video speaks with the ElevenLabs voices too
 The owner wants the launch promo made by the app itself with the paid ElevenLabs voices. `/api/media/explainer` now accepts the six `el-*` keys of `reel-voices.ts` beside the Gemini styles (bridge/media-worker.mjs `ttsLine` already routed them), and the Long video screen lists them first. Nothing else changed.
+
+## 29 Dec 2026 (night, 3): first Long video of the launch promo — two faults found and fixed
+The owner's 3-minute Hindi script was rendered as a Long video in @Next_Level (job 6e721c4c, 139 s, 40.6 MB, voice el-raju, 11 app screenshots uploaded). Two faults, both in `bridge/explainer-engine.mjs`:
+- Subtitles showed every second word twice ("पोस्टर पोस्टर रील रील लिए"): when the voice cannot be listened to, words are spread by letter count in pairs, and the cue text took `c.words[0]` for both words of a pair. Now `c.words[c.hi]`.
+- Of 11 uploaded photos only 1 was shown: the planner alone decided where a "photo" line goes. Now uploaded photos are given lines — one per photo, up to 60% of the lines, spread evenly, never a "text" line — before pictures are ordered. Photos run in upload order.
+Why the voice could not be listened to: fal answered 403 "Exhausted balance" for all 8 paragraphs ("heard 0 of 8") — the owner's fal account needs a top-up; until then subtitles are spread by letter count, not by the spoken word.
