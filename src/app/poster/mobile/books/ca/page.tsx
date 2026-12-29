@@ -14,17 +14,19 @@ import { card, chipOf, mainBtn, plainBtn } from "@/components/mobile/gst-parts";
 import { fyName } from "@/lib/books-assets";
 import { traceSay, turnOf, type NoteView, type TraceRow } from "@/lib/books-ca";
 import type { MonthView } from "@/lib/books-months";
+import { checksFor, openChecks, type Answers, type Check } from "@/lib/books-checklist";
 
-const TABS = ["ask", "months", "year", "history"] as const;
+const TABS = ["ask", "months", "year", "checklist", "history"] as const;
 type Tab = (typeof TABS)[number];
 type Year = { years: number[]; y: number; over: boolean; months: number; locked: number; photos: number; size: number; docs: number };
-type D = BooksBase & { tab: Tab; /** questions that wait for the one who looks */ asks: number; /** only for the owner */ cas?: { id: string; name: string }[]; notes?: NoteView[]; months?: MonthView[]; year?: Year; history?: TraceRow[] };
+type Checklist = { years: number[]; y: number; gst: boolean; on: boolean; answers: Answers; open: number; of: number };
+type D = BooksBase & { tab: Tab; checklist?: Checklist; /** questions that wait for the one who looks */ asks: number; /** only for the owner */ cas?: { id: string; name: string }[]; notes?: NoteView[]; months?: MonthView[]; year?: Year; history?: TraceRow[] };
 
 function Ca() {
   const sp = useSearchParams(), router = useRouter(), tab = TABS.find((t) => t === sp.get("tab")) ?? "ask", y = sp.get("y") ?? "";
-  const x = useBooks<D>("/ca", `tab=${tab}${tab === "year" && y ? `&y=${encodeURIComponent(y)}` : ""}`), { ui, save } = x, { T, amp } = ui, d = x.d ?? x.last, here = x.d;
+  const x = useBooks<D>("/ca", `tab=${tab}${(tab === "year" || tab === "checklist") && y ? `&y=${encodeURIComponent(y)}` : ""}`), { ui, save } = x, { T, amp } = ui, d = x.d ?? x.last, here = x.d;
   const go = (t: Tab, more = "") => router.replace(`${BOOKS}/ca?tab=${t}${more}${amp}`, { scroll: false });
-  const names: [Tab, string][] = [["ask", `${T("Questions", "सवाल")}${d?.asks ? ` ${d.asks}` : ""}`], ["months", T("Months", "महीने")], ["year", T("File of the year", "साल की file")], ["history", T("What was changed", "क्या बदला")]];
+  const names: [Tab, string][] = [["ask", `${T("Questions", "सवाल")}${d?.asks ? ` ${d.asks}` : ""}`], ["months", T("Months", "महीने")], ["year", T("File of the year", "साल की file")], ["checklist", T("Year-end checklist", "साल के आख़िर की checklist")], ["history", T("What was changed", "क्या बदला")]];
   return (
     <BooksShell at="ca" title={{ en: "You and your CA", hi: "आप और आपके CA" }} help="booksCa" x={{ ...x, d }}>
       {d && (
@@ -36,6 +38,7 @@ function Ca() {
               {here.notes && <Questions d={here} notes={here.notes} ui={ui} save={save} />}
               {here.months && <Months d={here} months={here.months} ui={ui} save={save} />}
               {here.year && <YearFile key={here.year.y} d={here} x={here.year} ui={ui} save={save} pick={(v) => go("year", `&y=${v}`)} toMonths={() => go("months")} />}
+              {here.checklist && <ChecklistBox key={here.checklist.y} c={here.checklist} ui={ui} save={save} pick={(v) => go("checklist", `&y=${v}`)} />}
               {here.history && <History rows={here.history} ui={ui} />}
             </>)}
         </>
@@ -115,5 +118,44 @@ function History({ rows, ui }: { rows: TraceRow[]; ui: Ui }) {
   return (
     <ul className={listBox}>{rows.map((r) => { const s = traceSay(r); return (
       <li key={r.id} className="px-3 py-2"><p className="break-words text-sm font-semibold">{S(s.title, hi)}</p>{s.more && <p className="break-words text-[13px]">{S(s.more, hi)}</p>}<p className="text-[12px] text-muted">{stampOf(r.at, hi)} · {r.by_name || "—"}{r.ca ? " (CA)" : ""}</p></li>); })}</ul>
+  );
+}
+
+/** The CA's questions for the shop at the end of the year (lib/books-checklist.ts): yes / no, and a line where the answer is not the usual one.
+ *  The owner answers, the CA reads — or the other way round; each answer says who. */
+function ChecklistBox({ c, ui, save, pick }: { c: Checklist; ui: Ui; save: BooksApi["save"]; pick: (y: number) => void }) {
+  const { T, hi } = ui, [busy, setBusy] = useState(""), [err, setErr] = useState(""), [words, setWords] = useState<Record<string, string>>({});
+  const list = checksFor(c.gst), open = new Set(openChecks(c.answers, c.gst).map((q) => q.k));
+  const put = async (q: Check, a: "yes" | "no" | "", text: string) => { if (busy) return; setBusy(q.k); setErr(""); const e = await save("/ca", { action: "answer-check", y: c.y, key: q.k, a, text }); setBusy(""); if (e) setErr(e); };
+  if (!c.on) return <section className={card}><p className="text-[13px] text-muted">{T("The checklist is not switched on yet (its table is not there). Everything else works as before.", "Checklist अभी चालू नहीं है (इसकी table नहीं बनी)। बाक़ी सब पहले जैसा चलता है।")}</p></section>;
+  return (
+    <section className={`${card} space-y-3`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-sm font-bold">{T("Questions your CA asks before the return", "Return से पहले CA के सवाल")}</h2>
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${c.open ? "bg-amber-100 text-amber-800" : "bg-good/15 text-good"}`}>{c.open ? `${c.open} ${T("open", "बाक़ी")}` : T("All answered", "सब जवाब हो गए")} · {c.of}</span>
+        {c.years.length > 1 && <div className="ml-auto flex gap-1">{c.years.map((y) => <button key={y} type="button" onClick={() => pick(y)} className={chipOf(y === c.y)}>{fyName(y)}</button>)}</div>}
+      </div>
+      <p className="text-[12px] text-muted">{T("Answer once; the answers go into the file of the year and the CA reads them here. Where the answer is not the usual one, write a line.", "एक बार जवाब दें; जवाब साल की file में जाते हैं और CA यहीं पढ़ते हैं। जहाँ जवाब आम से अलग हो, एक line लिखें।")}</p>
+      {err && <p className="text-[12px] font-semibold text-danger">{err}</p>}
+      <ul className="space-y-2">
+        {list.map((q) => {
+          const r = c.answers[q.k], a = r?.a ?? "", other = a && a !== q.calm, text = words[q.k] ?? r?.text ?? "";
+          return (
+            <li key={q.k} className={`rounded-xl border px-3 py-2 ${open.has(q.k) ? "border-amber-300" : "border-border"}`}>
+              <p className="text-[13px] font-semibold">{hi ? q.say.hi : q.say.en}</p>
+              {q.tip && <p className="text-[11px] text-muted">{hi ? q.tip.hi : q.tip.en}</p>}
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {(["yes", "no"] as const).map((v) => <button key={v} type="button" disabled={busy === q.k} onClick={() => void put(q, a === v ? "" : v, text)} className={chipOf(a === v)}>{v === "yes" ? T("Yes", "हाँ") : T("No", "नहीं")}</button>)}
+                {r?.a && <span className="text-[11px] text-muted">{r.ca ? "CA " : ""}{r.by} · {r.at.slice(0, 10)}</span>}
+              </div>
+              {other && <div className="mt-1.5 flex gap-1.5">
+                <input value={text} onChange={(e) => setWords({ ...words, [q.k]: e.target.value })} maxLength={600} placeholder={hi ? q.more.hi : q.more.en} className="min-w-0 flex-1 rounded-lg border border-border bg-bg px-2 py-1.5 text-[13px]" />
+                <button type="button" disabled={busy === q.k || text.trim() === (r?.text ?? "")} onClick={() => void put(q, a, text)} className={plainBtn}>{busy === q.k ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : T("Save", "Save")}</button>
+              </div>}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

@@ -9,6 +9,7 @@ import { ArrowLeft, Camera, ChevronDown, FileText, Link2, LoaderCircle, MessageC
 import { api, authHeaders, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
+import { slaCounts, slaOf } from "@/lib/biz-sla";
 import { BIZ, asks, copyWeek, formOf, leaveSummary, opens, questionsOf, surveySummary, listCsv, listTotals, salaryNet, slipsToMake, timesheetWorth, waWords, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
 
 type Ans = { records: BizRecord[]; counts: Record<string, number>; username: string; ready?: boolean; error?: string; code?: string };
@@ -247,6 +248,7 @@ export default function BizKind() {
           {mon && <button type="button" onClick={() => setMon("")} className="text-[12px] font-semibold text-brand-ink">{T("All months", "सारे महीने")}</button>}
           <span className="font-semibold">{tot.count} {hi ? app.oneHi : app.oneEn}</span>
           {tot.paise > 0 && <span className="font-bold text-ink">{inr(tot.paise)}</span>}
+          {kind === "ticket" && (() => { const c = slaCounts(shown); return <>{c.late > 0 && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">{c.late} {T("past the promise", "वादे से देर")}</span>}{c.today > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">{c.today} {T("due today", "आज तक")}</span>}</>; })()}
           {tot.late > 0 && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700">{tot.late} {T("late", "देर से")}</span>}
           <button type="button" onClick={() => saveFile(`${kind}${mon ? `-${mon}` : ""}.csv`, listCsv(app, shown))} className="ml-auto rounded-full border border-border px-3 py-1 text-[12px] font-semibold">{T("Download list (CSV)", "List download (CSV)")}</button>
         </div>
@@ -260,6 +262,7 @@ export default function BizKind() {
             </div>
             {app.statuses.length > 1 && stat(app, r)}
           </div>
+          {kind === "ticket" && (() => { const s = slaOf(r); return s.state === "done" ? null : <p className={`mt-1 text-[12px] font-semibold ${s.state === "late" ? "text-red-700" : s.escalate ? "text-amber-800" : s.state === "today" ? "text-amber-800" : "text-muted"}`}>⏱ {hi ? s.hi : s.en}</p>; })()}
           {extra(app, r).map(({ f, text }) => <p key={f.key} className={`mt-1 text-[13px] ${f.type === "long" ? "whitespace-pre-line" : ""}`}><span className="text-muted">{hi ? f.hi : f.en}: </span>{seen(f, text)}</p>)}
           <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
             <button type="button" onClick={() => { setEdit({ id: r.id, start: formOf(app, r) }); setNote(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5"><Pencil className="h-3.5 w-3.5" /> {T("Change", "बदलें")}</button>

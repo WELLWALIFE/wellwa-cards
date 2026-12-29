@@ -481,6 +481,8 @@ export interface Card {
     paused?: boolean;
     /** Never stored either: "Pay online" in the order cart, from the cards.cart_pay column (the owner's switch; migration 0146). */
     cartPay?: boolean;
+    /** Never stored either: coupon codes and delivery rules of the cart, from the cards.cart_rules column (migration 0155; lib/cart-rules.ts). */
+    cartRules?: import("@/lib/cart-rules").CartRules | null;
     /** Kept out of search engines whatever the plan: a demo account's websites (set by the builder) are shown to people, never listed. */
     noindex?: boolean;
   };

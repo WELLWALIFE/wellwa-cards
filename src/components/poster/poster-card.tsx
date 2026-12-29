@@ -9,6 +9,7 @@ import { PosterEditor, type DayOverrides, type PosterWords } from "@/components/
 // design (Colourful / Gold) is picked in the editor (PosterEditor → Design)
 import { LANGS } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { SIZES, SIZE_KEYS, sizeFileName, sizeUrl, type SizeKey } from "@/lib/poster-sizes";
 
 /** Which picture the poster used, in the owner's words. */
 function photoWords(p: string, en: boolean) {
@@ -25,6 +26,7 @@ export function PosterCard({ poster, date, caption, profile, style, restyling, o
 }) {
   const [state, setState] = useState<"" | "sharing" | "shared" | "downloaded" | "saving" | "saved" | "failed">("");
   const [editing, setEditing] = useState(false);
+  const [sizing, setSizing] = useState<SizeKey | "">("");
   const [panel, setPanel] = useState<"" | "post" | "more">("");
   // Which of the two buttons ("share" / "save") the last failure belongs to: its message is shown under that button only.
   const [failAt, setFailAt] = useState<"" | "share" | "save">("");
@@ -62,6 +64,33 @@ export function PosterCard({ poster, date, caption, profile, style, restyling, o
     const ok = await downloadPoster(src, `shubhora-${date}.jpg`);
     if (!ok) setFailAt("save");
     setState(ok ? "saved" : "failed"); setTimeout(() => setState(""), 2500);
+  }
+  /** Captions and the three openings for the status video (lib/media/captions.ts, /api/poster/video/captions): nothing costs. */
+  const [caps, setCaps] = useState<{ busy: boolean; hooks: { kind: string; text: string }[]; music: string[] }>({ busy: false, hooks: [], music: [] });
+  async function askCaptions() {
+    const r = await api<{ srt?: string; hooks?: { kind: string; text: string }[]; music?: string[] }>(`/api/poster/video/captions?poster=${poster.id}&script=${encodeURIComponent(video.script.trim().slice(0, 600))}`, { fresh: true }).catch(() => null);
+    return r?.ok ? r.data : null;
+  }
+  async function captionsFile() {
+    if (caps.busy) return; setCaps((c) => ({ ...c, busy: true }));
+    const d = await askCaptions();
+    if (d?.srt) {
+      try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([d.srt], { type: "application/x-subrip" })); a.download = `shubhora-${date}.srt`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 500); } catch { /* the words are on the screen */ }
+    }
+    setCaps({ busy: false, hooks: d?.hooks ?? caps.hooks, music: d?.music ?? caps.music });
+  }
+  async function openings() {
+    if (caps.busy) return; setCaps((c) => ({ ...c, busy: true }));
+    const d = await askCaptions();
+    setCaps({ busy: false, hooks: d?.hooks ?? [], music: d?.music ?? [] });
+  }
+  /** The same poster on a story, cover, A4 or card-back canvas (lib/poster-sizes.ts): drawn by the server when asked, saved like the picture. */
+  async function saveSize(k: SizeKey) {
+    const url = sizeUrl(src, k); if (!url || sizing) return;
+    setSizing(k); setFailAt("");
+    const ok = await downloadPoster(url, sizeFileName(date, k));
+    if (!ok) { setFailAt("save"); setState("failed"); setTimeout(() => setState(""), 2500); }
+    setSizing("");
   }
   async function openVideo() {
     setVideo((v) => ({ ...v, open: true }));
@@ -127,6 +156,12 @@ export function PosterCard({ poster, date, caption, profile, style, restyling, o
         {state === "saving" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : state === "saved" ? <Check className="h-4 w-4 text-good" /> : <Download className="h-4 w-4" />} {state === "saved" ? t.downloaded : t.download}
       </button>
       {state === "failed" && failAt === "save" && <p role="alert" className="-mt-1 text-center text-xs font-semibold text-danger">{en ? "Could not save the picture. Please try again." : "तस्वीर सेव नहीं हुई। फिर से कोशिश करें।"}</p>}
+      {sizeUrl(src, "story") && <div className="rounded-xl border border-border bg-surface px-3 py-2">
+        <p className="text-[11px] font-semibold text-muted">{en ? "Same poster, other sizes (no new picture is made):" : "यही poster, दूसरे size में (नई तस्वीर नहीं बनती):"}</p>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {SIZE_KEYS.map((k) => <button key={k} type="button" disabled={sizing !== ""} onClick={() => void saveSize(k)} className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border px-2.5 text-[12px] font-semibold disabled:opacity-60">{sizing === k ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3 text-brand" />} {en ? SIZES[k].en : SIZES[k].hi}</button>)}
+        </div>
+      </div>}
   </>;
   const captionAndOld = <>
       <CaptionBox posterId={poster.id} hi={!en} />
@@ -195,6 +230,15 @@ export function PosterCard({ poster, date, caption, profile, style, restyling, o
                     <button type="button" disabled={video.scriptBusy} onClick={() => freshScript()} className="ml-auto inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-muted"><RefreshCw className={`h-3 w-3 ${video.scriptBusy ? "animate-spin" : ""}`} /> {en ? "New words" : "नए शब्द"}</button>
                   </div>
                   <p className="text-[11px] text-faint">{en ? "Usually: a wish and your business name only (people who see it already know you). The music gets softer when the voice speaks." : "आम तौर पर: शुभकामना और सिर्फ़ आपके business का नाम (देखने वाले आपको जानते हैं)। आवाज़ बोलते समय म्यूज़िक अपने-आप धीमा हो जाता है।"}</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button type="button" disabled={caps.busy || video.script.trim().length < 3} onClick={() => void captionsFile()} className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 font-semibold text-ink disabled:opacity-60">{caps.busy ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3 text-brand" />} {en ? "Captions file (.srt)" : "Captions file (.srt)"}</button>
+                    <button type="button" disabled={caps.busy} onClick={() => void openings()} className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-muted">{en ? "Try an opening line" : "शुरुआत की line आज़माएँ"}</button>
+                  </div>
+                  {caps.hooks.length > 0 && <div className="space-y-1">
+                    {caps.hooks.map((h) => <button key={h.kind} type="button" onClick={() => setVideo((v) => ({ ...v, script: `${h.text} ${v.script.replace(/^.*?[।.!?]\s*/, "")}`.trim() }))} className="block w-full rounded-lg border border-dashed border-border px-2 py-1 text-left text-[11px] text-ink">{h.text}</button>)}
+                    <p className="text-[10px] text-faint">{en ? "Tap one: it becomes the first line. Post the three on three days and keep the one that brings calls." : "एक पर tap करें: वह पहली line बन जाती है। तीनों को तीन दिन post करें, जो call लाए वही रखें।"}</p>
+                  </div>}
+                  {caps.music.length > 0 && <ul className="list-disc space-y-0.5 pl-4 text-[10px] text-faint">{caps.music.map((m) => <li key={m}>{m}</li>)}</ul>}
                 </div>
               )}
             </div>}

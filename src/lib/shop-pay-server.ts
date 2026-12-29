@@ -25,6 +25,7 @@ import { patchSite } from "@/lib/site-server";
 import { modulesOf } from "@/lib/site-modules";
 import { activeAdvanced } from "@/lib/site-advanced";
 import type { CartLine } from "@/lib/cart";
+import { cleanRules, type CartRules } from "@/lib/cart-rules";
 import type { Card, CardLink } from "@/lib/types";
 import {
   LINK_MINUTES, PAID_TAG, bookNames, bookOut, bookRows, cartOpen, nextLook, orderCode, paidText, payable, priceCart, rs, sameLines, say, shortLines,
@@ -411,6 +412,20 @@ export async function setCartPay(ownerId: string, cardId: string, on: boolean): 
   }
   const r = await rest<{ id: string }[]>(`cards?id=eq.${cardId}&owner_id=eq.${ownerId}&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ cart_pay: on }) });
   return r.ok && list(r).length ? { ok: true } : { ok: false, error: "Could not save. Please try again." };
+}
+/** The coupon and delivery rules of every website of the account (cards.cart_rules, migration 0155): id → rules. null = not switched on yet
+ *  (the column is not there), or no answer. */
+export async function cartRulesOf(ownerId: string): Promise<Record<string, CartRules | null> | null> {
+  const r = await rest<{ id: string; cart_rules: unknown }[]>(`cards?owner_id=eq.${ownerId}&select=id,cart_rules&limit=20`);
+  if (!r.ok) return null;
+  return Object.fromEntries(list(r).map((x) => [x.id, cleanRules(x.cart_rules)]));
+}
+/** The owner writes the rules of one website; anything unsound is dropped (lib/cart-rules.ts cleanRules), nothing useful = no rules. */
+export async function setCartRules(ownerId: string, cardId: string, rules: unknown): Promise<{ ok: true; rules: CartRules | null } | { ok: false; error: string }> {
+  if (!ID.test(cardId)) return { ok: false, error: "Website not found." };
+  const clean = cleanRules(rules);
+  const r = await rest<{ id: string }[]>(`cards?id=eq.${cardId}&owner_id=eq.${ownerId}&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ cart_rules: clean }) });
+  return r.ok && list(r).length ? { ok: true, rules: clean } : { ok: false, error: r.status === 400 ? "Coupons and delivery are not switched on yet." : "Could not save. Please try again." };
 }
 /** Before the shop's keys go or change: what is still open is asked about once more with the old ones, and closed. `off`: the keys go for good,
  *  so the button goes from every website too. */

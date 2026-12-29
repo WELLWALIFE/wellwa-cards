@@ -8,8 +8,9 @@ import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { LoaderCircle } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import type { CartSite } from "@/lib/shop-pay-server";
+import { couponsFromText, couponsToText, deliverySay, type CartRules } from "@/lib/cart-rules";
 
-type St = { connected: boolean; keyId: string; test: boolean; owner: boolean; /** null: nothing to switch (no account yet, or not read) */ carts?: CartSite[] | null; error?: string };
+type St = { connected: boolean; keyId: string; test: boolean; owner: boolean; /** null: nothing to switch (no account yet, or not read) */ carts?: CartSite[] | null; /** coupon and delivery rules by website id (migration 0155); null = not switched on yet */ rules?: Record<string, CartRules | null> | null; error?: string };
 
 export function OnlinePayCard({ hi, asParam }: { hi: boolean; asParam: string }) {
   const T = (en: string, h: string) => (hi ? h : en);
@@ -43,6 +44,14 @@ export function OnlinePayCard({ hi, asParam }: { hi: boolean; asParam: string })
     } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
     setBusy(false);
   }
+  async function setRules(c: CartSite, rules: CartRules) {
+    setBusy(true); setNote(null);
+    try {
+      const r = await api<St>("/api/mobile/online-pay", { method: "PUT", json: { as: asParam || undefined, rules: { id: c.id, rules } } });
+      if (r.ok) { setSt(r.data); setNote({ ok: true, t: T("Saved. The cart shows it from now on.", "Save हो गया। Cart में अब यही दिखेगा।") }); } else setNote({ ok: false, t: r.data?.error || T("Could not save.", "Save नहीं हुआ।") });
+    } catch { setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
+    setBusy(false);
+  }
   async function setCart(c: CartSite, on: boolean) {
     setBusy(true); setNote(null);
     try {
@@ -61,7 +70,7 @@ export function OnlinePayCard({ hi, asParam }: { hi: boolean; asParam: string })
       {st.connected ? (
         <div className="space-y-2">
           <p className="rounded-xl bg-bg px-3 py-2 text-sm">✅ {T("Connected", "जुड़ा है")}: <b className="font-mono">{st.keyId}</b>{st.test && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{T("TEST keys — no real money", "TEST keys — असली पैसा नहीं")}</span>}</p>
-          {(st.carts ?? []).map((c) => <CartSwitch key={c.id} c={c} hi={hi} test={st.test} busy={busy} named={st.carts!.length > 1} onSet={(on) => void setCart(c, on)} />)}
+          {(st.carts ?? []).map((c) => <div key={c.id} className="space-y-2"><CartSwitch c={c} hi={hi} test={st.test} busy={busy} named={st.carts!.length > 1} onSet={(on) => void setCart(c, on)} />{c.cart && st.rules !== undefined && <RulesBox hi={hi} busy={busy} on={st.rules !== null} rules={st.rules?.[c.id] ?? null} onSave={(r) => void setRules(c, r)} />}</div>)}
           <button type="button" disabled={busy} onClick={() => void remove()} className="rounded-xl border border-border px-3 py-2 text-sm font-semibold text-danger disabled:opacity-50">{T("Remove", "हटाएँ")}</button>
         </div>
       ) : (
@@ -110,6 +119,39 @@ function CartSwitch({ c, hi, test, busy, named, onSet }: { c: CartSite; hi: bool
         `${c.can} product का payment हो सकता है। पैसा मिले ऑर्डर CRM में “paid-online” निशान के साथ आते हैं, और फ़ोन पर सूचना आती है।`)}
         {names && ` ${T(`Not these (no fixed price, or sold out): ${names}.`, `इनका नहीं (पक्का दाम नहीं, या खत्म): ${names}।`)}`}</p>}
       {on && test && <p className="pb-1 text-[13px] font-semibold text-danger">{T("These are TEST keys: visitors see the button, but no real money comes. Put your live keys.", "ये TEST keys हैं: ग्राहक को button दिखेगा, पर असली पैसा नहीं आएगा। अपनी live keys डालें।")}</p>}
+    </div>
+  );
+}
+
+/** Coupon codes and delivery charges of one website's cart (lib/cart-rules.ts; Dukaan's best). Shown under the cart switch; what is saved
+ *  reaches the website's cart and its WhatsApp order text. The online payment keeps charging the items alone. */
+function RulesBox({ hi, busy, on, rules, onSave }: { hi: boolean; busy: boolean; on: boolean; rules: CartRules | null; onSave: (r: CartRules) => void }) {
+  const T = (en: string, h: string) => (hi ? h : en);
+  const [open, setOpen] = useState(false);
+  const [codes, setCodes] = useState(couponsToText(rules?.coupons ?? []));
+  const [charge, setCharge] = useState(rules?.delivery?.charge ? String(rules.delivery.charge) : "");
+  const [free, setFree] = useState(rules?.delivery?.free ? String(rules.delivery.free) : "");
+  const [pins, setPins] = useState((rules?.delivery?.pincodes ?? []).join(", "));
+  const [dnote, setDnote] = useState(rules?.delivery?.note ?? "");
+  const draft: CartRules = { coupons: couponsFromText(codes), delivery: { charge: Number(charge) || 0, free: Number(free) || 0, pincodes: pins.split(/[\s,]+/).filter(Boolean), note: dnote.trim() } };
+  const has = (rules?.coupons.length ?? 0) > 0 || !!rules?.delivery;
+  if (!on) return <p className="text-[11px] text-muted">{T("Coupons and delivery charges: not switched on yet.", "Coupon और delivery charge: अभी चालू नहीं।")}</p>;
+  return (
+    <div className="rounded-xl border border-border px-3 py-2 text-[12px]">
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between font-semibold"><span>🎟️ {T("Coupons and delivery", "Coupon और delivery")}{has ? "" : ` · ${T("none yet", "अभी कोई नहीं")}`}</span><span className="text-muted">{open ? "▴" : "▾"}</span></button>
+      {!open && has && <p className="mt-1 text-muted">{(rules?.coupons ?? []).map((c) => c.code).join(", ")}{rules?.delivery ? ` · ${deliverySay(rules.delivery, hi)}` : ""}</p>}
+      {open && <div className="mt-2 space-y-2">
+        <label className="block"><span className="text-muted">{T("Coupon codes — one a line: CODE 10% min 500 till 2027-01-31 max 200, or CODE ₹50", "Coupon code — हर line में एक: CODE 10% min 500 till 2027-01-31 max 200, या CODE ₹50")}</span><textarea value={codes} onChange={(e) => setCodes(e.target.value)} rows={3} className="mt-1 w-full rounded-lg border border-border bg-bg px-2 py-1.5 font-mono text-[12px]" /></label>
+        {codes.trim() && <p className="text-muted">{draft.coupons.length ? `${T("Understood", "समझे")}: ${draft.coupons.map((c) => c.code).join(", ")}` : T("No line is understood yet.", "अभी कोई line समझ नहीं आई।")}</p>}
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block"><span className="text-muted">{T("Delivery charge ₹ (0 = free)", "Delivery charge ₹ (0 = free)")}</span><input value={charge} inputMode="numeric" onChange={(e) => setCharge(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-bg px-2 py-1.5" /></label>
+          <label className="block"><span className="text-muted">{T("Free above ₹", "इतने से ऊपर free ₹")}</span><input value={free} inputMode="numeric" onChange={(e) => setFree(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-bg px-2 py-1.5" /></label>
+        </div>
+        <label className="block"><span className="text-muted">{T("Pincodes served (optional, comma-separated)", "किन pincode में delivery (वैकल्पिक, comma से)")}</span><input value={pins} onChange={(e) => setPins(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-bg px-2 py-1.5" /></label>
+        <label className="block"><span className="text-muted">{T("A line under the total (optional)", "कुल के नीचे एक line (वैकल्पिक)")}</span><input value={dnote} maxLength={120} onChange={(e) => setDnote(e.target.value)} placeholder={T("Delivered in 2 days", "2 दिन में delivery")} className="mt-1 w-full rounded-lg border border-border bg-bg px-2 py-1.5" /></label>
+        <p className="text-muted">{T("The online payment charges the items alone; delivery and the coupon are settled with the customer on WhatsApp.", "Online payment में सिर्फ़ सामान का पैसा लगता है; delivery और coupon ग्राहक से WhatsApp पर तय होते हैं।")}</p>
+        <button type="button" disabled={busy} onClick={() => onSave(draft)} className="rounded-xl bg-brand px-3 py-2 font-semibold text-white disabled:opacity-50">{busy ? <LoaderCircle className="inline h-4 w-4 animate-spin" /> : T("Save", "Save")}</button>
+      </div>}
     </div>
   );
 }
