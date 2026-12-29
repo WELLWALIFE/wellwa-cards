@@ -14,6 +14,8 @@ import { reelCredits, PRESENTER_CREDITS } from "@/lib/media/ad-pricing";
 import { findClip } from "../../../../../bridge/clip-pick.mjs";
 import { aiImage, refImages, storeImage } from "@/lib/media/ai-image";
 import { EL_KEYS } from "@/lib/reel-voices";
+import { JINGLE_MUSIC_KEY } from "@/lib/jingle";
+import { latestJingleUrl } from "@/lib/jingle-latest";
 import { REEL_MAX_SCENES, isReelPicture, lengthFor, polishProblem, scenesFor, scriptProblem, splitScript, wordsPerScene } from "@/lib/reel-script";
 
 export const maxDuration = 120;
@@ -174,6 +176,9 @@ JSON: {"title":"<max 6 words>","scenes":[{"text":"","text_en":"","caption_text":
     const { count: active } = await admin.from("media_jobs").select("id", { count: "exact", head: true }).eq("owner_id", uid).in("status", ["queued", "running"]);
     if ((active ?? 0) > 0) return NextResponse.json({ error: "A video is already being made — please wait for it to finish." }, { status: 429 });
     const input = { tier: "stock", product: S(b.title, 60) || S(b.business, 60) || "Reel", topic: S(b.topic, 300), scenes, cta: S(b.cta, 200), caption: S(b.caption, 600), lang, length, voice: b.voice !== false, voiceStyle: VOICE_KEYS.includes(b.voiceStyle) || EL_KEYS.includes(b.voiceStyle) ? b.voiceStyle : "warm", music: /^[a-z0-9-]{0,40}$/i.test(String(b.music ?? "")) ? String(b.music ?? "") : "", captions: b.captions === "off" ? "off" : "words", own_words: b.own_words === true, template: "clean", brandName: S(b.brandName, 40), phone: S(b.phone, 20), website: S(b.website, 60), logoUrl: okUrl(b.logoUrl) ? b.logoUrl : "", formats: ["reel"], glossary: facts?.pronunciations?.[lang] ?? null };
+    // "My jingle" as the music: the worker has no file of that name, so the newest jingle's address goes with the job (jingleUrl);
+    // with none made, the reel is silent rather than refused.
+    if (input.music === JINGLE_MUSIC_KEY) { const u = await latestJingleUrl(uid); if (u) (input as Record<string, unknown>).jingleUrl = u; else input.music = ""; }
     // "auto" scenes may become AI scenes (when no fitting stock clip exists): reserve their credits if the balance allows; unused ones are returned.
     const fixedAi = nMade + scenes.filter((x: { source: string }) => x.source === "ai").length; const autoN = scenes.filter((x: { source: string }) => x.source === "auto").length;
     const have = await balance();

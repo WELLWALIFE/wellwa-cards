@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   Search, Plus, Phone, MessageCircle, ArrowLeft, Send, Sparkles, LoaderCircle, X, Zap, Tag, CalendarClock,
   ChevronDown, ExternalLink, Bot, User, RefreshCw, Trash2, Pencil, Columns3, List, BellRing, IndianRupee, Check,
-  Paperclip, Link2, BarChart3, Users, MoreVertical, Download, Upload, Copy, UserCheck, GitBranch, Plug, ArrowRight, ShoppingBag,
+  Paperclip, Link2, BarChart3, Users, MoreVertical, Download, Upload, Copy, UserCheck, GitBranch, Plug, ArrowRight, ShoppingBag, Sticker,
 } from "lucide-react";
 import { api, authHeaders } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
@@ -331,6 +331,9 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
   type Att = { key: string; url: string; kind: "image" | "pdf" | "video"; name: string; preview?: string };
   const [attach, setAttach] = useState<Att[]>([]);
   const [linksOpen, setLinksOpen] = useState(false);
+  // The shop's own WhatsApp stickers (/poster/stickers): one tap sends one (a real sticker over the official API, a picture otherwise).
+  const [stickersOpen, setStickersOpen] = useState(false);
+  const [stickers, setStickers] = useState<{ url: string; line: string; file: string }[] | null>(null);
   const [links, setLinks] = useState<{ label: string; url: string; kind: string; text?: string }[]>([]);
   const [pay, setPay] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -397,6 +400,19 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
     await Promise.all([worker(), worker(), worker()]);
     setUploading(false);
     if (fails.length) setErr(fails.slice(0, 3).join(" · "));
+  }
+  async function openStickers() {
+    setStickersOpen((o) => !o); setLinksOpen(false);
+    if (stickers === null) { const r = await api<{ pack?: { stickers?: { url: string; line: string; file: string }[] } }>("/api/poster/stickers").catch(() => null); setStickers(r?.ok ? (r.data.pack?.stickers ?? []) : []); }
+  }
+  async function sendSticker(url: string) {
+    if (busy) return;
+    setBusy("send"); setErr(""); setStickersOpen(false);
+    const r = await api<{ ok: boolean; text: string; error?: string }>("/api/crm/send", { method: "POST", json: { lead_id: id, as: ctx.as ?? undefined, text: "", stickerUrl: url } }).catch(() => null);
+    setBusy("");
+    if (!r || !r.ok) { setErr(r?.data?.error || "Could not send the sticker."); return; }
+    setMsgs((m) => [...(m ?? []), { id: `tmp-${Date.now()}`, direction: "out", sender: "owner", kind: "text", text: r.data.text, sent_at: new Date().toISOString() } as Msg]);
+    setTimeout(() => load(true), 1500);
   }
   async function send(tplId?: string) {
     const body = text.trim(); if ((!body && !attach.length) || busy) return;
@@ -589,10 +605,21 @@ export function Thread({ id, seed, wa, ctx, onBack, onLead, onTemplates, tplOpen
             <p className="border-t border-border px-3 py-2 text-xs text-muted">Add a demo video or other links in AI Training → “Files and links the AI can send”, or save any message with a link as a quick reply (⚡).</p>
           </div>
         )}
+        {stickersOpen && (
+          <div className="mb-1 rounded-xl border border-border bg-surface p-2 shadow-float">
+            {stickers === null ? <p className="px-1 py-2 text-xs text-muted">Loading…</p>
+              : stickers.length ? <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-6">{stickers.map((s) => (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <button key={s.file} type="button" disabled={!!busy || !canSend} onClick={() => sendSticker(s.url)} className="rounded-lg border border-border p-0.5 hover:bg-surface2 disabled:opacity-40" title={s.line}><img src={s.url} alt={s.line} className="aspect-square w-full object-contain" /></button>
+                ))}</div>
+              : <p className="px-1 py-2 text-xs text-muted">No stickers yet — <a href="/poster/stickers" className="text-brand underline">make your shop&apos;s pack</a> (free, one minute).</p>}
+          </div>
+        )}
         <div className="flex items-end gap-1.5">
           <input ref={fileRef} type="file" multiple accept="image/*,video/*,application/pdf" className="hidden" onChange={(e) => { void pickFiles(e.target.files); e.target.value = ""; }} />
           <button type="button" disabled={uploading || !canSend} onClick={() => fileRef.current?.click()} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-surface2 disabled:opacity-40" aria-label="Attach photo or PDF">{uploading ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Paperclip className="h-5 w-5" />}</button>
           <button type="button" onClick={() => setLinksOpen((o) => !o)} className={`rounded-xl p-2 hover:bg-surface2 ${linksOpen ? "text-brand" : "text-muted"}`} aria-label="Send a link"><Link2 className="h-5 w-5" /></button>
+          <button type="button" onClick={() => void openStickers()} className={`rounded-xl p-2 hover:bg-surface2 ${stickersOpen ? "text-brand" : "text-muted"}`} aria-label="Send a sticker"><Sticker className="h-5 w-5" /></button>
           <button type="button" onClick={onTemplates} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-surface2" aria-label="Quick replies"><Zap className="h-5 w-5" /></button>
           <button type="button" onClick={() => setPay(true)} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-surface2" aria-label="Payment request"><IndianRupee className="h-5 w-5" /></button>
           <button type="button" disabled={!!busy || !canSend} onClick={() => sendCatalogue()} title="Send my catalogue" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-surface2 disabled:opacity-40" aria-label="Send my catalogue"><ShoppingBag className="h-5 w-5" /></button>

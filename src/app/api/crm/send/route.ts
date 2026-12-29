@@ -23,7 +23,9 @@ export async function POST(request: Request) {
   if (!/^\+\d{10,15}$/.test(lead.phone) && !(cloud?.enabled && isBsuid(lead.phone))) return NextResponse.json({ error: "This contact's number is hidden by WhatsApp — reply from your phone." }, { status: 400 });
   let text = typeof b.text === "string" ? b.text.trim().slice(0, 3000) : "";
   const https = (v: unknown) => (typeof v === "string" && /^https:\/\//.test(v) ? v.slice(0, 500) : undefined);
-  const imageUrl = https(b.imageUrl), documentUrl = https(b.fileUrl), videoUrl = https(b.videoUrl);
+  // A sticker of the shop's own pack (lib/stickers.ts): a real sticker over the official API, a picture over a linked phone.
+  const stickerUrl = https(b.stickerUrl) && /\/media\/poster\/[^/]+\/stickers\/sticker-\d+\.webp(\?|$)/.test(String(b.stickerUrl)) && String(b.stickerUrl).includes(`/poster/${scope.ownerId}/`) ? https(b.stickerUrl) : undefined;
+  const imageUrl = https(b.imageUrl) ?? stickerUrl, documentUrl = https(b.fileUrl), videoUrl = https(b.videoUrl);
   const fileName = typeof b.fileName === "string" ? b.fileName.slice(0, 80) : undefined;
   if (!text && !imageUrl && !documentUrl && !videoUrl) return NextResponse.json({ error: "Type a message first." }, { status: 400 });
   // The lead's own Google check link (lib/check-link.ts): filled in here, and a call task an hour on — closed by itself when the
@@ -38,8 +40,8 @@ export async function POST(request: Request) {
   // answered on the line they wrote to (lib/wa-way.ts).
   if (cloud?.enabled && (isBsuid(lead.phone) || (await wayFor(scope.ownerId, lead.phone, true)) === "cloud")) {
     try {
-      const id = imageUrl ? await sendCloud(cloud, lead.phone, { imageUrl, caption: text }) : videoUrl ? await sendCloud(cloud, lead.phone, { videoUrl, caption: text }) : documentUrl ? await sendCloud(cloud, lead.phone, { documentUrl, fileName, caption: text }) : await sendCloud(cloud, lead.phone, { text });
-      const label = imageUrl ? `📷 ${text || "Photo"}` : videoUrl ? `🎬 ${text || "Video"}` : documentUrl ? `📄 ${fileName || "Document"}${text ? ` — ${text}` : ""}` : text;
+      const id = stickerUrl ? await sendCloud(cloud, lead.phone, { stickerUrl }) : imageUrl ? await sendCloud(cloud, lead.phone, { imageUrl, caption: text }) : videoUrl ? await sendCloud(cloud, lead.phone, { videoUrl, caption: text }) : documentUrl ? await sendCloud(cloud, lead.phone, { documentUrl, fileName, caption: text }) : await sendCloud(cloud, lead.phone, { text });
+      const label = stickerUrl ? "🏷️ Sticker" : imageUrl ? `📷 ${text || "Photo"}` : videoUrl ? `🎬 ${text || "Video"}` : documentUrl ? `📄 ${fileName || "Document"}${text ? ` — ${text}` : ""}` : text;
       if (id) await logCloud({ ownerId: scope.ownerId, cardId: lead.card_id, phone: lead.phone, waId: id, direction: "out", sender: "owner", text: label, sentBy: scope.role === "owner" ? null : me.id });
       if (typeof b.template_id === "string" && /^[0-9a-f-]{36}$/i.test(b.template_id)) await restAsService(`rpc/wa_template_used`, { method: "POST", body: JSON.stringify({ p_id: b.template_id, p_owner: scope.ownerId }) }).catch(() => {});
       await addEvent(me.token, scope.ownerId, lead.id, "sent", label);

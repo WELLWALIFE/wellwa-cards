@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/api-security";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
-type Item = { id: string; type: "poster" | "photo" | "video"; url: string; thumb?: string; title: string; at: string; href?: string };
+type Item = { id: string; type: "poster" | "photo" | "video" | "audio"; url: string; thumb?: string; title: string; at: string; href?: string };
 
 export async function GET() {
   const session = await requireUser();
@@ -26,9 +26,15 @@ export async function GET() {
   const posters = ids.length ? await admin.from("posters").select("id, url, title, for_date, created_at").in("profile_id", ids).gte("for_date", since).order("created_at", { ascending: false }).limit(60) : { data: [] };
 
   const items: Item[] = [];
-  const href = (k: string) => (k === "explainer" ? "/poster/explainer" : k === "ad" ? "/poster/reel" : "/poster/videos");
-  for (const j of (jobs.data ?? []) as { id: string; kind: string; output_url: string; created_at: string; input?: { title?: string; product?: string; topic?: string } }[])
-    items.push({ id: j.id, type: "video", url: j.output_url, title: j.input?.title || j.input?.product || j.input?.topic || "Video", at: j.created_at, href: href(j.kind) });
+  const href = (k: string) => (k === "explainer" ? "/poster/explainer" : k === "ad" ? "/poster/reel" : k === "jingle" ? "/poster/jingle" : "/poster/videos");
+  const jingleIds = new Set<string>();
+  for (const j of (jobs.data ?? []) as { id: string; kind: string; output_url: string; created_at: string; input?: { title?: string; product?: string; topic?: string } }[]) {
+    if (j.kind === "jingle") jingleIds.add(j.id);
+    items.push({ id: j.id, type: j.kind === "jingle" ? "audio" : "video", url: j.output_url, title: j.input?.title || j.input?.product || j.input?.topic || (j.kind === "jingle" ? "Jingle" : "Video"), at: j.created_at, href: href(j.kind) });
+  }
+  // A jingle made before migration 0151 has no job row: the file itself is listed (the mp3 sits in the same folder).
+  for (const f of (files.data ?? []).filter((f) => /^jingle-.+\.mp3$/.test(f.name) && !jingleIds.has(f.name.slice(7, -4))).slice(0, 12))
+    items.push({ id: f.name, type: "audio", url: pub(`poster/${uid}/${f.name}`), title: "Jingle", at: f.created_at ?? "", href: "/poster/jingle" });
   for (const f of (files.data ?? []).filter((f) => f.name.startsWith("idea-")).slice(0, 60))
     items.push({ id: f.name, type: "poster", url: pub(`poster/${uid}/${f.name}`), title: "My idea post", at: f.created_at ?? "", href: "/poster/idea" });
   for (const f of (files.data ?? []).filter((f) => f.name.startsWith("photoshoot-")).slice(0, 60))

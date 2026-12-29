@@ -53,7 +53,8 @@ const post = (body: unknown): Promise<Reply> =>
 
 const MAIN_LANGS = ["hi", "hinglish", "en"];
 const MUSIC = ["", "calm-ambient", "upbeat-corporate", "inspiring-motivational", "energetic-promo", "indian-sitar", "festive-diwali"];
-const MUSIC_NAMES: Record<string, [string, string]> = { "": ["कोई नहीं", "None"], "calm-ambient": ["शांत", "Calm"], "upbeat-corporate": ["खुशनुमा", "Lively"], "inspiring-motivational": ["जोश भरा", "Inspiring"], "energetic-promo": ["तेज़", "Energetic"], "indian-sitar": ["सितार", "Sitar"], "festive-diwali": ["त्योहार", "Festive"] };
+// "jingle" = the shop's own jingle (/poster/jingle): the chip shows only when one exists; the job carries its address (reel-maker route).
+const MUSIC_NAMES: Record<string, [string, string]> = { "": ["कोई नहीं", "None"], jingle: ["🎵 मेरा jingle", "🎵 My jingle"], "calm-ambient": ["शांत", "Calm"], "upbeat-corporate": ["खुशनुमा", "Lively"], "inspiring-motivational": ["जोश भरा", "Inspiring"], "energetic-promo": ["तेज़", "Energetic"], "indian-sitar": ["सितार", "Sitar"], "festive-diwali": ["त्योहार", "Festive"] };
 // Every voice has a short sample at /voices/<key>.mp3 (public/voices); the first four are shown, the rest on "और".
 const VOICES: [string, string, string][] = [["warmf", "महिला · मीठी", "Woman · warm"], ["youthful", "महिला · युवा", "Woman · young"], ["warm", "पुरुष · मीठी", "Man · warm"], ["clear", "पुरुष · साफ़", "Man · clear"],
   ["calm", "महिला · शांत", "Woman · calm"], ["soft", "महिला · कोमल", "Woman · soft"], ["lively", "महिला · जोशीली", "Woman · lively"], ["mature", "महिला · अनुभवी", "Woman · mature"], ["gentle", "महिला · धीमी", "Woman · gentle"],
@@ -97,6 +98,8 @@ export default function Reel() {
   // step 2
   const [plan, setPlan] = useState<Plan | null>(null);
   const [length, setLength] = useState(15); const [voiceStyle, setVoiceStyle] = useState("el-anika"); const [music, setMusic] = useState("calm-ambient");
+  const [jingleUrl, setJingleUrl] = useState("");   // the shop's newest jingle, when it has one
+  useEffect(() => { fetch("/api/poster/jingle/latest", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j?.url) setJingleUrl(j.url); }).catch(() => {}); }, []);
   const [gallery, setGallery] = useState<string[]>([]); const [more, setMore] = useState(false);
   // Hear before choosing (owner, 27 Oct 2026): one player for voice samples and music; tapping a chip picks it and plays it.
   const audio = useRef<HTMLAudioElement | null>(null); const [playing, setPlaying] = useState(""); const [allVoices, setAllVoices] = useState(false);
@@ -611,7 +614,7 @@ export default function Reel() {
                 {!own && !editing && <div><p className="mb-1.5 text-xs font-semibold text-muted">{hi ? "लंबाई" : "Length"} <span className="font-normal">{hi ? "(बदलने पर शब्द फिर लिखे जाएँगे)" : "(rewrites the words)"}</span></p><div className="flex gap-1.5">{[10, 15, 20, 30].map((n) => <button key={n} type="button" onClick={() => relength(n)} disabled={drawingAny} className={small(length === n)}>{n} {hi ? "सेकंड" : "s"} · {reelCredits(n)}</button>)}</div></div>}
                 <div>
                   <p className="mb-1.5 text-xs font-semibold text-muted">{hi ? "Music — tap करके सुनें" : "Music — tap to hear"}</p>
-                  <div className="flex flex-wrap gap-1.5">{MUSIC.map((m) => <button key={m || "none"} type="button" onClick={() => { setMusic(m); if (m) hear(`m-${m}`, `/api/media/music/${m}`); else { audio.current?.pause(); setPlaying(""); } }} className={`${small(music === m)} inline-flex items-center gap-1.5`}>{m ? (playing === `m-${m}` ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />) : null}{(MUSIC_NAMES[m] ?? [m, m])[hi ? 0 : 1]}</button>)}</div>
+                  <div className="flex flex-wrap gap-1.5">{[...MUSIC, ...(jingleUrl ? ["jingle"] : [])].map((m) => <button key={m || "none"} type="button" onClick={() => { setMusic(m); if (m === "jingle") hear("m-jingle", jingleUrl); else if (m) hear(`m-${m}`, `/api/media/music/${m}`); else { audio.current?.pause(); setPlaying(""); } }} className={`${small(music === m)} inline-flex items-center gap-1.5`}>{m ? (playing === `m-${m}` ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />) : null}{(MUSIC_NAMES[m] ?? [m, m])[hi ? 0 : 1]}</button>)}</div>
                 </div>
                 <label className="flex items-center justify-between gap-3 rounded-xl border border-border p-3">
                   <span className="min-w-0"><span className="block text-sm font-semibold">{hi ? "चलते शब्द (subtitles)" : "Moving words (subtitles)"}</span><span className="block text-[11px] text-muted">{hi ? "जो बोला जा रहा है, वह नीचे लिखा आता है" : "What is said appears at the bottom"}</span></span>
