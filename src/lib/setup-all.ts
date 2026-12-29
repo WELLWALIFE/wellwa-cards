@@ -105,7 +105,7 @@ const DEFS: Def[] = [
   { key: "profiles", emoji: "🖼️", en: "Name and photo on posters", hi: "Poster पर नाम और photo", subEn: "Name, photo, number and language of each profile", subHi: "हर profile का नाम, photo, नंबर और भाषा", kind: "plain", owner: true,
     href: () => "/poster/profiles", state: () => "none" },
   { key: "website", emoji: "🌐", en: "Website and card", hi: "Website और card", subEn: "Your business on one link", subHi: "आपका कारोबार एक link पर", kind: "task", owner: true,
-    href: () => "/poster/site",
+    href: () => "/poster/website/edit",
     state: (f) => (!f.card ? "unknown" : f.card.real && f.card.site ? "on" : f.card.real ? "unfinished" : "off"),
     note: (f) => (f.card?.real && !f.card.site ? { en: "The card is made. The website is not on yet.", hi: "Card बन गया है। Website अभी चालू नहीं है।" } : null) },
   { key: "address", emoji: "🌍", en: "Web address", hi: "Web address", subEn: "Change your link, or use your own www name", subHi: "अपना link बदलें, या अपना www नाम लगाएँ", kind: "plain", owner: true,
@@ -115,7 +115,7 @@ const DEFS: Def[] = [
     state: (f) => (f.products === null ? "unknown" : f.products > 0 ? "on" : "off") },
   { key: "hours", emoji: "🕘", en: "Opening hours", hi: "खुलने का समय", subEn: "With your address and map, shown to customers", subHi: "पता और map के साथ, ग्राहकों को दिखता है", kind: "task", owner: true,
     // The set-up's own screen: it keeps the hours with the account AND on the website; the card editor changed only that one card.
-    href: (f) => (f.card?.real ? `/poster/onboard?step=where&back=${HERE}` : "/poster/site"),
+    href: (f) => (f.card?.real ? `/poster/onboard?step=where&back=${HERE}` : "/poster/website/edit"),
     state: (f) => (!f.card ? "unknown" : f.card.hours ? "on" : "off"),
     note: (f) => (f.card && !f.card.real ? { en: "Make your card first. The hours go on it.", hi: "पहले card बनाएँ। समय उसी पर लिखा जाता है।" } : null) },
   { key: "bills", emoji: "🧾", en: "Bills and payments", hi: "बिल और payment", subEn: "Shop name on the bill and how customers pay you", subHi: "बिल पर दुकान का नाम और ग्राहक पैसा कैसे दें", kind: "task", owner: true,

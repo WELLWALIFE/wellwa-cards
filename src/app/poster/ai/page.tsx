@@ -201,7 +201,7 @@ export default function AiTrainingPage() {
         <AiReport card={card} onSaved={setCard} hi={hi} />
       </section>
 
-      <p className="text-[11px] text-muted">{T("Changing the website (by talking, or writing it again) is on Card & Website.", "Website बदलना (बोलकर, या दोबारा लिखवाना) Card & Website में है।")} <a href="/poster/site" className="font-semibold text-brand-ink underline">{T("Open", "खोलें")}</a></p>
+      <p className="text-[11px] text-muted">{T("Changing the website (by talking, or writing it again) is in the Website editor.", "Website बदलना (बोलकर, या दोबारा लिखवाना) Website editor में है।")} <a href="/poster/website/edit" className="font-semibold text-brand-ink underline">{T("Open", "खोलें")}</a></p>
     </div>
   );
 }

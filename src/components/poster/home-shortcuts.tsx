@@ -14,7 +14,7 @@ type Item = { href: string; en: string; hi: string; emoji?: string; I?: typeof U
 const MAIN: Item[] = [
   { href: "/poster/crm", en: "CRM", hi: "CRM", I: Users, cls: "from-[#16a34a] to-[#22c55e]" },
   { href: "/poster/mobile", en: "Bills & accounts", hi: "बिल और हिसाब", I: ReceiptText, cls: "from-[#b45309] to-[#f59e0b]" },
-  { href: "/poster/site", en: "Card & Website", hi: "Card & Website", I: CreditCard, cls: "from-[#2f5bf5] to-[#5b7cff]" },
+  { href: "/poster/website/edit", en: "Card & Website", hi: "Card & Website", I: CreditCard, cls: "from-[#2f5bf5] to-[#5b7cff]" },
   { href: "/poster/create", en: "Create", hi: "बनाएँ", I: ImagePlus, cls: "from-[#ec4899] to-[#f472b6]" },
   { href: "/poster/manager", en: "AI Manager", hi: "AI Manager", I: BrainCircuit, cls: "from-[#7c3aed] to-[#a78bfa]" },
   { href: "/poster/orders", en: "Orders · Silai", hi: "Orders · सिलाई", I: Scissors, cls: "from-[#be185d] to-[#f43f5e]" },

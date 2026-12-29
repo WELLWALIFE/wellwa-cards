@@ -699,10 +699,10 @@ export function CardEditor({ id }: { id: string }) {
           <h1 className="text-lg font-semibold">{loadErr === "offline" ? L("Your card did not load", "आपका card load नहीं हुआ") : L("Card not found", "Card नहीं मिला")}</h1>
           <p className="text-sm text-muted">{loadErr === "offline"
             ? L("Check the internet and try again. Nothing on your card has changed.", "Internet check करके फिर से कोशिश करें। आपके card में कुछ नहीं बदला।")
-            : L("This card is not on your account. Open your own card from Card & Website.", "ये card आपके account में नहीं है। Card & Website से अपना card खोलें।")}</p>
+            : L("This card is not on your account. Open your own card from the editor.", "ये card आपके account में नहीं है। Editor से अपना card खोलें।")}</p>
           {loadErr === "offline"
             ? <button type="button" onClick={() => { setLoaded(false); setAttempt((n) => n + 1); }} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-5 py-3 text-base font-semibold text-white">{L("Try again", "फिर से कोशिश करें")}</button>
-            : <Link href="/poster/site" className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-5 py-3 text-base font-semibold text-white">Card & Website</Link>}
+            : <Link href="/poster/card/edit" className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-5 py-3 text-base font-semibold text-white">{L("My card", "मेरा card")}</Link>}
         </div>
       </div>
     );

@@ -253,7 +253,7 @@ async function sessionFor(email: string): Promise<string | null> {
   return r.ok && j.access_token ? j.access_token : null;
 }
 /** A one-tap link into the app, opening on the Card & Website page. */
-async function loginLink(email: string, to = "/poster/site?edit=1"): Promise<string> {
+async function loginLink(email: string, to = "/poster/website/edit"): Promise<string> {
   const m = await magic(email);
   return m ? `${SITE_URL}/auth/link?t=${encodeURIComponent(m.hashed)}&to=${encodeURIComponent(to)}` : `${SITE_URL}/login`;
 }

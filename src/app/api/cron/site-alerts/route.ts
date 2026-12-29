@@ -60,7 +60,7 @@ export const GET = watched("site-alerts", async function GET(request: Request) {
     // Only the card's owner: notify() looks up THIS user's own number.
     for (const a of alerts) {
       const line = hindi ? a.hi : a.en;
-      const res = await notify(c.owner_id, "site_alert", { title, body: line, path: "/poster/site", ref: `${c.id}:${a.ref}`, whatsappText: `*${title}*\n\n${line}\n\n${SITE_URL}/poster/site\n\n— Shubhora`, channels: ["whatsapp"] });
+      const res = await notify(c.owner_id, "site_alert", { title, body: line, path: "/poster/website/edit", ref: `${c.id}:${a.ref}`, whatsappText: `*${title}*\n\n${line}\n\n${SITE_URL}/poster/website/edit\n\n— Shubhora`, channels: ["whatsapp"] });
       if (res.whatsapp?.ok) told++; else failed++;
     }
   }

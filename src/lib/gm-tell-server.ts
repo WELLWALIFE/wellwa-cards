@@ -28,7 +28,7 @@ import { calendarLink, type Draft, type WriteWant } from "@/lib/gm-help-calc";
 import { outsideOf } from "@/lib/outside-help";
 import { findTool, groupText, guideOf, guideText, startText, toolAt } from "@/lib/gm-guide";
 import { setupView, type SetupFacts } from "@/lib/setup-all";
-import { TOOL_GROUPS } from "@/lib/tool-catalog";
+import { TOOL_COUNT, TOOL_GROUPS } from "@/lib/tool-catalog";
 import type { WebAnswer } from "@/lib/web-ask";
 import { TASKS_A_DAY, type Can, type StartOut } from "@/lib/live-browser";
 import {
@@ -776,7 +776,7 @@ async function tellOne(ctx: Ctx, said: string, prev?: { said: string; asked: str
       if (/^(you|tum|aap|आप|तुम)\b|what (can|all) you|kya kya kar|क्या क्या कर/i.test(said) && !findTool(about)) {
         const text = [T(hi, "मैं इस app का हर काम बोलने पर करता हूँ: बिल, poster, website का बदलाव, ग्राहक और follow-up, याद, staff का काम, Google/Facebook पर post, reviews के जवाब; internet पर देखना, mail/message लिखना, Google Form बनाना; और दूसरी websites पर काम (Live browser)।",
           "I do every job of this app on your word: bills, posters, website changes, customers and follow-ups, reminders, staff work, posts on Google / Facebook, review replies; looking things up on the internet, writing a mail or message, making a Google Form; and work on other websites (Live browser)."),
-          "", T(hi, "81 tools, 7 हिस्सों में:", "81 tools in 7 groups:"), ...TOOL_GROUPS.map((g) => `• ${g.emoji} ${hi ? g.hi : g.en} (${g.tools.length})`), "", T(hi, "किसी भी एक के बारे में पूछिए: “बिल कैसे बनाऊँ”, “GST कहाँ भरूँ”।", "Ask about any one: “how do I make a bill”, “where do I fill GST”.")].join("\n");
+          "", T(hi, `${TOOL_COUNT} tools, ${TOOL_GROUPS.length} हिस्सों में:`, `${TOOL_COUNT} tools in ${TOOL_GROUPS.length} groups:`), ...TOOL_GROUPS.map((g) => `• ${g.emoji} ${hi ? g.hi : g.en} (${g.tools.length})`), "", T(hi, "किसी भी एक के बारे में पूछिए: “बिल कैसे बनाऊँ”, “GST कहाँ भरूँ”।", "Ask about any one: “how do I make a bill”, “where do I fill GST”.")].join("\n");
         return { kind: "text", text, link: { href: "/poster/tools", label: T(hi, "सभी tools", "All tools") } };
       }
       const grp = groupText(about, hi);

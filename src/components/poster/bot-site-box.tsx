@@ -169,7 +169,7 @@ export function BotSiteBox({ card, onChanged, siteOnly = false, trainOnly = fals
       {trainOnly ? (
         <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
           <Link2 className="h-3.5 w-3.5 text-brand" /> {T("AI ग्राहकों को यह link भेजता है:", "The AI sends customers:")} <b className="text-ink">{set ? strip(card.botSite ?? "") : T("आपका card", "your card")}</b>
-          <a href="/poster/site" className="ml-auto font-semibold text-brand-ink underline">{T("बदलें", "Change")}</a>
+          <a href="/poster/website/edit" className="ml-auto font-semibold text-brand-ink underline">{T("बदलें", "Change")}</a>
         </p>
       ) : <>
       <div className="flex items-start gap-2.5">

@@ -76,7 +76,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
     t("/poster/mobile/settings", "⚙️", "Bill design & online payment", "बिल का design और online payment", "Four bill designs; customers pay online into your own account", "बिल के चार design; ग्राहक online सीधे आपके खाते में पैसा दें"),
   ] },
   { key: "site", emoji: "🌐", en: "Card & Website", hi: "Card और Website", tools: [
-    t("/poster/site", "📇", "Manage card & website", "Card और website संभालें", "Your business on one link — share it anywhere", "आपका पूरा कारोबार एक लिंक पर — कहीं भी भेजें"),
+    t("/poster/site/advanced", "👑", "Premium website", "Premium website", "A design made by AI for your trade — get found on Google, look premium", "आपके काम के लिए AI का बनाया design — Google पर दिखें, premium दिखें"),
     t("/poster/site/link", "🌍", "Web address", "Web address", "Change your link, or use your own www name", "अपना link बदलें, या अपना www नाम लगाएँ"),
     t("/poster/website/edit", "🖌️", "Website editor", "Website editor", "Change your website yourself: banner, products, colours", "अपनी website खुद बदलें: banner, products, रंग"),
     t("/poster/crm?tag=order", "🛒", "Website orders", "Website के order", "Everyone who ordered from your website's cart, in one list", "आपकी website के cart से जिसने भी order किया — एक list में"),

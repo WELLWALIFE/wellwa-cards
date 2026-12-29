@@ -17,6 +17,23 @@ Admissions pages (site-adv/page-more.tsx).
 src/app/api/dev/bench, answered 500 — deploy.sh's `--exclude dev` skips EVERY folder named dev (or cache) in .next, so its compiled
 file was never uploaded. Moved to src/app/api/bench (+ a warning comment in deploy.sh); that move is live since 28 Dec 2026, 23:34 IST (54b87f7d).
 
+## 29 Dec 2026 (night): the Card & Website page is a door only. BUILT, NOT YET DEPLOYED
+Owner, 29 Dec (screenshot of /poster/site): "kya is page ki zaroorat hai? Edit ke pages lag chuke hain; review karo." Review: every
+part of it stood somewhere else already (Share → the Share button / /poster/share; Edit card / Edit website → the one editor with its
+Card | Website switch; the 91 % bar → the Set-up bar, shown twice on one screen; "Just say it" → the AI Manager; Grow → Premium entry in
+the editor's Settings + /poster/seo; the own-website box → the editor's AI fields). Done:
+- `/poster/site` keeps its address (20 screens, the Set-up lines, WhatsApp alerts and old links point at it) but only opens the editor:
+  `?edit=card` / `?edit=site` → that editor, else the one last used (website when it is on). Its 397 lines are gone.
+- The website's state (paused / being made with "it is live now" / Premium being prepared) moved onto the top of the editor:
+  `components/poster/site-status.tsx` (`SiteStatusStrip`). The editor already said "make your website first" when there is no card.
+- All tools: "Manage card & website" is gone; "👑 Premium website" (/poster/site/advanced) is listed instead, so the count stays 81.
+  Home shortcut, the old sidebar, the Set-up "Website and card" line, the journey, Find anything, the bot's "Change" link, the
+  site-alert WhatsApp link, the WhatsApp login link and the card page now go to /poster/website/edit. Home shortcuts kept on accounts
+  as "/poster/site" drop off by themselves (home-tools `known`), the main five show /poster/website/edit.
+- The AI Manager's "what can you do" counts the tools from the list (TOOL_COUNT), no longer a typed 81.
+Not moved (nothing else showed them): the "Your Shubhora card and website are ready" note after the first build, and the card chooser
+for an account with several cards (the editor has its own). Left as they were: /poster/site/order, choose, plans, seo, link, advanced.
+
 ## 29 Dec 2026 (evening): the AI Manager knows the app, a voice of its own, "turn this on first", one small form, cheaper thinking. BUILT, NOT YET DEPLOYED
 Owner, 29 Dec: "voice ladies ki hai lekin bolta hai main kar sakta hoon … AI Manager ko fully trained kijiye sabhi applications ke liye:
 kya fill-up karna hai, kahan, kis purpose se; main naya hoon to bataye pehle kya bharun; jo cheez nahi hai bole pehle ye active kariye

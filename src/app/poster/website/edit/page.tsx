@@ -34,6 +34,7 @@ import { catalogLabel, recipeFor } from "@/lib/site-recipes";
 import { flowParts } from "@/components/site-adv/flow";
 import { SitePhotos } from "@/components/poster/site-photos";
 import { SiteMakingNote, useSiteMaking } from "@/components/poster/site-making";
+import { SiteStatusStrip } from "@/components/poster/site-status";
 import { NoticeBox } from "@/components/poster/notice-box";
 import { DomainConnect } from "@/components/domain-connect";
 import { usePlan } from "@/lib/plan";
@@ -1892,6 +1893,8 @@ export default function WebsiteEditPage() {
     // Computer (lg): the live preview stays on the left, tall and sticky; the controls on the right (app shell, 1 Nov 2026).
     <div className="space-y-3 pb-4 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start lg:gap-6 lg:space-y-0">
       <EditFocus />
+      {/* Paused / being made / Premium being prepared — said here since the Card & Website page became a door (29 Dec 2026). */}
+      <SiteStatusStrip site={s.site} hi={hi} className="lg:col-span-2" />
       {/* A photo tapped in the website window is replaced from here (round 2: the phone's photos or camera). */}
       <input ref={slotPhotoInput} type="file" accept="image/*" hidden aria-hidden tabIndex={-1} onChange={(e) => { void slotPhotoFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
       {/* 🪄 for one line of the page (round 3): quick asks or the owner's own words → three versions → ✓ keeps one. */}
