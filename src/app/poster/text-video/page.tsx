@@ -285,7 +285,7 @@ export default function TextToVideo() {
       }
       idem.current = "";
       refresh();
-      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: "smooth" }); // to the "being made" banner, not to the oldest video at the bottom
     } finally { setBusy(""); }
   }
 

@@ -266,7 +266,7 @@ export default function LongVideo() {
         return;
       }
       refresh();
-      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: "smooth" }); // to the "being made" banner; the bottom of the page is the OLDEST video (owner, 29 Dec 2026: "make dabane par screen kahan aa gayi?")
     } finally { setBusy(""); }
   }
 
