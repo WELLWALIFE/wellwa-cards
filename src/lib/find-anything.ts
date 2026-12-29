@@ -34,7 +34,6 @@ export const PAGES: Found[] = [
   p("/poster/history", "🖼️", "Past posters", "पुराने poster", "The daily posters, day by day", "रोज़ के poster, दिन के हिसाब से", "purane old history"),
   p("/poster/videos", "🎬", "All kinds of video", "सब तरह के video", "Reel, product video, long video: time and credits", "Reel, product video, लंबा video: समय और credits", "video reel banana"),
   p("/poster/guide", "❓", "Help", "मदद", "How to do it, talk to support, install the app", "कैसे करें, support से बात, app install", "help madad guide kaise karen sikhe support install download"),
-  p("/poster/setup", "✅", "First steps", "पहले steps", "The 7 steps of a new account", "नए account के 7 steps", "start shuru setup checklist"),
   p("/poster/more", "👤", "My profile", "मेरी profile", "Your details, plan, password, language and log out", "आपकी जानकारी, plan, password, भाषा और log out", "me mera profile account logout log out sign out email address pata details"),
   p("/poster/account/password", "🔑", "Change password", "Password बदलें", "The password you log in with", "Login का password", "password bhul gaya forgot login"),
   p("/poster/account/delete", "🗑️", "Delete my account", "मेरा account delete करें", "Remove the account and everything in it", "Account और उसका सब कुछ हटाएँ", "delete hatana band close remove"),
@@ -58,7 +57,7 @@ export const WORDS: Record<string, string> = {
   "/poster/numbers": "visitor kitne log view report", "/poster/crm": "graahak grahak ग्राहक customer customers lead client crm", "/poster/leads?tab=wa": "whatsapp jodna link qr number connect scan bot", "/poster/leads?tab=bookings": "booking appointment samay slot",
   "/poster/learn": "bot train sikhana sawal jawab teach", "/poster/ai": "ai training sikhana bot jawab", "/poster/automations": "auto apne aap on off band chalu birthday janamdin festival tyohar reply comment", "/poster/connect": "facebook instagram google whatsapp jodna connect login",
   "/poster/social": "facebook instagram status google post time samay auto", "/poster/staff": "staff karmchari naukar login add employee team", "/poster/manager": "ai manager voice mic bolna bolkar awaaz pucho kaam task",
-  "/poster/setup/all": "setting settings setup set up", "/poster/library": "purana kaam poster video photo download", "/poster/ads": "ad vigyapan facebook boost prachar", "/poster/calendar": "month mahina plan post calendar",
+  "/poster/setup/all": "setting settings setup set up start shuru checklist first steps pehle kya karun complete pura", "/poster/library": "purana kaam poster video photo download", "/poster/ads": "ad vigyapan facebook boost prachar", "/poster/calendar": "month mahina plan post calendar",
   "/poster/idea": "poster banana likhna idea", "/poster/write": "text caption message likhna likhwana likho whatsapp sandesh notice suchna reply jawab vacancy naukri", "/poster/reel": "reel video status banana", "/poster/orders": "silai order darzi tailor job", "/poster/jewellery": "sona gold rate bhav girvi jewellery", "/poster/mobile/repairs": "repair mobile theek job",
   "/poster/biz/salary": "salary tankhwah vetan", "/poster/biz/timesheet": "hajri haziri attendance present ghante", "/poster/biz/leave": "chhutti chutti leave holiday", "/poster/report": "report marketing week hafta",
 };

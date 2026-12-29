@@ -43,16 +43,40 @@ test("the names list for the AI holds every tool once; a group can be told whole
   assert.match(grp.text, /बिल और payment — 9 tools/); assert.equal(grp.href, "/poster/mobile");
   assert.equal(G.groupText("nothing", true), null);
 });
-test("a new owner is told the first open steps from the Set-up page's own order, never a guess", () => {
-  const facts = { ...S.NO_FACTS, business: { name: true, kind: true }, mobile: true, wa: { linked: false, broken: false }, aiOn: null, who: null, card: { id: "c", real: true, site: false, hours: false, taught: false }, products: 0, billsOpen: true, bills: { shop: false, pay: false }, google: { conn: "none", autoPost: false }, social: { facebook: "none", instagram: "none", autoPost: false }, aiPlan: true, postsPlan: true };
-  const s = G.startText(S.setupView(facts), true, "Meera");
-  assert.match(s.text, /आपका set-up: 2 of 10 हो गया/);
-  assert.match(s.text, /1\. 💬 ग्राहकों वाला WhatsApp नंबर/);            // the first open step in the page's order
-  assert.match(s.text, /मैं, Meera, भर दूँगा/);
-  assert.equal(s.href, "/poster/leads?tab=wa");
-  const en = G.startText(S.setupView(facts), false, "AI Manager");
-  assert.match(en.text, /Your set-up: 2 of 10 done/); assert.match(en.text, /1\. 💬 WhatsApp number for customers/);
-  // all done
-  const all = S.setupView({ ...facts, wa: { linked: true, broken: false }, who: "ai", card: { id: "c", real: true, site: true, hours: true, taught: true }, products: 3, bills: { shop: true, pay: true }, google: { conn: "ok", autoPost: true } });
-  assert.ok(all.allDone); assert.match(G.startText(all, true, "Meera").text, /पूरा है/);
+/* ---------------- the set-up, one step at a time ---------------- */
+const MORE = { domain: true, seo: true, gsc: true, reviews: true, buyers: true, waApi: true, adAccount: true, gst: "on", einvoice: "on", books: true, ca: true, calls: true, sources: true };
+const FACTS = { ...S.NO_FACTS, business: { name: true, kind: true }, logo: true, mobile: true, wa: { linked: true, broken: false }, aiOn: true, who: "ai", push: "on", aiPlan: true, postsPlan: true, billsOpen: true,
+  card: { id: "c", real: true, site: true, hours: false, taught: true }, products: 3, staff: 1, followups: true, bills: { shop: true, pay: false }, google: { conn: "ok", autoPost: true }, social: { facebook: "ok", instagram: "ok", autoPost: true },
+  manager: { name: "Meera", named: true, speak: "less", line: true }, apps: { orders: false, jewellery: false, ordersSet: false, jewelSet: false, items: 2, payOn: true, repeat: 1, booking: true, links: true },
+  values: { address: "", about: "We make sweets.", map: "https://maps.app.goo.gl/x", gstin: "", hours: "", upi: "" }, more: MORE, skip: [] };
+test("the owner is told the ONE step that is on now, why, and how to say it; the next buttons put words in the box or put the step aside", () => {
+  const v = S.setupView(FACTS), s = G.startText(v, true, "Meera");
+  assert.equal(v.next.key, "where");
+  assert.ok(s.text.startsWith(S.setupSay(v, true)));
+  assert.match(s.text, /अभी यह करें \(1\. आप और आपका business\):\n📍 पता/);
+  assert.match(s.text, /“हमारा पता है: …” और मैं, Meera, भर दूँगा/);
+  assert.match(s.text, /साथ में ये भी बोल सकते हैं: .*UPI ID/);
+  assert.equal(s.href, "/poster/setup/all?go=where");
+  assert.deepEqual(s.next, [{ label: "अभी बताएँ", fill: "हमारा पता है: " }, { label: "अभी नहीं", say: "अभी नहीं: पता" }]);
+  const en = G.startText(v, false, "AI Manager");
+  assert.match(en.text, /Do this now \(1\. You and your business\):\n📍 Address/); assert.doesNotMatch(en.text, /[\u0900-\u097F]/);
+  // a step with a screen of its own: its button opens it, with what to keep at hand
+  const wa = G.startText(S.setupView({ ...FACTS, values: { ...FACTS.values, address: "x", hours: "y", upi: "a@b" }, wa: { linked: false, broken: false } }), false, "AI Manager");
+  assert.equal(wa.href, "/poster/leads?tab=wa"); assert.match(wa.text, /Keep ready: The phone that has your business WhatsApp/); assert.match(wa.text, /button below/);
+  assert.deepEqual(wa.next.map((n) => n.say), ["Tell me the next step", "Not now: WhatsApp number for customers"]);
+});
+test("nothing left: said with what was put aside; what could not be checked is named, never called done", () => {
+  const full = { ...FACTS, values: { ...FACTS.values, address: "x", hours: "y", upi: "a@b" } };
+  assert.match(G.startText(S.setupView(full), true, "Meera").text, /^Set-up पूरा\. अब कुछ करना बाक़ी नहीं/);
+  assert.match(G.startText(S.setupView({ ...full, more: { ...MORE, ca: false }, skip: ["ca"] }), false, "M").text, /^Set-up complete · 1 not now/);
+  const dark = G.startText(S.setupView({ ...full, more: { ...MORE, calls: null } }), false, "M");
+  assert.match(dark.text, /could not check just now: .*AI/); assert.doesNotMatch(dark.text, /complete/); assert.deepEqual(dark.next, []);
+});
+test("the page's own sentences are known without any AI; everything else is not", () => {
+  for (const x of [G.SETUP_SAY.go, G.SETUP_SAY.next]) for (const t of [x.hi, x.en, ` ${x.en}. `]) assert.deepEqual(G.setupSaid(t), { skip: "" }, t);
+  assert.deepEqual(G.setupSaid("अभी नहीं: पता"), { skip: "पता" }); assert.deepEqual(G.setupSaid("Not now: Address"), { skip: "Address" });
+  for (const t of ["अभी नहीं", "not now", "मेरा set-up कैसा है", "bill banao: 2 chair", ""]) assert.equal(G.setupSaid(t), null, t);
+  const v = S.setupView(FACTS);
+  assert.equal(G.lineToSkip(v, "UPI ID").key, "upi"); assert.equal(G.lineToSkip(v, "").key, "where");
+  assert.equal(G.lineToSkip(v, "Products"), null); assert.equal(G.lineToSkip(v, "xyz"), null);     // done, or no such line: nothing is put aside
 });

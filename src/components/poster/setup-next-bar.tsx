@@ -35,8 +35,7 @@ export function SetupNextBar() {
   if (!from || path === HERE) return null;
   // The next open line after the one opened, in the page's order; failing that, the first open one anywhere.
   const lines = view.lines, at = lines.findIndex((l) => l.key === from.key);
-  const open = (l: typeof lines[number]) => l.state === "off" || l.state === "unfinished";
-  const next = ready ? (lines.slice(at + 1).find(open) ?? lines.find((l) => l.key !== from.key && open(l)) ?? null) : null;
+  const next = ready ? (lines.slice(at + 1).find((l) => l.open) ?? lines.find((l) => l.key !== from.key && l.open) ?? null) : null;
   const here = lines.find((l) => l.key === from.key);
   return (
     <>

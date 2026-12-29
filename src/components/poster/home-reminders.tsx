@@ -24,7 +24,8 @@ const putAway = (k: string, days: number) => { try { localStorage.setItem(k, Str
 type Row = { key: string; tone: RemindTone; I: typeof Bell; text: string; sub?: string; act?: string; href?: string; onClick?: () => void; busy?: boolean; later?: () => void };
 type Soon = { kind: string; id: string; title: string; day: string; en: string; hi: string; late: boolean };
 
-export function HomeReminders({ hi, ch, logo }: { hi: boolean; ch: ReturnType<typeof useChannels>; logo: string | null | undefined }) {
+/** `inSetup`: the set-up card stands right below (a new account), and the logo and this phone's notifications are two of its steps: not said twice. */
+export function HomeReminders({ hi, ch, logo, inSetup = false }: { hi: boolean; ch: ReturnType<typeof useChannels>; logo: string | null | undefined; inSetup?: boolean }) {
   const T = (en: string, h: string) => (hi ? h : en);
   const plan = usePlan(), shop = useShopModules(), push = usePush();
   const [soon, setSoon] = useState<Soon[]>([]);
@@ -50,14 +51,14 @@ export function HomeReminders({ hi, ch, logo }: { hi: boolean; ch: ReturnType<ty
   const rows: Row[] = [];
   if (ch.c) for (const i of issuesOf(ch.c, hi)) rows.push({ key: i.key, tone: "red", I: AlertTriangle, text: i.text, act: i.act, href: i.href });
   for (const s of soon) rows.push({ key: `${s.id}${s.en}`, tone: s.late ? "amber" : "plain", I: CalendarClock, text: s.title, sub: `${hi ? s.hi : s.en} · ${nice(s.day)}${s.late ? T(" · passed", " · निकल गई") : ""}`, act: T("Open", "खोलें"), href: `/poster/biz/${s.kind}` });
-  if ((push.state === "off" || push.state === "ios-install" || (push.state === "blocked" && push.error)) && !away(PUSH_LATER)) rows.push({
+  if (!inSetup && (push.state === "off" || push.state === "ios-install" || (push.state === "blocked" && push.error)) && !away(PUSH_LATER)) rows.push({
     key: "push", tone: "amber", I: Bell, text: T("Turn on notifications on this phone", "इस फ़ोन पर notification चालू करें"),
     sub: push.state === "ios-install" ? T("Share → Add to Home Screen, then open Shubhora from there", "Share → Add to Home Screen करें, फिर Shubhora वहीं से खोलें")
       : push.state === "blocked" ? T("Blocked: allow them in the phone's settings for this app", "Block है: फ़ोन की settings में इस app के लिए allow करें")
       : push.error ? T("They are still off. Tap again and choose Allow.", "अभी बंद हैं। फिर दबाएँ और Allow चुनें।") : T("New customers and reminders, at once", "नए ग्राहक और याद दिलाना, उसी समय"),
     ...(push.state === "off" ? { act: T("Turn on", "चालू करें"), onClick: () => void push.enable(), busy: push.busy } : {}), later: later(PUSH_LATER, 7),
   });
-  if ((logo === null || logo === "") && !away("nudge:logo")) rows.push({ key: "logo", tone: "amber", I: ImagePlus, text: T("Your logo is missing", "आपका logo नहीं लगा है"), sub: T("It goes on your posters, bills and website", "Posters, bill और website पर दिखेगा"), act: T("Add", "लगाएँ"), href: "/poster/brand/setup", later: later("nudge:logo", 14) });
+  if (!inSetup && (logo === null || logo === "") && !away("nudge:logo")) rows.push({ key: "logo", tone: "amber", I: ImagePlus, text: T("Your logo is missing", "आपका logo नहीं लगा है"), sub: T("It goes on your posters, bills and website", "Posters, bill और website पर दिखेगा"), act: T("Add", "लगाएँ"), href: "/poster/brand/setup", later: later("nudge:logo", 14) });
   if (photoOld && !away("nudge:photos")) rows.push({ key: "photos", tone: "amber", I: ImagePlus, text: T("No new photo in 6 weeks", "6 हफ़्ते से कोई नई photo नहीं"), sub: T("Fresh photos make better posters and reels", "नई photo से poster और reel अच्छे बनते हैं"), act: T("Add", "डालें"), href: "/poster/photos", later: later("nudge:photos", 14) });
   const due = shopNow?.due?.paise ?? 0, low = shopNow?.low?.length ?? 0, came = shopNow?.today_in;
   // Payment sound (migration 0152): what came in today, as the app knows it; the line opens the sound page.

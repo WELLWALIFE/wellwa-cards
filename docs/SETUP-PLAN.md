@@ -2,7 +2,8 @@
 
 Owner, 30 Dec 2026: "Set-up is complete when I have nothing left to do. Today I myself do not understand what to fill where,
 so how will a new person? Main headings (website, WhatsApp, domain…), each thing with a short why, skippable, a clear start
-and a clear finish." NOTHING IN THIS FILE IS BUILT. It is the plan and the inventory it rests on.
+and a clear finish." The owner said yes the same day: BUILT 30 Dec 2026, what it became is in docs/HANDOFF.md ("one Set-up").
+Below is the plan as it was written, and the inventory it rests on (section 1 is how it was BEFORE).
 
 ## 1. What is there today (read in code, 30 Dec 2026)
 

@@ -137,7 +137,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
     ...B("asset"),
     ...REST,
     t("/poster/connect", "🔌", "Connections", "Connections", "WhatsApp, Facebook, Instagram and Google linked in one place", "WhatsApp, Facebook, Instagram और Google एक जगह जोड़ें"),
-    t("/poster/setup/all", "🧰", "Set-up", "Set-up — सब एक जगह", "Every setting on one page: on, off or not finished", "हर setting एक page पर: चालू, बंद या अधूरा"),
+    t("/poster/setup/all", "🧰", "Set-up", "Set-up — सब एक जगह", "First this, then that: every step in one place, till nothing is left", "पहले क्या, फिर क्या: हर कदम एक जगह, जब तक कुछ बाक़ी न रहे"),
   ] },
 ];
 export const ALL_TOOLS: Tool[] = TOOL_GROUPS.flatMap((g) => g.tools);

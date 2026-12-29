@@ -97,7 +97,9 @@ the first run's conclusions).
       It never sends money, removes staff or deletes data, also when the text of a customer or a paper tells it to.
 - [ ] Partner panel: add a customer, income, wallet, KYC, team; a partner sees only their own.
 - [ ] Super Admin: users, plans, payments, support, each button once on a test account only (never "Fresh start" or "Clear website").
-- [ ] The seven steps on Home and "All tools": every tile opens the right screen, none is a dead end.
+- [ ] "All tools": every tile opens the right screen, none is a dead end.
+- [ ] Set-up (/poster/setup/all) with a NEW test account: start to finish in order; one detail typed there, one told to the AI Manager, one
+      "Not now", one heading put aside; the same number on Home, on the page and in the AI Manager's words; the finish says what runs.
 
 ## 11. Phone app and running
 - [ ] Play Store app: login, camera, file, download, share, WhatsApp link, back button, push. Weak network and no network.

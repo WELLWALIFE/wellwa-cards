@@ -26,8 +26,8 @@ import { addRule, pauseRule, removeRule, rulesOf, rulesReady } from "@/lib/gm-ru
 import { partnerSpeak } from "@/lib/partner-server";
 import { calendarLink, type Draft, type WriteWant } from "@/lib/gm-help-calc";
 import { outsideOf } from "@/lib/outside-help";
-import { findTool, groupText, guideOf, guideText, startText, toolAt } from "@/lib/gm-guide";
-import { setupView, type SetupFacts } from "@/lib/setup-all";
+import { findTool, groupText, guideOf, guideText, startText, toolAt, lineToSkip, setupSaid } from "@/lib/gm-guide";
+import { setupView, type SetupFacts, type SetupKey } from "@/lib/setup-all";
 import { TOOL_COUNT, TOOL_GROUPS } from "@/lib/tool-catalog";
 import type { WebAnswer } from "@/lib/web-ask";
 import { TASKS_A_DAY, type Can, type StartOut } from "@/lib/live-browser";
@@ -84,9 +84,11 @@ export type Hands = {
   /** The live-window browser (src/lib/live-browser.ts): is it on for this shop, start a job on another website, and one line on the job
    *  that runs now. Left out = not there: the AI is not offered it. */
   browse?: { can: () => Promise<Can>; start: (job: string, site: string) => Promise<StartOut>; progress: () => Promise<string> };
-  /** Where the account's set-up stands (src/lib/setup-state-server.ts + what the phone knows is unknown here), for "where do I begin".
+  /** Where the account's set-up stands (src/lib/setup-state-server.ts, setupFull), for "where do I begin".
    *  Left out: the Set-up page is pointed to. */
   setup?: () => Promise<SetupFacts>;
+  /** Puts set-up lines aside ("not now") or takes them up again; answers with all that are aside, null = not kept. */
+  setupSkip?: (keys: SetupKey[], on: boolean) => Promise<SetupKey[] | null>;
   /** The manager's own name, for its words about itself. */
   name?: () => Promise<string>;
 };
@@ -207,7 +209,7 @@ async function findLead(ownerId: string, who: string, alt: string): Promise<Pick
 type Out = { plan: Plan; card: TellCard } | { ask: string } | { no: string; link?: Link };
 type BizNow = { setup?: { address?: string; about?: string; map?: string; gstin?: string; aboutGuessed?: boolean }; facts?: { hours?: string; upi?: string; whatsapp?: string; since?: string; areas?: string; social?: Record<string, string | undefined> } };
 /** One business detail as it stands now (the same read the Setup screen makes). null = it could not be read. */
-async function bizNow(api: Api, field: BizField): Promise<{ was: string; guessed: boolean } | null> {
+export async function bizNow(api: Api, field: BizField): Promise<{ was: string; guessed: boolean } | null> {
   const r = await api<BizNow>("/api/card/facts");
   if (!r.ok || !r.data) return null;
   const s = r.data.setup ?? {}, f = r.data.facts ?? {};
@@ -216,12 +218,12 @@ async function bizNow(api: Api, field: BizField): Promise<{ was: string; guessed
   return { was: String(was ?? "").trim(), guessed: field === "about" && !!s.aboutGuessed };
 }
 /** Writes one business detail where it is kept. "" clears it. */
-async function bizWrite(ctx: Ctx, field: BizField, value: string): Promise<ApiAnswer<unknown>> {
-  if (BIZ_STORE[field] === "meta") { const ok = await ctx.hands.bizMeta(field === "about" ? { about: value, aboutMade: "" } : { [field]: value }).catch(() => false); return { ok, status: ok ? 200 : 502, data: null, error: "" }; }
+export async function bizWrite(hands: Pick<Hands, "api" | "bizMeta">, field: BizField, value: string): Promise<ApiAnswer<unknown>> {
+  if (BIZ_STORE[field] === "meta") { const ok = await hands.bizMeta(field === "about" ? { about: value, aboutMade: "" } : { [field]: value }).catch(() => false); return { ok, status: ok ? 200 : 502, data: null, error: "" }; }
   const facts = field === "instagram" || field === "facebook" || field === "youtube" ? { social: { [field]: value } } : { [field]: value };
-  return ctx.hands.api("/api/card/facts", { method: "PATCH", json: { facts } });
+  return hands.api("/api/card/facts", { method: "PATCH", json: { facts } });
 }
-const BIZ_ASK: Record<BizField, [string, string]> = {
+export const BIZ_ASK: Record<BizField, [string, string]> = {
   address: ["पूरा पता बताएँ (दुकान / मकान नंबर, गली, इलाक़ा)।", "Tell me the full address (shop / house number, street, area)."],
   hours: ["खुलने और बंद होने का समय बताएँ, जैसे: सोम–शनि सुबह 10 से रात 8, रविवार बंद।", "Tell me the opening and closing time, like: Mon–Sat 10 am to 8 pm, Sunday closed."],
   about: ["अपने काम के बारे में दो–तीन वाक्य बताएँ: क्या करते हैं, किसके लिए, और आपकी ख़ास बात।", "Tell me two or three sentences about the business: what you do, for whom, and what is special."],
@@ -744,8 +746,27 @@ export async function tellSay(ctx: Ctx, said: string, prev?: { said: string; ask
   if (reply.kind === "text" && reply.browser) return reply;
   return { ...reply, text: `${progress}\n\n${reply.text}` };
 }
+/** The set-up, one step at a time (the list, its order and its state: lib/setup-all.ts). `skip`: a line's name, "" = the one that is on
+ *  now, put aside before the next is told; null = nothing. Putting aside changes nothing else and is taken up again on the Set-up page. */
+async function walk(ctx: Ctx, skip: string | null): Promise<Reply> {
+  const { hi, hands } = ctx;
+  const [name, facts] = await Promise.all([(hands.name ? hands.name() : Promise.resolve("AI Manager")).then((n) => n || "AI Manager", () => "AI Manager"), hands.setup ? hands.setup().catch(() => null) : Promise.resolve(null)]);
+  if (!facts) return { kind: "text", text: T(hi, "Set-up page पर आपके सारे काम क्रम से हैं। पहले वाले से शुरू कीजिए; पता, समय, UPI मुझे बोल दीजिए तो मैं भर दूँगा।", "The Set-up page has every step in order. Start with the first; tell me your address, hours or UPI and I fill them in."), link: { href: "/poster/setup/all", label: "Set-up" } };
+  let view = setupView(facts), head = "";
+  const aside = skip === null ? null : lineToSkip(view, skip);
+  if (aside) {
+    const kept = hands.setupSkip ? await hands.setupSkip([aside.key], true).catch(() => null) : null;
+    if (kept) { view = setupView({ ...facts, skip: kept }); head = T(hi, `${aside.hi}: अभी नहीं। जब चाहें, Set-up page से कर लीजिए।`, `${aside.en}: not now. Do it from the Set-up page whenever you like.`); }
+    else return { kind: "text", text: T(hi, "यह अभी save नहीं हुआ। थोड़ी देर में फिर बोलें।", "This was not kept just now. Tell me again in a little while."), link: { href: "/poster/setup/all", label: "Set-up" } };
+  }
+  const s = startText(view, hi, name);
+  return { kind: "text", text: head ? `${head}\n\n${s.text}` : s.text, link: { href: s.href, label: s.label }, ...(s.next.length ? { next: s.next } : {}) };
+}
 async function tellOne(ctx: Ctx, said: string, prev?: { said: string; asked: string } | null, mem?: Mem | null): Promise<Reply> {
   const { ownerId, hi, hands } = ctx;
+  // The Set-up page's own sentences and the buttons under a step are known: no AI is asked.
+  const own = prev ? null : setupSaid(said);
+  if (own) return walk(ctx, own.skip || null);
   const [card, products, shop, team, crm, canBrowse] = await Promise.all([cardRow(ownerId), productsOf(ownerId), hands.shop(), hands.team(), hands.crm(), hands.browse ? hands.browse.can().catch((): Can => "not-ready") : Promise.resolve<Can>("no-key")]);
   const items = shop.open ? shop.items.map(itemTitle) : [];
   const input = routerInput({ now: nowLine(), business: String(card?.data?.company || card?.data?.name || "").slice(0, 80), products: products.filter((p) => p.active !== false).map((p) => p.name),
@@ -786,13 +807,7 @@ async function tellOne(ctx: Ctx, said: string, prev?: { said: string; asked: str
       const g = guideOf(hit, hi);
       return { kind: "text", text: guideText(g, hi), link: { href: g.href, label: g.name } };   // the owner reads first, the button opens it
     }
-    case "start": {
-      const name = (await (hands.name ? hands.name() : Promise.resolve("AI Manager")).catch(() => "AI Manager")) || "AI Manager";
-      const facts = hands.setup ? await hands.setup().catch(() => null) : null;
-      if (!facts) return { kind: "text", text: T(hi, "Set-up page पर आपके सारे काम क्रम से हैं: जो बाकी है, उस पर ‘Set up’ का बटन है। पहले वाले से शुरू कीजिए; पता, समय, UPI मुझे बोल दीजिए तो मैं भर दूँगा।", "The Set-up page has every step in order: the ones left have a ‘Set up’ button. Start with the first; tell me your address, hours or UPI and I fill them in."), link: { href: "/poster/setup/all", label: T(hi, "Set-up", "Set-up") } };
-      const s = startText(setupView(facts), hi, name);
-      return { kind: "text", text: s.text, link: { href: s.href, label: T(hi, "पहला काम खोलें", "Open the first step") } };
-    }
+    case "start": return walk(ctx, routed.skip ? "" : null);
     // The screen where the owner does it: it opens under the AI Manager by itself (components/poster/manager-dock.tsx says that it did).
     case "cannot": return { kind: "text", text: T(hi, "यह काम मैं अभी ख़ुद नहीं कर सकता।", "I cannot do this myself yet."), link: screenLink(routed.screen, hi), open: true };
     case "open": return { kind: "text", text: T(hi, "ठीक है।", "All right."), link: screenLink(routed.screen, hi), open: true };
@@ -1114,7 +1129,7 @@ async function run(ctx: Ctx, row: Row): Promise<Done> {
       const now = await bizNow(api, p.field);
       if (!now) return fail(T(hi, "आपकी जानकारी अभी पढ़ी नहीं जा सकी, इसलिए कुछ नहीं बदला।", "I could not read your details just now, so nothing was changed."));
       if (now.was !== p.was && now.was !== p.value) return fail(T(hi, "यह जानकारी कार्ड बनने के बाद बदल चुकी है, इसलिए मैंने नहीं छेड़ी। दोबारा बताएँ।", "This detail changed after the card was made, so I left it. Tell me again."));
-      const r = now.was === p.value ? { ok: true, status: 200, data: null, error: "" } : await bizWrite(ctx, p.field, p.value);
+      const r = now.was === p.value ? { ok: true, status: 200, data: null, error: "" } : await bizWrite(ctx.hands, p.field, p.value);
       const name = T(hi, BIZ_NAMES[p.field].hi, BIZ_NAMES[p.field].en);
       if (!r.ok) return fail(r.status === 409 ? T(hi, "पहले सेटअप में ‘आपके बारे में’ पूरा करें, फिर बताएँ।", "Finish “About you” in Setup first, then tell me again.") : why(hi, r, `${name} नहीं बदला`, `${name} was not changed`), screenLink("setup", hi));
       return { ok: true, result: { text: T(hi, `${name} बदल दिया।`, `${name}: changed.`), sync: "setup", set: { field: p.field, value: p.value, was: p.was } }, undo: { was: p.was } };
@@ -1239,7 +1254,7 @@ async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; s
       const now = await bizNow(api, p.field);
       if (!now) return { ok: false, text: T(hi, "आपकी जानकारी अभी पढ़ी नहीं जा सकी।", "I could not read your details just now.") };
       if (now.was !== p.value) return changed(name, nameEn);
-      const r = await bizWrite(ctx, p.field, was);
+      const r = await bizWrite(ctx.hands, p.field, was);
       return r.ok ? { ok: true, text: T(hi, `${name} पहले जैसा कर दिया।`, `${nameEn}: back as it was before.`), sync: "setup", set: { field: p.field, value: was, was: p.value } } : { ok: false, text: why(hi, r, `${name} वापस नहीं हुआ`, `${nameEn} was not put back`), link: screenLink("setup", hi) };
     }
     default: return { ok: false, text: T(hi, "यह काम वापस नहीं होता।", "This cannot be taken back.") };

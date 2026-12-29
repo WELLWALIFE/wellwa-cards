@@ -36,7 +36,7 @@ export default function StartPage() {
     if (!r.ok || !r.data.profile) { setErr(r.data.error || t.saveFail); return; }
     clearDraft(); clearRef(); setCurrentProfileId(r.data.profile.id);
     // replace: the profile is made, so Back from the set-up list must not land on this (now empty) form and make a second one.
-    router.replace("/poster/setup");
+    router.replace("/poster/setup/all");
   }
 
   return (

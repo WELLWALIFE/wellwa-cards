@@ -5,13 +5,13 @@
 // preview first; a step of the set-up still open = it asks for that first).
 import Link from "next/link";
 import { Check, ChevronRight, Eye } from "lucide-react";
-import { useJourney } from "@/lib/journey";
+import { useJourney, WALK } from "@/lib/journey";
 
 export function HomeEmpty({ name, hi }: { name: string; hi: boolean }) {
   const T = (en: string, h: string) => (hi ? h : en);
   const { steps } = useJourney("/poster");
-  // The steps every account walks (the plan's own steps are offered later, when there is something to post).
-  const list = (steps ?? []).filter((s) => !s.premium);
+  // Only the sign-up walk. What comes after the card is on the Set-up page, in its order (30 Dec 2026).
+  const list = (steps ?? []).filter((s) => WALK.includes(s.key));
   const next = list.find((s) => !s.done) ?? null;
   return (
     <div className="mx-auto max-w-xl space-y-4 pb-2">

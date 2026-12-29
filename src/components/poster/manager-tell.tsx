@@ -4,6 +4,7 @@
 // What it does (owner, 24 Dec 2026: "app ke andar jo kuch karna ho … sirf manager ko bol ke kara paaye"): a question is answered from the
 // records; a piece of work comes back as a card that says exactly what will change, and is done only on "Yes, do it"; where the card
 // says so, it can be taken back afterwards. What it cannot do itself opens under the popup, which is then made small. The server part is src/lib/gm-tell-server.ts; the rules and the words are src/lib/gm-tell-calc.ts.
+import { SETUP_SAY, type SayNext } from "@/lib/gm-guide";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowDown, AudioLines, Check, ChevronDown, ClipboardList, Copy, Download, LoaderCircle, Mic, Pencil, RefreshCw, Send, Settings, Share2, Sparkles, Square, TriangleAlert, Undo2, Volume2, VolumeX, X } from "lucide-react";
@@ -61,7 +62,7 @@ function useKeyboard(on: boolean): number {
 type Act = "yes" | "no" | "undo" | "keep" | "drop";
 /** One thing the owner said in this visit, and what came back. `full`: with what was said before, while a question is being answered.
  *  `aloud`: what is spoken of the answer. `under`: the screen it opened, or did not open because something was typed there. */
-type Turn = { key: number; said: string; full: string; busy?: boolean; text?: string; link?: GoTo; ask?: string; fields?: string[]; ids?: string[]; notes?: { text: string; link?: GoTo }[]; aloud?: string; under?: { how: Under; label: string }; draft?: Draft; sources?: GoTo[]; /** a job the live browser started: its window */ browser?: BrowserView };
+type Turn = { key: number; said: string; full: string; busy?: boolean; text?: string; link?: GoTo; ask?: string; fields?: string[]; ids?: string[]; notes?: { text: string; link?: GoTo }[]; aloud?: string; under?: { how: Under; label: string }; draft?: Draft; sources?: GoTo[]; /** a job the live browser started: its window */ browser?: BrowserView; /** answers for one tap */ next?: SayNext[] };
 /** "opened": the screen now stands under the popup. "same": it stood there already. "kept": the owner has typed on the screen under it, so that one stays. */
 export type Under = "opened" | "same" | "kept";
 
@@ -126,8 +127,9 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
   const { stop: hush } = out, { stop: micOff } = mic;
   useEffect(() => { live.current = active; if (!active) { hush(); micOff(); } }, [active, hush, micOff]);
   useEffect(() => { if (active && window.matchMedia?.("(pointer: fine)").matches) box.current?.focus(); }, [active]);
-  // The start of a sentence comes from another screen (the business file, the first seven steps); the owner finishes it.
-  const filled = useRef<(t: string) => void>(() => undefined);
+  // The start of a sentence comes from another screen (the business file, the Set-up page); the owner finishes it.
+  const filled = useRef<(t: string) => void>(() => undefined), sent = useRef<(t: string) => void>(() => undefined);
+  useEffect(() => { sent.current = (t) => void say(t, true); });
   useEffect(() => { filled.current = (t) => { micOff(); setText(t); setErr(""); setTrouble(""); setTip(T("Finish it: tap the mic and speak, or type.", "माइक दबाकर बात पूरी करें, या लिखें।")); }; });
   useEffect(() => {
     const fill = (e: Event) => {
@@ -138,8 +140,9 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
       const el = box.current;
       if (el && window.matchMedia?.("(pointer: fine)").matches) { el.focus({ preventScroll: true }); requestAnimationFrame(() => el.setSelectionRange(t.length, t.length)); }
     };
-    window.addEventListener("gm-tell-fill", fill);
-    return () => window.removeEventListener("gm-tell-fill", fill);
+    const send = (e: Event) => { const t = (e as CustomEvent<string>).detail; if (typeof t === "string" && t) sent.current(t); };
+    window.addEventListener("gm-tell-fill", fill); window.addEventListener("gm-tell-say", send);
+    return () => { window.removeEventListener("gm-tell-fill", fill); window.removeEventListener("gm-tell-say", send); };
   }, []);
   // The box grows with the words, up to five lines.
   useEffect(() => { const el = box.current; if (!el) return; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight + 2, 128)}px`; }, [text, mic.listening]);
@@ -155,14 +158,15 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
   const asked = end?.ask ? end : null;
   const clear = () => { setErr(""); setTip(""); setTrouble(""); };
 
-  async function say(words: string) {
+  /** `fresh`: a sentence from a button; it stands by itself, never as the answer to an open question. */
+  async function say(words: string, fresh = false) {
     const q = words.replace(/\s+/g, " ").trim();
     if (busy) return;
     clear();
     if (q.length < 2) { setErr(T("Write or say what you want done.", "लिखें या बोलें कि क्या करना है।")); return; }
     if (mic.listening) mic.stop();
     // The answer comes in the language it was spoken to in, also on an English screen.
-    const inHi = hi || inHindi(q), word = asked ? "" : yesNo(q), wait = (end?.ids ?? []).filter((id) => rows[id]?.status === "waiting");
+    const inHi = hi || inHindi(q), word = asked || fresh ? "" : yesNo(q), wait = (end?.ids ?? []).filter((id) => rows[id]?.status === "waiting");
     // A bare "yes" is not enough: the work is done by the card's own button, where what will change can be read.
     if (word && wait.length) {
       setText("");
@@ -171,7 +175,7 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
       setTip(t); out.say(t, "tip", false, sex);
       return;
     }
-    const prev = asked?.ask ? { said: asked.full, asked: asked.ask } : null;
+    const prev = asked?.ask && !fresh ? { said: asked.full, asked: asked.ask } : null;
     const key = clock(), full = (prev ? `${prev.said} | ${q}` : q).slice(0, 600);
     onTalk();
     setTurns((t) => [...t, { key, said: q, full, busy: true }]); setText(""); setCardErr(null); setBusy("say");
@@ -189,7 +193,7 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
     const under = href && to ? { how: onOpen(href), label: to.label } : undefined;
     const aloud = [rep.kind === "cards" ? [...rep.rows.filter((x) => x.status !== "waiting").map((x) => x.result?.text ?? ""), cardsAloud(rep.rows.filter((x) => x.status === "waiting").map((x) => x.card), rep.notes.map((n) => n.text), inHi)].filter(Boolean).join("\n") : rep.text, under ? underSay(under, inHi) : ""].filter(Boolean).join("\n");
     const done = (patch: Partial<Turn>) => setTurns((t) => t.map((x) => (x.key === key ? { ...x, busy: false, aloud, under, ...patch } : x)));
-    if (rep.kind === "text") done({ text: rep.text, ...(rep.link ? { link: rep.link } : {}), ...(rep.draft ? { draft: rep.draft } : {}), ...(rep.sources?.length ? { sources: rep.sources } : {}), ...(rep.browser ? { browser: rep.browser } : {}) });
+    if (rep.kind === "text") done({ text: rep.text, ...(rep.link ? { link: rep.link } : {}), ...(rep.draft ? { draft: rep.draft } : {}), ...(rep.sources?.length ? { sources: rep.sources } : {}), ...(rep.browser ? { browser: rep.browser } : {}), ...(rep.next?.length ? { next: rep.next } : {}) });
     else if (rep.kind === "ask") done({ ask: rep.text, ...(rep.fields?.length ? { fields: rep.fields } : {}) });
     else { setRows((m) => ({ ...m, ...Object.fromEntries(rep.rows.map((x) => [x.id, x])) })); done({ ids: rep.rows.map((x) => x.id), notes: rep.notes }); rep.rows.forEach(follow); }
     if (live.current) out.say(aloud, String(key), false, sex);
@@ -221,25 +225,16 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
     setSite((s) => { const next = { ...s }; if (ok) delete next[id]; else next[id] = "bad"; return next; });
   }
 
-  /** A business detail changed: the website follows by the Setup screen's own step (syncCardFromSetup), and only in the one thing that
-   *  changed, so words written on the website by hand are never laid over. No website: nothing to follow, nothing said. */
+  /** Several details of the business told in one breath: one yes for all of them, each still done and shown by itself. */
+  async function yesAll(ids: string[]) { for (const id of ids) await act(id, "yes"); }
+
+  /** A business detail changed: the website follows in that one thing (lib/setup-fill-client.ts). No website: nothing said. */
   async function toSetup(id: string, set: NonNullable<Result["set"]>) {
     let ok = false;
     try {
-      const { setupCard, syncCardFromSetup } = await import("@/lib/card-personalize");
-      if (!(await setupCard())) return;
-      const f = set.field, v = set.value, w = set.was;
-      if (f === "gstin" || f === "since" || f === "areas") return;   // the website keeps no copy of these to change
-      setSite((s) => ({ ...s, [id]: "going" }));
-      const r = await api<{ setup?: { phone?: string; city?: string } }>("/api/card/facts", { fresh: true });
-      if (r.ok) {
-        const city = (r.data.setup?.city ?? "").trim(), phone = (r.data.setup?.phone ?? "").trim();
-        const full = (a: string) => (a.trim() ? [a.trim(), city].filter(Boolean).join(", ") : "");
-        const none = { name: "", business: "", photo: null, logo: null };
-        if (f === "whatsapp") { if (phone) await syncCardFromSetup({ ...none, phone, whatsapp: v }); }
-        else await syncCardFromSetup({ ...none, phone: "", facts: f === "about" ? { about: v, oldAbout: w } : f === "hours" ? { hours: v, oldHours: w } : f === "address" ? { address: full(v), oldAddress: full(w) } : f === "map" ? { map: v } : { [f]: v } });
-        ok = true;
-      }
+      const { websiteFollows } = await import("@/lib/setup-fill-client");
+      if ((await websiteFollows(set, () => setSite((s) => ({ ...s, [id]: "going" })))) === "none") return;
+      ok = true;
     } catch { ok = false; }
     setSite((s) => { const next = { ...s }; if (ok) delete next[id]; else next[id] = "bad2"; return next; });
   }
@@ -370,6 +365,11 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
       </div>
     );
   }
+  /** The details of this answer that still wait for a yes (only when it is nothing but details). */
+  const details = (t: Turn) => { const mine = (t.ids ?? []).map((id) => rows[id]).filter(Boolean); return mine.every((r) => r.kind === "biz_set") ? mine.filter((r) => r.status === "waiting").map((r) => r.id) : []; };
+  const kept = (t: Turn) => { const mine = (t.ids ?? []).map((id) => rows[id]).filter(Boolean); return mine.some((r) => r.kind === "biz_set" && r.status === "done") && mine.every((r) => r.status !== "waiting"); };
+  /** The owner is being taken through the set-up in this talk. */
+  const walking = turns.some((t) => t.next);
   const inTurns = new Set(turns.flatMap((t) => t.ids ?? []));
   const before = old.filter((id) => !inTurns.has(id) && rows[id]);
   // A card that still waits for a yes, or a changed poster that waits to be kept, is shown without a tap.
@@ -445,7 +445,12 @@ export function ManagerTalk({ active, onShrink, onOpen, onTalk, needs = 0, top }
               {t.ask && <div className={bubble}><p>{t.ask}</p>{t === asked && t.fields && <AskForm fields={t.fields} hi={hi || inHindi(t.said)} busy={!!busy} onSend={(answer) => void say(answer)} />}{t === asked && <button type="button" onClick={() => { out.stop(); setTurns((all) => all.map((x) => (x.key === t.key ? { ...x, ask: undefined, aloud: undefined, text: T("Left it.", "ठीक है, छोड़ दिया।") } : x))); }} className="mt-1 min-h-9 text-xs font-semibold text-muted underline">{T("Leave it", "रहने दो")}</button>}</div>}
               {/* What could not be done comes first: under two tall cards it would be missed. */}
               {(t.notes ?? []).map((n, i) => <div key={i} className={bubble}><p>{n.text}</p>{t.under && <UnderRow u={t.under} hi={hi} onShrink={onShrink} />}{n.link && (!t.under || t.under.how === "kept") && <p className="mt-2"><Go to={n.link} /></p>}</div>)}
+              {t === end && details(t).length > 1 && <button type="button" disabled={!!busy} onClick={() => { out.ready(); void yesAll(details(t)); }} className="inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl grad-brand px-4 text-sm font-semibold text-white disabled:opacity-60"><Check className="h-4 w-4" /> {T(`Yes, keep all ${details(t).length}`, `हाँ, ये ${details(t).length} सब save करो`)}</button>}
               {(t.ids ?? []).map((id) => (rows[id] ? card(rows[id]) : null))}
+              {/* The set-up, step by step: what the owner may answer with one tap; after a detail was kept, the way to the next step. */}
+              {t === end && !busy && (t.next ?? (walking && kept(t) ? [{ label: T("Next step", "अगला कदम"), say: hi ? SETUP_SAY.next.hi : SETUP_SAY.next.en }] : [])).map((n) => (
+                <button key={n.label} type="button" onClick={() => { if (n.fill) { filled.current(n.fill); box.current?.focus(); } else { out.ready(); void say(n.say ?? "", true); } }} className="mr-2 inline-flex min-h-11 items-center rounded-full border border-brand/40 bg-surface px-4 text-sm font-semibold text-brand-ink">{n.label}</button>
+              ))}
               {out.can && t.aloud && (out.saying === String(t.key)
                 ? <button type="button" onClick={out.stop} className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-brand-ink"><Square className="h-3.5 w-3.5 fill-current" /> {T("Stop", "रोकें")}</button>
                 : <button type="button" onClick={() => out.say(t.aloud ?? "", String(t.key), true, sex)} className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-muted"><Volume2 className="h-4 w-4" /> {T("Listen", "सुनें")}</button>)}

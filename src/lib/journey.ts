@@ -18,6 +18,8 @@ import { isThinCard } from "@/lib/card-facts";
 import { SETUP_SCREENS, isScreenKey, screenHref, type ScreenKey } from "@/lib/setup-steps";
 
 export type StepKey = "you" | "business" | "products" | "card" | "website" | "poster" | "social" | "whatsapp";
+/** The sign-up walk: who you are, your work, your card. Everything after it is the Set-up page's (lib/setup-all.ts), which has the count. */
+export const WALK: StepKey[] = ["you", "business", "card"];
 export type Step = { key: StepKey; title: string; titleHi: string; sub: string; subHi: string; href: string; done: boolean; premium: boolean };
 
 export type Business = { name?: string; /** The card's link: the business name or the person's own (onboarding, "Your card link"). */ linkBy?: "name" | "business"; /** The trade in the owner's own words when the list had no fit (category "other"): "collage", "drone repair". */ trade?: string; /** How the card leads: shop/company name, or the person (professional, agent, personal). */ role?: "business" | "professional" | "agent" | "personal"; /** How far the service goes: own city and nearby, all of India, or anywhere online. */ reach?: "local" | "india" | "online"; category?: string; gstin?: string; address?: string; city?: string; about?: string; website?: string; /** True when the name on record is the one the owner's website gave (see SetupInfo.nameFromSite). */ nameFromSite?: boolean; categoryFromSite?: boolean; aboutFromSite?: boolean; /** Exact Google Maps link from the "pin it" button, e.g. https://maps.google.com/?q=26.912434,75.787271 */ map?: string };
@@ -35,7 +37,7 @@ const onStep = (s: Step, cur: string) => { const p = pathOf(s.href); return cur 
 /** `refreshKey` (e.g. the current path) re-reads the steps when it changes, so progress stays current, and tells the hook which screen
  *  the owner is on (for `continueTo` / `prevFree`). `backTo`: where the "About you" screen returns to once it is done and only being
  *  edited (a simple in-app path; the default is the set-up list, the desktop dashboard passes its own). */
-export function useJourney(refreshKey?: string, backTo = "/poster/setup") {
+export function useJourney(refreshKey?: string, backTo = "/poster/setup/all") {
   const [raw, setSteps] = useState<Step[] | null>(null);
   // Daily posters: a done, free step only for an account whose plan has them (the same rule as the Create screen). For every other
   // account it is a plan step, not done, and says so. While the plan is still being read it counts as "no plan".

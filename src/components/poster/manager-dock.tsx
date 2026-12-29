@@ -19,8 +19,9 @@ import { useT } from "@/lib/poster-i18n";
 import { MGR_DESK, MGR_TALK, managerPlace, needsCount } from "@/lib/manager-place";
 import { ManagerTalk, useTellReady, type Under } from "@/components/poster/manager-tell";
 
-/** Opens it from another part of a screen, with the start of a sentence in it (the seven steps, the business file) or empty. */
-export const openManager = (text: string) => window.dispatchEvent(new CustomEvent("gm-tell-open", { detail: text }));
+/** Opens it from another part of a screen, with the start of a sentence in it (the Set-up page, the business file) or empty. `send`: it is a
+ *  whole question, sent by the same tap. */
+export const openManager = (text: string, send = false) => window.dispatchEvent(new CustomEvent("gm-tell-open", { detail: send ? { text, send } : text }));
 /** Ends the talk that was made small (the floating button's cross). */
 export const endManager = () => window.dispatchEvent(new Event("gm-tell-end"));
 /** The history entry that stands for "it is open": Back leaves it, and nothing else. */
@@ -68,10 +69,10 @@ export function ManagerDock() {
   const shrink = useCallback(() => { if (isOpenEntry(window.history.state)) window.history.back(); else small(); }, [small]);
   useEffect(() => {
     const show = (e: Event) => {
-      const t = (e as CustomEvent<string>).detail;
+      const d = (e as CustomEvent<string | { text: string; send: boolean } | null>).detail, t = typeof d === "string" ? d : d?.text;
       openEntry(); setUsed(true); setMode("open");
       // It is drawn first; then the sentence comes into its box.
-      if (typeof t === "string" && t) setTimeout(() => window.dispatchEvent(new CustomEvent("gm-tell-fill", { detail: t })), 80);
+      if (typeof t === "string" && t) setTimeout(() => window.dispatchEvent(new CustomEvent(typeof d === "string" ? "gm-tell-fill" : "gm-tell-say", { detail: t })), 80);
     };
     const end = () => { m.current.talked = false; setMode(""); setUsed(false); };
     const moved = (e: PopStateEvent) => { if (isOpenEntry(e.state) && m.current.talked) setMode("open"); else small(); };

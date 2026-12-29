@@ -11,5 +11,5 @@ export async function GET(request: Request) {
   const me = await userFromRequest(request).catch(() => null);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
   if (me.staff) return NextResponse.json({ error: "Only the owner can open this." }, { status: 403 });
-  return NextResponse.json({ facts: await setupFacts(me.id) }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ facts: await setupFacts(me) }, { headers: { "Cache-Control": "no-store" } });
 }

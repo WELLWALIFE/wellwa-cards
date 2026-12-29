@@ -6,17 +6,23 @@
 // the phone app's list.
 import Link from "next/link";
 import { Check, ChevronRight, Crown } from "lucide-react";
-import { useJourney } from "@/lib/journey";
+import { useJourney, WALK } from "@/lib/journey";
 
 export function SetupChecklist() {
-  const { steps, done, total, next, continueTo, continueHref } = useJourney(undefined, "/dashboard");
-  if (!steps || !next) return null;
+  const { steps: all, next, continueTo, continueHref } = useJourney(undefined, "/dashboard");
+  if (!all || !next) return null;
+  const steps = all.filter((s) => WALK.includes(s.key));
+  if (steps.every((s) => s.done)) return (
+    <Link href="/poster/setup/all" className="flex items-center justify-between gap-3 rounded-2xl border border-brand/30 bg-brand-soft/40 p-4">
+      <span><span className="block font-semibold">Set-up</span><span className="block text-sm text-muted">Everything in one place, in order</span></span><ChevronRight className="h-5 w-5 text-muted" />
+    </Link>
+  );
   const go = continueTo ?? next;
   return (
     <section className="rounded-2xl border border-brand/30 bg-brand-soft/40 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="font-semibold">Finish setting up · {done}/{total}</p>
+          <p className="font-semibold">Finish setting up</p>
           <p className="text-sm text-muted">Next: {go.title} — {go.sub}</p>
         </div>
         <Link href={continueHref ?? next.href} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white">Continue <ChevronRight className="h-4 w-4" /></Link>

@@ -5,7 +5,7 @@
 // The new owner's first steps come from the Set-up page's own thinking (src/lib/setup-all.ts), never guessed. Pure: no reads, no AI.
 // Tested in gm-guide.test.mjs. Used by src/lib/gm-tell-server.ts ("guide" and "start").
 import { TOOL_GROUPS, type Tool, type ToolGroup } from "@/lib/tool-catalog";
-import type { SetupView } from "@/lib/setup-all";
+import { setupSay, type SetupLine, type SetupView } from "@/lib/setup-all";
 
 type Say = [en: string, hi: string];
 /** For a tool: what is filled in there (each line one thing), and the one reason it is worth filling. Keyed by the tool's href. */
@@ -178,15 +178,43 @@ export function groupText(key: string, hi: boolean): { text: string; href: strin
   return { text: [`${g.emoji} ${hi ? g.hi : g.en} — ${g.tools.length} ${hi ? "tools" : "tools"}:`, ...g.tools.map((t) => `• ${t.emoji} ${hi ? t.hi : t.en}: ${hi ? t.noteHi : t.noteEn}`)].join("\n"), href: g.home ?? "/poster/tools" };
 }
 
-/** What a new (or lost) owner should do first: from the Set-up page's own count and order, never guessed. `can`: the business details
- *  the owner may fill by telling (BIZ_FIELDS in gm-tell-calc.ts) are offered as the short way. */
-export function startText(view: SetupView, hi: boolean, name: string): { text: string; href: string } {
-  const open = view.lines.filter((l) => l.counted && !l.done && (l.state === "off" || l.state === "unfinished")).slice(0, 3);
-  const n = (i: number) => `${i + 1}.`;
-  if (view.allDone) return { text: hi ? `आपका set-up पूरा है (${view.done} of ${view.total})। अब रोज़ का काम मुझसे बोलिए: बिल, poster, ग्राहक, याद।` : `Your set-up is complete (${view.done} of ${view.total}). Now tell me the day's work: bills, posters, customers, reminders.`, href: "/poster/setup/all" };
-  const head = hi ? `आपका set-up: ${view.done} of ${view.total} हो गया। पहले ये:` : `Your set-up: ${view.done} of ${view.total} done. First these:`;
-  const steps = open.map((l, i) => `${n(i)} ${l.emoji} ${hi ? l.hi : l.en} — ${hi ? l.subHi : l.subEn}${l.note ? ` (${hi ? l.note.hi : l.note.en})` : ""}`);
-  const tail = hi ? `हर एक Set-up page पर एक बटन से खुलता है। पता, समय, UPI, GST नंबर, social links मुझे बोल दीजिए तो मैं, ${name}, भर दूँगा।`
-    : `Each opens from one button on the Set-up page. Tell me your address, hours, UPI, GST number or social links and I, ${name}, fill them in.`;
-  return { text: [head, ...steps, "", tail].join("\n"), href: open[0]?.href ?? "/poster/setup/all" };
+/** The sentences the Set-up page and the buttons under an answer send. They are known here, so no AI has to read them. */
+export const SETUP_SAY = {
+  go: { hi: "मेरा set-up पूरा करवाओ", en: "Take me through my set-up" },
+  next: { hi: "अगला कदम बताओ", en: "Tell me the next step" },
+  skip: { hi: "अभी नहीं", en: "Not now" },
+} as const;
+/** Is it one of those sentences? skip = the name of the line to put aside. null = no: the AI reads it as any other sentence. */
+export function setupSaid(said: string): { skip: string } | null {
+  const q = plain(said);
+  if ([SETUP_SAY.go, SETUP_SAY.next].some((x) => q === plain(x.hi) || q === plain(x.en))) return { skip: "" };
+  const m = said.trim().match(/^(?:अभी नहीं|not now)\s*:\s*(.+)$/i);
+  return m ? { skip: m[1].trim() } : null;
+}
+/** The line a name means ("पता", "Address"); "" = the one that is on now. Only a line that is still open can be put aside. */
+export const lineToSkip = (view: SetupView, name: string): SetupLine | null =>
+  (name ? view.lines.find((l) => l.open && [l.en, l.hi].some((x) => plain(x) === plain(name))) : view.next) ?? null;
+
+/** A button under an answer: `say` sends the sentence, `fill` puts the beginning of one into the box. */
+export type SayNext = { label: string; say?: string; fill?: string };
+/** Where the owner is in the set-up and the ONE thing to do now, from the Set-up page's own list and order, never guessed: why, what to
+ *  keep at hand, and how: what is typed in one line (`field`) is told right here, the rest opens on its own screen. */
+export function startText(view: SetupView, hi: boolean, name: string): { text: string; href: string; label: string; next: SayNext[] } {
+  const T = (en: string, h: string) => (hi ? h : en), all = "/poster/setup/all", l = view.next;
+  if (!l) {
+    const dark = view.lines.filter((x) => x.counted && x.state === "unknown");
+    return view.allDone
+      ? { text: `${setupSay(view, hi)}. ${T("Nothing is left to do. Now tell me the day's work: bills, posters, customers, reminders.", "अब कुछ करना बाक़ी नहीं है। रोज़ का काम मुझसे बोलिए: बिल, poster, ग्राहक, याद।")}`, href: all, label: "Set-up", next: [] }
+      : { text: `${setupSay(view, hi)}. ${T("These I could not check just now:", "ये मैं अभी देख नहीं पाया:")} ${dark.map((x) => `${x.emoji} ${hi ? x.hi : x.en}`).join(", ")}.`, href: all, label: "Set-up", next: [] };
+  }
+  const g = view.groups.find((x) => x.key === l.group), say = l.field && l.ask ? (hi ? l.ask.hi : l.ask.en) : "";
+  const more = l.field ? view.lines.filter((x) => x.open && x.field && x.key !== l.key).map((x) => (hi ? x.hi : x.en)) : [];
+  const how = l.field && say
+    ? [T(`Tell me like this: “${say}…” and I, ${name}, fill it in.`, `मुझे ऐसे बोलिए: “${say}…” और मैं, ${name}, भर दूँगा।`), ...(more.length ? [T(`You can tell me these in the same go: ${more.join(", ")}.`, `साथ में ये भी बोल सकते हैं: ${more.join(", ")}।`)] : [])]
+    : [T("The button below opens the screen. Fill it in there, then come back for the next step.", "नीचे के बटन से screen खुलेगी। वहाँ भर दीजिए, फिर अगले कदम के लिए लौट आइए।")];
+  const text = [setupSay(view, hi), "", `${T("Do this now", "अभी यह करें")}${g?.no ? ` (${g.no}. ${hi ? g.hi : g.en})` : ""}:`, `${l.emoji} ${hi ? l.hi : l.en}`,
+    ...(l.why ? [hi ? l.why.hi : l.why.en] : []), ...(l.have ? [`${T("Keep ready:", "पास रखें:")} ${hi ? l.have.hi : l.have.en}`] : []), ...(l.note ? [hi ? l.note.hi : l.note.en] : []), "", ...how].join("\n");
+  const skip = { label: T("Not now", "अभी नहीं"), say: `${T(SETUP_SAY.skip.en, SETUP_SAY.skip.hi)}: ${hi ? l.hi : l.en}` };
+  return { text, href: l.field ? `${all}?go=${l.key}` : l.href, label: `${hi ? l.hi : l.en}`,
+    next: [l.field && say ? { label: T("Tell it now", "अभी बताएँ"), fill: say } : { label: T("Done, next step", "हो गया, अगला कदम"), say: T(SETUP_SAY.next.en, SETUP_SAY.next.hi) }, skip] };
 }

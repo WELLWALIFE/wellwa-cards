@@ -151,14 +151,16 @@ function WideIcon({ label, say, onClick, children }: { label: string; say?: stri
 /** "Finish set-up" in the sheet. The set-up is read only when the sheet is opened (on a phone the bar that read it on every screen is gone). */
 function SetupRow({ facts, hi, onGo }: { facts: FloatFacts; hi: boolean; onGo: () => void }) {
   const T = (en: string, h: string) => (hi ? h : en);
-  const { freeDone, freeTotal, nextFree, continueTo, continueHref } = useJourney(facts.path);
+  const { steps, nextFree, continueTo, continueHref } = useJourney(facts.path);
+  // Until the card is made: the sign-up screen that was left. After that: the Set-up page, which has the list and the count.
+  const walk = !steps?.some((s) => s.key === "card" && s.done);
   const step = continueTo ?? nextFree;
   if (!step || !floatEntries({ ...facts, setupLeft: !!nextFree }).includes("setup")) return null;
   return (
-    <Link href={continueHref ?? "/poster/setup"} onClick={onGo} className={row}>
+    <Link href={(walk && continueHref) || "/poster/setup/all"} onClick={onGo} className={row}>
       <span className={badge}><ListChecks className="h-5 w-5" /></span>
-      <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{T("Finish set-up", "Set-up पूरा करें")} · {freeDone}/{freeTotal}</span>
-        <span className="block truncate text-xs text-muted">{T("Next", "अगला")}: {hi ? step.titleHi : step.title}</span></span>
+      <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold">{T("Finish set-up", "Set-up पूरा करें")}</span>
+        <span className="block truncate text-xs text-muted">{walk ? `${T("Next", "अगला")}: ${hi ? step.titleHi : step.title}` : T("Everything in one place, in order", "सब एक जगह, क्रम से")}</span></span>
       <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
     </Link>
   );

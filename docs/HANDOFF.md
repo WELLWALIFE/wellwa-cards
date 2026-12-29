@@ -2143,6 +2143,24 @@ karna ho to kar sake, taaki poori screen par CRM achhe se open ho".
 ## 29 Dec 2026 (night, 2): the Long video speaks with the ElevenLabs voices too
 The owner wants the launch promo made by the app itself with the paid ElevenLabs voices. `/api/media/explainer` now accepts the six `el-*` keys of `reel-voices.ts` beside the Gemini styles (bridge/media-worker.mjs `ttsLine` already routed them), and the Long video screen lists them first. Nothing else changed.
 
+## 30 Dec 2026: one Set-up, in order, with a start and a finish. BUILT, NOT YET DEPLOYED
+Owner: "one place, systematic: what first, what then; the AI Manager should help to fill it; easy to understand; and when everything is
+filled in that one place, everything starts." The three lists are one now (docs/SETUP-PLAN.md has the thinking):
+- **The registry** `src/lib/setup-all.ts`: 14 headings (12 numbered steps, then "settings you change any time"), every line with why, what to keep at
+  hand and minutes. EVERY line that can be done counts. "Set-up complete" only when none is open; with lines put aside "Complete · 3 not now".
+  What could not be read is said as such and is never called done. A line for an add-on the account does not have is not shown.
+- **The page** `/poster/setup/all`: how far · "Do this now" (the ONE next step, opened) · all parts in order · settings. Address, map link, timings, about
+  and UPI are typed right there (`/api/setup/fill` → `setup-fill-server.ts`, the same checks and places as telling the AI Manager; the website follows
+  through `setup-fill-client.ts`). "Not now" per line or per heading is kept in `owner_prefs.crm.setupSkip`: every phone and the AI Manager agree.
+  At the finish it lists what runs by itself. `/poster/setup` (the old 8 steps) only opens this page.
+- **The AI Manager**: "Fill with AI" / "Take me through my set-up" = one step at a time (why, what to keep ready, how to say it), buttons "Tell it now",
+  "Done, next step", "Not now". These fixed sentences ask NO AI (`setupSaid` in gm-guide.ts), so they cost nothing. Many details in one breath
+  (up to 12 `biz_set`) come as cards with one "Yes, keep all".
+- **Home**: an account under 30 days sees the next step as a card (`SetupNow`); older ones have the line in the set-up box. The seven steps of 25 Dec
+  (`first-steps.*`, `/api/first-steps`) are removed; its `first_steps` in user_metadata is simply not read any more.
+- Tests: setup-all, setup-fill, gm-guide, gm-tell-calc, gm-tell-server. Looked at in Hindi and English at 390 px and 1366 px with a pretend shop.
+- Not seen yet: a real new account; the numbers of a real shop (each line's "done" is read from its own record).
+
 ## 30 Dec 2026 (02:20): Stickers repaired; why an English brand shows Hindi. BUILT, NOT YET DEPLOYED
 Owner (four screenshots, brand language = English): "ye kuch part hindi me kyo hai? WhatsApp sticker bhi sahi nahi ban rahe, share karte hain to format web ban raha hai".
 - **Stickers, three faults in the drawing** (src/lib/stickers.ts): (1) the size went by letter count alone, so "Appointment" and "Thank you" ran out of both sides: `fontSize` now also keeps the row inside 336 px (`rowUnits`: Devanagari marks above/below count nothing); (2) the shop's name was drawn at y 446, on the white edge under the bubble (white on white, only the tops showed): now y 412, inside, sized to fit, and `footName` drops "Private Limited / Pvt Ltd / LLP" ("Wellwa Life India"); (3) ready-made lines were Hindi-English for everybody: `fallbackLines(group, count, lang)` has an English set for an English brand.

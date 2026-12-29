@@ -29,8 +29,8 @@ import { voiced } from "@/lib/gm-tell-calc";
 import { partnerOwner } from "@/lib/partner-server";
 import { ctxOf, ownApi, tellKeep, tellList, tellNo, tellReady, tellSay, tellUndo, tellYes, type Hands } from "@/lib/gm-tell-server";
 import { browserProgress, canBrowse, startBrowserJob } from "@/lib/live-browser";
-import { setupFacts } from "@/lib/setup-state-server";
-import { NO_FACTS } from "@/lib/setup-all";
+import { setupFull } from "@/lib/setup-state-server";
+import { setSkip } from "@/lib/setup-fill-server";
 import { managerName } from "@/lib/gm-calc";
 
 // A poster takes a minute or two to be drawn.
@@ -109,8 +109,9 @@ Write what helps a customer of this kind of business (how to choose, how to care
     },
     // The live-window browser (src/lib/live-browser.ts): offered to the AI only while the key and this shop's switch are on.
     browse: { can: () => canBrowse(me.id), start: (job, site) => startBrowserJob(me.id, job, site), progress: () => browserProgress(me.id, hi) },
-    // "Where do I begin": the Set-up page's own facts; what only the phone knows (notifications, WhatsApp link) stays unknown here.
-    setup: async () => ({ ...NO_FACTS, ...(await setupFacts(me.id)) }),
+    // The set-up, step by step: the Set-up page's own facts, and its "Not now".
+    setup: () => setupFull(me),
+    setupSkip: (keys, on) => setSkip(me.id, keys, on),
     name: async () => managerName((await partnerOwner(me.id)).limits),
   };
 }

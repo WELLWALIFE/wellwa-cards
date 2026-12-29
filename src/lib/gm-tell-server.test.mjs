@@ -198,6 +198,33 @@ test("before the database step has run it says so, and afterwards it is there", 
   assert.equal(await S.tellReady(), true);
 });
 
+test("the set-up step by step: the page's own sentences ask no AI, \"not now\" is kept and the next step told, and a step that is done meanwhile is not put aside", async () => {
+  const { NO_FACTS } = await jiti.import("./setup-all.ts");
+  const w = world(), kept = [];
+  let facts = { ...NO_FACTS, business: { name: false, kind: false }, mobile: true, values: { address: "", about: "", map: "", hours: "", upi: "" }, skip: [] };
+  w.hands.setup = async () => facts; w.hands.name = async () => "Meera";
+  w.hands.setupSkip = async (keys, on) => { kept.push([keys, on]); return [...facts.skip, ...keys]; };
+  const one = await w.say("Take me through my set-up");
+  assert.equal(w.heard.length, 0, "no AI is asked");
+  assert.match(one.text, /Do this now \(1\. You and your business\):/); assert.equal(one.link.href, "/poster/onboard?step=kind"); assert.deepEqual(kept, []);
+  const two = await w.say(one.next[1].say);
+  assert.deepEqual(kept, [[["business"], true]]); assert.match(two.text, /not now\. Do it from the Set-up page/); assert.match(two.text, /Address/); assert.equal(two.next[0].fill, "Our address is: ");
+  // the owner's own words, read by the AI
+  facts = { ...facts, skip: ["business"] };
+  w.routed = { kind: "start", skip: true };
+  await w.say("leave this one"); assert.deepEqual(kept.at(-1), [["where"], true]);
+  // done meanwhile: the button of an older answer puts nothing aside
+  facts = { ...facts, values: { ...facts.values, address: "12 Main Road" } };
+  const n = kept.length, on = await w.say("Not now: Address");
+  assert.equal(kept.length, n); assert.match(on.text, /Google Maps/);
+  // it could not be kept: said so, and nothing is called put aside
+  w.hands.setupSkip = async () => null;
+  assert.match((await w.say("Not now: Google Maps link")).text, /was not kept/);
+  // the set-up could not be read at all: the page is pointed to
+  w.hands.setup = async () => { throw new Error("down"); };
+  assert.equal((await w.say("Tell me the next step")).link.href, "/poster/setup/all");
+});
+
 test("a question is answered from the records, a greeting is greeted, and nothing is written down", async () => {
   const w = world();
   w.routed = { kind: "answer" };
@@ -207,7 +234,7 @@ test("a question is answered from the records, a greeting is greeted, and nothin
   w.routed = { kind: "ask", question: "Which product?" };
   assert.deepEqual(await w.say("change the price"), { kind: "ask", text: "Which product?" });
   w.routed = { kind: "cannot", screen: "setup" };
-  assert.deepEqual(await w.say("change my phone number"), { kind: "text", text: "I cannot do this myself yet.", link: { href: "/poster/setup", label: "Setup" }, open: true });
+  assert.deepEqual(await w.say("change my phone number"), { kind: "text", text: "I cannot do this myself yet.", link: { href: "/poster/setup/all", label: "Set-up" }, open: true });
   w.routed = { kind: "open", screen: "website" };
   assert.deepEqual(await w.say("open the website editor"), { kind: "text", text: "All right.", link: { href: "/poster/website/edit", label: "Website editor" }, open: true });
   w.routed = "I think you should…";
@@ -465,7 +492,7 @@ test("the website: the business name is not changed from here, and its traps are
   const site = w.site({ language: "hi", site: { hero: { slides: [{}, {}] } } });
   w.siteOps = { ops: [{ op: "set_identity", company: "New Name" }], summary: "" };
   const n = await note1(w, { do: "site_edit", words: "naam New Name kar do" });
-  assert.equal(n.link.href, "/poster/setup");
+  assert.equal(n.link.href, "/poster/setup/all");
   assert.deepEqual(w.calls.at(-1), { siteOps: "naam New Name kar do", lang: "hi" });       // the website's own language, not the screen's
   w.siteOps = { ops: [{ op: "set_identity", company: "New Name", tagline: "शहर की सबसे अच्छी दुकान" }, { op: "set_hero", headline: "स्वागत है" }], summary: "" };
   const row = await card1(w, { do: "site_edit", words: "tagline badlo" });
@@ -901,7 +928,7 @@ test("a business detail: changed elsewhere since the card → left alone; not wr
   done = await w.yes(r.rows[0].id);
   assert.equal(done.status, "failed");
   assert.match(done.result.text, /About you/);
-  assert.equal(done.result.link.href, "/poster/setup");
+  assert.equal(done.result.link.href, "/poster/setup/all");
 
   w.biz.profile = true;
   r = await w.does({ do: "biz_set", field: "since", value: "since 2012" });

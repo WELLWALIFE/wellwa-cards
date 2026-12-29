@@ -74,7 +74,7 @@ test("what it cannot do: a screen that exists, or the list of all tools", () => 
   assert.deepEqual(C.cleanRouted({ kind: "cannot", screen: "setup" }), { kind: "cannot", screen: "setup" });
   assert.deepEqual(C.cleanRouted({ kind: "cannot", screen: "nowhere" }), { kind: "cannot", screen: "tools" });
   assert.deepEqual(C.cleanRouted({ kind: "cannot", screen: "constructor" }), { kind: "cannot", screen: "tools" });
-  assert.deepEqual(C.screenLink("setup", true), { href: "/poster/setup", label: "सेटअप" });
+  assert.deepEqual(C.screenLink("setup", true), { href: "/poster/setup/all", label: "सेटअप" });
   assert.equal(C.screenLink("nowhere", false).href, "/poster/tools");
   for (const s of Object.values(C.SCREENS)) assert.match(s.href, /^\/poster/);
 });
@@ -292,7 +292,12 @@ test("a reminder from the AI: once as before; one that repeats keeps every time,
 
 test("the AI's answer: guide, start, and a question with the fields of a small form", () => {
   assert.deepEqual(C.cleanRouted({ kind: "guide", about: "New bill" }), { kind: "guide", about: "New bill" });
-  assert.deepEqual(C.cleanRouted({ kind: "start" }), { kind: "start" });
+  assert.deepEqual(C.cleanRouted({ kind: "start" }), { kind: "start" }); assert.deepEqual(C.cleanRouted({ kind: "start", skip: "yes" }), { kind: "start" });
+  assert.deepEqual(C.cleanRouted({ kind: "start", skip: true }), { kind: "start", skip: true });
+  // everything about the business in one breath: each detail is kept; any other work stays at three
+  const five = [["address", "12 Main Road"], ["hours", "10 to 8"], ["upi", "a@b"], ["instagram", "shop"], ["since", "1990"]].map(([field, value]) => ({ do: "biz_set", field, value }));
+  assert.equal(C.cleanRouted({ kind: "do", actions: five }).wants.length, 5);
+  assert.equal(C.cleanRouted({ kind: "do", actions: [...five, { do: "remind", title: "Bank", at: "2026-12-31T10:00" }] }).wants.length, 3);
   assert.deepEqual(C.cleanRouted({ kind: "ask", question: "Kiska bill?", fields: ["ग्राहक का नाम", "mobile", "", 7, "रक़म", "a", "b"] }), { kind: "ask", question: "Kiska bill?", fields: ["ग्राहक का नाम", "mobile", "रक़म", "a"] });
   assert.deepEqual(C.cleanRouted({ kind: "ask", question: "Kitne ka?" }), { kind: "ask", question: "Kitne ka?", fields: [] });
   // the rules name both new kinds, the browser line is there with the switch off too, and the tools are listed for the AI
