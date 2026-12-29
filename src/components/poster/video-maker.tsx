@@ -18,7 +18,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { VideoAbout } from "@/components/poster/video-about";
 import { LoaderCircle, ChevronLeft, Download, Share2, Clapperboard, Trash2, Check, Copy, ChevronDown, Pencil, RotateCw, Plus, ArrowRight, Play, Pause, Coins, SlidersHorizontal } from "lucide-react";
-import { api, isLoggedIn, shareFile, downloadPoster, LANGS } from "@/lib/poster-client";
+import { api, isLoggedIn, shareFile, downloadPoster, fileNameFrom, LANGS } from "@/lib/poster-client";
 import { AddCredits } from "@/components/poster/add-credits";
 import { confirmSpend } from "@/components/poster/confirm-spend";
 import { ownKey } from "@/lib/local-reset";
@@ -257,7 +257,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
     finally { setActing(""); }
   }
   async function share(j: Job) { setActing(j.id); const s = await shareFile(urlOf(j), j.input?.caption ?? "", `video-${j.id.slice(0, 8)}.mp4`, "video/mp4"); setRowMsg((m) => ({ ...m, [j.id]: s === "failed" ? { t: hi ? "Share नहीं हुआ — Download करें।" : "Not shared — try Download.", ok: false } : { t: s === "shared" ? (hi ? "भेज दिया" : "Sent") : (hi ? "Phone में save हो गई" : "Saved to your phone"), ok: true } })); setActing(""); }
-  async function download(j: Job) { setActing(j.id + "d"); const ok = await downloadPoster(urlOf(j), `video-${j.id.slice(0, 8)}.mp4`); setRowMsg((m) => ({ ...m, [j.id]: ok ? { t: hi ? "Phone में save हो गई" : "Saved to your phone", ok: true } : { t: hi ? "Save नहीं हुई — फिर try करें" : "Could not save — try again", ok: false } })); setActing(""); }
+  async function download(j: Job) { setActing(j.id + "d"); const ok = await downloadPoster(urlOf(j), fileNameFrom(j.input?.product, "video")); setRowMsg((m) => ({ ...m, [j.id]: ok ? { t: hi ? "Phone में save हो गई" : "Saved to your phone", ok: true } : { t: hi ? "Save नहीं हुई — फिर try करें" : "Could not save — try again", ok: false } })); setActing(""); }
   async function copyCaption(j: Job) { try { await navigator.clipboard.writeText(j.input?.caption ?? ""); setCopied(j.id); setTimeout(() => setCopied(""), 1500); } catch { /* ignore */ } }
 
   if (!ready) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
@@ -287,7 +287,7 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
       </>)}
       {j.status === "failed" && <><p className="text-sm text-danger">{failLine(j.error, hi)}</p>{j.error && <details className="text-[11px] text-muted"><summary className="cursor-pointer">{hi ? "तकनीकी कारण (support के लिए)" : "Technical reason (for support)"}</summary><span className="break-words">{j.error}</span></details>}</>}
       {j.status === "done" && urlOf(j) && (<>
-        <video src={urlOf(j)} controls playsInline preload={big ? "auto" : "metadata"} className={`mx-auto aspect-[9/16] rounded-xl bg-black ${big ? "max-h-[70dvh]" : "max-h-[55dvh]"}`} />
+        <video src={urlOf(j)} controls controlsList="nodownload" playsInline preload={big ? "auto" : "metadata"} className={`mx-auto aspect-[9/16] rounded-xl bg-black ${big ? "max-h-[70dvh]" : "max-h-[55dvh]"}`} />
         <div className="flex gap-2">
           <button type="button" onClick={() => share(j)} disabled={acting === j.id} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3 py-3 text-sm font-bold text-white"><Share2 className="h-4 w-4" /> WhatsApp / Share</button>
           <button type="button" onClick={() => download(j)} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-3 text-sm font-semibold"><Download className="h-4 w-4" /> Download</button>

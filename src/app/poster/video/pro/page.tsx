@@ -696,7 +696,7 @@ function VideoTabInner() {
               {rowMsg[j.id] && <p className="text-xs font-semibold">{rowMsg[j.id]}</p>}
               {j.status === "done" && j.input?.outputs && (
                 <div className="space-y-2">
-                  <video src={j.input.outputs.reel ?? j.output_url ?? ""} controls playsInline preload={jobIdx === 0 ? "auto" : "metadata"} className="w-full rounded-lg bg-black max-h-80" />
+                  <video src={j.input.outputs.reel ?? j.output_url ?? ""} controls controlsList="nodownload" playsInline preload={jobIdx === 0 ? "auto" : "metadata"} className="w-full rounded-lg bg-black max-h-80" />
                   {Object.entries(j.input.outputs).map(([k, u]) => (
                     <div key={k} className="space-y-0.5">
                       <div className="flex items-center gap-2 text-sm">

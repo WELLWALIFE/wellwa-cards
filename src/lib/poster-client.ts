@@ -175,6 +175,12 @@ export function downloadUrl(url: string, name: string): string {
   const u = new URL(url); u.searchParams.set("download", name); return u.toString();
 }
 const isBigMedia = (mime: string) => /^video\//.test(mime);
+/** A file name the owner can recognise in Downloads: the video's own title, never the storage name (owner, 30 Dec 2026:
+ *  a download called "explainer-dc489dbe-2a32-…-wide"). Letters of any script and digits are kept, the rest becomes "-". */
+export function fileNameFrom(title: string | null | undefined, fallback: string, ext = "mp4"): string {
+  const s = String(title ?? "").normalize("NFC").replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
+  return `${s || fallback}.${ext}`;
+}
 
 export async function shareFile(url: string, text: string, filename: string, mime: string, ready?: Blob | null): Promise<"shared" | "downloaded" | "failed"> {
   // A video is tens of megabytes. Fetching it first, as the images below do, takes longer than the browser
