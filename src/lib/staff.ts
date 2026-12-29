@@ -50,7 +50,7 @@ type Rule = { path: RegExp; any: StaffTask[] | "all"; /** "staff": the route kno
 const R = (list: string) => new RegExp(`^/api/(?:${list})(?:/|$)`);
 const RULES: Rule[] = [
   { path: R("staff/me|staff/password|crm/workspace"), any: "all", as: "staff" },
-  { path: R("crm/(?:ai|analytics|block|bulk|call|calls|duplicates|fields|followup|inbox|lead|leaderboard|leads|merge|products|quotes|read-all|reports|sales|send|targets|tasks|templates|thread|today|upload)"), any: ["crm"], as: "staff" },
+  { path: R("crm/(?:ai|analytics|block|bulk|call|calls|duplicates|fields|followup|inbox|lead|leaderboard|leads|merge|products|quotes|read-all|reports|sales|send|targets|tasks|templates|thread|today|upload|phone-ai/call)"), any: ["crm"], as: "staff" },
   { path: R("mobile"), any: ["bill", "stock", "expense", "accounts", "ca"], as: "staff" },
   { path: R("jobs(?!/staff)"), any: ["orders"], as: "staff" },
   { path: R("jewellery"), any: ["jewellery"], as: "staff" },
@@ -71,6 +71,7 @@ export function routeFor(path: string, method: string, tasks: readonly string[])
 export type StaffTile = { href: string; emoji: string; en: string; hi: string; any: StaffTask[] };
 export const STAFF_TILES: StaffTile[] = [
   { href: "/poster/crm", emoji: "👥", en: "CRM", hi: "CRM", any: ["crm"] },
+  { href: "/poster/crm/leaderboard", emoji: "🏆", en: "Leaderboard", hi: "Leaderboard", any: ["crm"] },
   { href: "/poster/mobile/bill", emoji: "🧾", en: "New bill", hi: "नया बिल", any: ["bill", "accounts"] },
   { href: "/poster/mobile/bills", emoji: "💰", en: "Bills", hi: "बिल", any: ["bill", "accounts"] },
   { href: "/poster/mobile/papers", emoji: "🚚", en: "Challan and other papers", hi: "चालान और बाक़ी काग़ज़", any: ["bill", "stock", "accounts"] },

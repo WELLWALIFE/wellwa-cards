@@ -43,6 +43,8 @@ export const TOOL_GROUPS: ToolGroup[] = [
   ] },
   { key: "customers", emoji: "🤝", en: "WhatsApp & customers", hi: "WhatsApp और ग्राहक", tools: [
     t("/poster/crm", "👥", "CRM (customers)", "CRM (ग्राहक)", "Every enquiry in one list, with follow-up dates and a call list", "हर पूछताछ एक list में — follow-up की तारीख़ और call list के साथ"),
+    t("/poster/crm/phone-ai", "☎️", "Phone AI", "Phone AI", "The AI answers your number and calls customers; your own line, recorded", "AI आपके number पर call उठाता और ग्राहकों को call करता है; आपकी अपनी line, recording के साथ"),
+    t("/poster/crm/leaderboard", "🏆", "Staff leaderboard", "Staff leaderboard", "Calls, minutes, customers won and bills per person, by day, week, month", "हर व्यक्ति की calls, मिनट, जीते ग्राहक और बिल — दिन, हफ़्ता, महीना"),
     t("/poster/leads?tab=wa", "💬", "WhatsApp AI assistant", "WhatsApp AI assistant", "Answers your customers on WhatsApp day and night", "WhatsApp पर आपके ग्राहकों को दिन-रात जवाब देता है"),
     t("/poster/ai", "🤖", "AI Training", "AI Training (AI को सिखाएँ)", "Teach the AI about your business so it answers like you", "AI को अपना कारोबार सिखाएँ ताकि वो आपकी तरह जवाब दे"),
     t("/poster/leads?tab=bookings", "🛎️", "Bookings", "Booking", "Appointments from your website and WhatsApp, day by day", "Website और WhatsApp से आई booking, दिन के हिसाब से"),
