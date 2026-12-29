@@ -262,3 +262,13 @@ Expected: a reply in the voice's gender (she by default); "guide" = the tool's n
 | 38 | Paytm से payment कैसे लूँ | guide → Bill design & online payment |
 | 39 | कोई बकवास वाक्य: आसमान नीला क्यों है | web / hello, not a crash |
 | 40 | (English) how do I add a product | guide in English |
+
+## 29 Dec 2026 (night): Long video, third promo render (job ef72995c) — what worked, what is still wrong
+Owner's new Hindi script (419 words), voice el-raju, Auto tags, no photos. 198 s, 42.9 MB, 30 credits, ≈ ₹84 of pictures (25 made, 11 passed, 5 kept as best-of-rejected).
+- WORKED: auto-tag directed 11 of 11 paragraphs; every paragraph's words were timed by the voice engine (fal not called); 412 subtitle cues, all read correctly in the frame grid; no screenshot; title on one line and centred; QC clean.
+- NOT HEARD: the voice itself (tags, pauses) was checked only in the log, not by ear — the owner must listen.
+- FAULT 1: the title runs edge to edge (the width estimate per letter is too small for Latin bold) — needs a margin.
+- FAULT 2: one picture stays too long: the hand at the counter covers about 27 s (website, social, calls, billing all said over it); the man with the scanner covers GST bill, e-way bill, GSTR-2B and stock (about 22 s).
+- FAULT 3: pictures do not show the thing said: no website on a phone, no poster or reel, no WhatsApp chat, no bill; "restaurant, clinic, salon, jewellery" is one hair dryer.
+- FAULT 4: the order review failed for shots 10-19 (bad JSON from the model) and the orders were used unreviewed.
+- FAULT 5: the last subtitle shows "shubhora." and the ".com" comes as the next cue.
