@@ -33,7 +33,7 @@ export const PER_ACCOUNT_PREFIXES = ["vcard-adv-preview-", "site-choose-", "ms.i
 const DRAFTS = ["shubhora.adDraft.v1", "reel.draft", "explainer.draft", "textvideo.draft", "video.draft.template", "video.draft.realistic"];
 /** What would be a loss is kept for each login, under `<name>:<login>`: the drafts, a name, logo or link given once for good, calls still to be
  *  filled in, a payment that waits for its confirmation. */
-export const OWN_KEYS = [...DRAFTS, "reel.identity", "akp-google-review", "akp-crm-unlogged-calls", "akp-crm-service-months", "adv-pay-pending"];
+export const OWN_KEYS = [...DRAFTS, "reel.identity", "akp-google-review", "akp-crm-unlogged-calls", "akp-crm-service-months", "adv-pay-pending", "shubhora.tool-seen"];
 /** The same for a shop (`<name>:<shop>`), so its owner and its staff find it on the counter's phone: held bills, a stock count, the first steps. */
 export const SHOP_KEYS = ["ms_hold_v1", "ms.stocktake.me", "shubhora.mobile-start", "shubhora.orders-start"];
 /** Keys written as `<prefix><account id>…` (the card editor adds `-<card id>` and `:base` after the id). */

@@ -23,6 +23,7 @@ import { OwnerOnly, StaffChrome } from "@/components/staff/staff-shell";
 import { PcTitlebar } from "@/components/pc/titlebar";
 import { PaySpeaker } from "@/components/mobile/pay-speaker";
 import { SetupNextBar } from "@/components/poster/setup-next-bar";
+import { ToolIntro } from "@/components/poster/tool-intro";
 
 export const metadata: Metadata = {
   title: "Shubhora",
@@ -52,7 +53,7 @@ export default function PosterLayout({ children }: { children: React.ReactNode }
           <OwnerOnly><div data-chrome data-topmenu className="contents"><TopMenu /></div></OwnerOnly>
           {/* A staff login (24 Dec 2026) has its own bar and menu instead of the owner's. */}
           <div data-chrome className="contents"><StaffChrome /></div>
-          <main className="app-main flex-1 pb-24 px-4 pt-4" style={{ paddingTop: "calc(max(0.6rem, env(safe-area-inset-top)) + 2.9rem + var(--help-banner, 0px))" }}><div className="app-page"><div data-chrome className="contents"><BackBar /></div><OwnerOnly><div data-chrome className="contents"><PlanStrip /></div></OwnerOnly>{children}</div><OwnerOnly><div data-chrome className="contents"><DesktopOnly><SetupResume variant="float" /></DesktopOnly></div></OwnerOnly></main>
+          <main className="app-main flex-1 pb-24 px-4 pt-4" style={{ paddingTop: "calc(max(0.6rem, env(safe-area-inset-top)) + 2.9rem + var(--help-banner, 0px))" }}><div className="app-page"><div data-chrome className="contents"><BackBar /></div><OwnerOnly><div data-chrome className="contents"><PlanStrip /></div></OwnerOnly><OwnerOnly><div data-chrome className="contents"><ToolIntro /></div></OwnerOnly>{children}</div><OwnerOnly><div data-chrome className="contents"><DesktopOnly><SetupResume variant="float" /></DesktopOnly></div></OwnerOnly></main>
           <OwnerOnly><div data-chrome className="contents"><PosterNav /></div></OwnerOnly>
           {/* Opened from the Set-up page: "Back to Set-up" and "Next: …" above the tabs (components/poster/setup-next-bar.tsx, 29 Dec 2026). */}
           <OwnerOnly><SetupNextBar /></OwnerOnly>

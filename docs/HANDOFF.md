@@ -4,6 +4,29 @@
 
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
+
+## First-open card on every tool, and the AI Manager's knowledge and voice (30 Dec 2026, built; deploy asked by the owner the same night)
+
+Owner: "jo hai usko user easily use kar paye, how to use" and "AI Manager ko saari knowledge honi chahiye … ek senior manager ki tarah
+jawab de … language aisi lagti hai jaise angrezi se Hindi mein convert kiya ho".
+
+1. **First-open card** (`src/lib/tool-intro.ts`, `src/components/poster/tool-intro.tsx`, in `src/app/poster/layout.tsx`): the first time a
+   tool is opened it says what the tool does, what is done there (FILLS of `gm-guide.ts`) and, for 13 main tools, one worked example
+   (`EXAMPLES`). Closed with one tap, kept per login on the phone (`shubhora.tool-seen`, an OWN_KEY); "Don't show these cards" ends them
+   all; Help has "show again what to do on this screen". An example is WORDS only: a real sample bill would take a bill number and a real
+   sample customer needs a phone number, and neither a lead nor an item can be deleted in the app today. A sample that is saved and
+   removed needs delete routes first: not built.
+2. **Knowledge** (`src/lib/gm-know.ts`, `gm-know-server.ts`): a question about the app ("guide") is now ANSWERED by the AI from one text:
+   every tool with its screen, what is filled and why, how the parts work together (`HOW`), and the prices from the constants the app
+   charges with. An answer with a rupee amount that is not in that text is thrown away and the old fixed card is said. 60 a day per account.
+   When prices change (docs/PRICING-PLAN.md), `priceLines()` follows the constants; `HOW` is hand-written: keep it true.
+3. **Voice** (`src/lib/gm-voice.ts`): one set of lines, "how a senior manager answers" and "Hindi as it is spoken, not translated" (with
+   translated/spoken pairs), now in every AI that writes to the owner: answers from the records, the talk, the internet look-up, mails and
+   messages, the staff translation, the report's tip. Other languages get the same rule in their own name. Twelve stiff passive lines of
+   the fixed replies in `gm-tell-server.ts` were said again ("पढ़ी नहीं जा सकी" → "खुल नहीं पाई").
+
+Not seen: the AI's real answers before the deploy (this PC has no AI key); to be asked live after it.
+
 ## MASTER PLAN (30 Nov 2026): **docs/website-engine-roadmap.md** — kit + AI designer, phases 0–7
 Phase 0 BUILT: the engine test bench (a developer tool). `npm run bench:cards` (in WSL with nvm) builds 25 TEST shops into
 work/bench/cards (gitignored, never deployed); dev server (restart it after every edit — it does not see Windows-side edits) →

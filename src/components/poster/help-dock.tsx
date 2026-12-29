@@ -11,6 +11,8 @@ import { Eye, Headset, ShieldCheck, X } from "lucide-react";
 import { isLoggedIn } from "@/lib/poster-client";
 import { SHARE_SCREEN_EVENT } from "@/components/poster/share-screen";
 import { useT } from "@/lib/poster-i18n";
+import { introFor } from "@/lib/tool-intro";
+import { TOOL_INTRO_EVENT } from "@/components/poster/tool-intro";
 
 /** Opens the Help sheet from the one floating button (components/poster/float-dock.tsx, 26 Dec 2026: the round button of its own is gone). */
 export const HELP_OPEN_EVENT = "shubhora:help-open";
@@ -76,6 +78,12 @@ export function HelpDock() {
                 </button>
             </div>
 
+            {introFor(path ?? "", typeof window === "undefined" ? "" : window.location.search, hi) && (
+              <button type="button" onClick={() => { setOpen(false); window.dispatchEvent(new Event(TOOL_INTRO_EVENT)); }}
+                className="mt-3 flex min-h-[48px] w-full items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-3 text-left text-sm font-semibold">
+                <span aria-hidden>💡</span>{hi ? "इस screen पर क्या करना है, फिर से दिखाएँ" : "Show again what to do on this screen"}
+              </button>
+            )}
             <p className="mt-4 flex gap-2 rounded-xl bg-surface2 px-3 py-2.5 text-xs leading-snug text-muted">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-good" />
               <span>{hi

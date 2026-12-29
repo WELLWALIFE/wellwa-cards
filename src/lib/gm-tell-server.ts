@@ -55,6 +55,9 @@ export type Hands = {
   web: (question: string, links: string[]) => Promise<WebAnswer>;
   /** A mail, a message or a letter written for the owner to send themself (src/lib/gm-write.ts). null = it could not be written. */
   write: (want: WriteWant, said: string, mem?: Mem | null) => Promise<Draft | null>;
+  /** A question about the app itself, answered from the app's own knowledge in the manager's voice (src/lib/gm-know-server.ts): the
+   *  words and the screen to open ("" = none). null, or left out = the tool's fixed card is said. */
+  guide?: (question: string, about: string, mem?: Mem | null) => Promise<{ text: string; href: string } | null>;
   /** The Google Business Profile that is linked: its name, "" when none is. */
   googleName: () => Promise<string>;
   /** A Google Form's questions written and kept for the owner to look at (src/lib/gform-server.ts): its name, "" = it could not be done. */
@@ -389,7 +392,7 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
       return { plan: { do: "lead_stage", id: l.id, name, from: l.status, to: w.stage, reason: w.stage === "lost" ? w.reason : "", back: quietBack }, card: { title: T(hi, `${name}: स्टेज बदलेगी`, `${name}: the stage will change`), undo: quietBack,
         lines: [`${stageName(l.status, names, hi)} → ${stageName(w.stage, names, hi)}`, ...(w.stage === "lost" && w.reason ? [`${T(hi, "वजह", "Reason")}: ${w.reason}`] : []),
           ...(sets ? [T(hi, `आपके नियम से इस स्टेज पर यह याद भी लगेगी: “${sets}”`, `Your rule for this stage also sets this follow-up: "${sets}"`)] : []),
-          ...(w.stage === "visit_fixed" && l.assigned_to ? [T(hi, "जिसे यह लीड दिया गया है, उसे ऐप में सूचना जाएगी।", "The person this lead is given to gets a notice in the app.")] : [])], ...(warn.length ? { warn } : {}) } };
+          ...(w.stage === "visit_fixed" && l.assigned_to ? [T(hi, "जिसे यह लीड दिया गया है, उसे ऐप में ख़बर मिल जाएगी।", "The person this lead is given to gets a notice in the app.")] : [])], ...(warn.length ? { warn } : {}) } };
     }
     case "bill": {
       const shop = await hands.shop();
@@ -492,7 +495,7 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
       if (!prof) return { no: T(hi, "पहले पोस्टर का सेटअप पूरा कर लें:", "Finish the poster setup first:"), link: screenLink("poster", hi) };
       type Acc = { id: string; provider: string; name?: string | null; username?: string | null; status?: string; is_active?: boolean | null };
       const [accs, goog] = await Promise.all([hands.api<{ accounts?: Acc[] }>("/api/social/accounts"), hands.api<{ connected?: boolean; status?: string }>("/api/google/status")]);
-      if (!accs.ok && !goog.ok) return { no: T(hi, "आपके सोशल अकाउंट अभी पढ़े नहीं जा सके। थोड़ी देर में फिर बोलें।", "I could not read your social accounts just now. Tell me again in a little while.") };
+      if (!accs.ok && !goog.ok) return { no: T(hi, "आपके सोशल अकाउंट अभी खुल नहीं पाए। थोड़ी देर में फिर बोलें।", "I could not read your social accounts just now. Tell me again in a little while.") };
       const wanted = (pl: Place) => !w.where.length || w.where.includes(pl);
       let accounts = (accs.data?.accounts ?? []).filter((a) => (a.provider === "facebook" || a.provider === "instagram") && isId(a.id) && a.is_active !== false && a.status === "ok" && wanted(a.provider))
         .slice(0, 6).map((a) => ({ id: a.id, provider: a.provider as Place, name: String(a.name || a.username || "").slice(0, 60) }));
@@ -519,7 +522,7 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
     case "review_reply": {
       type Item = { provider: string; kind: string; id: string; author?: string; text?: string; rating?: number | null; replied?: string | null };
       const r = await hands.api<{ items?: Item[] }>("/api/social/reviews", { ms: 90_000 });
-      if (!r.ok) return { no: T(hi, "Review और कमेंट अभी पढ़े नहीं जा सके। थोड़ी देर में फिर बोलें।", "I could not read the reviews and comments just now. Tell me again in a little while."), link: screenLink("reviews", hi) };
+      if (!r.ok) return { no: T(hi, "Review और कमेंट अभी खुल नहीं पाए। थोड़ी देर में फिर बोलें।", "I could not read the reviews and comments just now. Tell me again in a little while."), link: screenLink("reviews", hi) };
       // A Facebook Page review can only be answered on Facebook itself; one without words gets no written answer.
       let open = (r.data?.items ?? []).filter((i) => i.replied === null && (i.text ?? "").trim() && (i.provider === "google" || i.provider === "facebook" || i.provider === "instagram") && (i.kind === "review" || i.kind === "comment") && !(i.provider === "facebook" && i.kind === "review") && (!w.only || i.kind === w.only));
       if (w.who) {
@@ -535,7 +538,7 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
         const reply = w.text || String((await hands.api<{ reply?: string }>("/api/social/reviews/draft", { json: { provider: base.provider, kind: base.kind, author: base.author, text: base.text, rating } })).data?.reply ?? "").trim().slice(0, 600);
         if (reply) replies.push({ ...base, reply });
       }
-      if (!replies.length) return { no: T(hi, "जवाब अभी लिखे नहीं जा सके। थोड़ी देर में फिर बोलें।", "I could not write the replies just now. Tell me again in a little while."), link: screenLink("reviews", hi) };
+      if (!replies.length) return { no: T(hi, "जवाब अभी लिख नहीं पाया। थोड़ी देर में फिर बोलें।", "I could not write the replies just now. Tell me again in a little while."), link: screenLink("reviews", hi) };
       const left = open.length - replies.length;
       return { plan: { do: "review_reply", replies }, card: { title: replies.length === 1 ? T(hi, "यह जवाब भेजा जाएगा", "This reply will be sent") : T(hi, `ये ${replies.length} जवाब भेजे जाएँगे`, `These ${replies.length} replies will be sent`), undo: false,
         lines: [...replies.flatMap((x) => [`${PLACE_NAMES[x.provider]} · ${x.author || T(hi, "ग्राहक", "A customer")}${x.rating ? ` ${stars(x.rating)}` : ""}: “${clip(x.text, 140)}”`, `→ “${x.reply}”`]), ...(left > 0 ? [T(hi, `${left} और इंतज़ार में हैं: इनके बाद फिर बोलें।`, `${left} more are waiting: tell me again after these.`)] : [])],
@@ -543,7 +546,7 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
     }
     case "google_post": {
       const g = await hands.api<{ connected?: boolean; status?: string; title?: string }>("/api/google/status");
-      if (!g.ok) return { no: T(hi, "Google प्रोफ़ाइल अभी पढ़ी नहीं जा सकी। थोड़ी देर में फिर बोलें।", "I could not read the Google profile just now. Tell me again in a little while.") };
+      if (!g.ok) return { no: T(hi, "Google प्रोफ़ाइल अभी खुल नहीं पाई। थोड़ी देर में फिर बोलें।", "I could not read the Google profile just now. Tell me again in a little while.") };
       if (!g.data?.connected || g.data.status !== "ok") return { no: T(hi, "यह अभी चालू नहीं है: Google प्रोफ़ाइल जुड़ी नहीं, या उसका लॉगिन ख़त्म हो गया है। यहाँ जोड़ लीजिए, फिर मुझे दोबारा बोलिए, मैं कर दूँगा:", "The Google profile is not connected, or its login has run out. Connect it first:"), link: { href: "/poster/social?tab=google", label: "Google" } };
       return { plan: { do: "google_post", text: w.text }, card: { title: T(hi, "Google प्रोफ़ाइल पर यह पोस्ट जाएगी", "This update will go on the Google profile"), undo: false, lines: [`“${w.text}”`, ...(g.data.title ? [`${T(hi, "प्रोफ़ाइल", "Profile")}: ${clip(String(g.data.title), 80)}`] : [])],
         warn: [T(hi, "यह Google पर सबको दिखेगी और यहाँ से वापस नहीं होती।", "Everybody will see it on Google, and it cannot be taken back from here.")] } };
@@ -553,14 +556,14 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
       const c = await cardRow(ownerId);
       const made = await hands.blog(w.topic, { name: String(c?.data?.company || c?.data?.name || "").slice(0, 80), about: String(c?.data?.about || c?.data?.tagline || "").slice(0, 600) }, hi).catch(() => null);
       const title = (made?.title ?? "").replace(/\s+/g, " ").trim().slice(0, 200), body = (made?.body ?? "").trim().slice(0, 12000);
-      if (!title || body.length < 300) return { no: T(hi, "लेख अभी लिखा नहीं जा सका। थोड़ी देर में फिर बोलें।", "I could not write the article just now. Tell me again in a little while.") };
+      if (!title || body.length < 300) return { no: T(hi, "लेख अभी लिख नहीं पाया। थोड़ी देर में फिर बोलें।", "I could not write the article just now. Tell me again in a little while.") };
       return { plan: { do: "blog_write", title, body }, card: { title: T(hi, "ब्लॉग का लेख ड्राफ़्ट में रखा जाएगा", "A blog article will be kept as a draft"), undo: false,
-        lines: [`${T(hi, "शीर्षक", "Title")}: ${title}`, `“${clip(body.replace(/^## /gm, "").replace(/\s+/g, " "), 260)}…”`, T(hi, `क़रीब ${body.split(/\s+/).length} शब्द। यह अभी किसी को नहीं दिखेगा: आप पढ़कर ‘ब्लॉग’ की स्क्रीन से प्रकाशित करेंगे।`, `About ${body.split(/\s+/).length} words. Nobody sees it yet: you read it and publish it from the Blog screen.`)] } };
+        lines: [`${T(hi, "शीर्षक", "Title")}: ${title}`, `“${clip(body.replace(/^## /gm, "").replace(/\s+/g, " "), 260)}…”`, T(hi, `क़रीब ${body.split(/\s+/).length} शब्द। यह अभी किसी को नहीं दिखेगा: आप पढ़कर ‘ब्लॉग’ की स्क्रीन से publish करेंगे।`, `About ${body.split(/\s+/).length} words. Nobody sees it yet: you read it and publish it from the Blog screen.`)] } };
     }
     case "ad_set": {
       type Ad = { id: string; campaign_id?: string; name?: string; daily_paise?: number; status?: string; ended_at?: string | null; end_time?: string | null; spend_paise?: number };
       const r = await hands.api<{ campaigns?: Ad[]; live?: Record<string, { status?: string; spend?: number; dailyPaise?: number }> }>("/api/ads/campaigns", { ms: 60_000 });
-      if (!r.ok) return { no: T(hi, "आपके विज्ञापन अभी पढ़े नहीं जा सके। थोड़ी देर में फिर बोलें।", "I could not read your ads just now. Tell me again in a little while."), link: screenLink("ads", hi) };
+      if (!r.ok) return { no: T(hi, "आपके विज्ञापन अभी खुल नहीं पाए। थोड़ी देर में फिर बोलें।", "I could not read your ads just now. Tell me again in a little while."), link: screenLink("ads", hi) };
       const live = r.data?.live ?? {};
       const ads = (r.data?.campaigns ?? []).filter((a) => isId(a.id) && !a.ended_at && !(a.end_time && Date.parse(a.end_time) < Date.now())).map((a) => { const l = a.campaign_id ? live[a.campaign_id] : undefined; return { id: a.id, name: String(a.name || T(hi, "बिना नाम का विज्ञापन", "An ad without a name")).slice(0, 80), on: String(l?.status ?? a.status ?? "").toUpperCase() === "ACTIVE", daily: Math.round(Number(l?.dailyPaise ?? a.daily_paise ?? 0) / 100), spent: l?.spend != null ? Math.round(Number(l.spend)) : Math.round(Number(a.spend_paise ?? 0) / 100) }; });
       const fit = ads.filter((a) => (w.act === "pause" ? a.on : w.act === "resume" ? !a.on : true));
@@ -594,7 +597,7 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
       type Due = { id: string; code: string; customer_name: string; customer_phone: string; balance_paise: number; created_at: string; reminded_at: string | null };
       const read = await rest<Due[]>(`ms_bills?owner_id=eq.${ownerId}&kind=eq.sale&status=eq.open&balance_paise=gt.0&select=id,code,customer_name,customer_phone,balance_paise,created_at,reminded_at&order=created_at.asc&limit=1000`).catch(() => null);
       const rows = read?.ok && Array.isArray(read.data) ? read.data : null;
-      if (!rows) return { no: T(hi, "उधार के बिल अभी पढ़े नहीं जा सके। थोड़ी देर में फिर बोलें।", "I could not read the bills with money due just now. Tell me again in a little while.") };
+      if (!rows) return { no: T(hi, "उधार के बिल अभी खुल नहीं पाए। थोड़ी देर में फिर बोलें।", "I could not read the bills with money due just now. Tell me again in a little while.") };
       const tel = (b: Due) => (b.customer_phone || "").replace(/\D/g, "").slice(-10);
       const groups = new Map<string, Due[]>();
       for (const b of rows) { const k = tel(b); if (k.length === 10) groups.set(k, [...(groups.get(k) ?? []), b]); }
@@ -632,7 +635,7 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
       if (!shop.open) return noShop();
       type It = { id: string; active: boolean; kind: string; low_qty: number; stock: number; cost_paise?: number; name: string; brand: string; model: string; variant: string };
       const it = await hands.api<{ items?: It[] }>("/api/mobile/items");
-      if (!it.ok || !Array.isArray(it.data?.items)) return { no: T(hi, "आपका सामान अभी पढ़ा नहीं जा सका। थोड़ी देर में फिर बोलें।", "I could not read your items just now. Tell me again in a little while.") };
+      if (!it.ok || !Array.isArray(it.data?.items)) return { no: T(hi, "आपका सामान अभी खुल नहीं पाया। थोड़ी देर में फिर बोलें।", "I could not read your items just now. Tell me again in a little while.") };
       const items = it.data.items.filter((i) => i.active && i.kind !== "service").map((i) => ({ ...i, stock: Number(i.stock) || 0, low_qty: Number(i.low_qty) || 0, title: itemTitle(i as unknown as ItemRow) }));
       let lines: { itemId: string; name: string; qty: number; cost: number }[] = [], more = 0;
       if (w.low) {
@@ -659,7 +662,7 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
       const total = lines.reduce((a, l) => a + l.qty * l.cost, 0), noCost = lines.filter((l) => !l.cost).length;
       return { plan: { do: "po", supplier: sup.name, phone: sup.phone, lines }, card: { title: T(hi, `${sup.name} के नाम order लिखा जाएगा`, `An order to ${sup.name} will be written`), undo: true,
         lines: [...lines.slice(0, 12).map((l) => `${l.name} × ${l.qty}${l.cost ? ` — ${rs(l.qty * l.cost)}` : ""}`), ...(lines.length > 12 ? [T(hi, `और ${lines.length - 12} सामान`, `and ${lines.length - 12} more items`)] : []), ...(total ? [`${T(hi, "पिछली ख़रीद के भाव से क़रीब", "At the last buying price, about")}: ${rs(total)}${noCost ? T(hi, ` (${noCost} का भाव नहीं पता)`, ` (${noCost} without a known price)`) : ""}`] : []), ...(more ? [T(hi, `${more} और सामान कम हैं: वे अगले order में।`, `${more} more items are low: those go in the next order.`)] : [])],
-        warn: ["one" in got ? T(hi, "यह सिर्फ़ ‘ख़रीद’ में order के रूप में लिखा जाएगा: सप्लायर को कुछ नहीं जाता और कोई पैसा नहीं जाता। भेजना ‘ख़रीद’ की स्क्रीन से।", "It is only written as an order in Purchases: nothing goes to the supplier and no money moves. Send it from the Purchases screen.")
+        warn: ["one" in got ? T(hi, "यह सिर्फ़ ‘ख़रीद’ में order की तरह लिखा जाएगा: सप्लायर को कुछ नहीं जाता और कोई पैसा नहीं जाता। भेजना ‘ख़रीद’ की स्क्रीन से।", "It is only written as an order in Purchases: nothing goes to the supplier and no money moves. Send it from the Purchases screen.")
           : T(hi, `“${sup.name}” नाम का सप्लायर पहले की ख़रीद में नहीं है: नया नाम लिखा जाएगा। सप्लायर को कुछ नहीं जाता और कोई पैसा नहीं जाता।`, `There is no supplier named "${sup.name}" in your past purchases: it is written as a new name. Nothing goes to the supplier and no money moves.`),
           ...(total > 1000000 ? [T(hi, "यह ₹10,000 से ऊपर की ख़रीद है।", "This is a purchase above ₹10,000.")] : [])] } };
     }
@@ -688,7 +691,7 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
       if (!row) return { no: T(hi, "आपकी वेबसाइट अभी बनी नहीं है। पहले उसे बना लें:", "Your website is not made yet. Make it first:"), link: { href: "/poster/card/build", label: T(hi, "वेबसाइट बनाएँ", "Make the website") } };
       if ((await hands.sitePlan()) === "free") return { no: T(hi, "वेबसाइट को बोलकर बदलना paid plan में मिलता है।", "Changing the website by telling it is part of the paid plan."), link: screenLink("plan", hi) };
       const f = await hands.seoFacts().catch(() => null);
-      if (!f) return { no: T(hi, "आपकी जानकारी अभी पढ़ी नहीं जा सकी। थोड़ी देर में फिर बोलें।", "I could not read your details just now. Tell me again in a little while."), link: screenLink("setup", hi) };
+      if (!f) return { no: T(hi, "आपकी जानकारी अभी खुल नहीं पाई। थोड़ी देर में फिर बोलें।", "I could not read your details just now. Tell me again in a little while."), link: screenLink("setup", hi) };
       const card = liveOf(row), products = cardProducts(card).filter((x) => !(x.item as { sample?: boolean }).sample && x.item.name?.trim());
       const gaps = seoGaps(card, f, products.length), set = { ...gaps.set };
       // Words only where the owner wrote none, and only from what is known: one AI call for both lines.
@@ -713,7 +716,7 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
       const value = bizValue(w.field, w.value), name = T(hi, BIZ_NAMES[w.field].hi, BIZ_NAMES[w.field].en);
       if (!value) return { ask: T(hi, BIZ_ASK[w.field][0], BIZ_ASK[w.field][1]) };
       const now = await bizNow(hands.api, w.field);
-      if (!now) return { no: T(hi, "आपकी जानकारी अभी पढ़ी नहीं जा सकी। थोड़ी देर में फिर बोलें।", "I could not read your details just now. Tell me again in a little while."), link: screenLink("setup", hi) };
+      if (!now) return { no: T(hi, "आपकी जानकारी अभी खुल नहीं पाई। थोड़ी देर में फिर बोलें।", "I could not read your details just now. Tell me again in a little while."), link: screenLink("setup", hi) };
       if (now.was === value) return { no: T(hi, `${name} पहले से यही है।`, `${name} is already this.`) };
       const warn: string[] = [];
       if (w.field === "about" && now.was && !now.guessed) warn.push(T(hi, "अभी जो परिचय लिखा है वह हट जाएगा और यह उसकी जगह आएगा।", "The About that is written now goes, and this takes its place."));
@@ -803,6 +806,12 @@ async function tellOne(ctx: Ctx, said: string, prev?: { said: string; asked: str
       const grp = groupText(about, hi);
       if (grp && !findTool(about)) return { kind: "text", text: grp.text, link: { href: grp.href, label: T(hi, "खोलें", "Open") } };
       const hit = findTool(about) ?? findTool(said) ?? (about.startsWith("/poster") ? toolAt(about) : null);
+      // Answered as a manager who knows the whole app; the fixed card below when no answer that can be trusted came.
+      const told = hands.guide ? await hands.guide(said, about, mem).catch(() => null) : null;
+      if (told) {
+        const at = (told.href ? toolAt(told.href) : null) ?? hit;
+        return { kind: "text", text: told.text, link: at ? { href: at.tool.href, label: hi ? at.tool.hi : at.tool.en } : { href: "/poster/tools", label: T(hi, "सभी tools", "All tools") } };
+      }
       if (!hit) return { kind: "text", text: T(hi, "इस नाम का tool मुझे नहीं मिला। सभी tools की list में देख लीजिए, या दूसरे शब्दों में पूछिए।", "I did not find a tool by that name. Look in the list of all tools, or ask in other words."), link: { href: "/poster/tools", label: T(hi, "सभी tools", "All tools") } };
       const g = guideOf(hit, hi);
       return { kind: "text", text: guideText(g, hi), link: { href: g.href, label: g.name } };   // the owner reads first, the button opens it
@@ -1079,7 +1088,7 @@ async function run(ctx: Ctx, row: Row): Promise<Done> {
     case "blog_write": {
       const r = await api("/api/biz", { json: { kind: "blog", record: { title: p.title, body: p.body, status: "draft" } } });
       if (!r.ok) return fail(why(hi, r, "लेख नहीं रखा गया", "The article was not kept"), screenLink(r.status === 403 ? "plan" : "blog", hi));
-      return { ok: true, result: { text: T(hi, "लेख ड्राफ़्ट में रख दिया। पढ़कर ‘ब्लॉग’ की स्क्रीन से प्रकाशित करें।", "The article is kept as a draft. Read it and publish it from the Blog screen."), link: screenLink("blog", hi) } };
+      return { ok: true, result: { text: T(hi, "लेख ड्राफ़्ट में रख दिया। पढ़कर ‘ब्लॉग’ की स्क्रीन से publish करें।", "The article is kept as a draft. Read it and publish it from the Blog screen."), link: screenLink("blog", hi) } };
     }
     case "ad_set": {
       const r = p.act === "budget" ? await api("/api/ads/update", { json: { id: p.id, daily_rupees: p.rupees }, ms: 60_000 }) : await api("/api/ads/status", { json: { id: p.id, status: p.act === "pause" ? "PAUSED" : "ACTIVE" }, ms: 60_000 });
@@ -1127,7 +1136,7 @@ async function run(ctx: Ctx, row: Row): Promise<Done> {
     }
     case "biz_set": {
       const now = await bizNow(api, p.field);
-      if (!now) return fail(T(hi, "आपकी जानकारी अभी पढ़ी नहीं जा सकी, इसलिए कुछ नहीं बदला।", "I could not read your details just now, so nothing was changed."));
+      if (!now) return fail(T(hi, "आपकी जानकारी अभी खुल नहीं पाई, इसलिए कुछ नहीं बदला।", "I could not read your details just now, so nothing was changed."));
       if (now.was !== p.was && now.was !== p.value) return fail(T(hi, "यह जानकारी कार्ड बनने के बाद बदल चुकी है, इसलिए मैंने नहीं छेड़ी। दोबारा बताएँ।", "This detail changed after the card was made, so I left it. Tell me again."));
       const r = now.was === p.value ? { ok: true, status: 200, data: null, error: "" } : await bizWrite(ctx.hands, p.field, p.value);
       const name = T(hi, BIZ_NAMES[p.field].hi, BIZ_NAMES[p.field].en);
@@ -1252,7 +1261,7 @@ async function unrun(ctx: Ctx, row: Row): Promise<{ ok: boolean; text: string; s
     case "biz_set": {
       const was = typeof u.was === "string" ? u.was : p.was, name = T(hi, BIZ_NAMES[p.field].hi, BIZ_NAMES[p.field].en), nameEn = BIZ_NAMES[p.field].en;
       const now = await bizNow(api, p.field);
-      if (!now) return { ok: false, text: T(hi, "आपकी जानकारी अभी पढ़ी नहीं जा सकी।", "I could not read your details just now.") };
+      if (!now) return { ok: false, text: T(hi, "आपकी जानकारी अभी खुल नहीं पाई।", "I could not read your details just now.") };
       if (now.was !== p.value) return changed(name, nameEn);
       const r = await bizWrite(ctx.hands, p.field, was);
       return r.ok ? { ok: true, text: T(hi, `${name} पहले जैसा कर दिया।`, `${nameEn}: back as it was before.`), sync: "setup", set: { field: p.field, value: was, was: p.value } } : { ok: false, text: why(hi, r, `${name} वापस नहीं हुआ`, `${nameEn} was not put back`), link: screenLink("setup", hi) };

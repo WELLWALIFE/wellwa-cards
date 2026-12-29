@@ -4,6 +4,7 @@
 // Only what customers can see of the business goes into the question (its name, city, kind, price list): never sales, dues, leads or
 // staff, and never the talk before (it may hold such figures; the question comes here complete by itself), because a search is a question
 // put to the outside world. Test: web-ask.test.mjs.
+import { nativeLines } from "@/lib/gm-voice";
 import { geminiComplete, type WebSource } from "@/lib/gemini";
 import { pickModel } from "@/lib/ai-usage";
 
@@ -30,6 +31,7 @@ export function cleanLinks(v: unknown): string[] {
 export function webSystem(lang: "hi" | "en"): string {
   return `You look things up on public web pages for the owner of a small business in India and tell them what you found.
 Language: ${lang === "hi" ? "simple spoken Hindi in Devanagari (keep names, brands and common English words as people write them)" : "simple Indian English"}.
+${nativeLines(lang)}
 How to answer: three to eight short lines. The answer itself first, no greeting, no headings, no table. A list of things: one line each, starting with "• ". *bold* only for a name or a price.
 Rules:
 - Always search or open the page before you answer. Say only what a page you opened or found in this search really states.
