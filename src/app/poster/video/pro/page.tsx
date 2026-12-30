@@ -756,5 +756,5 @@ function ActorGrid({ selected, onPick }: { selected: string; onPick: (a: Actor &
 }
 
 export default function VideoTab() {
-  return <AiPageGate title="Product video" reason="Turn your product into a ready video ad with AI voice and music."><VideoTabInner /></AiPageGate>;
+  return <AiPageGate title="Product video" reason="Turn your product into a ready video ad with AI voice and music." reasonHi="आपके product से तैयार video विज्ञापन बनता है, AI की आवाज़ और music के साथ।"><VideoTabInner /></AiPageGate>;
 }

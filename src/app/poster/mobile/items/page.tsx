@@ -2,6 +2,7 @@
 // Items and stock: everything the shop sells, with price, the phones an accessory fits, and how many are left. A counted item
 // (covers, glasses, parts) has a number; a phone is kept one IMEI at a time. An item that "tracks batch and expiry" keeps its
 // pieces in batches (number, mfg, expiry); the Expiry view on top lists what expires in 30/60/90 days and what has expired.
+import { noLoad, noNet } from "@/lib/say";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -55,9 +56,9 @@ export default function ItemsPage() {
   const load = useCallback(async () => {
     try {
       const r = await api<Loaded>(`/api/mobile/items?all=1${ws.q ? `&${ws.q}` : ""}`, { fresh: true });
-      if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
       setErr(""); setD(r.data);
-    } catch { setErr("No internet."); }
+    } catch { setErr(noNet()); }
   }, [ws.q]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
   const loadExpiry = useCallback(async () => {

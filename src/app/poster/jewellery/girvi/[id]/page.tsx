@@ -1,11 +1,13 @@
 "use client";
 // One girvi loan: the receipt with what is due today, take a payment (interest first), release the pieces, remind, send a notice
 // after the due date, extend the date, or record an auction (only 14 days after a notice).
+import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Bell, Check, CalendarClock, Gavel, LoaderCircle, MessageCircle, PackageOpen, Printer } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
@@ -34,7 +36,7 @@ function Loan() {
   const asQ = ws.q ? `?${ws.q}` : "";
   const load = useCallback(async () => {
     const [r, h] = await Promise.all([api<Ans>(`/api/jewellery/girvi/${id}${asQ}`, { fresh: true }), api<{ setup: JwSetup }>(`/api/jewellery${asQ}`)]);
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setD(r.data); if (h.ok) setSetup(h.data.setup);
   }, [id, asQ]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
@@ -74,9 +76,9 @@ function Loan() {
       <div className="flex flex-wrap gap-2 print:hidden">
         <button type="button" onClick={() => window.print()} className={btn}><Printer className="h-4 w-4" /> {T("Print receipt", "रसीद Print")}</button>
         <button type="button" disabled={!!busy} onClick={() => void act(open ? "reminder" : "send")} className={`${btn} !border-[#25D366] !text-[#128C7E]`}><MessageCircle className="h-4 w-4" /> {open ? T("Send reminder", "याद दिलाएँ") : T("Send receipt", "रसीद भेजें")}</button>
-        {open && st.due === 0 && <button type="button" disabled={!!busy} onClick={() => void act("close")} className={`${btn} grad-brand !border-transparent text-white`}><PackageOpen className="h-4 w-4" /> {T("Release the pieces", "सामान लौटाएँ")}</button>}
+        {open && st.due === 0 && <button type="button" disabled={!!busy} onClick={async () => { if (await confirmSheet({ title: T("Give the pieces back?", "सामान लौटा दें?"), body: T("The loan is closed and the pieces go back to the customer. This cannot be undone.", "लोन बंद हो जाएगा और सामान ग्राहक को वापस जाएगा। यह वापस नहीं होगा।"), ok: T("Yes, release", "हाँ, लौटाएँ") })) void act("close"); }} className={`${btn} grad-brand !border-transparent text-white`}><PackageOpen className="h-4 w-4" /> {T("Release the pieces", "सामान लौटाएँ")}</button>}
         {open && <button type="button" onClick={() => setPanel(panel === "extend" ? "" : "extend")} className={btn}><CalendarClock className="h-4 w-4" /> {T("Extend date", "तारीख़ बढ़ाएँ")}</button>}
-        {open && st.overdue && <button type="button" disabled={!!busy} onClick={() => void act("notice")} className={`${btn} text-amber-800`}><Bell className="h-4 w-4" /> {T("Send notice", "नोटिस भेजें")}</button>}
+        {open && st.overdue && <button type="button" disabled={!!busy} onClick={async () => { if (await confirmSheet({ title: T("Send the notice?", "नोटिस भेजें?"), body: T("The customer gets a notice on WhatsApp that the date has passed. It is written on the loan.", "ग्राहक को WhatsApp पर नोटिस जाएगा कि तारीख़ निकल गई है। यह लोन पर दर्ज होगा।"), ok: T("Yes, send", "हाँ, भेजें") })) void act("notice"); }} className={`${btn} text-amber-800`}><Bell className="h-4 w-4" /> {T("Send notice", "नोटिस भेजें")}</button>}
         {open && st.overdue && g.notices.length > 0 && <button type="button" onClick={() => setPanel(panel === "auction" ? "" : "auction")} className={`${btn} text-danger`}><Gavel className="h-4 w-4" /> {T("Record auction", "नीलामी दर्ज")}</button>}
       </div>
       {open && st.due > 0 && (

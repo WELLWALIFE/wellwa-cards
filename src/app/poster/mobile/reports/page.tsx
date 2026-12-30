@@ -1,6 +1,7 @@
 "use client";
 // Mobile shop reports: pick a period — sale and returns, GST by HSN, profit, money in by mode, best sellers, repair work — with
 // the day close for WhatsApp and CSV files for Excel / the CA.
+import { noLoad, noNet } from "@/lib/say";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -55,8 +56,8 @@ export default function MobileReports() {
       const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
       const r0 = rangeOf(p, today, c);
       const r = await api<Ans>(`/api/mobile/reports?from=${r0.from}&to=${r0.to}${at !== null ? `&store=${encodeURIComponent(at)}` : ""}${ws.q ? `&${ws.q}` : ""}`, { fresh: true });
-      if (!r.ok) setErr(r.data?.error || "Could not load."); else { setErr(""); setD(r.data); }
-    } catch { setErr("No internet."); }
+      if (!r.ok) setErr(r.data?.error || noLoad()); else { setErr(""); setD(r.data); }
+    } catch { setErr(noNet()); }
     setBusy(false);
   }, [ws.q]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } })(); }, [router]);

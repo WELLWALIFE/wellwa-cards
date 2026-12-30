@@ -1,5 +1,6 @@
 "use client";
 // All bills: bills, estimates, or only the udhaar ones; search by name, mobile or bill number.
+import { noLoad, noNet } from "@/lib/say";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -44,9 +45,9 @@ function Bills() {
   const load = useCallback(async (v: View, text: string, from = "", to = "") => {
     try {
       const r = await api<{ bills?: BillRow[]; imei?: ImeiStory | null; error?: string }>(`/api/mobile/bills?view=${v}&limit=${from || to ? 200 : 100}${from ? `&from=${from}` : ""}${to ? `&to=${to}` : ""}${text.trim() ? `&q=${encodeURIComponent(text.trim())}` : ""}${ws.q ? `&${ws.q}` : ""}`, { fresh: true });
-      if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
       setErr(""); setBills(r.data.bills ?? []); setImei(r.data.imei ?? null);
-    } catch { setErr("No internet."); }
+    } catch { setErr(noNet()); }
   }, [ws.q]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } })(); }, [router]);
   useEffect(() => { const t = setTimeout(() => void load(view, q, span.from, span.to), q ? 350 : 0); return () => clearTimeout(t); }, [view, q, span.from, span.to, load]);

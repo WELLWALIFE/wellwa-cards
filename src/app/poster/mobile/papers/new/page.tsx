@@ -2,6 +2,7 @@
 // A new paper: goods (proforma, order, challan, debit note) or money (receipt, voucher). ?from=paper|bill|quote|copy:<id> fills it from
 // the paper before; ?name=&phone= from a customer; ?batch=<id> (a debit note from the Expiry view) fills one batch to send back.
 // Totals are shown as the server will work them out (lib/papers.ts).
+import { noLoad } from "@/lib/say";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -58,8 +59,8 @@ function NewPaper() {
     if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`); return; }
     try {
       const [a, b, c, bt] = await Promise.all([api<Loaded>(`/api/mobile/items${asQ}`, { fresh: true }), from ? api<{ draft?: Draft; error?: string }>(`/api/mobile/papers${amp}draft=${encodeURIComponent(from)}`, { fresh: true }) : null, supplier ? api<{ purchases?: Pur[] }>(`/api/mobile/purchases${asQ}`, { fresh: true }) : null, batchQ ? api<{ batch?: BatchRow; item?: ItemRow; error?: string }>(`/api/mobile/items${amp}batch=${encodeURIComponent(batchQ)}`, { fresh: true }).catch(() => null) : null]);
-      if (!a.ok) { setErr(a.data?.error || "Could not load."); return; }
-      if (b && !b.ok) { setErr(b.data?.error || "Could not load."); return; }
+      if (!a.ok) { setErr(a.data?.error || noLoad()); return; }
+      if (b && !b.ok) { setErr(b.data?.error || noLoad()); return; }
       setD(a.data); setPurs((c?.ok ? c.data.purchases ?? [] : []).filter((x) => !x.status || x.status === "received"));
       const f = b?.data.draft;
       if (f) {

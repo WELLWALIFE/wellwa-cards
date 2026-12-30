@@ -2,6 +2,7 @@
 // Barcode labels for the shelf: pick items and how many stickers of each; an item with no barcode gets one of ours. The sticker sizes a
 // shop has (lib/label-sheet.ts): a 2-inch roll printer's 50×25 / 38×25 / 50×30, or A4 sticker sheets of 65 / 40 / 24 with a start position
 // for a part-used sheet; price, MRP, code and shop name on or off. The choice is remembered on this phone. Only the labels go to paper.
+import { noLoad, noNet } from "@/lib/say";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -43,9 +44,9 @@ export default function LabelsPage() {
   const load = useCallback(async () => {
     try {
       const r = await api<{ items?: Item[]; setup?: MsSetup; error?: string }>(`/api/mobile/items${asQ}`, { fresh: true });
-      if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
       setItems(r.data.items ?? []); setSetup(r.data.setup ?? null);
-    } catch { setErr("No internet."); }
+    } catch { setErr(noNet()); }
   }, [asQ]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
 

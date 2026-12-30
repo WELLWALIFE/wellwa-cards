@@ -5,5 +5,5 @@ import { AiPageGate } from "@/lib/ai-access";
 import { VideoMaker } from "@/components/poster/video-maker";
 
 export default function ProVideo() {
-  return <AiPageGate title="Pro video" reason="AI films real-looking scenes with your own product, then adds voice, music and your logo."><VideoMaker tier="realistic" /></AiPageGate>;
+  return <AiPageGate title="Pro video" reason="AI films real-looking scenes with your own product, then adds voice, music and your logo." reasonHi="AI आपके अपने product के साथ असली जैसे scene बनाता है, फिर आवाज़, music और आपका logo जोड़ता है।"><VideoMaker tier="realistic" /></AiPageGate>;
 }

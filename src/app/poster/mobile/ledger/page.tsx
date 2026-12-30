@@ -1,6 +1,7 @@
 "use client";
 // A customer's account ("khaata"): type the mobile number → every bill and payment with the running balance; send it on WhatsApp,
 // print it, or download it for Excel.
+import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -45,7 +46,7 @@ function LedgerScreen() {
     setBusy(true); setErr("");
     try {
       const r = await api<Ans>(`/api/mobile/ledger?phone=${encodeURIComponent(p)}${ws.q ? `&${ws.q}` : ""}`, { fresh: true });
-      if (r.ok) setD(r.data); else { setD(null); setErr(r.data?.error || "Could not load."); }
+      if (r.ok) setD(r.data); else { setD(null); setErr(r.data?.error || noLoad()); }
     } catch { setErr(hi ? "इंटरनेट नहीं है।" : "No internet."); }
     setBusy(false);
   }, [ws.q, hi]);

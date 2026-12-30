@@ -318,5 +318,5 @@ function PhotoshootPageInner() {
 }
 
 export default function PhotoshootPage() {
-  return <AiPageGate title="AI product photoshoot" reason="One photo of your product becomes good photos for your catalog, social media and online stores."><PhotoshootPageInner /></AiPageGate>;
+  return <AiPageGate title="AI product photoshoot" reason="One photo of your product becomes good photos for your catalog, social media and online stores." reasonHi="आपके product की एक photo से catalog, social media और online store के लिए अच्छी photos बनती हैं।"><PhotoshootPageInner /></AiPageGate>;
 }

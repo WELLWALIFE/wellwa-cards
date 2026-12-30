@@ -1,5 +1,6 @@
 "use client";
 // One piece: its label, where it is (in stock / on approval / sold on which bill / melted / returned), edit it, move it, print its label.
+import { noLoad } from "@/lib/say";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -33,7 +34,7 @@ export default function StockPiece() {
   const amp = ws.q ? `?${ws.q}&` : "?";
   const load = useCallback(async () => {
     const r = await api<Ans>(`/api/jewellery/stock/${id}${asQ}`, { fresh: true });
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setD(r.data);
   }, [id, asQ]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);

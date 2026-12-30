@@ -1,6 +1,7 @@
 "use client";
 // Add stock: one piece at a time, fast — type and purity stay for the next piece, the weights clear; every piece gets its tag at
 // once, and the pieces added here can go to the label printer together.
+import { noLoad } from "@/lib/say";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,7 +29,7 @@ export default function NewStock() {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const load = useCallback(async () => {
     const r = await api<Home>(`/api/jewellery${ws.q ? `?${ws.q}` : ""}`);
-    if (!r.ok) { setMsg({ ok: false, t: r.data?.error || "Could not load." }); return; }
+    if (!r.ok) { setMsg({ ok: false, t: r.data?.error || noLoad() }); return; }
     setH(r.data); setDraft((x) => x ?? draftOf(null, r.data.setup));
   }, [ws.q]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);

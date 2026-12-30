@@ -1,6 +1,7 @@
 "use client";
 // One repair job: where it stands, the parts used and the charge, the advance, and the next step — tell the customer it is
 // ready, give it back (this makes the bill), or return it unrepaired.
+import { noLoad, noNet } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -56,9 +57,9 @@ function JobView() {
   const load = useCallback(async () => {
     try {
       const r = await api<Ans>(`/api/mobile/jobs/${id}${asQ}`, { fresh: true });
-      if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
       setD(r.data); setLabour(r.data.job.labour_paise ? String(r.data.job.labour_paise / 100) : "");
-    } catch { setErr("No internet."); }
+    } catch { setErr(noNet()); }
   }, [id, asQ]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
   // The item list for "parts used" loads only when the search box is first used.

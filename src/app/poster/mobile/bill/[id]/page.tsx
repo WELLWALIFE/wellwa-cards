@@ -1,6 +1,7 @@
 "use client";
 // One bill or estimate: the slip itself, and what the counter does next — print, WhatsApp, take the udhaar payment, turn an
 // estimate into a bill, or cancel it with a reason (its stock comes back; a bill is never deleted).
+import { noLoad } from "@/lib/say";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -65,7 +66,7 @@ function BillView() {
   const load = useCallback(async () => {
     try {
       const r = await api<Ans>(`/api/mobile/bills/${id}${asQ}`, { fresh: true });
-      if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
       setD(r.data);
     } catch { setErr("No internet. Saved bills open when the network is back."); }
   }, [id, asQ]);

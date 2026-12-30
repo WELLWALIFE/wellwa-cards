@@ -1,5 +1,6 @@
 "use client";
 // One gold scheme member: the passbook, take an instalment (WhatsApp the receipt), use it on a bill, or close it early with a note.
+import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -34,7 +35,7 @@ function Member() {
   const amp = ws.q ? `?${ws.q}&` : "?";
   const load = useCallback(async () => {
     const [r, h] = await Promise.all([api<Ans>(`/api/jewellery/schemes/${id}${asQ}`, { fresh: true }), api<{ setup: JwSetup }>(`/api/jewellery${asQ}`)]);
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setD(r.data); if (h.ok) setSetup(h.data.setup);
     setPay((p) => (p.amount ? p : { ...p, amount: String(r.data.scheme.plan.monthlyPaise / 100) }));
   }, [id, asQ]);

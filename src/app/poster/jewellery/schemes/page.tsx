@@ -1,5 +1,6 @@
 "use client";
 // Gold scheme: members (running / used on a bill / closed), who is behind, and a new member on one of the shop's plans.
+import { noLoad } from "@/lib/say";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,7 +30,7 @@ export default function Schemes() {
   const load = useCallback(async () => {
     const p = new URLSearchParams(ws.q); p.set("view", view); if (q.trim()) p.set("q", q.trim());
     const r = await api<Ans>(`/api/jewellery/schemes?${p}`, { fresh: true });
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setErr(""); setD(r.data);
   }, [ws.q, view, q]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); })(); }, [router]);

@@ -4,6 +4,7 @@
 // way with fewer words. Every check and every lock is on the server (/api/mobile/gst/filing, lib/gst-filing-server.ts); this page only asks
 // and shows. While no provider is switched on it says so and gives the GSTR-1 file for the GST portal. The portal's password is never
 // asked for, and the app never pays: the challan is paid on the GST portal or at the bank.
+import { noLoad } from "@/lib/say";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, Check, Download, LoaderCircle } from "lucide-react";
@@ -69,7 +70,7 @@ export function GstFiling({ d, hi, T, q, go, reload }: TabProps & { /** the othe
   const load = useCallback(async () => {
     try {
       const r = await api<FilingView & { error?: string; hi?: string }>(`/api/mobile/gst/filing?month=${d.month}${q ? `&${q.slice(1)}` : ""}`, { fresh: true });
-      if (!r.ok) { setErr((hi && r.data?.hi) || r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr((hi && r.data?.hi) || r.data?.error || noLoad()); return; }
       setErr(""); setV(r.data);
     } catch { setErr(hi ? "इंटरनेट नहीं है।" : "No internet."); }
   }, [d.month, q, hi]);

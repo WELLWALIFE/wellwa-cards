@@ -1,5 +1,6 @@
 "use client";
 // Stock transfer between the main shop and the branches (Mobile → Settings → Branches). Counted items move by number, phones by IMEI.
+import { noLoad, noNet } from "@/lib/say";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -41,11 +42,11 @@ export default function TransferPage() {
   const load = useCallback(async () => {
     try {
       const [a, b] = await Promise.all([api<{ items?: Item[]; setup?: MsSetup; access?: MsAccess; error?: string }>(`/api/mobile/items${asQ}`, { fresh: true }), api<{ transfers?: Past[]; setup?: MsSetup; error?: string }>(`/api/mobile/transfer${asQ}`, { fresh: true })]);
-      if (!a.ok || !b.ok) { setErr(b.data?.error || a.data?.error || "Could not load."); return; }
+      if (!a.ok || !b.ok) { setErr(b.data?.error || a.data?.error || noLoad()); return; }
       setErr(""); setItems(a.data.items ?? []); setSetup(a.data.setup ?? null); setAccess(a.data.access ?? null); setPast(b.data.transfers ?? []);
       const st = a.data.setup?.stores ?? [];
       setTo((t) => t || st[0]?.id || "");
-    } catch { setErr("No internet."); }
+    } catch { setErr(noNet()); }
   }, [asQ]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
 

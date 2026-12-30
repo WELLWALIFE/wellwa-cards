@@ -1,4 +1,5 @@
 "use client";
+import { noLoad } from "@/lib/say";
 import { stageName } from "@/lib/crm-forecast";
 import { createPortal } from "react-dom";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
@@ -842,7 +843,7 @@ const mins = (m: number | null) => (m === null ? "—" : m < 1 ? "<1 min" : m < 
 export function AnalyticsSheet({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const [a, setA] = useState<An | null>(null);
   const [err, setErr] = useState("");
-  useEffect(() => { (async () => { const r = await api<An & { error?: string }>(`/api/crm/analytics?x=1${q_as(ctx)}`); if (!r.ok) setErr(r.data.error || "Could not load."); else setA(r.data); })(); }, [ctx]);
+  useEffect(() => { (async () => { const r = await api<An & { error?: string }>(`/api/crm/analytics?x=1${q_as(ctx)}`); if (!r.ok) setErr(r.data.error || noLoad()); else setA(r.data); })(); }, [ctx]);
   const max = Math.max(1, ...(a?.days.map((d) => Math.max(d.leads, d.in + d.out)) ?? [1]));
   const delta = a ? a.totals.leads30 - a.totals.leadsPrev30 : 0;
   return (
@@ -1181,7 +1182,7 @@ export function IntegrationsSheet({ onClose }: { onClose: () => void }) {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [regenErr, setRegenErr] = useState("");
-  const load = useCallback(async () => { const r = await api<Integ & { error?: string }>("/api/crm/integrations"); if (!r.ok) { setMsg(r.data.error || "Could not load."); return; } setIt(r.data); setF({ outbound_url: r.data.outbound_url, outbound_secret: r.data.outbound_secret, outbound_events: r.data.outbound_events, active: r.data.active }); }, []);
+  const load = useCallback(async () => { const r = await api<Integ & { error?: string }>("/api/crm/integrations"); if (!r.ok) { setMsg(r.data.error || noLoad()); return; } setIt(r.data); setF({ outbound_url: r.data.outbound_url, outbound_secret: r.data.outbound_secret, outbound_events: r.data.outbound_events, active: r.data.active }); }, []);
   useEffect(() => { load(); }, [load]);
   async function save() { setBusy(true); setMsg(""); const r = await api<{ ok: boolean; error?: string }>("/api/crm/integrations", { method: "PUT", json: f }); setBusy(false); setMsg(r.ok ? "Saved." : r.data.error || "Could not save."); load(); }
   async function test() { setBusy(true); const r = await api<{ ok: boolean; note?: string; error?: string }>("/api/crm/integrations", { method: "POST", json: { test: true } }); setBusy(false); setMsg(r.ok ? r.data.note || "Test queued." : r.data.error || "Failed."); setTimeout(load, 65000); }

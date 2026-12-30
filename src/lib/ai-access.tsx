@@ -93,8 +93,12 @@ export function CreditPrice({ credits, prefix = " · " }: { credits: number; pre
 
 /** Wraps a whole AI tool page: users who can use it see the page; everyone else sees what it does and one button
  *  that opens the unlock popup — no prices or credit counts. */
-export function AiPageGate({ title, reason, children }: { title: string; reason: string; children: React.ReactNode }) {
+export function AiPageGate({ title, reason, reasonHi, children }: { title: string; reason: string; reasonHi?: string; children: React.ReactNode }) {
   const a = useAiAccess();
+  // The language saved on this device (this gate also stands outside the app's language provider).
+  const [hi, setHi] = useState(false);
+  useEffect(() => { try { setHi(localStorage.getItem("akp-ui-lang") === "hi"); } catch { /* private mode */ } }, []);
+  const why = (hi && reasonHi) || reason;
   const [open, setOpen] = useState(false);
   if (a.loading) return <div className="py-24 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   if (a.active) return <>{children}</>;
@@ -102,9 +106,9 @@ export function AiPageGate({ title, reason, children }: { title: string; reason:
     <div className="mx-auto max-w-md py-10 text-center space-y-4">
       <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl grad-brand text-white"><Sparkles className="h-7 w-7" /></span>
       <h1 className="text-2xl font-bold">{title}</h1>
-      <p className="text-muted">{reason}</p>
-      <button type="button" onClick={() => setOpen(true)} className="w-full rounded-2xl grad-brand py-4 text-base font-semibold text-white">Unlock</button>
-      {open && <UnlockDialog reason={reason} onClose={() => { setOpen(false); a.refresh(); }} />}
+      <p className="text-muted">{why}</p>
+      <button type="button" onClick={() => setOpen(true)} className="w-full rounded-2xl grad-brand py-4 text-base font-semibold text-white">{hi ? "खोलें" : "Unlock"}</button>
+      {open && <UnlockDialog reason={why} onClose={() => { setOpen(false); a.refresh(); }} />}
     </div>
   );
 }

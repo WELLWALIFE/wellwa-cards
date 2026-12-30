@@ -1,6 +1,7 @@
 "use client";
 // Today's rate: the owner types the 24K (and silver) rate per 10 g; 22K, 18K… fill themselves by purity and can be changed. An
 // old-gold buy rate is optional (else the 24K rate less the shop's deduction). The last 30 days below, with who set them.
+import { noLoad } from "@/lib/say";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -25,7 +26,7 @@ export default function RatePage() {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const load = useCallback(async () => {
     const r = await api<Ans>(`/api/jewellery/rates${ws.q ? `?${ws.q}` : ""}`, { fresh: true });
-    if (!r.ok) { setMsg({ ok: false, t: r.data?.error || "Could not load." }); return; }
+    if (!r.ok) { setMsg({ ok: false, t: r.data?.error || noLoad() }); return; }
     setD(r.data);
     // Today's own rate, or yesterday's as a start (typed fresh each morning).
     const src = r.data.rate?.sell ?? {};

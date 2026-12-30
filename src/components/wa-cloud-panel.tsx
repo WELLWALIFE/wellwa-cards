@@ -2,6 +2,7 @@
 // WhatsApp Business (Cloud API) mode: the user connects their own Meta
 // credentials, then gets templates, broadcasts and the green-tick checklist.
 // Bearer routes under /api/wa-cloud/* (works inside the Shubhora shell and the dashboard).
+import { noLoad } from "@/lib/say";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, Copy, Check, RefreshCw, Send, Plus, Trash2, BadgeCheck, Megaphone, FileText, Plug, X } from "lucide-react";
 import { api } from "@/lib/poster-client";
@@ -248,7 +249,7 @@ function Templates({ acc }: { acc: Account }) {
   const [busy, setBusy] = useState(false);
   const [createErr, setCreateErr] = useState(""); // submit for approval — above its button
   const [rowErr, setRowErr] = useState<{ name: string; text: string } | null>(null); // delete — inside that template's card
-  const load = useCallback(async () => { const r = await api<{ templates: Tpl[]; error?: string }>("/api/wa-cloud/templates"); if (r.ok) { setTpls(r.data.templates); setErr(""); } else { setTpls([]); setErr(r.data.error || "Could not load."); } }, []);
+  const load = useCallback(async () => { const r = await api<{ templates: Tpl[]; error?: string }>("/api/wa-cloud/templates"); if (r.ok) { setTpls(r.data.templates); setErr(""); } else { setTpls([]); setErr(r.data.error || noLoad()); } }, []);
   useEffect(() => { load(); }, [load]);
   async function create() {
     setBusy(true); setErr(""); setCreateErr("");

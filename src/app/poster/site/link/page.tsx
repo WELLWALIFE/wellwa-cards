@@ -13,6 +13,7 @@ import { linkOptions, setLinkPref } from "@/lib/link-pref";
 import { useT } from "@/lib/poster-i18n";
 import { SITE_HOST } from "@/lib/site-url";
 import { goBack } from "@/lib/nav-back";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { DomainConnect } from "@/components/domain-connect";
 import type { Card } from "@/lib/types";
 
@@ -83,6 +84,7 @@ export default function WebAddressPage() {
 
   async function save() {
     if (!card || !canSave) return;
+    if (!(await confirmSheet({ title: T("Change your link?", "अपना link बदलें?"), body: T(`${SITE_HOST}/c/${card.username} stops opening at once. A printed QR code, a visiting card or a link you already sent will not work any more.`, `${SITE_HOST}/c/${card.username} तुरंत खुलना बंद हो जाएगा। छपा हुआ QR code, visiting card या पहले भेजा हुआ link काम नहीं करेगा।`), ok: T("Yes, change it", "हाँ, बदलें"), danger: true }))) return;
     setBusy(true); setErr(""); setMsg("");
     const r = await publishCard({ ...card, username: typed });
     setBusy(false);

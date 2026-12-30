@@ -2,6 +2,7 @@
 // GST of a month (owner, 28 Dec 2026; docs/business-360.md, part 2): the month on top, then what to pay, the GST of the sales, the
 // credit on purchases, the match with the GSTR-2B file, and filing the return. The sums are in lib/gst.ts; the tabs in
 // components/mobile/gst-*.tsx.
+import { noLoad } from "@/lib/say";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -37,7 +38,7 @@ function Gst() {
   const load = useCallback(async () => {
     try {
       const r = await api<GstData>(`/api/mobile/gst?month=${month}${ws.q ? `&${ws.q}` : ""}`, { fresh: true });
-      if (!r.ok) { setErr((hi && r.data?.hi) || r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr((hi && r.data?.hi) || r.data?.error || noLoad()); return; }
       setErr(""); setD(r.data);
     } catch { setErr(hi ? "इंटरनेट नहीं है।" : "No internet."); }
   }, [month, ws.q, hi]);

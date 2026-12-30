@@ -1,5 +1,6 @@
 "use client";
 // One paper: print / PDF, send, and its next step (order → challan → bill). What it came from and what came of it are linked.
+import { noLoad, noNet } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -35,7 +36,7 @@ function PaperView() {
   const [three, setThree] = useState(false);
 
   const load = useCallback(async () => {
-    try { const r = await api<Ans>(`/api/mobile/papers/${id}${asQ}`, { fresh: true }); if (!r.ok) { setErr(r.data?.error || "Could not load."); return; } setErr(""); setD(r.data); } catch { setErr("No internet."); }
+    try { const r = await api<Ans>(`/api/mobile/papers/${id}${asQ}`, { fresh: true }); if (!r.ok) { setErr(r.data?.error || noLoad()); return; } setErr(""); setD(r.data); } catch { setErr(noNet()); }
   }, [id, asQ]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
 

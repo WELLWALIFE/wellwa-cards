@@ -3,6 +3,7 @@
 // cover that fits it) and a barcode scanner (it types the code and presses Enter) adds the item by itself. A phone is added by
 // scanning its IMEI. With no internet the bill is kept on the phone and sent later (lib/mobile-offline.ts). An item that tracks
 // batches takes the batch that expires first by itself (FEFO); the counter can pick another one on the line.
+import { noLoad } from "@/lib/say";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -99,7 +100,7 @@ function NewBill() {
   const load = useCallback(async () => {
     try {
       const r = await api<Loaded>(`/api/mobile/items${asQ ? `${asQ}&` : "?"}store=${encodeURIComponent(store)}`, { fresh: true });
-      if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
       keepItems(ws.as, r.data); setStale(false); setD(r.data);
     } catch {
       const kept = keptItems<Loaded>(ws.as);

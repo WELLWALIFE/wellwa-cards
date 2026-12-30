@@ -2,6 +2,7 @@
 // E-invoice set-up (owner, 29 Dec 2026): the shop's own GST Suvidha Provider, typed once by the owner. The client secret and the API
 // password go to the server and are kept sealed there; this page only learns that they are set. With the set-up whole, every bill gets
 // "Make the e-invoice now" and "Make the e-way bill now" (components/mobile/gst-direct.tsx). Sandbox first: nothing real is made.
+import { noLoad } from "@/lib/say";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -29,7 +30,7 @@ function Gsp() {
   const load = useCallback(async () => {
     try {
       const r = await api<Ans>(`/api/mobile/gst/einvoice?gsp=1${ws.q ? `&${ws.q}` : ""}`, { fresh: true });
-      if (!r.ok) { setErr((hi && r.data?.hi) || r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr((hi && r.data?.hi) || r.data?.error || noLoad()); return; }
       setErr(""); setD(r.data); const g = r.data.gsp; setF({ env: g.env, irpUrl: g.irpUrl, ewbUrl: g.ewbUrl, clientId: g.clientId, clientSecret: "", username: g.username, password: "", pubkey: "" });
     } catch { setErr(hi ? "इंटरनेट नहीं है।" : "No internet."); }
   }, [ws.q, hi]);

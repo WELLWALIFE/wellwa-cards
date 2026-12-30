@@ -2,6 +2,7 @@
 // The owner's bookings (owner's call, 8 Oct 2026): what the AI salesman booked on the website and WhatsApp, plus
 // anything the owner adds by hand — grouped by day, with Done / Cancel, a one-tap WhatsApp reminder and a small form.
 // Reminders go out by themselves (/api/cron/booking-reminders); this is where the owner sees and changes them.
+import { noLoad } from "@/lib/say";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { CalendarPlus, Check, LoaderCircle, MessageCircle, Phone, Trash2, X } from "lucide-react";
@@ -31,7 +32,7 @@ export function Bookings({ business }: { business?: string }) {
 
   const load = useCallback(async () => {
     const r = await api<{ bookings?: Booking[]; error?: string }>("/api/bookings");
-    if (!r.ok) { setErr(r.data.error || T("लोड नहीं हुआ।", "Could not load.")); setList([]); return; }
+    if (!r.ok) { setErr(r.data.error || T("लोड नहीं हुआ।", noLoad())); setList([]); return; }
     setErr(""); setList(r.data.bookings ?? []);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);

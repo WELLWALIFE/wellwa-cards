@@ -1,6 +1,7 @@
 "use client";
 // One bill or estimate: the printed bill itself, and what the counter does next — WhatsApp it, print it, take a payment, set the
 // due date, turn an estimate into a bill, or cancel it with a reason (a bill is never deleted).
+import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -34,7 +35,7 @@ function BillView() {
 
   const load = useCallback(async () => {
     const r = await api<Ans>(`/api/jewellery/bills/${id}${asQ}`, { fresh: true });
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setD(r.data);
   }, [id, asQ]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);

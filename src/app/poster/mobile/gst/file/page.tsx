@@ -3,6 +3,7 @@
 // site's own bulk upload is made here in the browser (lib/gst-files.ts). The owner uploads it there, and writes the number received
 // back here; the bill or challan prints it. The file way sends nothing to a government site. Since 29 Dec 2026 a bill can also go
 // straight through the shop's own GSP (components/mobile/gst-direct.tsx, ?kind=irn|ewb opens the right tab); OFF until that is set up.
+import { noLoad } from "@/lib/say";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
@@ -41,7 +42,7 @@ function GovFile() {
   const load = useCallback(async () => {
     try {
       const r = await api<Ans>(`/api/mobile/gst/file?${of}${ws.q ? `&${ws.q}` : ""}`, { fresh: true });
-      if (!r.ok) { setErr((hi && r.data?.hi) || r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr((hi && r.data?.hi) || r.data?.error || noLoad()); return; }
       setErr(""); setD(r.data);
       if (r.data.ready) { setGov(r.data.gov); setOwn(r.data.seller); if (r.data.doc.kind === "note") setKind("irn"); }
     } catch { setErr(hi ? "इंटरनेट नहीं है।" : "No internet."); }

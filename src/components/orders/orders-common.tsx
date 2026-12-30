@@ -1,6 +1,7 @@
 "use client";
 // Shared bits of the Orders screens: the workspace (own shop, or a shop the person joined as a tailor — the CRM team),
 // the status badge, the fold-away card, the shop's setup and the measurement editor.
+import { noLoad } from "@/lib/say";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, ChevronDown, ChevronUp, LoaderCircle, Pencil, Plus, X } from "lucide-react";
 import { api, uploadImage } from "@/lib/poster-client";
@@ -87,7 +88,7 @@ export function useJobSetup(q: string, initial?: JobSetup | null) {
   const reload = useCallback(async () => {
     const r = await api<{ setup: JobSetup; canEdit: boolean; me: Me; people: Person[]; error?: string }>(`/api/jobs/setup${q ? `?${q}` : ""}`, { fresh: true });
     if (r.ok) { setSetup(r.data.setup); setCanEdit(r.data.canEdit); setMe(r.data.me); setPeople(r.data.people ?? []); setError(""); }
-    else setError(r.data?.error || "Could not load.");
+    else setError(r.data?.error || noLoad());
     setLoaded(true);
   }, [q]);
   useEffect(() => { void reload(); }, [reload]);

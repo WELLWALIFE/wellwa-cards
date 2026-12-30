@@ -2,6 +2,7 @@
 // One order or repair: where it is (Booked → With karigar → Ready → Delivered), the next step in one button, the advance, the date,
 // the karigar entries for it, its timeline, and the receipt (print / customer link / WhatsApp). An order is delivered by making its
 // bill (the builder opens filled, the advance counted); a repair against its charge.
+import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -9,6 +10,8 @@ import { ArrowLeft, Ban, Check, Hammer, Link2, LoaderCircle, MessageCircle, Pack
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
+
 import { useWorkspace } from "@/components/orders/orders-common";
 import { grams, inr, paiseOf, type JwSetup, type Payment } from "@/lib/jewellery";
 import { ORDER_STATUSES, TXN_KINDS, orderPaid, overdue, type Karigar, type KarigarTxn, type OrderRow } from "@/lib/jewellery-orders";
@@ -40,7 +43,7 @@ function OrderView() {
 
   const load = useCallback(async () => {
     const r = await api<Ans>(`/api/jewellery/orders/${id}${asQ}`, { fresh: true });
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setD(r.data); setKg(r.data.order.karigar_id ?? "");
   }, [id, asQ]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
@@ -139,13 +142,26 @@ function OrderView() {
                 <select className={inp} value={pay.mode} onChange={(e) => setPay({ ...pay, mode: e.target.value as Payment["mode"] })}>{(["cash", "upi", "card", "bank"] as const).map((m) => <option key={m} value={m}>{m.toUpperCase()}</option>)}</select>
                 <input className={`${inp} w-28`} inputMode="decimal" placeholder="₹" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />
                 {left > 0 && <button type="button" onClick={() => setPay({ ...pay, amount: String(left / 100) })} className="text-xs font-semibold text-brand-ink">{T("Full", "पूरा")}</button>}
-                <button type="button" disabled={!!busy} onClick={() => void act("deliver", { send: sendToo, payment: paiseOf(pay.amount) > 0 ? { mode: pay.mode, paise: paiseOf(pay.amount), ref: pay.ref } : undefined })} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><PackageCheck className="h-4 w-4" /> {T("Delivered", "दे दिया")}</button>
+                <button type="button" disabled={!!busy} onClick={async () => { const stays = left - paiseOf(pay.amount); if (stays > 0 && !(await confirmSheet({ title: T(`Hand over with ${inr(stays)} still to come?`, `${inr(stays)} बाकी रहते हुए दे दें?`), body: T("The balance stays on this job. You can take it here later.", "बाकी रक़म इसी काम पर रहेगी। बाद में यहीं से ले सकते हैं।"), ok: T("Yes, hand over", "हाँ, दे दें") }))) return; void act("deliver", { send: sendToo, payment: paiseOf(pay.amount) > 0 ? { mode: pay.mode, paise: paiseOf(pay.amount), ref: pay.ref } : undefined }); }} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><PackageCheck className="h-4 w-4" /> {T("Delivered", "दे दिया")}</button>
               </div>
             </div>
           )}
         </section>
       )}
       {o.bill_id && <Link href={`/poster/jewellery/bill/${o.bill_id}${asQ}`} className="block text-sm font-semibold text-brand-ink print:hidden">{T("See the bill →", "बिल देखें →")}</Link>}
+
+      {/* A repair handed over with money left: the balance is taken here. */}
+      {repair && o.status === "delivered" && left > 0 && (
+        <section className="space-y-2 rounded-2xl border border-amber-400/60 bg-amber-50 p-3 print:hidden">
+          <p className="flex items-center gap-1.5 text-sm font-bold text-amber-900"><Wallet className="h-4 w-4" /> {T("Balance to come", "बाकी लेना है")}: {inr(left)}</p>
+          <div className="flex flex-wrap gap-2">
+            <select className={inp} value={pay.mode} onChange={(e) => setPay({ ...pay, mode: e.target.value as Payment["mode"] })}>{(["cash", "upi", "card", "bank"] as const).map((m) => <option key={m} value={m}>{m.toUpperCase()}</option>)}</select>
+            <input className={`${inp} w-28`} inputMode="decimal" placeholder="₹" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />
+            <button type="button" onClick={() => setPay({ ...pay, amount: String(left / 100) })} className="text-xs font-semibold text-brand-ink">{T("Full", "पूरा")}</button>
+            <button type="button" disabled={!!busy || paiseOf(pay.amount) <= 0} onClick={() => void act("pay", { payment: { mode: pay.mode, paise: paiseOf(pay.amount), ref: pay.ref } })} className={btn}>{T("Take payment", "पैसे लें")}</button>
+          </div>
+        </section>
+      )}
 
       {/* Advance and date (a ready repair takes its money in the Deliver box above). */}
       {open && !(repair && o.status === "ready") && (

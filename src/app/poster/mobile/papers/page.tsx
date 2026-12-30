@@ -1,5 +1,6 @@
 "use client";
 // All papers of the business that are not a bill (lib/papers.ts): what can be made, the list of each kind, and many challans → one bill.
+import { noLoad, noNet } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -35,9 +36,9 @@ function Papers() {
   const load = useCallback(async (k: string, text: string) => {
     try {
       const r = await api<Ans>(`/api/mobile/papers?kind=${k}${text.trim() ? `&q=${encodeURIComponent(text.trim())}` : ""}${ws.q ? `&${ws.q}` : ""}`, { fresh: true });
-      if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
       setErr(""); setD(r.data);
-    } catch { setErr("No internet."); }
+    } catch { setErr(noNet()); }
   }, [ws.q]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); })(); }, [router]);
   useEffect(() => { const t = setTimeout(() => void load(kind, q), q ? 350 : 0); return () => clearTimeout(t); }, [kind, q, load]);

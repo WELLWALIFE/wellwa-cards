@@ -1,6 +1,8 @@
 "use client";
 // A new girvi loan: the borrower (name, mobile, address, ID kind + last 4 digits only), the pieces kept (weight, touch → fine),
 // the valuation (suggested from today's buy rate) and the loan (at most the shop's % of the valuation).
+import { confirmSheet } from "@/components/poster/confirm-sheet";
+import { noLoad } from "@/lib/say";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -34,7 +36,7 @@ export default function NewGirvi() {
   const [err, setErr] = useState("");
   const load = useCallback(async () => {
     const r = await api<Home>(`/api/jewellery${ws.q ? `?${ws.q}` : ""}`);
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setH(r.data);
   }, [ws.q]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
@@ -96,7 +98,7 @@ export default function NewGirvi() {
         <p className="col-span-2 text-[11px] text-muted">{T(`Valuation empty = fine weight × today's buy rate. Interest ${(s.girviRateBp / 100).toFixed(2)}% a month, by the day${s.girviMinDays ? `, at least ${s.girviMinDays} days` : ""}. Due date empty = ${s.girviMonths} months.`, `क़ीमत खाली = fine वज़न × आज का ख़रीद रेट। ब्याज ${(s.girviRateBp / 100).toFixed(2)}% महीना, रोज़ के हिसाब से${s.girviMinDays ? `, कम से कम ${s.girviMinDays} दिन` : ""}। तारीख़ खाली = ${s.girviMonths} महीने।`)}</p>
       </section>
       {err && <p className="text-sm font-semibold text-danger">{err}</p>}
-      <button type="button" disabled={busy} onClick={() => void save()} className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl grad-brand px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {T("Give the loan", "लोन दें")}</button>
+      <button type="button" disabled={busy} onClick={async () => { if (await confirmSheet({ title: T(`Give a loan of ₹${loan || "0"}?`, `₹${loan || "0"} का लोन दें?`), body: T("A girvi loan cannot be cancelled or changed after it is saved. Check the amount, the pieces and the customer.", "Girvi लोन save होने के बाद cancel या बदला नहीं जा सकता। रक़म, सामान और ग्राहक देख लें।"), ok: T("Yes, give the loan", "हाँ, लोन दें") })) void save(); }} className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl grad-brand px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {T("Give the loan", "लोन दें")}</button>
     </div>
   );
 }

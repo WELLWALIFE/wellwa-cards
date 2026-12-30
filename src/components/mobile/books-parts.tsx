@@ -1,6 +1,7 @@
 "use client";
 // What the pages of the books (/poster/mobile/books/…, docs/ca-books.md) share: the menu on top, reading and saving, the period, choosing an
 // account and a person, and the list of entries. Nothing is kept on the device: the answers come from /api/mobile/books/….
+import { noLoad } from "@/lib/say";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -31,7 +32,7 @@ export function useBooks<D extends { ready: boolean }>(path: string, query = "")
   const load = useCallback(async () => {
     try {
       const r = await api<D & Answer>(url, { fresh: true });
-      if (!r.ok) { setBad({ url, err: (hi && r.data?.hi) || r.data?.error || "Could not load." }); return; }
+      if (!r.ok) { setBad({ url, err: (hi && r.data?.hi) || r.data?.error || noLoad() }); return; }
       const kind = (r.data as Partial<BooksBase>).entity; if (kind) seen.entity = kind; setBad(null); setGot({ url, d: r.data });
     } catch { setBad({ url, err: hi ? "इंटरनेट नहीं है।" : "No internet." }); }
   }, [url, hi]);

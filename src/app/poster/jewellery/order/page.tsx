@@ -2,6 +2,7 @@
 // New order (?kind=repair for a repair). Built for the counter: the customer, what is to be made (type, purity, approx. weight, size,
 // design) or what came in for repair (its weight now — proof for both sides — and the work), the date, the estimate / charge, the
 // advance, and — for an order — "lock today's rate". Saves, and can send the receipt on WhatsApp.
+import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -42,7 +43,7 @@ function OrderForm() {
   const load = useCallback(async () => {
     const q = ws.q ? `?${ws.q}` : "";
     const [r, o] = await Promise.all([api<Home>(`/api/jewellery${q}`), api<{ karigars: Karigar[] }>(`/api/jewellery/orders${q ? `${q}&` : "?"}view=none&limit=1`)]);
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setH(r.data);
     if (o.ok) setKarigars((o.data.karigars ?? []).filter((k) => k.active));
   }, [ws.q]);

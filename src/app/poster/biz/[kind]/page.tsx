@@ -1,6 +1,7 @@
 "use client";
 // One tool of "More tools" (lib/biz.ts): its list, a form made from the tool's fields, a status on every record, and — for tools
 // customers answer (events, forms, courses, jobs, complaints) — the link to share and the answers that came in.
+import { noLoad, noNet } from "@/lib/say";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
@@ -85,9 +86,9 @@ export default function BizKind() {
   const load = useCallback(async () => {
     try {
       const r = await api<Ans>(`/api/biz?kind=${kind}`, { fresh: true });
-      if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
       setD(r.data);
-    } catch { setErr("No internet."); }
+    } catch { setErr(noNet()); }
   }, [kind]);
   useEffect(() => { if (!app || app.hidden) return; (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [app, router, load]);
 

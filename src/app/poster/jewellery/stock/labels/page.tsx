@@ -1,6 +1,7 @@
 "use client";
 // Labels for the pieces picked (?ids=…): the barbell tag (95 × 12 mm, one under the other for a tag printer) or 50 × 25 mm stickers
 // (label printer, or an A4 sticker sheet). Only the labels go to paper.
+import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -34,7 +35,7 @@ function Labels() {
     const p = new URLSearchParams(ws.q);
     p.set("ids", idsKey);
     const r = await api<Ans>(`/api/jewellery/stock?${p}`, { fresh: true });
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setD(r.data);
   }, [ws.q, idsKey]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } if (idsKey) void load(); })(); }, [router, load, idsKey]);

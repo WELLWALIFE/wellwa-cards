@@ -1,5 +1,6 @@
 "use client";
 // Girvi: loans out (overdue first), what is out and the interest run up today, and a new loan.
+import { noLoad } from "@/lib/say";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,7 +27,7 @@ export default function Girvi() {
   const load = useCallback(async () => {
     const p = new URLSearchParams(ws.q); p.set("view", view); if (q.trim()) p.set("q", q.trim());
     const r = await api<Ans>(`/api/jewellery/girvi?${p}`, { fresh: true });
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setErr(""); setD(r.data);
   }, [ws.q, view, q]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); })(); }, [router]);

@@ -1,6 +1,7 @@
 "use client";
 // Purchase: stock that came in from a supplier. Counted items go up by their number and take the new cost; a phone gets one
 // unit for every IMEI scanned. An item that tracks batches takes the batch number, mfg and expiry of what came (migration 0147).
+import { noLoad } from "@/lib/say";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -59,7 +60,7 @@ export default function PurchasePage() {
   const load = useCallback(async () => {
     try {
       const [a, b] = await Promise.all([api<Loaded>(`/api/mobile/items${asQ}`, { fresh: true }), api<{ purchases?: Past[]; gst_ready?: boolean }>(`/api/mobile/purchases${asQ}`, { fresh: true })]);
-      if (!a.ok) { setErr(a.data?.error || "Could not load."); return; }
+      if (!a.ok) { setErr(a.data?.error || noLoad()); return; }
       setErr(""); setD(a.data); setPast(b.ok ? b.data.purchases ?? [] : []); setGstReady(b.ok && b.data.gst_ready === true);
     } catch { setErr("No internet. Purchases need the network."); }
   }, [asQ]);
@@ -103,6 +104,18 @@ export default function PurchasePage() {
       setBusy(false);
       if (!r.ok) { setNote({ ok: false, t: (hi && r.data?.hi) || r.data?.error || T("Could not save.", "Save नहीं हुआ।") }); if (r.status === 409) { setPay({ id: "", amount: "" }); void load(); } return; }
       setPay({ id: "", amount: "" }); setNote({ ok: true, t: T("✅ Payment noted.", "✅ पेमेंट दर्ज हो गया।") }); void load();
+    } catch { setBusy(false); setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
+  }
+  // A purchase typed wrong: taken back whole (its stock goes out again), to be typed again the right way.
+  async function cancelPurchase(p: Past) {
+    const paid = p.paid_paise > 0 ? T(` ${inr(p.paid_paise)} is noted as paid to the supplier: that note goes with it.`, ` सप्लायर को ${inr(p.paid_paise)} दिया हुआ दर्ज है: वह भी इसके साथ हट जाएगा।`) : "";
+    if (!(await confirmSheet({ title: T("Cancel this purchase?", "यह ख़रीद cancel करें?"), body: T("Use this for a purchase typed wrong. The stock it added goes out again and it leaves the supplier's dues and your reports. It cannot be opened again: type it once more the right way.", "यह ग़लत चढ़ी ख़रीद के लिए है। इससे जो stock बढ़ा था वह वापस घट जाएगा, और यह सप्लायर के बाकी और reports से हट जाएगी। दोबारा नहीं खुलेगी: सही करके फिर से चढ़ाएँ।") + paid, ok: T("Cancel the purchase", "ख़रीद cancel करें"), cancel: T("Keep it", "रहने दें"), danger: true }))) return;
+    setBusy(true); setNote(null);
+    try {
+      const r = await api<{ ok?: boolean; error?: string; hi?: string }>("/api/mobile/purchases", { method: "PATCH", json: { as: ws.as || undefined, action: "cancel_received", id: p.id, reason: "typed wrong" } });
+      setBusy(false);
+      if (!r.ok) { setNote({ ok: false, t: (hi && r.data?.hi) || r.data?.error || T("Could not cancel.", "Cancel नहीं हुआ।") }); return; }
+      setNote({ ok: true, t: T("✅ Purchase cancelled. Its stock is taken back.", "✅ ख़रीद cancel हो गई। उसका stock वापस घट गया।") }); void load();
     } catch { setBusy(false); setNote({ ok: false, t: T("No internet.", "इंटरनेट नहीं है।") }); }
   }
   async function cancelPo(id: string) {
@@ -235,6 +248,7 @@ export default function PurchasePage() {
               <p className="flex justify-between gap-2"><span className="truncate font-semibold">{p.supplier_name || T("Supplier", "सप्लायर")}{p.bill_no ? ` · ${p.bill_no}` : ""}</span>{can("cost") && <b className="shrink-0 tabular-nums">{inr(p.total_paise)}</b>}</p>
               <p className="truncate text-[12px] text-muted">{new Date(p.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} · {(p.lines ?? []).map((l) => `${l.name} ×${l.qty}`).join(", ")}{can("cost") && p.total_paise > p.paid_paise ? ` · ${T("to pay", "देना बाकी")} ${inr(p.total_paise - p.paid_paise)}` : ""}</p>
               <button type="button" disabled={busy} onClick={() => void paper(p.id, "grn")} className="mr-3 mt-1 inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-brand-ink"><FileText className="h-3.5 w-3.5" /> {T("Goods received note", "माल मिलने की पर्ची")}</button>
+              {can("cost") && <button type="button" disabled={busy} onClick={() => void cancelPurchase(p)} className="mr-3 mt-1 inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-danger"><Trash2 className="h-3.5 w-3.5" /> {T("Typed wrong? Cancel it", "ग़लत चढ़ गई? Cancel करें")}</button>}
               <EntryPapers p={papers} entry={`purchase:${p.id}`} hi={hi} add={{ en: "Add a photo of the supplier's bill", hi: "सप्लायर के बिल की photo जोड़ें" }} />
               {gstReady && d.setup.gstOn && can("cost") && can("reports") && !p.has_gst && <Link href={`/poster/mobile/gst?${ws.q ? `${ws.q}&` : ""}m=${(p.bill_date || new Date(Date.parse(p.created_at) + 5.5 * 3600_000).toISOString()).slice(0, 7)}&tab=buy`} className="mr-3 mt-1 inline-flex min-h-10 items-center text-xs font-semibold text-amber-700">{T("GST details missing: fill →", "GST की जानकारी बाकी: भरें →")}</Link>}
               {can("cost") && p.total_paise > p.paid_paise && (pay.id === p.id

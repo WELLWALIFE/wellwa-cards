@@ -1,6 +1,7 @@
 "use client";
 // Shop expenses and the day's cash book (owner, 26 Nov 2026 — Vyapar / myBillBook have it): rent, electricity, salary, tea… are
 // written in two taps, the month's total by head, and "cash that should be in the drawer" = cash in today − cash spent today.
+import { noLoad, noNet } from "@/lib/say";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useCallback, useEffect, useState } from "react";
@@ -44,9 +45,9 @@ export default function ExpensesPage() {
   const load = useCallback(async (m: string) => {
     try {
       const [r, h] = await Promise.all([api<Ans>(`/api/mobile/expenses${amp}month=${m}`, { fresh: true }), api<{ close?: DayClose }>(`/api/mobile${asQ}`, { fresh: true })]);
-      if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
       setErr(""); setD(r.data); setMonth(r.data.month); setClose(h.ok ? h.data.close ?? null : null);
-    } catch { setErr("No internet."); }
+    } catch { setErr(noNet()); }
   }, [amp, asQ]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(""); })(); }, [router, load]);
 

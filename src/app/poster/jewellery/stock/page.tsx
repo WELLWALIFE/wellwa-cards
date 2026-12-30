@@ -1,6 +1,7 @@
 "use client";
 // Stock: what is in hand by purity (pieces, net and fine weight), the pieces by status, search by tag / HUID, and labels for the
 // pieces picked.
+import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -32,7 +33,7 @@ function StockList() {
     if (type) p.set("type", type);
     if (q.trim()) p.set("q", q.trim());
     const r = await api<Ans>(`/api/jewellery/stock?${p}`, { fresh: true });
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setErr(""); setD(r.data);
   }, [ws.q, status, type, q]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); })(); }, [router]);

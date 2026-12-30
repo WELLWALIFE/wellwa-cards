@@ -46,10 +46,12 @@ export async function PATCH(request: Request, { params }: Ctx) {
 
   switch (b.action) {
     case "pay": {
-      if (closed) return NextResponse.json({ error: "This order is closed." }, { status: 400 });
+      // A repair handed over with money still to come stays open for that money only.
+      const owes = o.status === "delivered" && o.kind === "repair" && (o.est_paise ?? 0) > (o.payments ?? []).reduce((n: number, x: { paise: number }) => n + (x.paise || 0), 0);
+      if (closed && !owes) return NextResponse.json({ error: "This order is closed." }, { status: 400 });
       const p = cleanPayment(b.payment);
       if (!p) return NextResponse.json({ error: "Type the amount." }, { status: 400 });
-      return done({ payments: [...(o.payments ?? []), p], events: ev(`Advance ₹${Math.round(p.paise / 100).toLocaleString("en-IN")} (${p.mode})`) });
+      return done({ payments: [...(o.payments ?? []), p], events: ev(`${owes ? "Balance" : "Advance"} ₹${Math.round(p.paise / 100).toLocaleString("en-IN")} (${p.mode})`) });
     }
     case "karigar": {
       if (closed) return NextResponse.json({ error: "This order is closed." }, { status: 400 });

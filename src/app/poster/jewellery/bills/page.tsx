@@ -1,5 +1,6 @@
 "use client";
 // All bills: search by name, mobile or number; Bills / Estimates / Money due; a date range; the total of what is shown.
+import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -30,7 +31,7 @@ function BillsList() {
     if (from) p.set("from", from);
     if (to) p.set("to", to);
     const r = await api<{ bills: BillRow[]; error?: string }>(`/api/jewellery/bills?${p}`, { fresh: true });
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setErr(""); setBills(r.data.bills);
   }, [ws.q, tab, q, from, to]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } })(); }, [router]);

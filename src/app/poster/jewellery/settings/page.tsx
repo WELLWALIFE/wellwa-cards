@@ -1,6 +1,8 @@
 "use client";
 // Jewellery settings: the shop on the bill (name, address, GSTIN, BIS, bank, terms), GST and numbering, the purities it sells, the
 // item types with their making and wastage, the counter's discount limit and PAN limit, and each staff login's rights.
+import { confirmSheet } from "@/components/poster/confirm-sheet";
+import { noLoad } from "@/lib/say";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,7 +29,7 @@ export default function JewellerySettings() {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const load = useCallback(async () => {
     const r = await api<Ans>(`/api/jewellery/setup${ws.q ? `?${ws.q}` : ""}`, { fresh: true });
-    if (!r.ok) { setMsg({ ok: false, t: r.data?.error || "Could not load." }); return; }
+    if (!r.ok) { setMsg({ ok: false, t: r.data?.error || noLoad() }); return; }
     const f = fillJwSetup(r.data.setup, r.data.account);
     setD(r.data); setS(f.setup); setFilled(f.filled);
   }, [ws.q]);
@@ -108,7 +110,7 @@ export default function JewellerySettings() {
             <input className={inp} value={p.label} onChange={(e) => set({ purities: s.purities.map((x, k) => (k === i ? { ...x, label: e.target.value } : x)) })} />
             <select className={inp} value={p.metal} onChange={(e) => set({ purities: s.purities.map((x, k) => (k === i ? { ...x, metal: e.target.value as Metal } : x)) })}>{METALS.map((m) => <option key={m.key} value={m.key}>{hi ? m.hi : m.en}</option>)}</select>
             <input className={inp} inputMode="numeric" title={T("Fineness per 1000", "1000 में शुद्धता")} value={p.fine} onChange={(e) => set({ purities: s.purities.map((x, k) => (k === i ? { ...x, fine: Number(e.target.value) || 0 } : x)) })} />
-            <button type="button" onClick={() => set({ purities: s.purities.filter((_, k) => k !== i) })} className="text-danger"><Trash2 className="h-4 w-4" /></button>
+            <button type="button" aria-label="Remove" onClick={async () => { if (await confirmSheet({ title: T("Remove this line?", "यह line हटाएँ?"), body: T("Stock and old bills that use it will show its code instead of its name.", "जो stock और पुराने बिल इसे इस्तेमाल करते हैं, उनमें नाम की जगह इसका code दिखेगा।"), ok: T("Remove", "हटाएँ"), danger: true })) set({ purities: s.purities.filter((_, k) => k !== i) }); }} className="text-danger"><Trash2 className="h-4 w-4" /></button>
           </div>
         ))}
       </section>
@@ -125,7 +127,7 @@ export default function JewellerySettings() {
             <input className={inp} inputMode="decimal" title={T("Making", "मेकिंग")} value={it.makingValue / 100} onChange={(e) => set({ items: s.items.map((x, k) => (k === i ? { ...x, makingValue: Math.round(Number(e.target.value) * 100) || 0 } : x)) })} />
             <input className={inp} inputMode="decimal" title="VA %" placeholder="VA %" value={it.wastageBp / 100} onChange={(e) => set({ items: s.items.map((x, k) => (k === i ? { ...x, wastageBp: Math.round(Number(e.target.value) * 100) || 0 } : x)) })} />
             <input className={inp} title="HSN" value={it.hsn} onChange={(e) => set({ items: s.items.map((x, k) => (k === i ? { ...x, hsn: e.target.value } : x)) })} />
-            <button type="button" onClick={() => set({ items: s.items.filter((_, k) => k !== i) })} className="text-danger"><Trash2 className="h-4 w-4" /></button>
+            <button type="button" aria-label="Remove" onClick={async () => { if (await confirmSheet({ title: T("Remove this line?", "यह line हटाएँ?"), body: T("Stock and old bills that use it will show its code instead of its name.", "जो stock और पुराने बिल इसे इस्तेमाल करते हैं, उनमें नाम की जगह इसका code दिखेगा।"), ok: T("Remove", "हटाएँ"), danger: true })) set({ items: s.items.filter((_, k) => k !== i) }); }} className="text-danger"><Trash2 className="h-4 w-4" /></button>
           </div>
         ))}
       </section>

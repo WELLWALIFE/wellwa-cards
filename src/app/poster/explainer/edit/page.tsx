@@ -10,6 +10,7 @@ import { api, isLoggedIn, uploadAudio, uploadImage } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
 import { AddCredits } from "@/components/poster/add-credits";
 import { goBack } from "@/lib/nav-back";
+import { confirmSpend } from "@/components/poster/confirm-spend";
 
 type Para = { p: number; text: string; start: number; end: number };
 type Shot = { i: number; unit: number; para: number; start: number; sec: number; text: string; heading: string; kind: string; picture: string | null; frame: string; subject: string; moment: string; move: string | null; tight: boolean; captions: boolean };
@@ -118,6 +119,7 @@ function EditorInner() {
 
   async function apply() {
     if (!m || !summary.changes) return;
+    if (summary.credits > 0 && !(await confirmSpend({ cost: summary.credits, what: "Remake the video with these changes?" }))) return;
     setBusy("apply"); setApplyErr(""); setNeedCredits(null);
     try {
       const body = {

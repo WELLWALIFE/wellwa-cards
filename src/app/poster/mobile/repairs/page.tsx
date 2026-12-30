@@ -1,6 +1,7 @@
 "use client";
 // Repair jobs: what is in the shop, what is ready and not collected, what is late — and search by name, mobile, job number,
 // phone model or IMEI.
+import { noLoad, noNet } from "@/lib/say";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -33,9 +34,9 @@ function Jobs() {
   const load = useCallback(async (v: View, text: string) => {
     try {
       const r = await api<{ jobs?: JobRow[]; today?: string; error?: string }>(`/api/mobile/jobs?view=${text.trim() ? "all" : v}${text.trim() ? `&q=${encodeURIComponent(text.trim())}` : ""}${ws.q ? `&${ws.q}` : ""}`, { fresh: true });
-      if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
       setErr(""); setD({ jobs: r.data.jobs ?? [], today: r.data.today ?? "" });
-    } catch { setErr("No internet."); }
+    } catch { setErr(noNet()); }
   }, [ws.q]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); })(); }, [router]);
   useEffect(() => { const t = setTimeout(() => void load(view, q), q ? 350 : 0); return () => clearTimeout(t); }, [view, q, load]);

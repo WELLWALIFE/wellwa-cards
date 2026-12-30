@@ -1,5 +1,6 @@
 "use client";
 // Orders and repairs: In the shop (booked / with karigar / ready) · Late · Ready · Delivered; search; the two "new" buttons.
+import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -30,7 +31,7 @@ function OrdersList() {
     if (kind) p.set("kind", kind);
     if (q.trim()) p.set("q", q.trim());
     const r = await api<Ans>(`/api/jewellery/orders?${p}`, { fresh: true });
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setErr(""); setD(r.data);
   }, [ws.q, tab, kind, q]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); })(); }, [router]);

@@ -2,6 +2,7 @@
 // New bill / estimate (?kind=estimate). Built for the counter: pick the item type and purity, type the weights, and everything else
 // — today's rate, making, wastage, GST, old gold, balance — is filled and worked out at once (the same billTotals the server and
 // the printed bill use). Save, and the bill goes to the customer's WhatsApp.
+import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -66,7 +67,7 @@ function BillBuilder() {
 
   const load = useCallback(async () => {
     const r = await api<Home>(`/api/jewellery${ws.q ? `?${ws.q}` : ""}`);
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setH(r.data);
   }, [ws.q]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`); return; } void load(); })(); }, [router, load]);
@@ -244,6 +245,7 @@ function BillBuilder() {
                 </span></label>
               <label><span className={lab}>{T("Wastage / VA %", "वेस्टेज / VA %")}<JwTip k="Wastage / VA %" /></span><input className={inp} inputMode="decimal" value={l.wastage} onChange={(e) => setL(i, { wastage: e.target.value })} /></label>
               <label><span className={lab}>{T("Stone ₹", "नग ₹")}<JwTip k="Stone ₹" /></span><input className={inp} inputMode="decimal" value={l.stoneRs} onChange={(e) => setL(i, { stoneRs: e.target.value })} /></label>
+              <label><span className={lab}>{T("Other charges ₹", "दूसरे चार्ज ₹")}</span><input className={inp} inputMode="decimal" placeholder={T("e.g. hallmarking", "जैसे hallmarking")} value={l.otherRs} onChange={(e) => setL(i, { otherRs: e.target.value })} /></label>
               <label><span className={lab}>HUID<JwTip k="HUID" /></span><input className={inp} maxLength={6} value={l.huid} onChange={(e) => setL(i, { huid: e.target.value.toUpperCase() })} placeholder="AB12CD" /></label>
               <label><span className={lab}>{T("Pieces", "नग")}<JwTip k="Pieces" /></span><input className={inp} inputMode="numeric" value={l.pieces} onChange={(e) => setL(i, { pieces: e.target.value })} /></label>
               <label className="col-span-2"><span className={lab}>{T("Description (optional)", "विवरण (चाहें तो)")}<JwTip k="Description (optional)" /></span><input className={inp} value={l.desc} onChange={(e) => setL(i, { desc: e.target.value })} placeholder={T("e.g. Ladies ring with stone", "जैसे लेडीज़ अंगूठी नग वाली")} /></label>

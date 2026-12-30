@@ -1,6 +1,7 @@
 "use client";
 // Reports: pick the days (today, yesterday, this month, last month, this financial year, or any dates) and see the sale, GST,
 // money in by mode, old gold, purity-wise weight, HSN and B2B — with the day close for WhatsApp and CSV files for Excel / the CA.
+import { noLoad } from "@/lib/say";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -45,7 +46,7 @@ export default function Reports() {
     const p = new URLSearchParams(ws.q); p.set("from", range[0]); p.set("to", range[1]);
     const r = await api<Ans>(`/api/jewellery/reports?${p}`, { fresh: true });
     setBusy(false);
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setErr(""); setD(r.data);
   }, [ws.q, range]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);

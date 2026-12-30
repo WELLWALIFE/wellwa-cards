@@ -3,6 +3,7 @@
 // bank credits, udhaar share, how old the business is, the typical band (indicative, NOT an offer), the papers to carry, the government
 // schemes with their official addresses, the file for the bank, and a WhatsApp the owner sends to their CA or bank themselves.
 // THE LAW: only a bank or an RBI-licensed NBFC lends. Shubhora lends nothing, promises nothing, takes no fee, has no partner links.
+import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -30,7 +31,7 @@ function Loan() {
   const [tab, setTab] = useState<Tab>("report");
   const [d, setD] = useState<Answer | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState("");
   const load = useCallback(async () => {
-    try { const r = await api<Answer & { error?: string; hi?: string }>(`/api/mobile/loan${ws.q ? `?${ws.q}` : ""}`, { fresh: true }); if (!r.ok) { setErr((hi && r.data?.hi) || r.data?.error || "Could not load."); return; } setErr(""); setD(r.data); }
+    try { const r = await api<Answer & { error?: string; hi?: string }>(`/api/mobile/loan${ws.q ? `?${ws.q}` : ""}`, { fresh: true }); if (!r.ok) { setErr((hi && r.data?.hi) || r.data?.error || noLoad()); return; } setErr(""); setD(r.data); }
     catch { setErr(hi ? "इंटरनेट नहीं है।" : "No internet."); }
   }, [ws.q, hi]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); })(); }, [router]);

@@ -2,6 +2,7 @@
 // "आज किससे लेना है" — the day's udhaar collection list (lib/udhaar.ts): who to ask today and why, one tap to remind on WhatsApp in that
 // customer's tone (the message carries every bill's link: UPI QR and "Pay online"), and per customer: collection day, tone, promise date,
 // automatic reminders (off until switched on here).
+import { noLoad, noNet } from "@/lib/say";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -32,9 +33,9 @@ export default function CollectPage() {
   const load = useCallback(async () => {
     try {
       const r = await api<Ans>(`/api/mobile/collect${q}`, { fresh: true });
-      if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
       setD(r.data);
-    } catch { setErr("No internet."); }
+    } catch { setErr(noNet()); }
   }, [q]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
 

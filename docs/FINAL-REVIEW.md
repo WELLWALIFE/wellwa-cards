@@ -127,3 +127,26 @@ door), 6 (Library opens the maker each video came from), 7 (Logo maker says the 
 
 Still open from part A: 1 (units and part quantities: needs a database column), 8 (long-video remake), 9, 10, 11, 12 (Get
 Premium), 13, 14, 17 (English-only screens). "AI calls this customer" was left as it is: the sheet already asks for the purpose.
+
+## Repaired, second batch (30 Dec 2026, not deployed yet)
+
+- 8: the long-video remake asks before it spends. 12: "Get Premium" on the SEO page opens `/poster/site/advanced`.
+- 10: a purchase typed wrong can be cancelled (`PATCH /api/mobile/purchases { action: "cancel_received" }`): its stock goes out
+  again, IMEI pieces still in stock are removed, a purchase whose IMEI pieces are sold is refused. Not seen live. Known gap: a
+  batch that was merged into an older batch of the same number is not reduced (only the item's whole count is).
+- 11 (jewellery): a repair handed over with money left asks first and its balance can be taken afterwards; girvi asks before the
+  pieces go back, before a notice, before a loan is given; a box for "Other charges" on the bill line; removing a purity or an
+  item type asks first. Still open: undo of a wrong girvi payment or scheme instalment, the leave warning on a long bill.
+- 14: changing the website link asks first and names what breaks. No redirect from the old link (needs a table of old names).
+- 17: "Could not load / No internet" speak Hindi on 52 screens (`lib/say.ts`: `noLoad()`, `noNet()`); the lock screen's button and
+  reason too. Still English: the long-video and words-video screens, the Add lead and Import sheets, the editor's confirms, the
+  link the WhatsApp bot sends, payment mode names in jewellery.
+
+Left for a build of their own:
+- 1, units and part quantities (kg, metre, litre): stock counts are whole numbers in four tables and three database functions, and
+  271 lines in 35 files work with the quantity (bills, returns, batches, stock value, GST files). It needs a design the owner agrees
+  to and a day of careful work with tests; it was not squeezed in.
+- 9, the cash drawer: a supplier payment keeps no "cash or bank", and there is no opening cash. Both need a new column; to go with
+  the units migration.
+- 13, own domain: three screens, three rules. Which plan gets an own domain is the owner's decision (the server now lets every
+  paid plan connect one; two screens say Growth only; the card page shows the box to everybody).

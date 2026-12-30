@@ -2,6 +2,7 @@
 // Staff logins (owner, 30 Oct 2026: "multi login — admin, measurement master, cutting, stitching; admin bana sake aur
 // usko kya-kya rights dene hain"). Each person logs in with their own mobile through an invite link; what they may do
 // is set here. "staff" right.
+import { noLoad } from "@/lib/say";
 import { useCallback, useEffect, useState } from "react";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
@@ -48,7 +49,7 @@ export default function StaffPage() {
 
   const load = useCallback(async () => {
     const r = await api<{ staff: Member[]; error?: string }>(`/api/jobs/staff${ws.q ? `?${ws.q}` : ""}`, { fresh: true });
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); setList([]); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); setList([]); return; }
     setList(r.data.staff); setErr("");
   }, [ws.q]);
   useEffect(() => { void load(); }, [load]);

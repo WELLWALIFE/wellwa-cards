@@ -9,7 +9,7 @@ import { cleanPhone } from "@/lib/jobs";
 import { billTotalOf, cleanPurchaseGst } from "@/lib/gst";
 import { cleanPurchaseLine, validImei, type PurchaseLine } from "@/lib/mobile";
 import { poMoved, purchasePaper } from "@/lib/papers-server";
-import { batchIn, itemsByIds, msCtx, msDenied, msHas, qtyAdd } from "@/lib/mobile-server";
+import { batchIn, batchQtyAdd, itemsByIds, msCtx, msDenied, msHas, qtyAdd } from "@/lib/mobile-server";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
 const txt = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -43,6 +43,30 @@ export async function PATCH(request: Request) {
     const r = await restAsService<{ id: string }[]>(`ms_purchases?id=eq.${id || "00000000-0000-0000-0000-000000000000"}&owner_id=eq.${o}&status=eq.ordered&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status: "cancelled" }) });
     if (list(r).length) await poMoved(o, id, "cancelled");
     return list(r).length ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Order not found." }, { status: 404 });
+  }
+  // A purchase typed wrong (quantity, cost, supplier): taken back whole. The stock it added goes out again, it leaves the supplier's
+  // dues, the GST purchase list and the books (all of them read status = received). Type it again the right way.
+  if (b.action === "cancel_received") {
+    type Got = { id: string; lines: PurchaseLine[]; notes: string; store: string | null };
+    const cur = id ? list(await restAsService<Got[]>(`ms_purchases?id=eq.${id}&owner_id=eq.${o}&status=eq.received&select=id,lines,notes,store&limit=1`))[0] : undefined;
+    if (!cur) return NextResponse.json({ error: "Purchase not found.", hi: "यह ख़रीद नहीं मिली।" }, { status: 404 });
+    // Phones of this purchase that are sold already cannot leave the stock.
+    const units = list(await restAsService<{ id: string; status: string }[]>(`ms_units?owner_id=eq.${o}&purchase_id=eq.${cur.id}&select=id,status&limit=5000`));
+    const gone = units.filter((u) => u.status !== "in_stock").length;
+    if (gone) return NextResponse.json({ error: `${gone} piece(s) of this purchase with an IMEI or serial are sold or out of stock already, so it cannot be cancelled.`, hi: `इस ख़रीद के ${gone} IMEI / serial वाले piece बिक चुके हैं या stock में नहीं हैं, इसलिए यह cancel नहीं हो सकती।` }, { status: 409 });
+    const why = txt(b.reason, 120);
+    // The status moves first, and only the tap that moved it takes the stock back: a second tap finds nothing to move.
+    const moved = list(await restAsService<{ id: string }[]>(`ms_purchases?id=eq.${cur.id}&owner_id=eq.${o}&status=eq.received&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status: "cancelled", notes: `${cur.notes ? `${cur.notes} · ` : ""}Cancelled${why ? `: ${why}` : ""} (${c.access.name})`.slice(0, 600) }) }));
+    if (!moved.length) return NextResponse.json({ error: "Purchase not found.", hi: "यह ख़रीद नहीं मिली।" }, { status: 404 });
+    if (units.length) await restAsService(`ms_units?owner_id=eq.${o}&purchase_id=eq.${cur.id}&status=eq.in_stock`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+    const batches = list(await restAsService<{ id: string; item_id: string; qty: number }[]>(`ms_batches?owner_id=eq.${o}&purchase_id=eq.${cur.id}&select=id,item_id,qty&limit=500`).catch(() => ({ data: null })));
+    for (const l of cur.lines ?? []) {
+      if (l.imeis?.length || !(l.qty > 0)) continue;
+      await qtyAdd(o, l.itemId, -l.qty, undefined, cur.store || "");
+      const bt = batches.find((x) => x.item_id === l.itemId);
+      if (bt) await batchQtyAdd(o, bt.id, -Math.min(bt.qty, l.qty)).catch((e) => console.error("[mobile] batch back", e));
+    }
+    return NextResponse.json({ ok: true });
   }
   const row = id ? list(await restAsService<{ id: string; total_paise: number; paid_paise: number; notes: string }[]>(`ms_purchases?id=eq.${id}&owner_id=eq.${o}&select=id,total_paise,paid_paise,notes&limit=1`))[0] : null;
   if (!row) return NextResponse.json({ error: "Purchase not found." }, { status: 404 });

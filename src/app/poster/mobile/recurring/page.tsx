@@ -1,6 +1,7 @@
 "use client";
 // Recurring bills: the same bill for a customer every month (or 3 / 6 / 12 months) by itself — fees, rent, tiffin, AMC. The daily
 // run makes the bill on its day and sends it on the shop's linked WhatsApp; the customer's link has the UPI QR / Pay online.
+import { noLoad, noNet } from "@/lib/say";
 import { useCallback, useEffect, useState } from "react";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
@@ -34,9 +35,9 @@ export default function RecurringPage() {
   const load = useCallback(async () => {
     try {
       const r = await api<Ans>(`/api/mobile/recurring${asQ}`, { fresh: true });
-      if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
       setD(r.data);
-    } catch { setErr("No internet."); }
+    } catch { setErr(noNet()); }
   }, [asQ]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
 

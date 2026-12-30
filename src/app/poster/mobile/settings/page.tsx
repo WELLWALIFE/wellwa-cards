@@ -1,5 +1,6 @@
 "use client";
 // Mobile shop settings: what prints on the bill, GST, paper size, the counter's discount limit, and each staff login's rights.
+import { noLoad, noNet } from "@/lib/say";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -38,11 +39,11 @@ export default function MobileSettings() {
   const load = useCallback(async () => {
     try {
       const r = await api<Ans>(`/api/mobile/setup${asQ}`, { fresh: true });
-      if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
       const f = fillSetup(r.data.setup, r.data.account);
       setErr(""); setD(r.data); setS(f.setup); setFilled(f.filled);
       void api<{ items?: ItemRow[] }>(`/api/mobile/items${asQ}`, { fresh: true }).then((x) => setItems(x.ok ? x.data.items ?? [] : [])).catch(() => undefined);
-    } catch { setErr("No internet."); }
+    } catch { setErr(noNet()); }
   }, [asQ]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
 

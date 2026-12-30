@@ -4,6 +4,7 @@
 // Hindi or English, the amount spelt in words (lib/payment-sound.ts). Off by default; switched on in /poster/mobile/sound, which is also the
 // only place that unlocks the phone's audio (a tap is needed once). Mounted once in the poster layout (<PaySpeaker />) so every screen
 // speaks, and used by the sound page itself for its list. Nothing is read here when the sound is off.
+import { noLoad, noNet } from "@/lib/say";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { cleanPhoneSound, maySpeak, paySentence, PHONE_SOUND_KEY, type PayEvent, type PhoneSound, type ShopSound } from "@/lib/payment-sound";
@@ -73,7 +74,7 @@ export function usePaySound(opts: { /** poll with the sound off too (the sound p
     try {
       if (!(await isLoggedIn())) return;
       const r = await api<SoundAnswer & { error?: string }>(`/api/mobile/sound?${since.current && !opts.always ? `since=${encodeURIComponent(since.current)}&` : ""}${opts.as ? `as=${opts.as}` : ""}`, { fresh: true });
-      if (!r.ok) { setError(r.data?.error || "Could not load."); return; }
+      if (!r.ok) { setError(r.data?.error || noLoad()); return; }
       setError("");
       const fresh = since.current ? r.data.events.filter((e) => e.created_at > since.current) : [];
       // Nothing said about what came before the sound was switched on, or before this phone first looked.
@@ -83,7 +84,7 @@ export function usePaySound(opts: { /** poll with the sound off too (the sound p
       }
       since.current = r.data.now; markSeen(r.data.now);
       setAnswer((was) => (opts.always || !was ? r.data : { ...r.data, events: [...fresh, ...was.events].slice(0, 100) }));
-    } catch { setError("No internet."); }
+    } catch { setError(noNet()); }
   }, [opts.always, opts.quiet, opts.as]);
   useEffect(() => {
     if (!live) return;

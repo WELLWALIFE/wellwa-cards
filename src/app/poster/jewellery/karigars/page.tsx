@@ -1,6 +1,7 @@
 "use client";
 // Karigars: each with the fine gold (and silver) they hold of the shop's, the money the shop owes them, and the orders with them.
 // Add a karigar here; open one for the ledger.
+import { noLoad } from "@/lib/say";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,7 +28,7 @@ export default function KarigarsPage() {
   const [showOld, setShowOld] = useState(false);
   const load = useCallback(async () => {
     const r = await api<Ans>(`/api/jewellery/karigars${ws.q ? `?${ws.q}` : ""}`, { fresh: true });
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setErr(""); setD(r.data);
   }, [ws.q]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);

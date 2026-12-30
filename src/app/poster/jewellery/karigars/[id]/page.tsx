@@ -2,6 +2,7 @@
 // One karigar's ledger: what they hold of the shop's gold and silver (fine), the money owed, the orders with them, and every entry
 // (gold given, work received with wastage allowed, labour, money paid) with the running fine balance. A wrong entry is voided with
 // a reason, never deleted. The statement can go to the karigar on WhatsApp.
+import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -36,7 +37,7 @@ function Ledger() {
 
   const load = useCallback(async () => {
     const r = await api<Ans>(`/api/jewellery/karigars/${id}${asQ}`, { fresh: true });
-    if (!r.ok) { setErr(r.data?.error || "Could not load."); return; }
+    if (!r.ok) { setErr(r.data?.error || noLoad()); return; }
     setErr(""); setD(r.data);
   }, [id, asQ]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);

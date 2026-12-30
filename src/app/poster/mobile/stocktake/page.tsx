@@ -2,6 +2,7 @@
 // Stock take ("milaan"): count what is really on the shelf and set the stock to it. Scan a barcode (one scan = one piece) or
 // type a count; scan phones by IMEI. The count is kept on this phone until it is finished, so the work can stop and go on.
 // Only items that were counted are changed; phones are only reported (found / not found), never changed here.
+import { noLoad } from "@/lib/say";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -45,7 +46,7 @@ export default function StockTake() {
       try { at = localStorage.getItem("shubhora.ms-store") ?? ""; } catch { /* ignore */ }
       const amp = `${ws.q ? `&${ws.q}` : ""}&store=${encodeURIComponent(at)}`;
       const [a, b] = await Promise.all([api<{ items?: Item[]; error?: string }>(`/api/mobile/items?all=1${amp}`, { fresh: true }), api<{ units?: Unit[] }>(`/api/mobile/items?instock=1${amp}`, { fresh: true })]);
-      if (!a.ok) { setErr(a.data?.error || "Could not load."); return; }
+      if (!a.ok) { setErr(a.data?.error || noLoad()); return; }
       setItems((a.data.items ?? []).filter((i) => i.kind !== "service")); setUnits(b.ok ? b.data.units ?? [] : []);
       try { const v = localStorage.getItem(KEY(ws.as)); if (v) setK({ ...EMPTY, ...(JSON.parse(v) as Kept) }); } catch { /* a fresh count */ }
     } catch { setErr("No internet. Open this page with the network; after that the counting itself is kept on the phone."); }
