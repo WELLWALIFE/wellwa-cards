@@ -5,7 +5,7 @@
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
 
-## 30 Dec 2026: the plan's four gaps. LIVE 31 Dec 2026 04:30 IST (735a6946)
+## 30 Dec 2026: the plan's four gaps. LIVE 30 Dec 2026 10:00 IST (735a6946)
 
 Also: the plan is the 14th heading of the Set-up list ("Plan to grow", line `bizplan`, done = a plan is made; fact `more.bizplan` from setup-state-server.ts).
 
@@ -24,7 +24,7 @@ Owner, on the four things named as missing: "ye bana do".
   team member's name (`task_add`, which sends on WhatsApp as work given from the desk does). Nothing goes by itself.
 - **Not seen**: no real plan has been made yet, in the talk or on the page; the AI's reading of spoken figures ("50 lakh") is untested live.
 
-## 30 Dec 2026: the plan's add-ons. LIVE 31 Dec 2026 04:30 IST (735a6946)
+## 30 Dec 2026: the plan's add-ons. LIVE 30 Dec 2026 10:00 IST (735a6946)
 
 Owner: "jo add-on nahin bane woh bhi bana do".
 - **Festivals**: those of the first quarter go to the AI as facts when a plan is made (names only, it writes no dates); the plan page
