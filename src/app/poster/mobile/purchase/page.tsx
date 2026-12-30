@@ -152,6 +152,10 @@ export default function PurchasePage() {
   const owed = new Map<string, number>();
   for (const p of done) { const due = p.total_paise - p.paid_paise; if (due > 0) owed.set(p.supplier_name || "—", (owed.get(p.supplier_name || "—") ?? 0) + due); }
 
+  // What was bought, supplier by supplier (the purchases loaded here).
+  const bySup = new Map<string, { n: number; total: number; paid: number }>();
+  for (const p of done) { const k = p.supplier_name || "—", x = bySup.get(k) ?? { n: 0, total: 0, paid: 0 }; x.n += 1; x.total += p.total_paise; x.paid += p.paid_paise; bySup.set(k, x); }
+
   if (err) return <ErrNote err={err} />;
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   const can = (r: string) => d.access.owner || d.access.rights.includes(r as never);
@@ -234,6 +238,12 @@ export default function PurchasePage() {
         </div>
       )}
 
+      {can("cost") && bySup.size > 1 && (
+        <details className="rounded-2xl border border-border bg-surface p-3">
+          <summary className="cursor-pointer text-sm font-bold">{T("Bought from each supplier", "किस सप्लायर से कितना ख़रीदा")} <span className="font-normal text-muted">· {bySup.size}</span></summary>
+          <ul className="mt-2 text-[13px]">{[...bySup.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, 40).map(([n, v]) => <li key={n} className="flex justify-between gap-2 py-0.5"><span className="min-w-0 truncate">{n === "—" ? T("No name", "बिना नाम") : n} <span className="text-muted">· {v.n} {T(v.n === 1 ? "purchase" : "purchases", "ख़रीद")}</span></span><span className="shrink-0 tabular-nums"><b>{inr(v.total)}</b>{v.total - v.paid > 0 ? <span className="text-danger"> · {T("to pay", "देना")} {inr(v.total - v.paid)}</span> : null}</span></li>)}</ul>
+        </details>
+      )}
       {can("cost") && owed.size > 0 && (
         <section className="rounded-2xl border border-amber-300 bg-amber-50/60 p-3">
           <p className="text-sm font-bold text-amber-900">{T("To pay suppliers", "सप्लायर को देना बाकी")}: {inr([...owed.values()].reduce((a, b) => a + b, 0))}<FieldTip lang={lang} en="Purchases you have not fully paid for. When you pay, tap 'Note a payment to the supplier' on that purchase below." hi="जिन ख़रीद का पूरा पैसा नहीं दिया। पैसा दें तो नीचे उसी ख़रीद पर 'सप्लायर को दिया पैसा दर्ज करें' दबाएँ।" /></p>

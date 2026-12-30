@@ -125,6 +125,20 @@ export function msPnlCsv(r: MsReport, expenses: { total: number; byCat: Record<s
     ["Profit on goods", amt(r.profit)], [], ["Expenses", ""], ...heads.map(([k, v]) => [catName(k), amt(v)]), ["Total expenses", amt(expenses.total)], [],
     ["Net profit", amt(r.profit - expenses.total)], [], ["For information", ""], ["GST collected (not income)", amt(r.gst)], ["Money received in the period", amt(r.moneyTotal)], ["Udhaar given in the period", amt(r.udhaarGiven)]]);
 }
+/** Sale customer by customer (by mobile; without one, by name): who bought how much in the period, and what they still owe on it. */
+export type MsCustomerRow = { name: string; phone: string; bills: number; total: number; balance: number };
+export function msCustomers(r: MsReport): MsCustomerRow[] {
+  const by = new Map<string, MsCustomerRow>();
+  for (const x of r.rows) {
+    const phone = (x.phone || "").replace(/\D/g, "").slice(-10), k = phone || x.name.trim().toLowerCase() || "-";
+    const c = by.get(k) ?? { name: "", phone, bills: 0, total: 0, balance: 0 };
+    if (!c.name && x.name) c.name = x.name;
+    c.total += x.total; if (x.kind === "sale") { c.bills += 1; c.balance += x.balance; }
+    by.set(k, c);
+  }
+  return [...by.values()].sort((a, b) => b.total - a.total);
+}
+export const msCustomersCsv = (r: MsReport) => toCsv([["Customer", "Mobile", "Bills", "Sale (after returns)", "Still to come"], ...msCustomers(r).map((c) => [c.name || "No name", c.phone, c.bills, rupees(c.total), rupees(c.balance)])]);
 export const msDaysCsv = (r: MsReport) => toCsv([["Date", "Sale", "Money in"], ...r.days.map((d) => [d.day, rupees(d.sale), rupees(d.money)])]);
 
 export function msCloseText(r: MsReport, shop: string, dueTotal: number, withProfit: boolean): string {

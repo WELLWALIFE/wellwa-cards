@@ -4,7 +4,10 @@
 // and cancelled, and everything graceful before migration 0149. The database and both government systems are stand-ins (the shapes are
 // the ones of the public API documentation, with the real RSA / AES steps); nothing leaves this computer, every name, number and key is
 // made up. Run: node --test src/lib/einvoice-server.test.mjs
-import test from "node:test";
+import test, { mock } from "node:test";
+// The government answers below carry fixed days (29 and 30 Dec 2026), and the 24 hours to cancel are counted from them:
+// the clock of this file stands on that day, or every cancel test fails from the day after.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-29T07:00:00.000Z") });
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { createJiti } from "jiti";

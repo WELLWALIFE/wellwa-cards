@@ -11,7 +11,8 @@ import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
 import { errWords } from "@/lib/err-words";
 import { useWorkspace } from "@/components/orders/orders-common";
-import { inr } from "@/lib/jewellery";
+import { inr, paiseOf } from "@/lib/jewellery";
+import { newClientId } from "@/lib/mobile-offline";
 import { ledgerCsv, ledgerText, type Ledger } from "@/lib/ledger";
 
 type Ans = { phone: string; name: string; shop: string; ledger: Ledger; error?: string };
@@ -29,6 +30,32 @@ function LedgerScreen() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [pdf, setPdf] = useState<{ busy: boolean; text: string; link?: string } | null>(null);
+  // Money taken on the account itself: it goes on this customer's open bills, the oldest first, as a payment on each.
+  const [tp, setTp] = useState({ open: false, amount: "", mode: "cash", busy: false, note: "", ok: false });
+  async function take() {
+    if (!d || tp.busy) return;
+    const want = paiseOf(tp.amount); if (!want) return;
+    const say = (note: string, ok = false) => setTp((x) => ({ ...x, busy: false, note, ok, ...(ok ? { amount: "", open: false } : {}) }));
+    setTp((x) => ({ ...x, busy: true, note: "" }));
+    const ten = d.phone.replace(/\D/g, "").slice(-10), base = newClientId().replace(/-/g, "").slice(0, 14);
+    try {
+      const r = await api<{ bills?: { id: string; customer_phone: string; balance_paise: number; created_at: string }[] }>(`/api/mobile/bills?view=due&limit=200&q=${ten}${ws.q ? `&${ws.q}` : ""}`, { fresh: true });
+      if (!r.ok) { say(noLoad()); return; }
+      const mine = (r.data.bills ?? []).filter((b) => (b.customer_phone ?? "").replace(/\D/g, "").slice(-10) === ten && b.balance_paise > 0).sort((a, b) => a.created_at.localeCompare(b.created_at));
+      const due = mine.reduce((a, b) => a + b.balance_paise, 0);
+      if (want > due) { say(T(`Only ${inr(due)} is due.`, `सिर्फ़ ${inr(due)} बाक़ी है।`)); return; }
+      let left = want;
+      for (const b of mine) {
+        if (left <= 0) break;
+        const part = Math.min(left, b.balance_paise);
+        const p = await api<{ error?: string; hi?: string }>(`/api/mobile/bills/${b.id}`, { method: "PATCH", json: { as: ws.as || undefined, action: "pay", payment: { mode: tp.mode, paise: part, ref: "", key: `${base}-${b.id.slice(0, 8)}` } } });
+        if (!p.ok) { const got = want - left; void find(ten); say((got > 0 ? T(`${inr(got)} was written. `, `${inr(got)} लिख दिए। `) : "") + ((hi && p.data?.hi) || p.data?.error || T("The rest could not be saved.", "बाक़ी save नहीं हुआ।"))); return; }
+        left -= part;
+      }
+      setOwe((xs) => xs && xs.map((x) => (x.phone === ten ? { ...x, paise: x.paise - want } : x)).filter((x) => x.paise > 0));
+      void find(ten); say(T(`✅ ${inr(want)} taken.`, `✅ ${inr(want)} ले लिए।`), true);
+    } catch { void find(ten); say(T("No internet. Look at the account before trying again.", "इंटरनेट नहीं है। दोबारा करने से पहले खाता देख लें।")); }
+  }
   // Everyone who owes, by name: so a khaata opens without knowing the number by heart.
   const [owe, setOwe] = useState<{ phone: string; name: string; paise: number; bills: number }[] | null>(null);
   const [who, setWho] = useState("");
@@ -84,9 +111,26 @@ function LedgerScreen() {
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-muted">{T("Tap a name to open the account. Money is taken on the bill itself: open the bill from the account.", "खाता खोलने के लिए नाम दबाएँ। पैसा बिल पर ही लिया जाता है: खाते से बिल खोलें।")}</p>
+          <p className="text-[11px] text-muted">{T("Tap a name to open the account and take the payment there.", "नाम दबाकर खाता खोलें और वहीं पेमेंट लें।")}</p>
         </section>
       )}
+      {d && l && l.balance > 0 && (
+        <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 print:hidden">
+          {!tp.open ? <button type="button" onClick={() => setTp({ ...tp, open: true, note: "", amount: String(l.balance / 100) })} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white">{T("Take payment", "पेमेंट लें")} · {T("due", "बाक़ी")} {inr(l.balance)}</button> : (
+            <>
+              <p className="text-sm font-bold">{T("Take payment", "पेमेंट लें")} <span className="font-normal text-muted">· {T("it goes on the oldest bills first", "पहले सबसे पुराने बिल पर लगेगा")}</span></p>
+              <div className="flex flex-wrap gap-2">
+                <input className="w-32 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm" inputMode="decimal" placeholder="₹" value={tp.amount} onChange={(e) => setTp({ ...tp, amount: e.target.value })} />
+                <select className="rounded-xl border border-border bg-surface px-3 py-2.5 text-sm" value={tp.mode} onChange={(e) => setTp({ ...tp, mode: e.target.value })}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank">Bank</option><option value="cheque">Cheque</option></select>
+                <button type="button" disabled={tp.busy || !paiseOf(tp.amount)} onClick={() => void take()} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{tp.busy && <LoaderCircle className="h-4 w-4 animate-spin" />} {T("Save", "Save करें")}</button>
+                <button type="button" disabled={tp.busy} onClick={() => setTp({ ...tp, open: false })} className="rounded-xl border border-border px-3 py-2.5 text-sm font-semibold">{T("Close", "बंद करें")}</button>
+              </div>
+            </>
+          )}
+          {tp.note && <p className={`text-sm font-semibold ${tp.ok ? "text-good" : "text-danger"}`}>{tp.note}</p>}
+        </section>
+      )}
+      {d && !(l && l.balance > 0) && tp.note && tp.ok && <p className="text-sm font-semibold text-good print:hidden">{tp.note}</p>}
       {d && l && (!l.rows.length ? <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted">{T("No bill for this number yet.", "इस नंबर का अभी कोई बिल नहीं।")}</p> : (
         <>
           <section className="rounded-2xl border border-border bg-surface p-3">

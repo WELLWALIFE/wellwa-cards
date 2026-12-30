@@ -164,3 +164,15 @@ Left for a build of their own:
 
 None of this was seen live. The three e-way bill tests in `einvoice-server.test.mjs` fail since 30 Dec: their dates are fixed
 to 29 and 30 Dec 2026 in the test itself. Not caused by this work; the test needs dates that move.
+
+## Added, second batch of part B (31 Dec 2026, not deployed yet)
+
+- B6: "Take payment" on the khaata page. The money goes on the customer's open bills, the oldest first, one payment per bill.
+  Udhaar without a mobile is still not possible.
+- B8 (part): Reports has "Who bought most" (customer by customer, with what is still to come) and a customer-wise file.
+  Purchases has "Bought from each supplier". Money by payment way was there already. One-tap backup is not built.
+- B13: "Add customer" also has "Give to" when the shop has a team. Source is still fixed.
+- The three e-way bill tests: the clock of `einvoice-server.test.mjs` now stands on 29 Dec 2026, the day its answers carry.
+
+Left out on purpose: delete in the library (it removes stored files; after the media loss of 18 Dec it needs its own careful build),
+stock correction with a reason (needs a new column).

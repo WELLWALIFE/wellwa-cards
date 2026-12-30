@@ -725,6 +725,7 @@ export function AddLead({ ctx, onClose, onAdded }: { ctx: Ctx; onClose: () => vo
   const [f, setF] = useState({ name: "", phone: "", city: "", note: "" });
   // When to call them back, asked in the same sheet (final review, Dec 2026): saved as the customer's follow-up.
   const [when, setWhen] = useState("");
+  const [giveTo, setGiveTo] = useState("");
   const [hi, setHi] = useState(false);
   useEffect(() => { try { setHi(localStorage.getItem("akp-ui-lang") === "hi"); } catch { /* private mode */ } }, []);
   const T = (en: string, h: string) => (hi ? h : en);
@@ -746,9 +747,10 @@ export function AddLead({ ctx, onClose, onAdded }: { ctx: Ctx; onClose: () => vo
     const r = await api<{ lead: Lead; error?: string; id?: string }>("/api/crm/lead", { method: "POST", json: { ...f, as: ctx.as ?? undefined } });
     if (!r.ok) { setBusy(false); setErr(r.data.error || T("Could not add.", "जुड़ नहीं पाया।")); return; }
     // The follow-up day, at 10 in the morning India time. The customer is saved already, so a failure here does not lose them.
-    if (when && r.data.lead?.id) await api("/api/crm/lead", { method: "PATCH", json: { id: r.data.lead.id, next_follow_up: `${when}T10:00:00+05:30`, as: ctx.as ?? undefined } }).catch(() => null);
+    let lead = r.data.lead;
+    if ((when || giveTo) && lead?.id) { const p = await api<{ lead?: Lead }>("/api/crm/lead", { method: "PATCH", json: { id: lead.id, ...(when ? { next_follow_up: `${when}T10:00:00+05:30` } : {}), ...(giveTo ? { assigned_to: giveTo } : {}), as: ctx.as ?? undefined } }).catch(() => null); if (p?.ok) lead = p.data.lead ?? { ...lead, ...(giveTo ? { assigned_to: giveTo } : {}) }; }
     setBusy(false);
-    onAdded(r.data.lead);
+    onAdded(lead);
   }
   return (
     <Sheet title={T("Add customer", "ग्राहक जोड़ें")} onClose={onClose}>
@@ -759,6 +761,7 @@ export function AddLead({ ctx, onClose, onAdded }: { ctx: Ctx; onClose: () => vo
         <input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder={T("City", "शहर")} className={inputCls} />
         <input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={T("What do they want?", "उन्हें क्या चाहिए?")} className={inputCls} />
         <label className="block text-xs font-semibold text-muted">{T("Call back on", "दोबारा कब बात करनी है")} <span className="font-normal">({T("optional", "ज़रूरी नहीं")})</span><input type="date" value={when} onChange={(e) => setWhen(e.target.value)} className={`${inputCls} mt-1`} /></label>
+        {ctx.role !== "agent" && ctx.agents.length > 0 && <label className="block text-xs font-semibold text-muted">{T("Give to", "किसे दें")} <span className="font-normal">({T("optional", "ज़रूरी नहीं")})</span><select value={giveTo} onChange={(e) => setGiveTo(e.target.value)} className={`${inputCls} mt-1`}><option value="">{T("Nobody yet", "अभी किसी को नहीं")}</option>{ctx.agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
         {err && <p className="text-xs text-danger">{err}</p>}
         <button type="button" disabled={busy || !f.phone} onClick={add} className="grad-brand w-full rounded-xl py-2.5 font-semibold text-white disabled:opacity-60">{busy ? T("Adding…", "जुड़ रहा है…") : T("Add customer", "ग्राहक जोड़ें")}</button>
       </div>

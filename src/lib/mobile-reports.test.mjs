@@ -83,3 +83,16 @@ test("profit and loss file: sale without tax, cost of goods, expenses by head an
   assert.ok(csv.includes(`Net profit,${(r.profit - 150000) / 100}\r`));
   assert.ok(csv.indexOf("RENT") < csv.indexOf("TEA"));
 });
+
+test("sale customer by customer: one line per mobile, returns taken off, no-mobile sales by name", () => {
+  const at = "2026-11-23T06:00:00.000Z";
+  const r = R.buildMsReport([
+    B({ code: "MB/1", created_at: at, customer_name: "Ramesh", customer_phone: "+919000000001", lines: [L()] }),
+    B({ code: "MB/2", created_at: at, customer_name: "Ramesh ji", customer_phone: "9000000001", lines: [L()] }),
+    B({ code: "MB/3", created_at: at, customer_name: "Walk in", customer_phone: "", lines: [L()] }),
+  ], [], "08", day);
+  const c = R.msCustomers(r);
+  assert.equal(c.length, 2); assert.equal(c[0].phone, "9000000001"); assert.equal(c[0].bills, 2); assert.equal(c[0].name, "Ramesh");
+  assert.equal(c[0].total, 2 * c[1].total); assert.equal(c[1].name, "Walk in");
+  assert.match(R.msCustomersCsv(r), /Ramesh,9000000001,2,/);
+});
