@@ -293,9 +293,11 @@ export async function gmRun(all: All, hands: Hands): Promise<number> {
   // The goals: with the advice, and on Monday by themselves.
   const goals = (await goalsOf(ownerId, day)).filter((g) => g.kind !== "other" && !g.pace.over && !g.pace.early).slice(0, 3);
   const lines = goals.length && (ask.length || did.length || new Date(`${day}T00:00:00Z`).getUTCDay() === 1) ? goals.map((g) => goalLine(g, g.pace)) : [];
-  if ((ask.length || did.length || lines.length) && s.limits.brief && hands.tell && s.brief_day !== day) {
+  // The plan: Monday's work of the week, and on the first of a plan month how the last one ended (lib/gm-plan-server.ts).
+  const planLines = s.limits.brief ? await import("@/lib/gm-plan-server").then((m) => m.planBrief(ownerId, day)).catch(() => [] as string[]) : [];
+  if ((ask.length || did.length || lines.length || planLines.length) && s.limits.brief && hands.tell && s.brief_day !== day) {
     const more = Math.max(0, ((await count(`gm_proposals?owner_id=eq.${ownerId}&status=eq.pending`)) ?? ask.length) - ask.length);
-    const text = [ask.length ? briefText(ask, more) : "🧠 *AI Manager*", did.length ? `🤖 ये काम मैंने टीम को दे दिए:\n${did.map((p) => `• ${resultLine(p).replace(/^✅ /, "")}`).join("\n")}` : "", lines.join("\n")].filter(Boolean).join("\n\n");
+    const text = [ask.length ? briefText(ask, more) : "🧠 *AI Manager*", did.length ? `🤖 ये काम मैंने टीम को दे दिए:\n${did.map((p) => `• ${resultLine(p).replace(/^✅ /, "")}`).join("\n")}` : "", lines.join("\n"), planLines.join("\n\n")].filter(Boolean).join("\n\n");
     await hands.tell("🧠 AI Manager की सलाह", text).catch(() => false);
     await saveSettings(ownerId, { brief_day: day, ...(ask.length ? { asked: ask.map(({ n, p }) => ({ n, id: p.id })) } : {}) });
   }

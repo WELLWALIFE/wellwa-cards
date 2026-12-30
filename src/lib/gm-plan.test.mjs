@@ -99,3 +99,28 @@ test("for the manager's answers: no plan says how to make one; a plan gives this
   assert.equal(a.this_month.from, "2027-02-01"); assert.equal(a.this_month.new_leads_target, 18);
   assert.ok(P.planForAnswers({ ...P.EMPTY, plan: plan() }, "2028-03-01").plan.over);
 });
+
+test("festivals: only those in the span, in order; the month before; the review line holds the record's figures", () => {
+  const all = [{ date: "2027-03-04", en: "Holi", hi: "होली" }, { date: "2027-01-14", en: "Makar Sankranti", hi: "मकर संक्रांति" }, { date: "2027-11-01", en: "Diwali", hi: "दीपावली" }];
+  assert.deepEqual(P.festivalsIn(all, "2027-01-01", "2027-03-31").map((x) => x.en), ["Makar Sankranti", "Holi"]);
+  assert.equal(P.monthBefore(plan(), "2027-01-20"), null);
+  assert.equal(P.monthBefore(plan(), "2027-02-01").from, "2027-01-01");
+  assert.equal(P.monthBefore(plan(), "2028-02-01"), null);
+  const r = P.reviewOf({ from: "2027-01-01", to: "2027-01-31", target: 400000 }, 250000.4);
+  assert.deepEqual([r.pct, r.reached, r.short], [63, false, 150000]);
+  assert.match(P.reviewLine(r, true), /₹4,00,000.*₹2,50,000.*₹1,50,000 कम/);
+  assert.match(P.reviewLine(P.reviewOf({ from: "a", to: "b", target: 100 }, 120), false), /target reached/);
+});
+test("Monday's message: the week's and the day's work, a festival in the next two weeks; nothing once the year is over", () => {
+  const all = [{ date: "2027-01-14", en: "Makar Sankranti", hi: "मकर संक्रांति" }, { date: "2027-03-04", en: "Holi", hi: "होली" }];
+  const t = P.weekText(plan(), "2027-01-04", all);
+  assert.match(t, /इस हफ़्ते की योजना/); assert.match(t, /मकर संक्रांति \(14\/01\)/); assert.ok(!t.includes("होली"));
+  assert.equal(P.weekText(plan(), "2028-02-01", all), "");
+});
+test("ticks: today's only, and a tick can be taken back", () => {
+  const a = P.withDone([], "Bill every sale", true, "2027-01-05");
+  assert.deepEqual(P.doneToday(a, "2027-01-05"), ["Bill every sale"]);
+  assert.deepEqual(P.doneToday(a, "2027-01-06"), []);
+  assert.deepEqual(P.doneToday(P.withDone(["x", "y"], "x", false, "d"), "d"), ["y"]);
+  assert.deepEqual(P.doneToday("not json", "d"), []);
+});

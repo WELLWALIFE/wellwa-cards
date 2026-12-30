@@ -5,6 +5,19 @@
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
 
+## 30 Dec 2026: the plan's add-ons. BUILT, NOT YET DEPLOYED
+
+Owner: "jo add-on nahin bane woh bhi bana do".
+- **Festivals**: those of the first quarter go to the AI as facts when a plan is made (names only, it writes no dates); the plan page
+  lists the next six weeks (`festivalsSoon`, from lib/festivals.ts).
+- **Ticks** on the day's lines: kept on the phone for the day (`shubhora.plan-done`, in OWN_KEYS), clean again tomorrow.
+- **Month review**: "last month: target, done, %, short by" from `gm_days` (`lastMonth`, `reviewLine`), on the plan page.
+- **Monday message + first-of-month review** (`planBrief`): added to the manager's morning message in `gmRun`, so it goes ONLY when the
+  owner has "advice on WhatsApp" (limits.brief) on. Off for everyone who has not switched that on.
+- **Home**: one line under Today's work (`components/poster/plan-line.tsx`, `GET /api/manager/plan?line=1`); nothing without a plan.
+- **Talk**: SCREENS.bizplan, so "make my plan" opens the plan page. The page's own Back arrow is gone (the layout's row stays).
+- Not seen live. Not built: the plan as a step of the Set-up list; an AI-written review; the AI re-planning by itself after a bad month.
+
 ## 30 Dec 2026: the AI Manager plans: year, quarter, month, day. LIVE 30 Dec 2026 (5c4dc59b)
 
 Owner: "ek senior manager poori planning ke saath kaam karta hai … planning for a year, a quarter, a month and a day" and "jaise aap

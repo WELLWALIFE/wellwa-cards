@@ -222,6 +222,7 @@ export function cleanRouted(raw: unknown): Routed {
 /* ---------------- the screens it can point to ---------------- */
 /** Where the owner does what the manager cannot do yet. `about` is for the AI only. */
 export const SCREENS: Record<string, { href: string; en: string; hi: string; about: string }> = {
+  bizplan: { href: "/poster/manager/plan", en: "Plan", hi: "योजना", about: "making or changing the business plan: the targets of the year, the quarter and the month, the work of each day and week, growing the business step by step" },
   setup: { href: "/poster/setup/all", en: "Set-up", hi: "सेटअप", about: "the business name, the city, the kind of business, the phone number, the logo, the owner's photo, language" },
   website: { href: "/poster/website/edit", en: "Website editor", hi: "वेबसाइट एडिटर", about: "website photos, banner and slides, header, footer, the design, a Premium site's colours, gallery" },
   products: { href: "/poster/products", en: "Products", hi: "प्रोडक्ट", about: "a product's photo and details, many products at once" },

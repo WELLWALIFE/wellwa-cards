@@ -8,8 +8,9 @@ import { pickModel } from "@/lib/ai-usage";
 import { addDays } from "@/lib/ai-manager-calc";
 import { nativeLines } from "@/lib/gm-voice";
 import { shopFacts } from "@/lib/shop-facts";
-import { MAX_ASKED, askSystem, cleanFacts, cleanPlanWords, cleanQuestions, cleanState, factsText, goalChanges, goalsWanted, isPlanGoal, leadsMonth, plainWords, planStart, planSystem, spans, suggestYear, wordsEnough,
-  type History, type Plan, type PlanState } from "@/lib/gm-plan";
+import { FESTIVALS } from "@/lib/festivals";
+import { MAX_ASKED, askSystem, cleanFacts, cleanPlanWords, cleanQuestions, cleanState, factsText, festivalsIn, goalChanges, goalsWanted, isPlanGoal, leadsMonth, monthBefore, plainWords, planStart, planSystem, reviewLine, reviewOf, spans, suggestYear, weekText, wordsEnough,
+  type History, type Plan, type PlanState, type Review } from "@/lib/gm-plan";
 
 const HOUR = 3600_000;
 const istDay = () => new Date(Date.now() + 5.5 * HOUR).toISOString().slice(0, 10);
@@ -99,7 +100,7 @@ export async function makePlan(ownerId: string, hi: boolean): Promise<Made> {
   // No goal from the owner and too little on record: there is nothing true to build a figure on, so none is made up.
   if (!yearSale) return { error: "no_figure" };
   const start = planStart(day), sp = spans(start, yearSale, f.busy, f.slow);
-  const known = factsText(f, s.asked, h, await businessText(ownerId, `${f.best} ${f.sources}`));
+  const known = factsText(f, s.asked, h, await businessText(ownerId, `${f.best} ${f.sources}`), festivalsIn(FESTIVALS, sp.quarters[0].from, sp.quarters[0].to));
   const raw = await askAi(ownerId, `${planSystem(langOf(hi))}\n${nativeLines(hi ? "hi" : "en")}`,
     `FACTS\n${known}\n\nTHE TARGETS (already worked out; do not repeat the figures): the twelve months from ${sp.year.from} to ${sp.year.to}; the first quarter ${sp.quarters[0].from} to ${sp.quarters[0].to}; the first month ${sp.months[0].from} to ${sp.months[0].to}.`, "gm-plan-make");
   const got = cleanPlanWords(raw, known), plain = !wordsEnough(got);
@@ -117,6 +118,27 @@ export async function dropPlan(ownerId: string): Promise<PlanState | null> {
   if (!(await saveState(ownerId, next))) return null;
   await planSync(ownerId).catch(() => null);
   return next;
+}
+
+/** The plan month that ended, against the record. null = the first month, no plan, or the record of that month cannot be read. */
+export async function lastMonth(ownerId: string, plan: Plan | null, day = istDay()): Promise<Review | null> {
+  const m = plan ? monthBefore(plan, day) : null;
+  if (!m) return null;
+  const r = await rest<{ books: { sale?: number } | null }[]>(`gm_days?owner_id=eq.${ownerId}&day=gte.${m.from}&day=lte.${m.to}&select=books&limit=40`).catch(() => null);
+  if (!r?.ok || !Array.isArray(r.data) || !r.data.length) return null;
+  return reviewOf(m, r.data.reduce((s, d) => s + (Number(d.books?.sale) || 0), 0));
+}
+/** The festivals of the next six weeks, for the plan's screen. */
+export const festivalsSoon = (day = istDay()) => festivalsIn(FESTIVALS, day, addDays(day, 45), 5);
+/** What the plan adds to the manager's morning message (it goes only when the owner has "advice on WhatsApp" on): on Monday the
+ *  week's work, on the first day of a plan month how the last one ended. [] on other days, without a plan, or when unreadable. */
+export async function planBrief(ownerId: string, day = istDay()): Promise<string[]> {
+  const s = await planState(ownerId), p = s?.plan;
+  if (!p) return [];
+  const out: string[] = [];
+  if (p.months.some((m) => m.from === day)) { const r = await lastMonth(ownerId, p, day); if (r) out.push(`📅 ${reviewLine(r, true)}`); }
+  if (new Date(`${day}T00:00:00Z`).getUTCDay() === 1) { const w = weekText(p, day, FESTIVALS); if (w) out.push(w); }
+  return out;
 }
 
 /** The plan's rows in gm_goals are made to be exactly what the plan wants today: the year, this quarter, this month. Safe to run any

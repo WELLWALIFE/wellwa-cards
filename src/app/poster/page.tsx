@@ -19,6 +19,7 @@ import { CardRenewBanner } from "@/components/poster/card-renew-banner";
 import { HomeHeader, TodayWork } from "@/components/poster/home-parts";
 import { HomeReminders } from "@/components/poster/home-reminders";
 import { HealthRow } from "@/components/poster/health";
+import { PlanLine } from "@/components/poster/plan-line";
 import { useChannels } from "@/components/poster/automations";
 import { HomeSetup } from "@/components/poster/home-connections";
 import { HomeShortcuts } from "@/components/poster/home-shortcuts";
@@ -269,7 +270,7 @@ export default function TodayPage() {
         <div className={`order-1 ${at}`}><CardRenewBanner /></div>
         <div className={`order-2 ${at}`}><HomeHeader name={profile?.name ?? ""} hi={hi} noCard={!!order && !order.hasCard && order.stage === "none"}><BusinessStrip /></HomeHeader></div>
         {/* Today's work right under the website and card (owner, 26 Dec 2026), with what is broken or due under it. */}
-        <div className={`order-3 ${at}`}><TodayWork hi={hi}><HealthRow hi={hi} /><HomeReminders hi={hi} ch={ch} logo={profile ? profile.logo_url : undefined} inSetup={!setup.ready || showsNow(setup)} /></TodayWork></div>
+        <div className={`order-3 ${at}`}><TodayWork hi={hi}><HealthRow hi={hi} /><PlanLine hi={hi} /><HomeReminders hi={hi} ch={ch} logo={profile ? profile.logo_url : undefined} inSetup={!setup.ready || showsNow(setup)} /></TodayWork></div>
         {/* A new account sees the next step of its set-up here (owner, 30 Dec 2026: one list); everyone else has the line in the set-up box. */}
         <div className={`order-4 ${at}`}><SetupNow hi={hi} s={setup} tell={tell} /></div>
         <div className={`order-6 ${at}`}><HomeShortcuts hi={hi} /></div>

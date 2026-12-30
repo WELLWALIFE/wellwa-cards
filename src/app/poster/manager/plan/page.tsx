@@ -5,16 +5,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft, Loader2, Target, TriangleAlert } from "lucide-react";
+import { Loader2, Target, TriangleAlert } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
-import { goBack } from "@/lib/nav-back";
-import { MGR_DESK, MGR_TALK } from "@/lib/manager-place";
+import { MGR_TALK } from "@/lib/manager-place";
+import { ownKey } from "@/lib/local-reset";
 import { MANAGER, useManagerName } from "@/components/poster/manager-name";
-import { nowOf, type PlanFacts, type PlanState, type Span } from "@/lib/gm-plan";
+import { DONE_KEY, doneToday, nowOf, reviewLine, withDone, type Fest, type PlanFacts, type PlanState, type Review, type Span } from "@/lib/gm-plan";
 import type { GoalRow } from "@/lib/gm-server";
 
-type View = { missing?: boolean; day: string; state: PlanState; suggest: number | null; history_days: number; goals: GoalRow[]; plain?: boolean; error?: string };
+type View = { missing?: boolean; day: string; state: PlanState; suggest: number | null; history_days: number; goals: GoalRow[]; festivals?: Fest[]; last?: Review | null; plain?: boolean; error?: string };
 const HERE = "/poster/manager/plan";
 const MON_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], MON_HI = ["जन", "फ़र", "मार्च", "अप्रै", "मई", "जून", "जुला", "अग", "सित", "अक्टू", "नव", "दिस"];
 const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
@@ -36,6 +36,11 @@ export default function ManagerPlanPage() {
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [loadErr, setLoadErr] = useState(false);
+  // Today's ticks stay on this phone; tomorrow the list is clean again.
+  const [done, setDone] = useState<string[]>([]);
+  const day = v?.day ?? "";
+  useEffect(() => { if (!day) return; try { setDone(doneToday(window.localStorage.getItem(ownKey(DONE_KEY)), day)); } catch { /* private mode: ticks last until the page closes */ } }, [day]);
+  const tick = (line: string, on: boolean) => setDone((d) => { const raw = withDone(d, line, on, day); try { window.localStorage.setItem(ownKey(DONE_KEY), raw); } catch { /* as above */ } return doneToday(raw, day); });
 
   const take = useCallback((d: View) => {
     setV(d);
@@ -81,7 +86,6 @@ export default function ManagerPlanPage() {
 
   const head = (
     <div className="flex items-center gap-2">
-      <button type="button" onClick={() => goBack(router, MGR_DESK)} className="grid h-11 w-11 place-items-center text-muted" aria-label={T("Back", "पीछे")}><ChevronLeft className="h-5 w-5" /></button>
       <h1 className="min-w-0 flex-1 text-lg font-bold leading-tight"><span className="flex items-center gap-1.5"><Target className="h-5 w-5 text-brand" /> {T("Plan", "योजना")}</span><span className="block truncate text-xs font-medium text-muted">{mgr}</span></h1>
     </div>
   );
@@ -178,9 +182,17 @@ export default function ManagerPlanPage() {
               {monthPace && !monthPace.early && !monthPace.reached && monthPace.perDay > 0 && <p className="mt-1 text-sm">{T(`To reach this month's target, sell ${rs(monthPace.perDay)} a day (${monthPace.daysLeft} days left).`, `इस महीने का लक्ष्य पूरा करने के लिए रोज़ ${rs(monthPace.perDay)} की बिक्री चाहिए (${monthPace.daysLeft} दिन बाकी)।`)}</p>}
               {leadPace && !leadPace.early && !leadPace.reached && leadPace.perDay > 0 && <p className="mt-1 text-sm">{T(`And ${leadPace.perDay} new enquiries a day.`, `और रोज़ ${leadPace.perDay} नई enquiry।`)}</p>}
               {p.words.first && <p className="mt-2 text-sm font-semibold">{T("First step: ", "पहला क़दम: ")}{p.words.first}</p>}
-              <ul className="mt-2 space-y-1.5 text-sm">{p.words.daily.map((w) => <li key={w} className="flex gap-2"><span aria-hidden>☐</span><span>{w}</span></li>)}</ul>
+              <ul className="mt-2 space-y-1 text-sm">{p.words.daily.map((w) => { const on = done.includes(w); return (
+                <li key={w}><label className="flex min-h-[44px] cursor-pointer items-center gap-3"><input type="checkbox" checked={on} onChange={(e) => tick(w, e.target.checked)} className="h-5 w-5 shrink-0 accent-[var(--brand,#2f5bf5)]" /><span className={on ? "text-muted line-through" : ""}>{w}</span></label></li>); })}</ul>
+              {p.words.daily.length > 0 && done.filter((x) => p.words.daily.includes(x)).length === p.words.daily.length && <p className="mt-1 text-sm font-semibold text-good">{T("Today's work is done.", "आज का काम पूरा हुआ।")}</p>}
               <Link href={MGR_TALK} className="mt-3 inline-flex min-h-[44px] items-center text-sm font-semibold text-brand">{T(`Ask ${mgr} about any of this`, `इसमें से कुछ भी ${mgr} से पूछें`)}</Link>
             </section>
+            {v.last && <p className="rounded-xl border border-border bg-surface p-3 text-sm">📅 {reviewLine(v.last, hi)}</p>}
+            {(v.festivals?.length ?? 0) > 0 && (
+              <section className="rounded-2xl border border-border bg-surface p-4"><h2 className="text-sm font-bold">{T("Coming up", "आने वाले त्योहार")}</h2>
+                <ul className="mt-2 space-y-1.5 text-sm">{v.festivals!.map((x) => <li key={x.date + x.en} className="flex gap-2"><span aria-hidden>🎉</span><span>{hi ? x.hi : x.en} · {x.date.slice(8, 10)}/{x.date.slice(5, 7)}</span></li>)}</ul>
+                <p className="mt-2 text-xs text-muted">{T("Plan an offer and a post for the ones that fit your business.", "जो आपके काम से मेल खाए, उसके लिए offer और post पहले से तय कर लें।")}</p></section>
+            )}
             {p.words.weekly.length > 0 && (
               <section className="rounded-2xl border border-border bg-surface p-4"><h2 className="text-sm font-bold">{T("Every week", "हर हफ़्ते")}</h2>
                 <ul className="mt-2 space-y-1.5 text-sm">{p.words.weekly.map((w) => <li key={w} className="flex gap-2"><span aria-hidden className="text-brand">•</span><span>{w}</span></li>)}</ul></section>
