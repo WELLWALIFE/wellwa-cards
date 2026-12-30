@@ -132,6 +132,8 @@ function BillView() {
         <Link href={`/poster/mobile${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
         <span className="ml-auto"><ShortcutsHint only={["print", "new"]} /></span>
         {can("bill") && <Link href={`/poster/mobile/bill${asQ}`} className="inline-flex items-center gap-1 rounded-xl grad-brand px-3 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> {T("Next bill", "अगला बिल")}</Link>}
+        {/* Exchange: the item came back, the customer takes another one. The new bill opens with the same customer. */}
+        {can("bill") && bill.kind === "return" && <Link href={`/poster/mobile/bill${asQ ? `${asQ}&` : "?"}name=${encodeURIComponent(bill.customer_name ?? "")}&phone=${(bill.customer_phone ?? "").replace(/\D/g, "").slice(-10)}`} className="inline-flex items-center gap-1 rounded-xl border border-brand px-3 py-2 text-sm font-semibold text-brand-ink"><Plus className="h-4 w-4" /> {T("Give another item (new bill, same customer)", "बदले में दूसरा item दें (नया बिल, वही ग्राहक)")}</Link>}
       </div>
       <MsHelp k="billView" />
 

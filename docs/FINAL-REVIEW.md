@@ -176,3 +176,10 @@ to 29 and 30 Dec 2026 in the test itself. Not caused by this work; the test need
 
 Left out on purpose: delete in the library (it removes stored files; after the media loss of 18 Dec it needs its own careful build),
 stock correction with a reason (needs a new column).
+
+## Added, third batch of part B (31 Dec 2026, not deployed yet)
+
+- B23: two doors in All tools, under Marketing: "Review replies" (`/poster/social?tab=reviews`) and "Google profile"
+  (`/poster/social?tab=google`). The tool count goes from 81 to 83.
+- B10 (part): a return bill has "Give another item (new bill, same customer)". It is two bills, not one step.
+- B15 was there already since the first repairs: the bulk send asks with the number of customers. A test to myself is not built.

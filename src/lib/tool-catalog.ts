@@ -54,6 +54,9 @@ export const TOOL_GROUPS: ToolGroup[] = [
   ] },
   { key: "marketing", emoji: "📣", en: "Marketing & ads", hi: "Marketing और ads", tools: [
     t("/poster/social", "📣", "Auto-post", "अपने-आप post", "Facebook, Instagram and Google get your post every morning", "Facebook, Instagram और Google पर रोज़ सुबह अपने-आप post"),
+    // Two doors into Auto-post (final review, Dec 2026): these were tabs 4 and 5 there, and nobody found them.
+    t("/poster/social?tab=reviews", "🙋", "Review replies", "Reviews के जवाब", "Answer your Google reviews, by hand or by AI", "Google reviews के जवाब दें, ख़ुद या AI से"),
+    t("/poster/social?tab=google", "📍", "Google profile", "Google प्रोफ़ाइल", "Connect your shop on Google: posts, reviews, timings", "Google पर अपनी दुकान जोड़ें: post, reviews, समय"),
     t("/poster/ads", "🚀", "Run an ad", "Ad चलाएँ", "Run a Facebook / Instagram ad in five easy steps", "Facebook / Instagram पर ad, पाँच आसान कदम में"),
     t("/poster/share", "🔗", "Share links & QR", "Share links और QR", "Your links and QR codes, one tap to WhatsApp", "आपके लिंक और QR code, एक tap में WhatsApp पर"),
     t("/poster/testimonials", "⭐", "Customer reviews", "ग्राहकों के reviews", "Ask for reviews and turn them into posters", "Reviews माँगें और उनसे poster बनाएँ"),
