@@ -1,0 +1,116 @@
+# Final review before launch (30 Dec 2026)
+
+Owner: "final review: test everything with dummy data, review every page, what to remove, what to add, how to make it easier."
+
+How it was done: 284 pages counted (167 in the owner's app). Five readers read the code by area; a live walk with dummy data was
+done in @Next_Level (item, bill, part payment, payment, collect, cancel, expense, remove). Paths are under `src/`.
+**Checked by me** = I saw it live or opened the line myself. The rest is a reader's finding from the code, not yet checked.
+
+Nothing here is built. The owner picks; then one build, one deploy.
+
+## What the live walk showed (checked by me)
+
+- Item added, bill MB/2026-27/7 made: total ₹4,800, GST inside ₹732.20, received ₹3,000, udhaar ₹1,800: all right.
+- ₹800 taken later: udhaar became ₹1,000. Cancel with a reason: stock went back from 10 to 12.
+- Expense saved and removed (the remove asks first).
+- On a computer, Tab from "Customer name" does not go to "Mobile": the small "?" buttons take the key first. Slow for counter billing.
+- A saved bill has no "Change": only Cancel and Return.
+- "Collect today" said "1 more owe (not due today)": wrong English, and no way to see who that one is.
+- The first-open card says "1. Customer's name and mobile" but the screen starts with the item search.
+- Left in the account: the item "TEST Mixer grinder" (items cannot be deleted, only switched off) and the cancelled bill no. 7.
+
+## A. Broken or risky: repair before launch
+
+1. **Quantity is a whole number and an item has no unit** (kg, metre, litre, dozen). `lib/mobile.ts:394`. 0.5 kg or 2.5 m cannot be
+   billed: kirana, cloth, hardware, sweets are shut out. *Checked by me.*
+2. **A line typed by hand is always 18% GST, no HSN.** `app/poster/mobile/bill/page.tsx:335`. Wrong tax for 5% / 12% goods. *Checked.*
+3. **A lead cannot be deleted or archived.** `app/api/crm/lead/route.ts` has only add and change. The set-up's own "Test lead (delete
+   me)" cannot be deleted. *Checked.*
+4. **Messages to many people on one tap, no "are you sure":** CRM bulk send (up to 200), "Remind everyone" on udhaar
+   (`mobile/bills/page.tsx:90`, *checked*), "Ask everyone now" to staff, "AI calls this customer", Converted from the customer screen.
+5. **The Idea poster page sends a signed-out user to `/poster/login`, which does not exist.** `app/poster/idea/page.tsx:37`. *Checked.*
+6. **Library opens the wrong maker** for product / pro / words videos (all go to Reel). `app/api/poster/library/route.ts:29`. *Checked.*
+7. **Logo maker takes 2 credits from the second set with no price shown.** `app/api/poster/brand-kit/route.ts:152`. *Checked.*
+8. **Paid actions that can skip the confirm:** Idea poster when the balance has not loaded; long-video remake.
+9. **"Should be in drawer" is wrong** when a supplier is paid in cash, and there is no opening cash.
+10. **A saved purchase cannot be corrected or cancelled.** Wrong stock and supplier dues stay.
+11. **Jewellery:** a repair marked Delivered loses its unpaid balance; no undo for a wrong girvi payment or scheme instalment;
+    "Other charges" has no box; a long bill is lost on Back.
+12. **Set-up's two SEO lines open the wrong page**, and "Get Premium" on the SEO page is a dead end.
+13. **Own domain has three screens with three different rules** (free / Growth / not-free).
+14. **Changing the website link kills the old one at once**, no confirm, no redirect: printed QR codes break.
+15. **A 13th work photo is dropped but shown as added.** `app/poster/photos/page.tsx:91`. *Checked.*
+16. **Words for developers shown to shop owners:** "migration 0106" (`manager/desk/page.tsx:135`, *checked*), "No music files on
+    this machine", "(by the worker)".
+17. **English only** in a Hindi app: "Could not load / No internet" on ~45 pages, the Add lead and Import sheets, the long video and
+    words video screens, the lock screen "Unlock", editor confirms, the link the WhatsApp bot sends, payment modes in jewellery.
+18. **Welcome mail says the website is free**; it is a free preview, then paid.
+
+## B. Missing for real work: add
+
+Bills and money
+1. Units and part quantities (A1). 2. "Change" on a saved bill (even as cancel + reopen filled). 3. Cash + UPI on one bill.
+4. Bill date (yesterday's paper bill). 5. Discount in %. 6. Khaata by name, a list of everyone who owes, "take payment" there, udhaar
+without a mobile. 7. Day close: opening cash, counted cash, cash to bank. 8. Reports by customer, by supplier, by payment mode;
+Excel; one-tap backup. 9. Second price (wholesale) and "rate + GST". 10. Return and give another item in one step.
+11. Stock correction with a reason; delete an item never used.
+
+Customers and team
+12. Delete / archive a lead, also many at once. 13. Add lead with follow-up date, source and "give to" in the same sheet.
+14. Import from .xlsx with column matching and undo. 15. Before a broadcast: how many get it, how many are skipped, a test to myself.
+16. GST invoice of the plan inside the app. 17. Download my data before deleting the account.
+18. One report of the month: sale, money in, leads, staff (today it is marketing only).
+
+New user and website
+19. Password reset by mobile for an account without e-mail. 20. Delete / replace a website photo; uploads go live at once.
+21. Say on the Set-up line that an own domain needs Growth.
+
+Making and posting
+22. Post or schedule an idea / offer / festival poster (today only the daily poster can be posted). 23. A door for "Review replies"
+and "Google profile" (now tabs 4 and 5 inside Auto-post). 24. Delete for idea posts, photos, jingles, library. 25. Show "you need N
+more credits" before the button, not after.
+
+Trades
+26. Jeweller: stock-take by tag, old-gold purchase, customer's own gold on an order, customer lookup by mobile, girvi interest per
+loan, scheme by weight, stock value and profit reports. 27. Tailor / repair: trial date, urgent, payment mode on the advance,
+karigar piece-rate wages, day report, GST bill from a job card, a start for trades other than tailoring.
+
+## C. Remove or merge
+
+1. **Who owes: five places** (home tile, Collect, Khaata, Books dues, Books ledger) → one "Udhaar" page.
+2. **Staff: four lists** (Staff logins, AI Manager people, the old CRM join code, More tools staff; a fifth in tailor orders) → one.
+3. **Attendance / leave / salary twice** (AI Manager desk and More tools).
+4. **Finished videos: five lists** → one "My videos" with delete and post. **History and Library** show the same posters → one.
+5. **Video makers:** words-video overlaps the Reel's "I will write"; `video/pro` is a third product-video maker → one "Video" door
+   with a clear choice.
+6. **Reports: three plus a leaderboard** → one "Reports" door. Two report pages inside Bills both carry the CA files.
+7. **Teaching the bot: four places.** **Follow-up settings: two.** **Expenses: two.** **Supplier payment: three.** **PO: two.**
+8. **Two SEO pages, three own-domain screens** → one each.
+9. **Old pages to delete:** `/poster/card` hub and `/poster/card/looks`, eleven old screens under `/poster/d/*` (only `editor` is
+   used), doors `/poster/website`, `/poster/site/next`, `/poster/reel/pro`, `/poster/videos/all`, the dead tab and old inbox in
+   `/poster/leads`, the `/poster/biz` index nothing links to.
+10. **Wrong place:** Loan readiness in Bills; Phone AI (asks for Twilio keys) in the shop's tool list; Boost inside Auto-post beside
+    the Ads tool; the Logo maker (left out of Create as "not good enough" but shown in All tools); partner "Left / Right team" words
+    on every shop's Share page; phone-shop words (IMEI) in a general shop.
+11. **"Earn" and "Business"** are mixed names for the partner office.
+
+## D. Easier
+
+1. **Bills home: 14 equal tiles → four groups**: Sell, Money, Stock, Reports and CA.
+2. **Bill screen:** payment and total right under the items; GSTIN, state, due date, note under "More"; mobile asked once; Tab key
+   goes box to box.
+3. **Item form: 14 boxes → 4** (name, price, stock, unit), the rest under "More". Import boxes under one button.
+4. **Jewellery bill line: 11 boxes → 5**, the rest under "More"; column names in Settings.
+5. **Website editor: about 20 parts → hide Sections, Pages and on/off under "Advanced"** for a first-time user.
+6. **Sign-up:** language asked once; one "Start" button on Welcome; "Mobile number" first on login, not "Username".
+7. **One confirm sheet everywhere** (the browser's own box is still used for ads and in a few lists).
+8. **One name per thing** (Long video 5–10 or 1–10 minutes; "Ads Boost" or "Run an ad"; "Brand Kit" or "Logo maker").
+9. **After any maker finishes: the same three buttons**: Post now, Share on WhatsApp, Save.
+10. **Empty screens say what to tap first** (CRM, Collect, jewellery lists say only "Nothing here").
+11. **Books:** for the shopkeeper only cash, bank and dues; the rest in the CA's view.
+
+## Not looked at
+
+Phone width and the Play Store app; printing; real WhatsApp sends; real payment; the Admin's 33 pages; the public website's pages;
+Hindi wording itself; the partner office's inner pages; most API routes. The readers read the biggest files (website editor,
+onboard, card build) by structure, not line by line.
