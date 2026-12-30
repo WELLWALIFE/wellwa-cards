@@ -1,7 +1,7 @@
 // The printable mobile-shop bill: a 58 / 80 mm thermal slip or an A5 / A4 sheet (Settings → paper). The same component draws the
 // shop's copy and the customer's link (/mb). Cost and profit are never drawn.
 import { inr, inWords } from "@/lib/jewellery";
-import { batchLabel, billInputOf, billTitle, billTotals, lineAmounts, pointsEarned, validUpi, type BillRow, type MsSetup } from "@/lib/mobile";
+import { qtyText, batchLabel, billInputOf, billTitle, billTotals, lineAmounts, pointsEarned, validUpi, type BillRow, type MsSetup } from "@/lib/mobile";
 import { tOf } from "@/lib/langs";
 import { GovNumbers } from "@/components/mobile/gov-print";
 import { UpiQr } from "@/components/mobile/upi-qr";
@@ -31,6 +31,8 @@ function Slip({ bill, setup, shop, qr, gov, lang }: { bill: BillRow; setup: MsSe
   // (lib/print-page.ts printCss sets it), so a 210 mm sheet never spills onto a second page.
   const width = paperWidth(setup.paper);
   const est = bill.kind === "estimate", ret = bill.kind === "return";
+  // "3 pcs" only when everything is counted in pieces: 1.5 kg and 2 boxes do not add up to "3.5 pcs".
+  const pcs = (bill.lines ?? []).some((l) => l.unit) ? `${(bill.lines ?? []).length} ${(bill.lines ?? []).length === 1 ? "item" : "items"}` : `${t.qty} pcs`;
   return (
     <article className="ms-doc mx-auto bg-white text-black" style={{ width, maxWidth: "100%", padding: slip ? "3mm" : "8mm", fontSize: slip ? (setup.paper === "58" ? 10 : 11) : 12, fontFamily: "Arial, sans-serif" }}>
       <header className="text-center">
@@ -55,7 +57,7 @@ function Slip({ bill, setup, shop, qr, gov, lang }: { bill: BillRow; setup: MsSe
                 {batchLabel(l) && <span className="block">{batchLabel(l)}</span>}
                 {l.warrantyMonths > 0 && <span className="block opacity-80">Warranty {l.warrantyMonths} months</span>}
                 {l.discount > 0 && <span className="block opacity-80">Disc − {inr(l.discount)}</span>}</td>
-              <td className="pl-2 text-right">{l.qty}</td><td className="whitespace-nowrap pl-2 text-right">{inr(l.price)}</td><td className="whitespace-nowrap pl-2 text-right font-semibold">{inr(lineAmounts(l, false).net)}</td>
+              <td className="whitespace-nowrap pl-2 text-right">{qtyText(l.qty, l.unit)}</td><td className="whitespace-nowrap pl-2 text-right">{inr(l.price)}</td><td className="whitespace-nowrap pl-2 text-right font-semibold">{inr(lineAmounts(l, false).net)}</td>
             </tr>
           ))}
         </tbody>
@@ -66,7 +68,7 @@ function Slip({ bill, setup, shop, qr, gov, lang }: { bill: BillRow; setup: MsSe
           <p className="flex justify-between"><span>Taxable</span><span>{inr(t.taxable, true)}</span></p>
           {t.igst > 0 ? <p className="flex justify-between"><span>IGST</span><span>{inr(t.igst, true)}</span></p> : <><p className="flex justify-between"><span>CGST</span><span>{inr(t.cgst, true)}</span></p><p className="flex justify-between"><span>SGST</span><span>{inr(t.sgst, true)}</span></p></>}
         </>}
-        <p className="flex justify-between border-y border-black py-0.5 font-bold" style={{ fontSize: slip ? 13 : 15 }}><span>{est ? (own ? `${w.estimate} ${w.total}` : "Estimate total") : ret ? (own ? w.returnWord : "Returned") : w.total} ({t.qty} pcs)</span><span>{inr(t.total)}</span></p>
+        <p className="flex justify-between border-y border-black py-0.5 font-bold" style={{ fontSize: slip ? 13 : 15 }}><span>{est ? (own ? `${w.estimate} ${w.total}` : "Estimate total") : ret ? (own ? w.returnWord : "Returned") : w.total} ({pcs})</span><span>{inr(t.total)}</span></p>
         {!est && (bill.payments ?? []).map((p, i) => <p key={i} className="flex justify-between"><span>{payWord(p, ret)}</span><span>{inr(p.paise)}</span></p>)}
         {!est && !ret && t.balance > 0 && <p className="flex justify-between font-bold"><span>{w.balanceDue}</span><span>{inr(t.balance)}</span></p>}
       </div>
@@ -100,6 +102,7 @@ export const stateName = (c: string) => (STATES[c] ? `${STATES[c]} (${c})` : c);
 function Sheet({ bill, setup, shop, qr, look, gov, lang }: { bill: BillRow; setup: MsSetup; shop: string; qr: boolean; look: "tax" | "modern" | "letter"; gov: GovNum | null; lang?: string }) {
   const t = billTotals(billInputOf(bill), { gstOn: bill.gst_on, stateCode: setup.stateCode }), w = tOf(lang), own = !!lang && lang !== "en";
   const gst = bill.gst_on, est = bill.kind === "estimate", ret = bill.kind === "return";
+  const pcs = (bill.lines ?? []).some((l) => l.unit) ? `${(bill.lines ?? []).length} ${(bill.lines ?? []).length === 1 ? "item" : "items"}` : `${t.qty} pcs`;
   const title = billTitle(bill);
   const name = setup.shopName || shop;
   const pos = bill.customer_state || setup.stateCode;
@@ -189,7 +192,7 @@ function Sheet({ bill, setup, shop, qr, look, gov, lang }: { bill: BillRow; setu
                 {l.warrantyMonths > 0 && <span className="block opacity-80">Warranty {l.warrantyMonths} months</span>}
                 {l.discount > 0 && <span className="block opacity-80">Discount − {inr(l.discount)}</span>}</td>
               {gst && <td className={c}>{l.hsn || "—"}</td>}
-              <td className={`${c} text-right`}>{l.qty}</td>
+              <td className={`${c} whitespace-nowrap text-right`}>{qtyText(l.qty, l.unit)}</td>
               <td className={`${c} whitespace-nowrap text-right`}>{inr(l.price)}</td>
               {gst && <><td className={`${c} whitespace-nowrap text-right`}>{inr(t.lines[i]?.taxable ?? 0, true)}</td>
                 <td className={`${c} whitespace-nowrap text-right`}>{inr(t.lines[i]?.gst ?? 0, true)}<span className="block opacity-70">{l.gstBp / 100}%</span></td></>}
@@ -217,7 +220,7 @@ function Sheet({ bill, setup, shop, qr, look, gov, lang }: { bill: BillRow; setu
             {t.roundOff !== 0 && <p className="flex justify-between"><span>Round off</span><span>{t.roundOff > 0 ? "+ " : "− "}{inr(Math.abs(t.roundOff), true)}</span></p>}
           </>}
           <p className="mt-1 flex justify-between px-2 py-1.5 font-bold" style={look === "modern" ? { background: ink, color: "#fff", fontSize: 15, ...exact } : { borderTop: "2px solid #000", borderBottom: "2px solid #000", fontSize: 15 }}>
-            <span>{est ? (own ? `${w.estimate} ${w.total}` : "Estimate total") : ret ? (own ? w.returnWord : "Returned") : w.total} ({t.qty} pcs)</span><span>{inr(t.total)}</span></p>
+            <span>{est ? (own ? `${w.estimate} ${w.total}` : "Estimate total") : ret ? (own ? w.returnWord : "Returned") : w.total} ({pcs})</span><span>{inr(t.total)}</span></p>
           {!est && !ret && t.balance > 0 && <p className="mt-1 flex justify-between font-bold"><span>{w.balanceDue}</span><span>{inr(t.balance)}</span></p>}
         </div>
       </div>

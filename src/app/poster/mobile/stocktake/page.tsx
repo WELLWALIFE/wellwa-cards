@@ -13,7 +13,7 @@ import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { toCsv } from "@/lib/jewellery-reports";
-import { cleanCode, itemMatches, itemTitle, type ItemRow } from "@/lib/mobile";
+import { cleanCode, isLoose, itemMatches, itemTitle, qtyFor, type ItemRow } from "@/lib/mobile";
 import { MsHelp } from "@/components/mobile/page-help";
 import { shopKey } from "@/lib/local-reset";
 
@@ -109,10 +109,13 @@ export default function StockTake() {
 
       {counted.length > 0 && <section className={card}>
         <h2 className="text-sm font-bold">{T("Counted", "गिने गए")} ({counted.length}) · <span className={diff.length ? "text-danger" : "text-good"}>{diff.length} {T("different", "में फ़र्क़")}</span></h2>
-        {counted.map((i) => { const c = k.counts[i.id], dlt = c - i.stock; return (
+        {counted.map((i) => { const c = k.counts[i.id], dlt = Math.round((c - i.stock) * 1000) / 1000; return (
           <div key={i.id} className="flex items-center justify-between gap-2 text-sm">
             <span className="min-w-0"><span className="block truncate font-semibold">{itemTitle(i)}</span><span className="block text-[12px] text-muted">{T("In records", "रिकॉर्ड में")} {i.stock}{dlt !== 0 && <b className={dlt < 0 ? " text-danger" : " text-amber-700"}> · {dlt > 0 ? "+" : ""}{dlt}</b>}</span></span>
-            <span className="flex shrink-0 items-center gap-1.5"><input className={`${small} w-16 text-center`} inputMode="numeric" value={c} onChange={(e) => keep({ ...k, counts: { ...k.counts, [i.id]: Math.max(0, Math.min(1e6, Math.round(Number(e.target.value)) || 0)) } })} />
+            <span className="flex shrink-0 items-center gap-1.5">{isLoose(i.unit)
+              // Sold in parts: "1.5" is typed whole and kept when the box is left (a number cannot hold "1." on the way).
+              ? <input key={`${i.id}:${c}`} className={`${small} w-20 text-center`} inputMode="decimal" defaultValue={c} onBlur={(e) => keep({ ...k, counts: { ...k.counts, [i.id]: Math.max(0, Math.min(1e6, qtyFor(i.unit, Number(e.target.value) || 0))) } })} />
+              : <input className={`${small} w-16 text-center`} inputMode="numeric" value={c} onChange={(e) => keep({ ...k, counts: { ...k.counts, [i.id]: Math.max(0, Math.min(1e6, Math.round(Number(e.target.value)) || 0)) } })} />}
               <button type="button" aria-label="Remove" onClick={() => { const next = { ...k.counts }; delete next[i.id]; keep({ ...k, counts: next }); }} className="grid h-10 w-10 shrink-0 place-items-center text-muted"><Trash2 className="h-4 w-4" /></button></span>
           </div>); })}
       </section>}

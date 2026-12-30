@@ -7,7 +7,7 @@ import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { cleanPhone } from "@/lib/jobs";
 import { billTotalOf, cleanPurchaseGst } from "@/lib/gst";
-import { cleanPurchaseLine, validImei, type PurchaseLine } from "@/lib/mobile";
+import { cleanPurchaseLine, qtyFor, validImei, type PurchaseLine } from "@/lib/mobile";
 import { poMoved, purchasePaper } from "@/lib/papers-server";
 import { batchIn, batchQtyAdd, itemsByIds, msCtx, msDenied, msHas, qtyAdd } from "@/lib/mobile-server";
 
@@ -99,6 +99,9 @@ export async function POST(request: Request) {
     const it = items.find((i) => i.id === l.itemId);
     if (!it) return NextResponse.json({ error: "An item on this purchase was not found." }, { status: 400 });
     l.name = it.name;
+    // The unit is the item's own, never the one sent: parts only for an item sold in parts.
+    if (it.unit) l.unit = it.unit; else delete l.unit;
+    if (!l.imeis.length) { l.qty = qtyFor(it.unit, l.qty); if (!(l.qty > 0)) return NextResponse.json({ error: `Type how many of ${it.name} came.` }, { status: 400 }); }
     // A batch rides only on a counted item that keeps batches; an order has none yet (the batch comes with the goods).
     if (order || !it.track_batch || it.serial) delete l.batch;
     if (order) { l.imeis = []; continue; }   // an order is only names and numbers; IMEIs come with the goods
@@ -117,7 +120,7 @@ export async function POST(request: Request) {
   }
   // Costs typed without GST: the supplier is owed the tax on top, so the bill's total (and what is still to pay) has it.
   const gst = !order && msHas(access, "cost") ? cleanPurchaseGst(b.gst) : null;
-  const total = billTotalOf(lines.reduce((a, l) => a + l.qty * l.cost, 0), gst);
+  const total = billTotalOf(lines.reduce((a, l) => a + Math.round(l.qty * l.cost), 0), gst);
   // Goods of an order: the order row itself becomes the purchase (so it is not counted twice).
   const po = poId ? list(await restAsService<{ id: string }[]>(`ms_purchases?id=eq.${poId}&owner_id=eq.${o}&status=eq.ordered&select=id&limit=1`))[0] : undefined;
   // The order row is about to become the purchase: its paper keeps what was ordered, for the goods received note.

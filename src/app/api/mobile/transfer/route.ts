@@ -2,7 +2,7 @@
 // number (the whole stock stays the same; only where it is changes), phones move by IMEI. Needs the "stock" right.
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
-import { cleanCode, storeName } from "@/lib/mobile";
+import { cleanCode, q3, qtyFor, storeName } from "@/lib/mobile";
 import { branchQtys, itemsByIds, msCtx, msDenied, msHas, qtyAt } from "@/lib/mobile-server";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   const raw = (Array.isArray(b.lines) ? b.lines : []).slice(0, 200).map((x) => (x && typeof x === "object" ? (x as Record<string, unknown>) : {}));
   const lines: TLine[] = raw.map((x) => ({
     itemId: /^[0-9a-f-]{36}$/i.test(String(x.itemId ?? "")) ? String(x.itemId) : "", name: "",
-    qty: Math.max(0, Math.min(100000, Math.round(Number(x.qty) || 0))),
+    qty: Math.max(0, Math.min(100000, q3(Number(x.qty) || 0))),   // made whole below unless the item is sold in parts
     imeis: [...new Set((Array.isArray(x.imeis) ? x.imeis : []).map((i) => cleanCode(i, 20)).filter(Boolean))].slice(0, 500),
   })).filter((l) => l.itemId && (l.qty || l.imeis.length));
   if (!lines.length) return NextResponse.json({ error: "Add the items to move, with how many." }, { status: 400 });
@@ -53,6 +53,8 @@ export async function POST(request: Request) {
       l.qty = l.imeis.length;
     } else {
       l.imeis = [];
+      l.qty = qtyFor(it.unit, l.qty);
+      if (!(l.qty > 0)) return NextResponse.json({ error: `Type how many of ${it.name} move.` }, { status: 400 });
       const have = qtyAt(it, from, branches);
       if (l.qty > have) return NextResponse.json({ error: `${storeName(setup, from)} has only ${Math.max(0, have)} of ${it.name}.` }, { status: 400 });
     }

@@ -115,7 +115,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
       if (bill.kind !== "sale" || bill.status === "cancelled") return NextResponse.json({ error: "Returns are taken on a live bill." }, { status: 400 });
       const job = (await restAsService<{ id: string }[]>(`ms_jobs?owner_id=eq.${scope.ownerId}&bill_id=eq.${bill.id}&select=id&limit=1`)).data?.[0];
       if (job) return NextResponse.json({ error: "This is a repair bill. Cancel the bill instead — the job opens again." }, { status: 400 });
-      const want = Array.isArray(b.qty) ? b.qty.map((x) => Math.round(Number(x) || 0)) : [];
+      const want = Array.isArray(b.qty) ? b.qty.map((x) => Number(x) || 0) : [];   // returnLines rounds each to what its line allows
       const lines = returnLines(bill, returnedQty(bill, await returnsOf(scope.ownerId, bill.id)), want);
       if (!lines) return NextResponse.json({ error: "Type how many pieces came back (not more than were sold)." }, { status: 400 });
       const total = billTotals({ lines, payments: [], discountPaise: 0, customerState: bill.customer_state }, { gstOn: bill.gst_on, stateCode: setup.stateCode }).total;

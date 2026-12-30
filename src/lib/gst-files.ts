@@ -53,7 +53,7 @@ export function numWrong(n: GovNum): Say | null {
 
 /* ---------------- the document, one shape for all three ---------------- */
 
-export type GovLine = Amt & { name: string; hsn: string; qty: number; bp: number };
+export type GovLine = Amt & { name: string; hsn: string; qty: number; bp: number; /** the item's own unit code (migration 0158), when it has one */ unit?: string };
 export type GovDoc = {
   kind: "bill" | "note" | "challan"; code: string; day: string; gstin: string; own: string; gstOn: boolean; inter: boolean; purpose?: Purpose;
   to: { name: string; gstin: string; /** place of supply */ state: string; address: string; ship: string };
@@ -62,9 +62,9 @@ export type GovDoc = {
 };
 type Own = Pick<MsSetup, "gstin" | "stateCode">;
 type Sums = { lines: { taxable: number; gst: number }[]; taxable: number; igst: number; cgst: number; sgst: number; roundOff: number; total: number };
-function linesOf(ls: { name: string; hsn: string; qty: number; gstBp: number }[], t: Sums, inter: boolean): GovLine[] {
+function linesOf(ls: { name: string; hsn: string; qty: number; gstBp: number; unit?: string }[], t: Sums, inter: boolean): GovLine[] {
   const half = halves(t.lines.map((x) => x.gst));
-  return ls.map((l, i) => ({ name: l.name, hsn: l.hsn.replace(/\D/g, ""), qty: l.qty, bp: l.gstBp, taxable: t.lines[i].taxable, ...(inter ? { igst: t.lines[i].gst, cgst: 0, sgst: 0 } : { igst: 0, ...half[i] }) }));
+  return ls.map((l, i) => ({ name: l.name, hsn: l.hsn.replace(/\D/g, ""), qty: l.qty, bp: l.gstBp, ...(l.unit && UNITS.some(([k]) => k === l.unit) ? { unit: l.unit } : {}), taxable: t.lines[i].taxable, ...(inter ? { igst: t.lines[i].gst, cgst: 0, sgst: 0 } : { igst: 0, ...half[i] }) }));
 }
 const far = (state: string, own: string) => !!state && !!own && state !== own;
 export function docOfBill(b: BillRow, s: Own, ref?: { code: string; day: string }): GovDoc {
@@ -84,7 +84,7 @@ export function startGov(d: GovDoc, saved: unknown, before?: unknown): Gov {
   const state = okGstin(d.to.gstin) ? d.to.gstin.slice(0, 2) : g.to.state || d.to.state || d.own;
   const to: Place = has ? { ...g.to, name: g.to.name || d.to.name, state } : { name: d.to.name, addr1: d.to.address || old?.addr1 || "", addr2: d.to.address ? "" : old?.addr2 ?? "", place: old?.place ?? "", pin: old?.pin ?? "", state };
   const move = has ? g.move : { ...g.move, vehicle: caps(d.move?.vehicle, 15), transName: txt(d.move?.transporter, 100), docNo: txt(d.move?.lr, 15).replace(/[^A-Za-z0-9/.-]/g, "") };
-  return { ...g, to, move, ship: has ? g.ship : d.to.ship ? { name: d.to.name, addr1: txt(d.to.ship, 100), addr2: "", place: "", pin: "", state } : null, items: d.lines.map((l, i) => { const hsn = g.items[i]?.hsn || l.hsn; return { hsn, unit: g.items[i]?.unit || (service(hsn) ? "" : "NOS") }; }) };
+  return { ...g, to, move, ship: has ? g.ship : d.to.ship ? { name: d.to.name, addr1: txt(d.to.ship, 100), addr2: "", place: "", pin: "", state } : null, items: d.lines.map((l, i) => { const hsn = g.items[i]?.hsn || l.hsn; return { hsn, unit: g.items[i]?.unit || (service(hsn) ? "" : l.unit || "NOS") }; }) };
 }
 
 /* ---------------- what is missing ---------------- */

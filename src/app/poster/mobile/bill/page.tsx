@@ -16,7 +16,7 @@ import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf, type Payment } from "@/lib/jewellery";
-import { buyerState, holdBill, overLimit, readHeld, stateAfterGstin, type HeldBill, billTotals, cleanCode, comboOff, expiryWord, fefoOrder, itemMatches, itemTitle, storeName, validUpi, type BatchRow, type BillLine, type BillRow, type ItemRow, type MsSetup, type UnitRow, autoPoints } from "@/lib/mobile";
+import { isLoose, q3, unitWord, buyerState, holdBill, overLimit, readHeld, stateAfterGstin, type HeldBill, billTotals, cleanCode, comboOff, expiryWord, fefoOrder, itemMatches, itemTitle, storeName, validUpi, type BatchRow, type BillLine, type BillRow, type ItemRow, type MsSetup, type UnitRow, autoPoints } from "@/lib/mobile";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
@@ -34,7 +34,9 @@ type Loaded = { items: Item[]; setup: MsSetup; access: MsAccess; store?: string 
 type Cust = { name: string; bills: number; due: { count: number; paise: number }; points: { balance: number; worth: number; min: number; auto?: boolean } | null };
 const STORE_KEY = "shubhora.ms-store";
 const keptStore = () => { try { return localStorage.getItem(STORE_KEY) ?? ""; } catch { return ""; } };
-type CL = { key: string; itemId: string; name: string; qty: number; price: string; disc: string; imei: string; serial: boolean; gstBp: number; stock: number | null; batch?: boolean; batchId?: string };
+type CL = { key: string; itemId: string; name: string; qty: number; price: string; disc: string; imei: string; serial: boolean; gstBp: number; stock: number | null; batch?: boolean; batchId?: string;
+  /** the item's unit, when it has one; `qs` is the quantity as it is being typed ("1.", "0.25") for an item sold in parts */
+  unit?: string; qs?: string };
 type PayMode = "cash" | "upi" | "card" | "emi" | "part";
 
 const HOLD_KEY = "ms_hold_v1";
@@ -42,7 +44,7 @@ const AGAIN = "ms_again_v1";   // lib/mobile-again.ts
 /** What a business buyer's bill needs besides the name: the GSTIN, the state the goods go to (GST), and the day udhaar is to be paid by. */
 const NO_MORE = { gstin: "", state: "", due: "", day: "" };
 let seq = 0;
-const lineOf = (c: CL): BillLine => ({ itemId: c.itemId, name: c.name.trim(), hsn: "", qty: Math.max(1, c.qty), price: paiseOf(c.price), discount: paiseOf(c.disc), gstBp: c.gstBp, imei: cleanCode(c.imei, 20), unitId: "", warrantyMonths: 0, cost: 0, ...(c.batchId ? { batchId: c.batchId } : {}) });
+const lineOf = (c: CL): BillLine => ({ itemId: c.itemId, name: c.name.trim(), hsn: "", qty: isLoose(c.unit) ? Math.max(0.001, q3(c.qty)) : Math.max(1, Math.round(c.qty)), ...(c.unit ? { unit: c.unit } : {}), price: paiseOf(c.price), discount: paiseOf(c.disc), gstBp: c.gstBp, imei: cleanCode(c.imei, 20), unitId: "", warrantyMonths: 0, cost: 0, ...(c.batchId ? { batchId: c.batchId } : {}) });
 
 function NewBill() {
   const router = useRouter();
@@ -150,9 +152,9 @@ function NewBill() {
     setCart((c) => {
       if (!i.serial) {
         const at = c.findIndex((x) => x.itemId === i.id);
-        if (at >= 0) return c.map((x, n) => (n === at ? { ...x, qty: x.qty + 1 } : x));
+        if (at >= 0) return c.map((x, n) => (n === at ? { ...x, qty: q3(x.qty + 1), qs: undefined } : x));
       } else if (imei && c.some((x) => x.imei === imei)) return c;
-      return [...c, { key: `l${++seq}`, itemId: i.id, name: itemTitle(i), qty: 1, price: String(i.price_paise / 100), disc: "", imei, serial: i.serial, gstBp: i.gst_bp, stock: i.serial ? null : i.stock, batch: !i.serial && i.kind !== "service" && i.track_batch === true }];
+      return [...c, { key: `l${++seq}`, itemId: i.id, name: itemTitle(i), qty: 1, price: String(i.price_paise / 100), disc: "", imei, serial: i.serial, gstBp: i.gst_bp, stock: i.serial ? null : i.stock, batch: !i.serial && i.kind !== "service" && i.track_batch === true, ...(i.unit && !i.serial ? { unit: i.unit } : {}) }];
     });
     setQ(""); box.current?.focus();
   }
@@ -213,7 +215,7 @@ function NewBill() {
       const now = new Date().toISOString();
       if (!enqueue({ client_id: clientId.current, at: now, body: { ...body, send: false }, total: totals.total, name: cust.name.trim() })) { setNote(T("No internet, and this phone could not keep the bill (storage is full or blocked). Write it on paper.", "इंटरनेट नहीं है, और ये फ़ोन बिल नहीं रख पाया (storage भरा या बंद है)। काग़ज़ पर लिख लें।")); return; }
       // The phone's own list shows the stock that just went out.
-      const next = { ...d, items: d.items.map((i) => { const n = cart.filter((c) => c.itemId === i.id).reduce((a, c) => a + c.qty, 0); return n && kind === "sale" ? { ...i, stock: i.stock - n, qty: i.serial ? i.qty : i.qty - n } : i; }) };
+      const next = { ...d, items: d.items.map((i) => { const n = cart.filter((c) => c.itemId === i.id).reduce((a, c) => a + c.qty, 0); return n && kind === "sale" ? { ...i, stock: q3(i.stock - n), qty: i.serial ? i.qty : q3(i.qty - n) } : i; }) };
       keepItems(ws.as, next); setD(next);
       setOfflineBill({ id: clientId.current, owner_id: "", kind, number: 0, fin_year: "", code: T("No internet (bill number comes when the internet is back)", "Internet नहीं है (बिल नंबर internet आने पर मिलेगा)"), status: "open", customer_name: body.customer_name, customer_phone: phone, customer_gstin: more.gstin, customer_state: toState,
         lines, payments: [...(exPaise ? [{ mode: "other" as const, paise: exPaise, ref: `Exchange ${ex.model.trim()}`.slice(0, 40), at: now }] : []), ...(pts ? [{ mode: "other" as const, paise: ptsPaise, ref: `Points ${pts}`, at: now }] : []), ...payments.map((p) => ({ ...p, at: now }))], discount_paise: body.discount_paise + combo.off, total_paise: totals.total, gst_paise: totals.gst, balance_paise: toPay - paid, profit_paise: 0, gst_on: setup.gstOn, notes: body.notes, due_date: null, token: "", client_id: clientId.current, ref_bill_id: null, created_by: null, created_by_name: "", cancel_reason: "", created_at: now, updated_at: now, store: body.store ?? "", reminded_at: null });
@@ -309,13 +311,16 @@ function NewBill() {
             {c.serial && <label className="block text-[12px] text-muted">IMEI<FieldTip lang={lang} en="The IMEI of the exact phone you are handing over. Scan it from the box, or dial *#06# on the phone. It must be one that is in your stock." hi="जो फ़ोन आप दे रहे हैं ठीक उसी का IMEI। डिब्बे से scan करें, या फ़ोन पर *#06# दबाएँ। ये आपके स्टॉक में होना चाहिए।" /><input className={`${small} mt-0.5 w-full font-mono`} value={c.imei} onChange={(e) => change(c.key, { imei: e.target.value })} placeholder="IMEI" inputMode="numeric" /></label>}
             <div className="flex flex-wrap items-center gap-2">
               {!c.serial && <span className="inline-flex items-center rounded-lg border border-border">
-                <button type="button" aria-label="Less" onClick={() => change(c.key, { qty: Math.max(1, c.qty - 1) })} className="grid h-10 w-10 shrink-0 place-items-center"><Minus className="h-3.5 w-3.5" /></button>
-                <input className="w-10 bg-transparent text-center text-sm font-bold" inputMode="numeric" value={c.qty} onChange={(e) => change(c.key, { qty: Math.max(1, Math.min(9999, Math.round(Number(e.target.value)) || 1)) })} />
-                <button type="button" aria-label="More" onClick={() => change(c.key, { qty: c.qty + 1 })} className="grid h-10 w-10 shrink-0 place-items-center"><Plus className="h-3.5 w-3.5" /></button>
+                <button type="button" aria-label="Less" onClick={() => change(c.key, { qty: c.qty > 1 ? q3(c.qty - 1) : c.qty, qs: undefined })} className="grid h-10 w-10 shrink-0 place-items-center"><Minus className="h-3.5 w-3.5" /></button>
+                {isLoose(c.unit)
+                  ? <input className="w-14 bg-transparent text-center text-sm font-bold" inputMode="decimal" aria-label={T("Quantity", "मात्रा")} value={c.qs ?? String(c.qty)} onChange={(e) => { const s = e.target.value.replace(/[^0-9.]/g, "").slice(0, 9), n = q3(Number(s)); change(c.key, { qs: s, qty: n > 0 ? Math.min(99999, n) : c.qty }); }} onBlur={() => change(c.key, { qs: undefined })} />
+                  : <input className="w-10 bg-transparent text-center text-sm font-bold" inputMode="numeric" value={c.qty} onChange={(e) => change(c.key, { qty: Math.max(1, Math.min(9999, Math.round(Number(e.target.value)) || 1)) })} />}
+                <button type="button" aria-label="More" onClick={() => change(c.key, { qty: q3(c.qty + 1), qs: undefined })} className="grid h-10 w-10 shrink-0 place-items-center"><Plus className="h-3.5 w-3.5" /></button>
               </span>}
-              <label className="flex items-center gap-1 text-[12px] text-muted">₹ <input className={`${small} w-24`} inputMode="decimal" value={c.price} onChange={(e) => change(c.key, { price: e.target.value })} /></label>
+              {c.unit && <span className="text-[12px] font-semibold text-muted">{unitWord(c.unit, lang !== "en")}</span>}
+              <label className="flex items-center gap-1 text-[12px] text-muted">₹{c.unit ? ` / ${unitWord(c.unit, lang !== "en")}` : ""} <input className={`${small} w-24`} inputMode="decimal" value={c.price} onChange={(e) => change(c.key, { price: e.target.value })} /></label>
               <label className="flex items-center gap-1 text-[12px] text-muted">{T("Disc ₹", "छूट ₹")}<FieldTip lang={lang} en="Rupees off this one line (for all its pieces together). For a discount on the whole bill, use the box below." hi="सिर्फ़ इस line पर रुपयों की छूट (सारे पीस मिलाकर)। पूरे बिल पर छूट के लिए नीचे का box इस्तेमाल करें।" /> <input className={`${small} w-20`} inputMode="decimal" value={c.disc} onChange={(e) => change(c.key, { disc: e.target.value })} /></label>
-              <span className="ml-auto text-sm font-bold tabular-nums">{inr(Math.max(0, c.qty * paiseOf(c.price) - paiseOf(c.disc)))}</span>
+              <span className="ml-auto text-sm font-bold tabular-nums">{inr(Math.max(0, Math.round(c.qty * paiseOf(c.price)) - paiseOf(c.disc)))}</span>
             </div>
             {kind === "sale" && c.stock !== null && c.qty > c.stock && <p className="text-[12px] font-semibold text-amber-700">{T(`Stock shows only ${c.stock}. The bill will still save.`, `स्टॉक में सिर्फ़ ${c.stock} दिख रहे हैं। बिल फिर भी बन जाएगा।`)}</p>}
             {kind === "sale" && c.batch && (() => {

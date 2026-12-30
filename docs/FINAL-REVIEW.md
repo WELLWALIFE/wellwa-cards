@@ -190,3 +190,16 @@ stock correction with a reason (needs a new column).
   gives the rows back to the box (`lib/lead-file.ts`); nothing is saved until Import. Column matching by hand and undo are not built.
 - B18 (part): the month report (`/poster/report`, and its WhatsApp text) shows sale and money received on the bills of those days.
   Staff figures are not in it.
+
+## Units and part quantities (A1 / B1), built 31 Dec 2026, not deployed, migration 0158 not run
+
+- `supabase/migrations/0158_units.sql`: `ms_items.unit` (a government unit code, '' = pieces); the counts of `ms_items`,
+  `ms_store_qty`, `ms_batches` become numeric(14,3); the three "add to the count" functions take numeric.
+- `lib/mobile.ts`: `ITEM_UNITS`, `isLoose` (KGS, GMS, LTR, MTR, SQF, SQM, QTL, TON), `qtyFor`, `q3`, `qtyText`. A bill line and a
+  purchase line carry `unit` only when the item has one. A line amount is rounded to whole paise.
+- The server takes the unit from the item, never from what was sent (`trueLines`, purchases, transfer, adjust, stock-take).
+- Without the migration nothing changes: `unitReady()` probes the column, and every item stays in pieces.
+- Screens: item form "Sold by", new bill, purchase, return, stock-take, transfer, receipt ("1.5 kg"), GST files (unit of the line).
+- Not done: an item that keeps batches cannot be sold in parts; a free-typed line is whole; repair parts, website orders and the
+  AI Manager's bills are whole; the CSV import of items has no unit column. Nothing of it was seen live.
+- Tests: `lib/mobile-units.test.mjs`.

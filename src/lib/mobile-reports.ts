@@ -87,6 +87,8 @@ export function buildMsReport(bills: BillRow[], jobs: JobLike[], stateCode: stri
   for (const a of advances) { const d = istDate(a.at); if (a.paise > 0 && inRange(d, range)) { cash(a, 1, d); move(d, "in", a.mode, a.paise); } }
   r.net = r.sale - r.returns;
   r.hsn = [...hsn.values()].sort((a, b) => a.hsn.localeCompare(b.hsn) || a.gstBp - b.gstBp);
+  // Sums of part quantities (1.5 kg + 0.25 kg) without the dust of floating point.
+  const q3 = (n: number) => Math.round(n * 1000) / 1000; r.qty = q3(r.qty); for (const i of items.values()) i.qty = q3(i.qty); for (const h of hsn.values()) h.qty = q3(h.qty);
   r.items = [...items.values()].filter((i) => i.qty !== 0 || i.amount !== 0).sort((a, b) => b.amount - a.amount);
   r.rows.sort((a, b) => a.day.localeCompare(b.day) || a.code.localeCompare(b.code, undefined, { numeric: true }));
   r.cash = [...moves.values()].sort((a, b) => a.day.localeCompare(b.day) || a.kind.localeCompare(b.kind) || a.mode.localeCompare(b.mode));

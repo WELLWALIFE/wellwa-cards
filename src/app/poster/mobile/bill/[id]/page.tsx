@@ -17,7 +17,7 @@ import { Receipt } from "@/components/mobile/receipt";
 import { MsHelp } from "@/components/mobile/page-help";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf, type Payment } from "@/lib/jewellery";
-import { validUpi, type BillRow, type MsSetup } from "@/lib/mobile";
+import { isLoose, unitWord, validUpi, type BillRow, type MsSetup } from "@/lib/mobile";
 import { newClientId } from "@/lib/mobile-offline";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { MsAccess } from "@/lib/mobile-types";
@@ -87,7 +87,7 @@ function BillView() {
         sessionStorage.setItem(AGAIN_KEY, JSON.stringify({
           cust: { name: b.customer_name ?? "", phone: (b.customer_phone ?? "").replace(/\D/g, "").slice(-10) },
           more: { gstin: b.customer_gstin ?? "", state: "", due: b.due_date ?? "", day: "" }, notes: b.notes ?? "",
-          cart: (b.lines ?? []).map((l, i) => ({ key: `a${i}`, itemId: l.itemId ?? "", name: l.name, qty: l.qty, price: String(l.price / 100), disc: l.discount ? String(l.discount / 100) : "", imei: l.imei ?? "", serial: !!l.imei, gstBp: l.gstBp, stock: null, ...(l.batchId ? { batch: true, batchId: l.batchId } : {}) })),
+          cart: (b.lines ?? []).map((l, i) => ({ key: `a${i}`, itemId: l.itemId ?? "", name: l.name, qty: l.qty, price: String(l.price / 100), disc: l.discount ? String(l.discount / 100) : "", imei: l.imei ?? "", serial: !!l.imei, gstBp: l.gstBp, stock: null, ...(l.batchId ? { batch: true, batchId: l.batchId } : {}), ...(l.unit ? { unit: l.unit } : {}) })),
         }));
       } catch { /* storage off: the new bill opens empty */ }
       router.push(`/poster/mobile/bill${asQ}`);
@@ -185,9 +185,9 @@ function BillView() {
         <section className="space-y-2 rounded-xl border border-border bg-surface p-3 print:hidden">
           <p className="text-sm font-bold">{T("What came back?", "क्या वापस आया?")}<FieldTip lang={lang} en="Use this when the customer brings back some items of a correct bill. If the whole bill was made by mistake, use Cancel instead." hi="ये तब इस्तेमाल करें जब सही बने बिल का कुछ सामान ग्राहक वापस लाए। पूरा बिल ही गलती से बना हो तो 'रद्द करें' इस्तेमाल करें।" /></p>
           <p className="text-[12px] text-muted">{T("Type how many pieces of each. The stock goes back in. If this bill has udhaar, the return first clears it; the rest is given back to the customer.", "हर item के कितने पीस वापस आए लिखें। स्टॉक वापस चढ़ जाएगा। इस बिल पर उधार हो तो वापसी पहले उधार घटाती है; बाकी ग्राहक को लौटाना है।")}</p>
-          {(bill.lines ?? []).map((l, i) => { const left = l.qty - (d.returned?.[i] ?? 0); return (
-            <label key={i} className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 truncate">{l.name}{l.imei ? ` · ${l.imei}` : ""} <span className="text-muted">({T("can return", "वापस हो सकते हैं")} {left})</span></span>
-              <input className={`${inp} w-16 text-center`} inputMode="numeric" disabled={left <= 0} value={ret.qty[i] ?? ""} onChange={(e) => setRet({ ...ret, qty: { ...ret.qty, [i]: e.target.value } })} placeholder="0" /></label>); })}
+          {(bill.lines ?? []).map((l, i) => { const left = Math.round((l.qty - (d.returned?.[i] ?? 0)) * 1000) / 1000; return (
+            <label key={i} className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 truncate">{l.name}{l.imei ? ` · ${l.imei}` : ""} <span className="text-muted">({T("can return", "वापस हो सकते हैं")} {left}{l.unit ? ` ${unitWord(l.unit, hi)}` : ""})</span></span>
+              <input className={`${inp} w-16 text-center`} inputMode={isLoose(l.unit) ? "decimal" : "numeric"} disabled={left <= 0} value={ret.qty[i] ?? ""} onChange={(e) => setRet({ ...ret, qty: { ...ret.qty, [i]: e.target.value } })} placeholder="0" /></label>); })}
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span>{T("Give money back by", "पैसा कैसे लौटाएँ")}</span>
             <select className={inp} value={ret.mode} onChange={(e) => setRet({ ...ret, mode: e.target.value as Payment["mode"] })}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select>

@@ -6,8 +6,8 @@
 // { action: "batch_out", batch_id, qty, reason } to take pieces of a batch out (expired, thrown away) without a paper.
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
-import { ITEM_COLS, UNIT_COLS, cleanBatchFields, cleanCode, cleanItemFields, expiryBuckets, itemTitle, validImei, type BatchRow, type ItemRow, type UnitRow } from "@/lib/mobile";
-import { batchById, batchIn, batchQtyAdd, batchReady, batchesOf, branchQtys, hideCost, itemById, itemFieldsFor, itemsByIds, itemsOf, msCtx, msDenied, msHas, qtyAdd, qtyAt, unitByImei, unitCounts } from "@/lib/mobile-server";
+import { ITEM_COLS, UNIT_COLS, qtyFor, cleanBatchFields, cleanCode, cleanItemFields, expiryBuckets, itemTitle, validImei, type BatchRow, type ItemRow, type UnitRow } from "@/lib/mobile";
+import { batchById, batchIn, batchQtyAdd, batchReady, batchesOf, branchQtys, hideCost, itemById, itemFieldsFor, itemsByIds, itemsOf, msCtx, msDenied, msHas, qtyAdd, qtyAt, unitByImei, unitCounts, unitsOf } from "@/lib/mobile-server";
 import { stopKind } from "@/lib/books-lock-server";
 import { istDay, isUuid } from "@/lib/jewellery-server";
 import { productAsItem } from "@/lib/biz";
@@ -156,7 +156,7 @@ export async function POST(request: Request) {
   if (b.action === "adjust") {
     const it = isUuid(b.id) ? await one(b.id) : null;
     if (!it || it.serial) return NextResponse.json({ error: "Pick a counted item." }, { status: 400 });
-    const qty = Math.round(Number(b.qty));
+    const qty = qtyFor(it.unit, Number(b.qty));
     if (!Number.isFinite(qty) || qty < 0 || qty > 1e6) return NextResponse.json({ error: "Type the count." }, { status: 400 });
     if (multi) {
       await setCount(it, qty, await branchQtys(o));
@@ -173,14 +173,15 @@ export async function POST(request: Request) {
     if (!counts.length) return NextResponse.json({ error: "Nothing was counted." }, { status: 400 });
     const rows = list(await restAsService<ItemRow[]>(`ms_items?owner_id=eq.${o}&serial=is.false&id=in.(${counts.map((c) => c.id).join(",")})&select=${ITEM_COLS}`));
     let changed = 0;
+    const unitOf = await unitsOf(o, rows.map((x) => x.id));   // a count in parts only for an item sold in parts
     if (multi) {
       const branches = await branchQtys(o);
-      for (const it of rows) if (await setCount(it, Math.round(Number(counts.find((c) => c.id === it.id)?.qty)), branches)) changed += 1;
+      for (const it of rows) if (await setCount(it, qtyFor(unitOf[it.id], Number(counts.find((c) => c.id === it.id)?.qty)), branches)) changed += 1;
       return NextResponse.json({ ok: true, changed });
     }
     for (const it of rows) {
-      const qty = Math.round(Number(counts.find((c) => c.id === it.id)?.qty));
-      if (qty === it.qty) continue;
+      const qty = qtyFor(unitOf[it.id], Number(counts.find((c) => c.id === it.id)?.qty));
+      if (qty === Number(it.qty)) continue;
       const r = await restAsService(`ms_items?id=eq.${it.id}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ qty, updated_at: now }) });
       if (r.ok) changed += 1;
     }
@@ -233,7 +234,7 @@ export async function POST(request: Request) {
     const next = list(r)[0] ? await one(it.id) : null;
     return next ? NextResponse.json({ item: hideCost(next, access) }) : NextResponse.json({ error: "Could not save." }, { status: 500 });
   }
-  const open = f.serial ? 0 : Math.max(0, Math.min(1e6, Math.round(Number(b.qty) || 0)));
+  const open = f.serial ? 0 : Math.max(0, Math.min(1e6, qtyFor(f.unit, Number(b.qty) || 0)));
   const r = await restAsService<{ id: string }[]>("ms_items?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...f, owner_id: o, qty: open }) });
   const made = list(r)[0] ? await one(list(r)[0].id) : null;
   // Opening stock typed in a branch belongs to that branch.

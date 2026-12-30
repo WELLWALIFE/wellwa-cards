@@ -57,7 +57,7 @@ export default function TransferPage() {
     if (from === to) { setNote({ ok: false, t: T("From and To are the same.", "कहाँ से और कहाँ एक ही है।") }); return; }
     setBusy(true);
     try {
-      const r = await api<{ ok?: boolean; error?: string }>("/api/mobile/transfer", { method: "POST", json: { as: ws.as || undefined, from, to, lines: lines.map((l) => ({ itemId: l.itemId, qty: Math.round(Number(l.qty)) || 0, imeis: l.serial ? imeiList(l.imeis) : [] })) } });
+      const r = await api<{ ok?: boolean; error?: string }>("/api/mobile/transfer", { method: "POST", json: { as: ws.as || undefined, from, to, lines: lines.map((l) => ({ itemId: l.itemId, qty: Number(l.qty) || 0, imeis: l.serial ? imeiList(l.imeis) : [] })) } });
       setBusy(false);
       if (!r.ok) { setNote({ ok: false, t: r.data?.error || T("Could not save.", "Save नहीं हुआ।") }); return; }
       setLines([]); setNote({ ok: true, t: T("✅ Moved.", "✅ ट्रांसफ़र हो गया।") }); void load();
@@ -92,7 +92,7 @@ export default function TransferPage() {
         <div key={l.key} className="space-y-1.5 rounded-2xl border border-border bg-surface p-2.5">
           <div className="flex items-start justify-between gap-2"><p className="text-sm font-semibold">{l.name} <span className="font-normal text-muted">({name(from)}: {it?.places?.[from] ?? 0})</span></p><button type="button" aria-label="Remove" onClick={() => setLines((x) => x.filter((y) => y.key !== l.key))} className="grid h-10 w-10 shrink-0 place-items-center text-muted"><Trash2 className="h-4 w-4" /></button></div>
           {l.serial ? <label className="block text-[12px] text-muted">IMEI ({imeiList(l.imeis).length}) — {T("scan each, one per line", "हर एक scan करें, एक line में एक")}<textarea className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 font-mono text-sm" rows={3} value={l.imeis} onChange={(e) => change(l.key, { imeis: e.target.value })} /></label>
-            : <label className="flex items-center gap-2 text-[12px] text-muted">{T("How many", "कितने")}<input className={`${small} w-20`} inputMode="numeric" value={l.qty} onChange={(e) => change(l.key, { qty: e.target.value })} /></label>}
+            : <label className="flex items-center gap-2 text-[12px] text-muted">{T("How many", "कितने")}<input className={`${small} w-20`} inputMode="decimal" value={l.qty} onChange={(e) => change(l.key, { qty: e.target.value })} /></label>}
         </div>); })}
       {note && <p className={`text-sm font-semibold ${note.ok ? "text-good" : "text-danger"}`}>{note.t}</p>}
       {lines.length > 0 && <button type="button" disabled={busy} onClick={() => void save()} className="inline-flex w-full items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-bold text-white disabled:opacity-50">{busy && <LoaderCircle className="h-4 w-4 animate-spin" />} {T(`Move to ${name(to)}`, `${name(to)} भेजें`)}</button>}

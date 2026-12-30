@@ -211,6 +211,24 @@ const int = (v: unknown, min: number, max: number, d: number) => {
 };
 const txt = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
+/* ---------------- units and part quantities (migration 0158) ---------------- */
+/** What an item is counted in: the government's unit code (the same list as lib/gst-files.ts UNITS), "" = pieces, as every item was.
+ *  [code, short word on the bill, Hindi word]. */
+export const ITEM_UNITS: [string, string, string][] = [["KGS", "kg", "किलो"], ["GMS", "g", "ग्राम"], ["LTR", "L", "लीटर"], ["MTR", "m", "मीटर"], ["SQF", "sq ft", "वर्ग फुट"], ["SQM", "sq m", "वर्ग मीटर"], ["QTL", "quintal", "क्विंटल"], ["TON", "ton", "टन"],
+  ["BOX", "box", "डिब्बा"], ["PAC", "pack", "पैकेट"], ["DOZ", "dozen", "दर्जन"], ["PRS", "pair", "जोड़ी"], ["SET", "set", "सेट"], ["BTL", "bottle", "बोतल"], ["BAG", "bag", "बोरी"], ["ROL", "roll", "रोल"], ["BDL", "bundle", "बंडल"], ["CTN", "carton", "carton"]];
+/** Sold in parts (1.5 kg, 2.25 m): weight, volume, length, area. Everything else is whole. */
+const LOOSE = new Set(["KGS", "GMS", "LTR", "MTR", "SQF", "SQM", "QTL", "TON"]);
+export const isLoose = (unit: unknown): boolean => typeof unit === "string" && LOOSE.has(unit);
+export const cleanUnit = (v: unknown): string => { const u = String(v ?? "").toUpperCase(); return ITEM_UNITS.some(([k]) => k === u) ? u : ""; };
+/** Three decimals, without the dust of floating point (0.1 + 0.2). */
+export const q3 = (n: number): number => Math.round((Number(n) || 0) * 1000) / 1000;
+/** A typed quantity as the item allows it: parts for a loose unit, whole otherwise. */
+export const qtyFor = (unit: unknown, n: unknown): number => (isLoose(unit) ? q3(Number(n)) : Math.round(Number(n)));
+/** "kg", "m", "box" … "" for pieces. */
+export const unitWord = (unit: unknown, hi = false): string => { const u = ITEM_UNITS.find(([k]) => k === unit); return u ? (hi ? u[2] : u[1]) : ""; };
+/** "1.5 kg", "3 box", "2" (pieces). */
+export const qtyText = (qty: number, unit?: unknown, hi = false): string => { const w = unitWord(unit, hi); return `${q3(qty)}${w ? ` ${w}` : ""}`; };
+
 export function cleanMsSetup(v: unknown): MsSetup {
   const s = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const staff: MsSetup["staff"] = {};
@@ -273,10 +291,14 @@ export type ItemRow = {
   qty: number; low_qty: number; fits: string[]; serial: boolean; warranty_months: number; active: boolean; created_at: string; updated_at: string;
   /** counted item kept batch by batch, each with its expiry (migration 0147; medicines, food, cosmetics). `qty` stays the whole stock. */
   track_batch: boolean;
+  /** what it is counted in (migration 0158): a code of ITEM_UNITS, "" or missing = pieces */
+  unit?: string;
 };
 export const ITEM_COLS = "id,owner_id,kind,name,brand,model,variant,category,hsn,gst_bp,price_paise,mrp_paise,cost_paise,barcode,qty,low_qty,fits,serial,warranty_months,active,created_at,updated_at";
 /** The same with the batch switch — read with a fall-back to ITEM_COLS where migration 0147 has not run (lib/mobile-server.ts readItems). */
 export const ITEM_COLS_BATCH = `${ITEM_COLS},track_batch`;
+/** And with the unit, where migration 0158 has run. */
+export const ITEM_COLS_UNIT = `${ITEM_COLS_BATCH},unit`;
 export type UnitStatus = "in_stock" | "sold" | "returned" | "demo";
 export type UnitRow = { id: string; owner_id: string; item_id: string; imei1: string; imei2: string; serial_no: string; status: UnitStatus; cost_paise: number; purchase_id: string | null; bill_id: string | null; sold_at: string | null; created_at: string; store: string };
 export const UNIT_COLS = "id,owner_id,item_id,imei1,imei2,serial_no,status,cost_paise,purchase_id,bill_id,sold_at,created_at,store";
@@ -302,14 +324,17 @@ export function cleanItemFields(b: Record<string, unknown>) {
   const kind: ItemKind = ITEM_KINDS.some((k) => k.key === b.kind) ? (b.kind as ItemKind) : "accessory";
   const cat = CATEGORIES.find((c) => c.key === b.category);
   const serial = kind === "phone" ? b.serial !== false : b.serial === true;
+  // A phone is one IMEI at a time and a service has no stock: neither has a unit.
+  const unit = serial || kind === "service" ? "" : cleanUnit(b.unit);
   return {
     kind, name: txt(b.name, 100), brand: txt(b.brand, 40), model: txt(b.model, 60), variant: txt(b.variant, 60), category: cat?.key ?? "other",
     hsn: txt(b.hsn, 8).replace(/\D/g, "") || cat?.hsn || "", gst_bp: int(b.gst_bp, 0, 2800, 1800),
     price_paise: int(b.price_paise, 0, 1e11, 0), mrp_paise: int(b.mrp_paise, 0, 1e11, 0), cost_paise: int(b.cost_paise, 0, 1e11, 0),
-    barcode: cleanCode(b.barcode), low_qty: int(b.low_qty, 0, 100000, 0), fits: cleanFits(b.fits), serial,
+    barcode: cleanCode(b.barcode), low_qty: isLoose(unit) ? Math.min(100000, Math.max(0, q3(Number(b.low_qty)))) : int(b.low_qty, 0, 100000, 0), fits: cleanFits(b.fits), serial, unit,
     warranty_months: int(b.warranty_months, 0, 120, 0),
     // Only a counted thing has batches: a phone is one IMEI at a time, a service has no stock.
-    track_batch: !serial && kind !== "service" && b.track_batch === true,
+    // Batches are counted in whole pieces: an item sold in parts keeps none.
+    track_batch: !serial && kind !== "service" && !isLoose(unit) && b.track_batch === true,
   };
 }
 
@@ -338,11 +363,13 @@ export type BillLine = {
   /** the batch these pieces come from (an item that tracks batches, migration 0147): its row, its number and its expiry (yyyy-mm-dd),
    *  printed on the bill. Absent on every line of an item without batches — nothing of theirs changes. */
   batchId?: string; batchNo?: string; expiry?: string;
+  /** the item's unit (migration 0158), only when it has one: then `qty` may be a part ("1.5") and `price` is of one unit */
+  unit?: string;
 };
 export type LineAmounts = { gross: number; net: number; taxable: number; gst: number };
 /** One line: qty × price − discount is what the customer pays; the tax sits inside it when GST is on. */
 export function lineAmounts(l: Pick<BillLine, "qty" | "price" | "discount" | "gstBp">, gstOn: boolean): LineAmounts {
-  const gross = l.qty * l.price;
+  const gross = Math.round(l.qty * l.price);   // 1.5 kg at 3,333 paise: whole paise
   const net = Math.max(0, gross - Math.max(0, l.discount));
   const taxable = gstOn && l.gstBp > 0 ? Math.round((net * 10000) / (10000 + l.gstBp)) : net;
   return { gross, net, taxable, gst: net - taxable };
@@ -379,11 +406,11 @@ export function billTotals(b: BillInput, setup: Pick<MsSetup, "gstOn" | "stateCo
   const inter = setup.gstOn && !!setup.stateCode && !!b.customerState && b.customerState !== setup.stateCode;
   const cgst = inter ? 0 : Math.floor(gst / 2);
   const paid = b.payments.reduce((a, p) => a + Math.max(0, Math.round(p.paise)), 0);
-  const cost = b.lines.reduce((a, l) => a + l.qty * (l.cost || 0), 0);
+  const cost = b.lines.reduce((a, l) => a + Math.round(l.qty * (l.cost || 0)), 0);
   return {
     lines, gross: first.reduce((a, x) => a + x.gross, 0), lineDiscount: b.lines.reduce((a, l) => a + Math.max(0, l.discount), 0), billDiscount,
     taxable, cgst, sgst: inter ? 0 : gst - cgst, igst: inter ? gst : 0, gst, roundOff: total - before, total, paid, balance: total - paid,
-    cost, profit: taxable - cost, qty: b.lines.reduce((a, l) => a + l.qty, 0),
+    cost, profit: taxable - cost, qty: q3(b.lines.reduce((a, l) => a + l.qty, 0)),
   };
 }
 
@@ -391,13 +418,14 @@ export function cleanLine(v: unknown): BillLine {
   const x = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   return {
     itemId: /^[0-9a-f-]{36}$/i.test(String(x.itemId ?? "")) ? String(x.itemId) : "", name: txt(x.name, 120), hsn: txt(x.hsn, 8),
-    qty: int(x.qty, 1, 9999, 1), price: int(x.price, 0, 1e11, 0), discount: int(x.discount, 0, 1e11, 0), gstBp: int(x.gstBp, 0, 2800, 1800),
+    qty: isLoose(x.unit) ? (Number(x.qty) > 0 ? Math.min(99999, Math.max(0.001, q3(Number(x.qty)))) : 1) : int(x.qty, 1, 9999, 1), price: int(x.price, 0, 1e11, 0), discount: int(x.discount, 0, 1e11, 0), gstBp: int(x.gstBp, 0, 2800, 1800),
     imei: cleanCode(x.imei, 20), unitId: /^[0-9a-f-]{36}$/i.test(String(x.unitId ?? "")) ? String(x.unitId) : "",
     warrantyMonths: int(x.warrantyMonths, 0, 120, 0), cost: int(x.cost, 0, 1e11, 0),
     // A batch only when it is named: a line without one stays exactly the line it was.
     ...(/^[0-9a-f-]{36}$/i.test(String(x.batchId ?? "")) ? { batchId: String(x.batchId) } : {}),
     ...(txt(x.batchNo, 40) ? { batchNo: txt(x.batchNo, 40) } : {}),
     ...(isDay(x.expiry) ? { expiry: String(x.expiry) } : {}),
+    ...(cleanUnit(x.unit) ? { unit: cleanUnit(x.unit) } : {}),
   };
 }
 
@@ -460,11 +488,11 @@ export function returnLines(bill: Pick<BillRow, "lines" | "payments" | "discount
   const t = billTotals(billInputOf(bill), { gstOn: bill.gst_on, stateCode: "" });
   const out: BillLine[] = [];
   (bill.lines ?? []).forEach((l, i) => {
-    const q = Math.round(Number(want[i]) || 0);
+    const q = qtyFor(l.unit, Number(want[i]) || 0);   // parts only where the line has a loose unit
     if (q <= 0) return;
-    if (q > l.qty - (already[i] ?? 0)) { out.push({ ...l, qty: -1 }); return; }
+    if (q > q3(l.qty - (already[i] ?? 0))) { out.push({ ...l, qty: -1 }); return; }
     const paid = Math.round((t.lines[i].net * q) / l.qty);   // what these pieces cost the customer
-    out.push({ ...l, qty: q, discount: Math.max(0, q * l.price - paid), ref: i });
+    out.push({ ...l, qty: q, discount: Math.max(0, Math.round(q * l.price) - paid), ref: i });
   });
   if (!out.length || out.some((l) => l.qty < 0)) return null;
   return out;
@@ -474,16 +502,16 @@ export function returnLines(bill: Pick<BillRow, "lines" | "payments" | "discount
 
 /** The batch the goods of one purchase line came in as (an item that tracks batches): number, dates and the printed MRP (paise). */
 export type PurchaseBatch = { batch_no: string; mfg_date: string; expiry_date: string; mrp: number };
-export type PurchaseLine = { itemId: string; name: string; qty: number; cost: number; imeis: string[]; batch?: PurchaseBatch };
+export type PurchaseLine = { itemId: string; name: string; qty: number; cost: number; imeis: string[]; batch?: PurchaseBatch; unit?: string };
 export function cleanPurchaseLine(v: unknown): PurchaseLine | null {
   const x = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const itemId = /^[0-9a-f-]{36}$/i.test(String(x.itemId ?? "")) ? String(x.itemId) : "";
   if (!itemId) return null;
   const imeis = [...new Set((Array.isArray(x.imeis) ? x.imeis : []).map((i) => cleanCode(i, 20)).filter(Boolean))].slice(0, 500);
-  const qty = imeis.length || int(x.qty, 0, 100000, 0);
+  const qty = imeis.length || (isLoose(x.unit) ? Math.min(100000, Math.max(0, q3(Number(x.qty)))) : int(x.qty, 0, 100000, 0));
   if (!qty) return null;
   const batch = cleanPurchaseBatch(x.batch);
-  return { itemId, name: txt(x.name, 120), qty, cost: int(x.cost, 0, 1e11, 0), imeis, ...(batch ? { batch } : {}) };
+  return { itemId, name: txt(x.name, 120), qty, cost: int(x.cost, 0, 1e11, 0), imeis, ...(batch ? { batch } : {}), ...(cleanUnit(x.unit) ? { unit: cleanUnit(x.unit) } : {}) };
 }
 /** A batch typed on a purchase line; null when nothing of it was typed (the line has no batch). */
 export function cleanPurchaseBatch(v: unknown): PurchaseBatch | null {

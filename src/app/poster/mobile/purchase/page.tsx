@@ -15,7 +15,7 @@ import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf } from "@/lib/jewellery";
 import { toCsv } from "@/lib/jewellery-reports";
-import { itemMatches, itemTitle, lowToOrder, type ItemRow, type MsSetup, type PurchaseLine } from "@/lib/mobile";
+import { isLoose, qtyFor, unitWord, itemMatches, itemTitle, lowToOrder, type ItemRow, type MsSetup, type PurchaseLine } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
 import { billTotalOf, cleanGstin, draftGst, gstinLooksWrong, newTax, type TaxDraft } from "@/lib/gst";
 import { PurchaseTax, farOf } from "@/components/mobile/purchase-tax";
@@ -24,7 +24,7 @@ import { EntryPapers, usePapers } from "@/components/mobile/books-papers";
 
 type Item = ItemRow & { stock: number };
 type Loaded = { items: Item[]; setup: MsSetup; access: MsAccess; error?: string };
-type PL = { key: string; itemId: string; name: string; serial: boolean; qty: string; cost: string; imeis: string; batch?: boolean; batch_no?: string; mfg_date?: string; expiry_date?: string; mrp?: string };
+type PL = { key: string; itemId: string; name: string; serial: boolean; qty: string; cost: string; imeis: string; batch?: boolean; batch_no?: string; mfg_date?: string; expiry_date?: string; mrp?: string; unit?: string };
 type Past = { id: string; supplier_name: string; supplier_phone: string; supplier_gstin?: string; bill_no: string; bill_date: string | null; lines: PurchaseLine[]; total_paise: number; paid_paise: number; created_at: string; status?: string; notes?: string; has_gst?: boolean };
 /** The order as the supplier reads it on WhatsApp. */
 const poText = (shop: string, p: Pick<Past, "lines">, hi: boolean) => [hi ? `नमस्ते 🙏 ${shop} का order:` : `Hello 🙏 Order from ${shop}:`, ...(p.lines ?? []).map((l) => `• ${l.name} × ${l.qty}`), hi ? "कृपया उपलब्धता और रेट बताएँ। धन्यवाद।" : "Please confirm availability and rates. Thank you."].join("\n");
@@ -71,13 +71,13 @@ export default function PurchasePage() {
   const change = (key: string, p: Partial<PL>) => setLines((c) => c.map((x) => (x.key === key ? { ...x, ...p } : x)));
   function add(i: Item) {
     setNote(null); setQ("");
-    setLines((c) => (c.some((x) => x.itemId === i.id) ? c : [...c, { key: `p${++seq}`, itemId: i.id, name: itemTitle(i), serial: i.serial, qty: "", cost: i.cost_paise ? String(i.cost_paise / 100) : "", imeis: "", batch: i.track_batch === true && !i.serial }]));
+    setLines((c) => (c.some((x) => x.itemId === i.id) ? c : [...c, { key: `p${++seq}`, itemId: i.id, name: itemTitle(i), serial: i.serial, qty: "", cost: i.cost_paise ? String(i.cost_paise / 100) : "", imeis: "", batch: i.track_batch === true && !i.serial, ...(i.unit && !i.serial ? { unit: i.unit } : {}) }]));
   }
   /** A supplier typed before is known: the GSTIN need not be typed again. */
   const gstinFor = (name: string) => { const n = name.trim().toLowerCase(); return n ? cleanGstin(past.find((p) => p.supplier_gstin && p.supplier_name.trim().toLowerCase() === n)?.supplier_gstin) : ""; };
   async function save() {
     setNote(null);
-    const body = lines.map((l) => ({ itemId: l.itemId, name: l.name, qty: Math.max(0, Math.round(Number(l.qty)) || 0), cost: paiseOf(l.cost), imeis: l.serial ? imeiList(l.imeis) : [], ...(l.batch && !order && (l.batch_no?.trim() || l.mfg_date || l.expiry_date || paiseOf(l.mrp ?? "")) ? { batch: { batch_no: (l.batch_no ?? "").trim(), mfg_date: l.mfg_date || "", expiry_date: l.expiry_date || "", mrp: paiseOf(l.mrp ?? "") } } : {}) }));
+    const body = lines.map((l) => ({ itemId: l.itemId, name: l.name, qty: Math.max(0, qtyFor(l.unit, Number(l.qty) || 0)), ...(l.unit ? { unit: l.unit } : {}), cost: paiseOf(l.cost), imeis: l.serial ? imeiList(l.imeis) : [], ...(l.batch && !order && (l.batch_no?.trim() || l.mfg_date || l.expiry_date || paiseOf(l.mrp ?? "")) ? { batch: { batch_no: (l.batch_no ?? "").trim(), mfg_date: l.mfg_date || "", expiry_date: l.expiry_date || "", mrp: paiseOf(l.mrp ?? "") } } : {}) }));
     const empty = lines.find((l, n) => !(l.serial && !order ? body[n].imeis.length : body[n].qty));
     if (withGst && tax.kind === "tax" && !gst) { setNote({ ok: false, t: T("Fill the value before GST on this bill, or choose “Fill later”.", "GST से पहले की रकम भरें, या “बाद में भरेंगे” चुनें।") }); return; }
     if (empty) { setNote({ ok: false, t: empty.serial && !order ? T(`Scan the IMEIs of ${empty.name}.`, `${empty.name} के IMEI scan करें।`) : order ? T(`Type how many to order: ${empty.name}.`, `कितने मँगाने हैं लिखें: ${empty.name}।`) : T(`Type how many came: ${empty.name}.`, `कितने आए लिखें: ${empty.name}।`) }); return; }
@@ -138,10 +138,10 @@ export default function PurchasePage() {
     if (!d) return;
     setOrder(false); setPoId(p.id); setSendPo(null); setNote(null);
     setSup({ name: p.supplier_name, phone: p.supplier_phone.replace(/^\+91/, ""), bill_no: "", bill_date: "", paid: "" }); setSupGstin(cleanGstin(p.supplier_gstin) || gstinFor(p.supplier_name)); setTax(newTax());
-    setLines((p.lines ?? []).map((l) => { const it = d.items.find((i) => i.id === l.itemId); return { key: `p${++seq}`, itemId: l.itemId, name: it ? itemTitle(it) : l.name, serial: !!it?.serial, qty: String(l.qty), cost: l.cost ? String(l.cost / 100) : it?.cost_paise ? String(it.cost_paise / 100) : "", imeis: "", batch: it?.track_batch === true && !it.serial }; }));
+    setLines((p.lines ?? []).map((l) => { const it = d.items.find((i) => i.id === l.itemId); return { key: `p${++seq}`, itemId: l.itemId, name: it ? itemTitle(it) : l.name, serial: !!it?.serial, qty: String(l.qty), cost: l.cost ? String(l.cost / 100) : it?.cost_paise ? String(it.cost_paise / 100) : "", imeis: "", batch: it?.track_batch === true && !it.serial, ...(it?.unit && !it.serial ? { unit: it.unit } : {}) }; }));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  const amount = (l: PL) => (l.serial && !order ? imeiList(l.imeis).length : Math.max(0, Math.round(Number(l.qty)) || 0)) * paiseOf(l.cost);
+  const amount = (l: PL) => Math.round((l.serial && !order ? imeiList(l.imeis).length : Math.max(0, qtyFor(l.unit, Number(l.qty) || 0))) * paiseOf(l.cost));
   const withGst = !order && gstReady && !!d?.setup.gstOn && (d.access.owner || d.access.rights.includes("cost"));
   const costs = lines.map((l) => { const it = d?.items.find((i) => i.id === l.itemId); return { name: l.name, hsn: it?.hsn, bp: it?.gst_bp, amount: amount(l) }; });
   const own = d?.setup.stateCode ?? "", gst = withGst ? draftGst(tax, costs, farOf(tax, supGstin, own)) : null;
@@ -215,8 +215,8 @@ export default function PurchasePage() {
           <div key={l.key} className="space-y-1.5 rounded-2xl border border-border bg-surface p-2.5">
             <div className="flex items-start justify-between gap-2"><p className="text-sm font-semibold">{l.name}</p><button type="button" aria-label="Remove" onClick={() => setLines((x) => x.filter((y) => y.key !== l.key))} className="grid h-10 w-10 shrink-0 place-items-center text-muted"><Trash2 className="h-4 w-4" /></button></div>
             <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
-              {(!l.serial || order) && <label className="flex items-center gap-1">{T("Qty", "गिनती")}<FieldTip lang={lang} en="How many pieces came now. This number is added to the stock." hi="अभी कितने पीस आए। ये संख्या स्टॉक में जुड़ जाती है।" /> <input className={`${small} w-20`} inputMode="numeric" value={l.qty} onChange={(e) => change(l.key, { qty: e.target.value })} /></label>}
-              {can("cost") && <label className="flex items-center gap-1">{T("Cost of one ₹", "एक की लागत ₹")}<FieldTip lang={lang} en="What you paid for one piece this time. It becomes the item's cost, and profit is worked out from it." hi="इस बार एक पीस कितने में पड़ा। यही item की लागत बन जाती है, और मुनाफ़ा इसी से निकलता है।" /> <input className={`${small} w-24`} inputMode="decimal" value={l.cost} onChange={(e) => change(l.key, { cost: e.target.value })} /></label>}
+              {(!l.serial || order) && <label className="flex items-center gap-1">{T("Qty", "गिनती")}<FieldTip lang={lang} en="How many pieces came now. This number is added to the stock." hi="अभी कितने पीस आए। ये संख्या स्टॉक में जुड़ जाती है।" /> <input className={`${small} w-20`} inputMode={isLoose(l.unit) ? "decimal" : "numeric"} value={l.qty} onChange={(e) => change(l.key, { qty: e.target.value })} />{l.unit ? <span className="text-muted">{unitWord(l.unit, lang !== "en")}</span> : null}</label>}
+              {can("cost") && <label className="flex items-center gap-1">{l.unit ? T(`Cost of one ${unitWord(l.unit)} ₹`, `एक ${unitWord(l.unit, true)} की लागत ₹`) : T("Cost of one ₹", "एक की लागत ₹")}<FieldTip lang={lang} en="What you paid for one piece this time. It becomes the item's cost, and profit is worked out from it." hi="इस बार एक पीस कितने में पड़ा। यही item की लागत बन जाती है, और मुनाफ़ा इसी से निकलता है।" /> <input className={`${small} w-24`} inputMode="decimal" value={l.cost} onChange={(e) => change(l.key, { cost: e.target.value })} /></label>}
             </div>
             {l.batch && !order && <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
               <label className="flex items-center gap-1">Batch<FieldTip lang={lang} en="The batch number printed on the pack, and its expiry. The bill sells the batch that expires first; the Expiry view on Items warns you in time." hi="pack पर छपा batch नंबर और उसकी expiry। बिल पहले वो batch बेचता है जो पहले expire होगा; Items के Expiry view में समय रहते पता चलता है।" /> <input className={`${small} w-28`} value={l.batch_no ?? ""} onChange={(e) => change(l.key, { batch_no: e.target.value })} placeholder="B-123" /></label>

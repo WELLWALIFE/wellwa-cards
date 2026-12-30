@@ -15,7 +15,7 @@
 import { inRange, istDate } from "@/lib/jewellery-reports";
 import type { BillRow } from "@/lib/mobile";
 import { cleanGstin, gstinLooksWrong, monthRange, noAmt, noTax, okGstin, oneOr, taxOf, type Amt, type Gst3b, type Heads, type Say } from "@/lib/gst";
-import { cleanGov, docOfBill, service } from "@/lib/gst-files";
+import { UNITS, cleanGov, docOfBill, service } from "@/lib/gst-files";
 
 export type ReturnKind = "gstr1" | "gstr3b";
 /** One thing to put right (stop) or to look at, with the page or the tab where that is done. */
@@ -147,7 +147,7 @@ export function gstr1Of(x: R1In): R1 {
       else if (l.taxable) { const k = `${d.inter ? "INTR" : "INTRA"}${to ? "B2B" : "B2C"}`; zero.set(k, (zero.get(k) ?? 0) + sign * l.taxable); }
       const code = [kept.hsn, was?.hsn, l.hsn, (x.hsn?.[line.itemId] ?? "").replace(/\D/g, "")].find((h) => h && okHsn(h)) ?? "";
       if (!code) { const n = noHsn.get(l.name); if (n) n.n += 1; else noHsn.set(l.name, { bill: b.id, item: line.itemId, n: 1 }); return; }
-      const uqc = service(code) ? "NA" : kept.unit || was?.unit || "NOS", k = [to ? 1 : 0, code, uqc, l.bp].join("|");
+      const uqc = service(code) ? "NA" : kept.unit || was?.unit || (line.unit && UNITS.some(([u]) => u === line.unit) ? line.unit : "") || "NOS", k = [to ? 1 : 0, code, uqc, l.bp].join("|");
       const h = hsn.get(k) ?? { b2b: !!to, code, uqc, bp: l.bp, qty: 0, taxable: 0, gst: 0, inter: 0 };
       h.qty += service(code) ? 0 : sign * l.qty; h.taxable += sign * l.taxable; h.gst += sign * gst; if (d.inter) h.inter += sign * gst; hsn.set(k, h);
     });
