@@ -85,7 +85,8 @@ test("no key = off everywhere: nothing is offered, nothing is started, nothing r
   const out = await L.startBrowserJob(OWNER, "List my shop on JustDial", "justdial.com");
   assert.deepEqual(out, { ok: false, why: "no-key" });
   assert.equal(prov.length, 0); assert.equal(db.ai_browser_tasks.length, 0);
-  assert.equal(C.routerSystem(false).includes("\"browse\""), false);
+  // Off, the AI is still told of the kind (so the owner hears how to switch it on), but never how to give a job.
+  assert.match(C.routerSystem(false), /switched OFF for this shop/); assert.equal(C.routerSystem(false).includes(C.BROWSE_LINE), false);
 });
 test("the shop's switch off = off for that shop, with the key there", async () => {
   reset(); process.env.BROWSER_USE_API_KEY = "key-123";
@@ -186,10 +187,10 @@ test("the reader: the browser is offered to the AI only while it is on; a browse
     browse: { can: async () => can.v, start: (job, site) => L.startBrowserJob(OWNER, job, site, p, NOW), progress: () => L.browserProgress(OWNER, false, p, NOW + 60_000) },
   };
   const ctx = S.ctxOf(OWNER, false, hands);
-  // Off: the AI is not told of it, and a "browse" it returns anyway is answered with the switch, nothing started.
+  // Off: the AI is told only that it is switched off, and a "browse" it returns is answered with the switch, nothing started.
   can.v = "off";
   let r = await S.tellSay(ctx, "JustDial par meri dukaan daalo");
-  assert.equal(systems[0].includes("\"browse\""), false); assert.equal(systems[0], C.routerSystem(false));
+  assert.equal(systems[0].includes(C.BROWSE_LINE), false); assert.match(systems[0], /switched OFF for this shop/); assert.equal(systems[0], C.routerSystem(false));
   assert.equal(r.kind, "text"); assert.match(r.text, /Live browser/); assert.equal(r.link.href, "/poster/manager/setup#browser"); assert.equal(p.started.length, 0); assert.equal(r.browser, undefined);
   can.v = "no-key";
   r = await S.tellSay(ctx, "JustDial par meri dukaan daalo");

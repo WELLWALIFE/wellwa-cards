@@ -24,7 +24,8 @@ test("every line opens a real screen, in both languages, short enough for a phon
   }
 });
 test("what left Create is still in All tools", () => {
-  for (const h of ["/poster/website/edit", "/poster/site", "/poster/products", "/poster/ai", "/poster/connect", "/poster/brand/setup", "/poster/social"]) assert.ok(T.ALL_TOOLS.some((x) => x.href === h), h);
+  // /poster/site is only a door to the editor since 29 Dec 2026 (its own page says so): the editor is the tool.
+  for (const h of ["/poster/website/edit", "/poster/products", "/poster/ai", "/poster/connect", "/poster/brand/setup", "/poster/social"]) assert.ok(T.ALL_TOOLS.some((x) => x.href === h), h);
 });
 test("the prices said here are the prices taken", () => {
   assert.match(fs.readFileSync(new URL("../app/api/poster/idea/route.ts", import.meta.url), "utf8"), new RegExp(`IDEA_PRICE = ${C.IDEA_CREDITS};`));

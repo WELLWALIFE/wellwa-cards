@@ -304,7 +304,7 @@ test("quiet hours: the daily check waits; as it starts (advice on WhatsApp off) 
   // Nothing set by the owner: anything that sends is off (owner, 24 Dec 2026). The advice waits on the screen.
   const owner2 = shop(), log2 = [];
   setClock(2026, 12, 24, 7, 0);
-  assert.deepEqual((await S.gmState(owner2)).limits, { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less", own: { notes: false, stock: false, pieces: 20, price: false, pct: 5, day: 10 } });
+  assert.deepEqual((await S.gmState(owner2)).limits, { quiet_from: 21, quiet_to: 8, brief: false, auto_team: false, care: false, mgr_name: "", speak: "less", voice: "she", own: { notes: false, stock: false, pieces: 20, price: false, pct: 5, day: 10 } });
   assert.equal(await S.gmRun(mkAll(owner2, { ...TEAM, settings: { morning_hour: 6 } }), mkHands(log2)), 3);
   assert.deepEqual(log2, []);
   assert.deepEqual(mine("gm_settings", owner2)[0].asked, []);
