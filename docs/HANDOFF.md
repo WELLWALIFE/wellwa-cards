@@ -5,7 +5,7 @@
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
 
-## 30 Dec 2026: the AI Manager plans: year, quarter, month, day. BUILT, NOT YET DEPLOYED
+## 30 Dec 2026: the AI Manager plans: year, quarter, month, day. LIVE 30 Dec 2026 (5c4dc59b)
 
 Owner: "ek senior manager poori planning ke saath kaam karta hai … planning for a year, a quarter, a month and a day" and "jaise aap
 sawaal poochte ho, AI bhi pooch le taaki perfect plan nikal sake".
@@ -21,9 +21,11 @@ sawaal poochte ho, AI bhi pooch le taaki perfect plan nikal sake".
 - **Answers**: `gmFacts` carries `plan` (also "not made, make it on AI Manager → Plan"); the rule is in `answerOwner`'s system prompt.
 - Nothing here sends anything. Under a week left in the month = the plan begins next month.
 - NOT built: a weekly plan message on WhatsApp, the plan's daily lines as tick-off tasks, a Home line, festivals in the plan, a month-end
-  review written by the AI, the talk popup opening the plan page. Not seen live with a real AI answer.
+  review written by the AI, the talk popup opening the plan page. Seen live in @Next_Level: the form opens with the record's figure
+  (₹17,66,000); NOT submitted there (no plan was made in the owner's account), so the AI's questions and words are not seen live yet.
+  The page shows two Back buttons (the layout's and its own).
 
-## 30 Dec 2026 (morning): "what the app did for you", a "Call me" button, commas in the manager's amounts. BUILT, NOT YET DEPLOYED
+## 30 Dec 2026 (morning): "what the app did for you", a "Call me" button, commas in the manager's amounts. LIVE 30 Dec 2026 (5c4dc59b)
 
 Owner: "jo pending hai woh sab niptao, phir check karte hain".
 - **Report** (`/poster/report`, and the WhatsApp text of the 1st): a box "what the app did for you" (AI replies = `wa_messages sender=bot`; `lead_events kind=ai` are the AI's notes, not replies,
