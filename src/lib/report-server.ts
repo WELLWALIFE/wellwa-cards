@@ -26,7 +26,7 @@ export async function buildReport(userId: string, days = 30): Promise<Report> {
     restAsService<{ id: string }[]>(`poster_calendar?user_id=eq.${userId}&for_date=gte.${new Date().toISOString().slice(0, 10)}&status=eq.planned&select=id`),
     restAsService<{ provider: string; access_token: string; is_active: boolean }[]>(`social_accounts?user_id=eq.${userId}&provider=eq.facebook&is_active=eq.true&select=provider,access_token,is_active`),
     restAsService<{ insights: unknown }[]>(`google_accounts?user_id=eq.${userId}&status=eq.ok&select=insights&limit=1`),
-    restAsService<{ id: string }[]>(`lead_events?owner_id=eq.${userId}&kind=eq.ai&created_at=gte.${since}&select=id&limit=1000`),
+    restAsService<{ id: string }[]>(`wa_messages?owner_id=eq.${userId}&sender=eq.bot&sent_at=gte.${since}&select=id&limit=1000`),
     restAsService<{ id: string }[]>(`ms_bills?owner_id=eq.${userId}&kind=eq.sale&status=neq.cancelled&created_at=gte.${since}&select=id&limit=1000`),
   ]);
   const p = { facebook: 0, instagram: 0, whatsapp: 0, google: 0 };

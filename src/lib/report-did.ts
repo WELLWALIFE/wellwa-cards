@@ -8,9 +8,9 @@ export function didLines(d: Did, hi: boolean): string[] {
   const n = (v: number, more?: boolean) => `${v.toLocaleString("en-IN")}${more ? "+" : ""}`;
   return [
     d.aiReplies > 0 ? (hi ? `ग्राहकों को ${n(d.aiReplies, d.aiRepliesMore)} जवाब AI ने WhatsApp पर ख़ुद दिए` : `The AI gave ${n(d.aiReplies, d.aiRepliesMore)} replies to customers on WhatsApp by itself`) : "",
-    d.posts > 0 ? (hi ? `${n(d.posts)} post अपने आप लगीं` : `${n(d.posts)} posts went up`) : "",
-    d.posters > 0 ? (hi ? `${n(d.posters)} poster बने` : `${n(d.posters)} posters were made`) : "",
-    d.bills > 0 ? (hi ? `${n(d.bills)} बिल बने` : `${n(d.bills)} bills were made`) : "",
+    d.posts > 0 ? (hi ? `${n(d.posts)} post अपने आप लगीं` : `${n(d.posts)} ${d.posts === 1 ? "post" : "posts"} went up`) : "",
+    d.posters > 0 ? (hi ? `${n(d.posters)} poster बने` : `${n(d.posters)} ${d.posters === 1 ? "poster was" : "posters were"} made`) : "",
+    d.bills > 0 ? (hi ? `${n(d.bills)} बिल बने` : `${n(d.bills)} ${d.bills === 1 ? "bill was" : "bills were"} made`) : "",
   ].filter(Boolean);
 }
 

@@ -8,7 +8,7 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
 ## 30 Dec 2026 (morning): "what the app did for you", a "Call me" button, commas in the manager's amounts. BUILT, NOT YET DEPLOYED
 
 Owner: "jo pending hai woh sab niptao, phir check karte hain".
-- **Report** (`/poster/report`, and the WhatsApp text of the 1st): a box "what the app did for you" (AI replies from `lead_events kind=ai`,
+- **Report** (`/poster/report`, and the WhatsApp text of the 1st): a box "what the app did for you" (AI replies = `wa_messages sender=bot`; `lead_events kind=ai` are the AI's notes, not replies,
   posts, posters, sale bills from `ms_bills`), two new tiles, and at most three lines "you have this, but it stood idle" with the screen
   that starts each (`lib/report-did.ts`, pure, tested). An AI-reply count stops at 1,000 and then shows "1,000+".
 - **Call me**: third choice in the Help sheet (`components/poster/help-dock.tsx`): number + optional trouble →
