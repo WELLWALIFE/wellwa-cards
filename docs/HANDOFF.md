@@ -5,7 +5,7 @@
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
 
-## 30 Dec 2026: a filled sample on the first-open card. BUILT, NOT YET DEPLOYED
+## 30 Dec 2026: a filled sample on the first-open card. LIVE 30 Dec 2026 (feff010a)
 
 Owner: "bachaya hua sample ... kevel sample wala kaam karo".
 - `SAMPLES` in lib/tool-intro.ts: a filled bill, item, expenses, money to collect and a lead. The card (components/poster/tool-intro.tsx)
