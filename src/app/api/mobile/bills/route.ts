@@ -76,7 +76,13 @@ export async function POST(request: Request) {
   const store = access.store || (setup.stores.some((s) => s.id === asked) ? asked : "");
   const tl = await trueLines(scope.ownerId, raw, kind, kind === "sale" && setup.stores.length ? store : null);
   if ("error" in tl) return NextResponse.json({ error: tl.error, code: "stock" }, { status: 400 });
-  const payments = kind === "estimate" ? [] : (Array.isArray(b.payments) ? b.payments : []).slice(0, 10).map(cleanPayment).filter((x): x is Payment => !!x).map((p) => ({ ...p, at: new Date().toISOString() }));
+  // A bill of an earlier day (yesterday's paper bill): up to 60 days back, never ahead. Its money is counted on that day too.
+  const todayIst = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+  const askedDay = typeof b.bill_day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.bill_day) ? b.bill_day : "";
+  if (askedDay && (askedDay > todayIst || askedDay < new Date(Date.now() + 330 * 60_000 - 60 * 86_400_000).toISOString().slice(0, 10))) return NextResponse.json({ error: "The bill date can be today or up to 60 days back.", hi: "बिल की तारीख़ आज की या 60 दिन पीछे तक की हो सकती है।" }, { status: 400 });
+  const backAt = askedDay && askedDay !== todayIst ? `${askedDay}T12:00:00+05:30` : "";
+  const payAt = backAt ? new Date(backAt).toISOString() : new Date().toISOString();
+  const payments = kind === "estimate" ? [] : (Array.isArray(b.payments) ? b.payments : []).slice(0, 10).map(cleanPayment).filter((x): x is Payment => !!x).map((p) => ({ ...p, at: payAt }));
   // An old phone taken in exchange: its value comes off what the customer pays (it is not money), and the phone goes into stock.
   const exRaw = kind === "sale" && b.exchange && typeof b.exchange === "object" ? (b.exchange as Record<string, unknown>) : null;
   const ex = exRaw ? { model: txt(exRaw.model, 60), imei: cleanCode(exRaw.imei, 20), paise: Math.max(0, Math.round(Number(exRaw.paise) || 0)) } : null;
@@ -111,6 +117,7 @@ export async function POST(request: Request) {
     due_date: typeof b.due_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.due_date) ? b.due_date : null,
     client_id: cid, store,
     created_by: scope.userId, created_by_name: access.name,
+    ...(backAt ? { created_at: backAt } : {}),
   };
   const t = billTotals({ lines: fields.lines, payments, discountPaise: fields.discount_paise, customerState: fields.customer_state }, setup);
   // A counter may give discounts up to the shop's limit; more needs the "discount" right.

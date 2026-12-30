@@ -38,8 +38,9 @@ type CL = { key: string; itemId: string; name: string; qty: number; price: strin
 type PayMode = "cash" | "upi" | "card" | "emi" | "part";
 
 const HOLD_KEY = "ms_hold_v1";
+const AGAIN = "ms_again_v1";   // lib/mobile-again.ts
 /** What a business buyer's bill needs besides the name: the GSTIN, the state the goods go to (GST), and the day udhaar is to be paid by. */
-const NO_MORE = { gstin: "", state: "", due: "" };
+const NO_MORE = { gstin: "", state: "", due: "", day: "" };
 let seq = 0;
 const lineOf = (c: CL): BillLine => ({ itemId: c.itemId, name: c.name.trim(), hsn: "", qty: Math.max(1, c.qty), price: paiseOf(c.price), discount: paiseOf(c.disc), gstBp: c.gstBp, imei: cleanCode(c.imei, 20), unitId: "", warrantyMonths: 0, cost: 0, ...(c.batchId ? { batchId: c.batchId } : {}) });
 
@@ -68,11 +69,14 @@ function NewBill() {
   const [more, setMore] = useState(NO_MORE);
   const toState = buyerState(more.gstin, more.state);
   const [mode, setMode] = useState<PayMode>("cash");
-  const [part, setPart] = useState({ amount: "", mode: "cash" as Payment["mode"] });
+  const [part, setPart] = useState({ amount: "", mode: "cash" as Payment["mode"], amount2: "", mode2: "upi" as Payment["mode"], two: false });
   const [disc, setDisc] = useState("");
   const [emi, setEmi] = useState("");
   const [ex, setEx] = useState({ open: false, model: "", imei: "", value: "" });
   const [notes, setNotes] = useState("");
+  // A bill that is being made again after "Change": its customer and lines are filled in, once.
+  const [again, setAgain] = useState(false);
+  useEffect(() => { try { const raw = sessionStorage.getItem(AGAIN); if (!raw) return; sessionStorage.removeItem(AGAIN); const k = JSON.parse(raw) as Kept; if (!Array.isArray(k.cart) || !k.cart.length) return; setCart(k.cart); setCust(k.cust); setMore({ ...NO_MORE, ...k.more }); setNotes(k.notes ?? ""); setAgain(true); } catch { /* storage off or a broken note: an empty bill */ } }, []);
   const [custom, setCustom] = useState({ open: false, name: "", price: "", gst: "18" });
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
@@ -133,7 +137,9 @@ function NewBill() {
   const found = useMemo(() => (d && q.trim() ? d.items.filter((i) => i.active && itemMatches(i, q)).slice(0, 30) : []), [d, q]);
   // Combo offers are worked out the same way the server does, so the screen shows the real total.
   const combo = useMemo(() => comboOff(cart.map(lineOf), setup?.combos ?? []), [cart, setup]);
-  const totals = useMemo(() => billTotals({ lines: cart.map(lineOf), payments: [], discountPaise: paiseOf(disc) + combo.off, customerState: toState }, { gstOn: !!setup?.gstOn, stateCode: setup?.stateCode ?? "" }), [cart, disc, setup, combo, toState]);
+  // The bill discount: rupees, or a percent of the bill when it ends with "%" (kept as typed, so a held bill keeps it).
+  const discPaise = useMemo(() => { if (!disc.trim().endsWith("%")) return paiseOf(disc); const pct = Math.min(100, Math.max(0, Number(disc.replace("%", "")) || 0)); const before = billTotals({ lines: cart.map(lineOf), payments: [], discountPaise: combo.off, customerState: toState }, { gstOn: !!setup?.gstOn, stateCode: setup?.stateCode ?? "" }).total; return Math.round((before * pct) / 10000) * 100; }, [disc, cart, combo, toState, setup]);
+  const totals = useMemo(() => billTotals({ lines: cart.map(lineOf), payments: [], discountPaise: discPaise + combo.off, customerState: toState }, { gstOn: !!setup?.gstOn, stateCode: setup?.stateCode ?? "" }), [cart, discPaise, setup, combo, toState]);
   const autoPts = known?.points?.auto && ptsAuto && kind === "sale" ? autoPoints(known.points.balance, totals.total, { on: true, auto: true, per100: 1, worth: known.points.worth, min: known.points.min }) : -1;
   useEffect(() => { if (autoPts >= 0) setUsePts(autoPts ? String(autoPts) : ""); }, [autoPts]);
   const pts = known?.points && kind === "sale" ? Math.max(0, Math.min(known.points.balance, Math.round(Number(usePts) || 0))) : 0;
@@ -187,12 +193,12 @@ function NewBill() {
     if (pts && known?.points && pts < known.points.min) { setNote(T(`Use at least ${known.points.min} points.`, `कम-से-कम ${known.points.min} points इस्तेमाल करें।`)); return; }
     if (exPaise + ptsPaise > totals.total) { setNote(T("The points (and old phone) are worth more than the bill — use fewer points.", "points (और पुराने फ़ोन) की क़ीमत बिल से ज़्यादा है — कम points लगाएँ।")); return; }
     const toPay = totals.total - exPaise - ptsPaise;
-    const payments = kind === "estimate" ? [] : mode === "part" ? (paiseOf(part.amount) ? [{ mode: part.mode, paise: paiseOf(part.amount), ref: "" }] : []) : mode === "emi" ? (toPay ? [{ mode: "other" as const, paise: toPay, ref: `EMI ${emi.trim()}`.trim().slice(0, 40) }] : []) : toPay ? [{ mode, paise: toPay, ref: "" }] : [];
+    const payments = kind === "estimate" ? [] : mode === "part" ? [...(paiseOf(part.amount) ? [{ mode: part.mode, paise: paiseOf(part.amount), ref: "" }] : []), ...(part.two && paiseOf(part.amount2) ? [{ mode: part.mode2, paise: paiseOf(part.amount2), ref: "" }] : [])] : mode === "emi" ? (toPay ? [{ mode: "other" as const, paise: toPay, ref: `EMI ${emi.trim()}`.trim().slice(0, 40) }] : []) : toPay ? [{ mode, paise: toPay, ref: "" }] : [];
     const paid = payments.reduce((a, p) => a + p.paise, 0);
     if (paid > toPay) { setNote(T("The money received is more than the bill.", "मिले पैसे बिल से ज़्यादा हैं।")); return; }
     if (kind === "sale" && paid < toPay && phone.length !== 10) { setNote(T("For udhaar (money left), type the customer's mobile.", "उधार (बाकी पैसे) के लिए ग्राहक का मोबाइल लिखें।")); return; }
     if (send && phone.length !== 10) { setNote(T("To send on WhatsApp, type the customer's mobile.", "WhatsApp पर भेजने के लिए ग्राहक का मोबाइल लिखें।")); return; }
-    const body = { as: ws.as || undefined, kind, client_id: clientId.current, lines, payments, customer_name: cust.name.trim(), customer_phone: phone, customer_gstin: more.gstin.trim().toUpperCase() || undefined, customer_state: toState || undefined, due_date: more.due || undefined, discount_paise: paiseOf(disc), notes: notes.trim(), send, store: setup.stores.length ? (d.access.store || store) : undefined, points: pts || undefined, exchange: exPaise ? { model: ex.model.trim(), imei: ex.imei.trim(), paise: exPaise } : undefined };
+    const body = { as: ws.as || undefined, kind, client_id: clientId.current, lines, payments, customer_name: cust.name.trim(), customer_phone: phone, customer_gstin: more.gstin.trim().toUpperCase() || undefined, customer_state: toState || undefined, due_date: more.due || undefined, bill_day: more.day || undefined, discount_paise: discPaise, notes: notes.trim(), send, store: setup.stores.length ? (d.access.store || store) : undefined, points: pts || undefined, exchange: exPaise ? { model: ex.model.trim(), imei: ex.imei.trim(), paise: exPaise } : undefined };
     setBusy(send ? "send" : "save");
     try {
       const r = await api<{ bill?: BillRow; sent?: { sent?: boolean; error?: string } | null; error?: string }>("/api/mobile/bills", { method: "POST", json: body });
@@ -228,7 +234,7 @@ function NewBill() {
   }, !!d && !!setup);
   function fresh() {
     clientId.current = newClientId();
-    setCart([]); setCust({ name: "", phone: "" }); setMore(NO_MORE); setKnown(null); setUsePts(""); setMode("cash"); setEmi(""); setEx({ open: false, model: "", imei: "", value: "" }); setPart({ amount: "", mode: "cash" }); setDisc(""); setNotes(""); setNote(""); setOfflineBill(null);
+    setCart([]); setCust({ name: "", phone: "" }); setMore(NO_MORE); setKnown(null); setUsePts(""); setMode("cash"); setEmi(""); setEx({ open: false, model: "", imei: "", value: "" }); setPart({ amount: "", mode: "cash", amount2: "", mode2: "upi", two: false }); setDisc(""); setNotes(""); setNote(""); setOfflineBill(null);
   }
 
   if (err) return <div className="py-6 text-center"><ErrNote err={err} tight /><Link href={`/poster/mobile${asQ}`} className="text-sm font-semibold text-brand-ink">← {shopLabel(g, hi)}</Link></div>;
@@ -329,6 +335,7 @@ function NewBill() {
             })()}
           </div>
         ))}
+        {again && cart.length > 0 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">{T("The old bill is cancelled. Correct this one and save it: it gets the next bill number.", "पुराना बिल रद्द हो गया। इसे ठीक करके save करें: इसे अगला बिल नंबर मिलेगा।")}</p>}
         {custom.open ? (
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-2.5">
             <input autoFocus className={`${small} min-w-0 flex-1`} value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} placeholder={T("Name (e.g. glass fitting)", "नाम (जैसे glass लगाई)")} />
@@ -347,6 +354,7 @@ function NewBill() {
             <label className="text-[12px] font-semibold text-muted">{T("Customer's GSTIN", "ग्राहक का GSTIN")} <span className="font-normal">({T("only for a business buyer", "सिर्फ़ कारोबारी ग्राहक के लिए")})</span><input className={`${inp} font-mono uppercase`} maxLength={15} value={more.gstin} onChange={(e) => { const v = e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ""); setMore({ ...more, gstin: v, state: stateAfterGstin(more, v) }); }} />
               {more.gstin.length === 15 && gstinLooksWrong(more.gstin) && <span role="alert" className="mt-1 block text-danger">{T("A letter or digit in this GSTIN looks wrong. Check it.", "इस GSTIN का कोई अक्षर या अंक ग़लत लगता है। जाँच लें।")}</span>}</label>
             {setup.gstOn && <label className="text-[12px] font-semibold text-muted">{T("State", "राज्य")} <span className="font-normal">({T("if the goods go to another state", "माल दूसरे राज्य में जाए तो")})</span><FieldTip lang={lang} en="Another state than yours means IGST in place of CGST and SGST. A GSTIN fills it by itself. For a room, a meal, a salon, a gym or a treatment choose your own state." hi="आपसे अलग राज्य हो तो CGST-SGST की जगह IGST लगता है। GSTIN लिखने पर अपने-आप भर जाता है। कमरा, खाना, salon, gym या इलाज के बिल में अपना राज्य चुनें।" /><select className={inp} value={toState} onChange={(e) => setMore({ ...more, state: e.target.value })}><option value="">—</option>{Object.entries(STATES).map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></label>}
+            <label className="text-[12px] font-semibold text-muted">{T("Bill date", "बिल की तारीख़")} <span className="font-normal">({T("empty = today", "खाली = आज")})</span><FieldTip lang={lang} en="For a bill of an earlier day, like yesterday's paper bill. Up to 60 days back. The bill number is still the next one, and the money is counted on that day." hi="पहले के दिन के बिल के लिए, जैसे कल का काग़ज़ वाला बिल। 60 दिन पीछे तक। बिल नंबर फिर भी अगला ही आएगा, और पैसा उसी दिन में गिना जाएगा।" /><input type="date" className={inp} value={more.day} onChange={(e) => setMore({ ...more, day: e.target.value })} /></label>
             {kind === "sale" && <label className="text-[12px] font-semibold text-muted">{T("Udhaar to be paid by", "उधार कब तक देना है")} <span className="font-normal">(optional)</span><input type="date" className={inp} value={more.due} onChange={(e) => setMore({ ...more, due: e.target.value })} /></label>}
             {known && overLimit(setup.creditLimit, known.due.paise) && <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-[13px] font-bold text-red-800 sm:col-span-2">⚠ {T(`This customer already owes ${inr(known.due.paise)} — over your udhaar limit of ${inr(setup.creditLimit)}. Take payment before giving more on udhaar.`, `इस ग्राहक पर पहले से ${inr(known.due.paise)} उधार है — आपकी उधार की सीमा ${inr(setup.creditLimit)} से ज़्यादा। और उधार देने से पहले पैसा ले लें।`)}</p>}
             {known && (known.due.paise > 0 || known.points) && (
@@ -360,7 +368,7 @@ function NewBill() {
                     : <span className="text-[12px] text-muted">{T(`Can be used from ${known.points.min} points.`, `${known.points.min} points होने पर इस्तेमाल होंगे।`)}</span>}</div>}
               </div>
             )}
-            <label className="text-[12px] font-semibold text-muted">{T("Discount on the bill ₹", "पूरे बिल पर छूट ₹")}<FieldTip lang={lang} en="A round-off or bargain on the whole bill. Staff can give up to the limit set in Settings." hi="पूरे बिल पर मोल-भाव या round-off की छूट। Staff Settings में तय limit तक ही दे सकता है।" /><input className={`${inp} mt-1`} inputMode="decimal" value={disc} onChange={(e) => setDisc(e.target.value)} /></label>
+            <label className="text-[12px] font-semibold text-muted">{T("Discount on the bill ₹", "पूरे बिल पर छूट ₹")}<FieldTip lang={lang} en="A round-off or bargain on the whole bill. Staff can give up to the limit set in Settings." hi="पूरे बिल पर मोल-भाव या round-off की छूट। Staff Settings में तय limit तक ही दे सकता है।" /><span className="mt-1 flex gap-1.5"><input className={`${inp} min-w-0 flex-1`} inputMode="decimal" value={disc.replace("%", "")} onChange={(e) => setDisc(e.target.value.replace("%", "") + (disc.endsWith("%") ? "%" : ""))} /><button type="button" aria-label={T("Rupees or percent", "रुपये या प्रतिशत")} onClick={() => setDisc(disc.endsWith("%") ? disc.replace("%", "") : `${disc}%`)} className="shrink-0 rounded-xl border border-border bg-surface px-3 text-sm font-bold">{disc.endsWith("%") ? "%" : "₹"}</button></span>{disc.endsWith("%") && discPaise > 0 && <span className="mt-0.5 block text-[11px] font-normal">= {inr(discPaise)}</span>}</label>
             <label className="text-[12px] font-semibold text-muted">{T("Note on the bill", "बिल पर नोट")} <span className="font-normal">(optional)</span><input className={`${inp} mt-1`} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
           </section>
 
@@ -383,7 +391,7 @@ function NewBill() {
                 <button type="button" onClick={() => setMode("upi")} className={chip(mode === "upi")}>UPI</button>
                 <button type="button" onClick={() => setMode("card")} className={chip(mode === "card")}>Card</button>
                 <button type="button" onClick={() => setMode("emi")} className={chip(mode === "emi")}>EMI</button>
-                <button type="button" onClick={() => setMode("part")} className={chip(mode === "part")}>{T("Part / udhaar", "कुछ / उधार")}</button>
+                <button type="button" onClick={() => setMode("part")} className={chip(mode === "part")}>{T("Two ways / udhaar", "दो तरीक़े / उधार")}</button>
               </div>
               {mode === "emi" && <label className="flex flex-wrap items-center gap-2 text-sm">{T("Finance company", "Finance कंपनी")}<FieldTip lang={lang} en="The whole bill is paid by the finance company (Bajaj, HDB, TVS…). It shows as EMI in your day's money, apart from cash and UPI. A down payment in cash? Use Part / udhaar and take the rest when the finance money comes." hi="पूरा बिल finance कंपनी (Bajaj, HDB, TVS…) से चुकता है। दिन के पैसों में ये EMI में अलग दिखता है, cash और UPI से अलग। Down payment cash में हो? कुछ / उधार चुनें और finance का पैसा आने पर बाकी लें।" /><input className={`${small} w-40`} value={emi} onChange={(e) => setEmi(e.target.value)} placeholder="Bajaj Finserv" /></label>}
               {mode === "part" && (
@@ -391,11 +399,14 @@ function NewBill() {
                   <span>{T("Received now ₹", "अभी मिला ₹")}</span>
                   <input aria-label="Received now" className={`${small} w-28`} inputMode="decimal" value={part.amount} onChange={(e) => setPart({ ...part, amount: e.target.value })} placeholder="0" />
                   <select aria-label="Received by" className={small} value={part.mode} onChange={(e) => setPart({ ...part, mode: e.target.value as Payment["mode"] })}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select>
-                  <span className="font-semibold text-danger">{T("Udhaar", "उधार")}: {inr(Math.max(0, totals.total - (ex.open ? paiseOf(ex.value) : 0) - ptsPaise - paiseOf(part.amount)))}</span>
+                  {part.two
+                    ? <><span>+ ₹</span><input aria-label="Received the second way" className={`${small} w-28`} inputMode="decimal" value={part.amount2} onChange={(e) => setPart({ ...part, amount2: e.target.value })} placeholder="0" /><select aria-label="Second way" className={small} value={part.mode2} onChange={(e) => setPart({ ...part, mode2: e.target.value as Payment["mode"] })}><option value="upi">UPI</option><option value="cash">Cash</option><option value="card">Card</option></select><button type="button" onClick={() => setPart({ ...part, amount2: String(Math.max(0, totals.total - (ex.open ? paiseOf(ex.value) : 0) - ptsPaise - paiseOf(part.amount)) / 100) })} className="text-xs font-semibold text-brand-ink">{T("the rest", "बाकी सब")}</button></>
+                    : <button type="button" onClick={() => setPart({ ...part, two: true })} className="text-xs font-semibold text-brand-ink">+ {T("a second way (e.g. the rest by UPI)", "दूसरा तरीक़ा (जैसे बाकी UPI से)")}</button>}
+                  {(() => { const left = Math.max(0, totals.total - (ex.open ? paiseOf(ex.value) : 0) - ptsPaise - paiseOf(part.amount) - (part.two ? paiseOf(part.amount2) : 0)); return left > 0 ? <span className="font-semibold text-danger">{T("Udhaar", "उधार")}: {inr(left)}</span> : <span className="font-semibold text-good">✓ {T("Fully paid", "पूरा चुकता")}</span>; })()}
                 </div>
               )}
-              {validUpi(setup.upi) && (mode === "upi" || (mode === "part" && part.mode === "upi" && paiseOf(part.amount) > 0)) && (
-                <div className="rounded-xl border border-border bg-white p-2 text-black"><UpiQr upi={setup.upi} name={setup.shopName} paise={mode === "upi" ? Math.max(0, totals.total - (ex.open ? paiseOf(ex.value) : 0) - ptsPaise) : paiseOf(part.amount)} size={150} /></div>
+              {validUpi(setup.upi) && (mode === "upi" || (mode === "part" && ((part.mode === "upi" && paiseOf(part.amount) > 0) || (part.two && part.mode2 === "upi" && paiseOf(part.amount2) > 0)))) && (
+                <div className="rounded-xl border border-border bg-white p-2 text-black"><UpiQr upi={setup.upi} name={setup.shopName} paise={mode === "upi" ? Math.max(0, totals.total - (ex.open ? paiseOf(ex.value) : 0) - ptsPaise) : (part.mode === "upi" ? paiseOf(part.amount) : 0) + (part.two && part.mode2 === "upi" ? paiseOf(part.amount2) : 0)} size={150} /></div>
               )}
               {mode === "upi" && !validUpi(setup.upi) && <p className="text-[12px] text-muted">{T("Add your UPI ID in Settings to show a QR for the exact amount here.", "यहाँ सही रक़म का QR दिखाने के लिए Settings में अपनी UPI ID डालें।")}</p>}
             </section>

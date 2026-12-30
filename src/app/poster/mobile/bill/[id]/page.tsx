@@ -6,10 +6,12 @@ import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, Ban, Check, Undo2, FileBadge2, FileCheck2, Link2, LoaderCircle, MessageCircle, Plus, Printer, Star, Truck, Users, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ban, Check, Pencil, Undo2, FileBadge2, FileCheck2, Link2, LoaderCircle, MessageCircle, Plus, Printer, Star, Truck, Users, Wallet } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
+import { AGAIN_KEY } from "@/lib/mobile-again";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { Receipt } from "@/components/mobile/receipt";
 import { MsHelp } from "@/components/mobile/page-help";
@@ -72,6 +74,25 @@ function BillView() {
   }, [id, asQ]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
 
+  // "Change": a saved bill is never edited (its number, stock and tax are written). It is cancelled, and a new bill opens with the
+  // same customer and lines filled in, to be corrected and saved under the next number.
+  async function change(b: BillRow) {
+    const got = b.total_paise - b.balance_paise;
+    if (!(await confirmSheet({ title: T(`Change bill ${b.code}?`, `बिल ${b.code} बदलें?`), body: T("This bill is cancelled and a new one opens with the same customer and items filled in. Correct it and save: it gets the next bill number.", "यह बिल रद्द होगा और वही ग्राहक और items भरा हुआ नया बिल खुलेगा। उसे ठीक करके save करें: उसे अगला बिल नंबर मिलेगा।") + (got > 0 ? T(` ${inr(got)} was received on this bill: enter it again on the new one.`, ` इस बिल पर ${inr(got)} मिले थे: नए बिल पर उन्हें दोबारा भरें।`) : ""), ok: T("Cancel and make again", "रद्द करके दोबारा बनाएँ"), cancel: T("Keep it", "रहने दें"), danger: true }))) return;
+    setBusy("change"); setNote(null);
+    try {
+      const r = await api<{ error?: string; hi?: string }>(`/api/mobile/bills/${id}`, { method: "PATCH", json: { as: ws.as || undefined, action: "cancel", reason: "Changed: made again" } });
+      if (!r.ok) { setBusy(""); setNote({ ok: false, t: (hi && r.data.hi) || r.data.error || T("Could not cancel the bill.", "बिल रद्द नहीं हुआ।") }); return; }
+      try {
+        sessionStorage.setItem(AGAIN_KEY, JSON.stringify({
+          cust: { name: b.customer_name ?? "", phone: (b.customer_phone ?? "").replace(/\D/g, "").slice(-10) },
+          more: { gstin: b.customer_gstin ?? "", state: "", due: b.due_date ?? "", day: "" }, notes: b.notes ?? "",
+          cart: (b.lines ?? []).map((l, i) => ({ key: `a${i}`, itemId: l.itemId ?? "", name: l.name, qty: l.qty, price: String(l.price / 100), disc: l.discount ? String(l.discount / 100) : "", imei: l.imei ?? "", serial: !!l.imei, gstBp: l.gstBp, stock: null, ...(l.batchId ? { batch: true, batchId: l.batchId } : {}) })),
+        }));
+      } catch { /* storage off: the new bill opens empty */ }
+      router.push(`/poster/mobile/bill${asQ}`);
+    } catch { setBusy(""); setNote({ ok: false, t: T("No internet. Try again when the network is back.", "इंटरनेट नहीं है। नेटवर्क आने पर फिर करें।") }); }
+  }
   async function act(action: string, extra: Record<string, unknown> = {}) {
     setBusy(action); setNote(null);
     let r: { ok: boolean; data: { bill?: BillRow; paper?: string; sent?: boolean; link?: string; error?: string; hi?: string; note?: { en: string; hi: string } } };
@@ -124,6 +145,7 @@ function BillView() {
         {setup.gstOn && setup.gstin && bill.gst_on && (bill.kind === "sale" || bill.kind === "return") && !!bill.customer_gstin && bill.status !== "cancelled" && can("bill") && <Link href={`/poster/mobile/gst/file${asQ ? `${asQ}&` : "?"}bill=${bill.id}&kind=irn`} className={btn}><FileBadge2 className="h-4 w-4" /> E-invoice{d.gov?.irn ? <Check className="h-4 w-4 text-good" /> : null}</Link>}
         {setup.gstOn && setup.gstin && bill.gst_on && bill.kind === "sale" && bill.status !== "cancelled" && can("bill") && <Link href={`/poster/mobile/gst/file${asQ ? `${asQ}&` : "?"}bill=${bill.id}&kind=ewb`} className={btn}><Truck className="h-4 w-4" /> E-way bill{d.gov?.ewb ? <Check className="h-4 w-4 text-good" /> : null}</Link>}
         {bill.kind === "sale" && bill.status !== "cancelled" && can("cancel") && <button type="button" onClick={() => setRet({ ...ret, open: !ret.open })} className={btn}><Undo2 className="h-4 w-4" /> {T("Return items", "सामान वापसी")}</button>}
+        {bill.kind === "sale" && bill.status !== "cancelled" && bill.status !== "converted" && can("cancel") && <button type="button" disabled={!!busy} onClick={() => void change(bill)} className={btn}><Pencil className="h-4 w-4" /> {T("Change", "बदलें")}</button>}
         {bill.kind !== "return" && bill.status !== "cancelled" && bill.status !== "converted" && can("cancel") && <button type="button" onClick={() => setCancelling(!cancelling)} className={`${btn} text-danger`}><Ban className="h-4 w-4" /> {T("Cancel", "रद्द करें")}</button>}
       </div>
       {!bill.customer_phone && <p className="text-[12px] text-muted print:hidden">{T("No mobile on this bill, so WhatsApp is off. Copy link still works.", "इस बिल पर मोबाइल नहीं है, इसलिए WhatsApp बंद है। लिंक कॉपी चलेगा।")}</p>}

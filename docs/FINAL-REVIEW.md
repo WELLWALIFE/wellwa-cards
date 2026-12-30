@@ -150,3 +150,17 @@ Left for a build of their own:
   the units migration.
 - 13, own domain: three screens, three rules. Which plan gets an own domain is the owner's decision (the server now lets every
   paid plan connect one; two screens say Growth only; the card page shows the box to everybody).
+
+## Added, first batch of part B (30 Dec 2026, not deployed yet)
+
+- B3: two ways of paying on one bill ("Two ways / udhaar": Cash + UPI; fully paid needs no mobile).
+- B4: bill date, up to 60 days back (`bill_day`; the bill number is still the next one; the money is counted on that day).
+- B5: bill discount in rupees or percent (the ₹ / % button).
+- B2: "Change" on a saved sale bill: it is cancelled and a new bill opens with the same customer and lines (`lib/mobile-again.ts`).
+  Money received on the old bill has to be entered again; a bill with returned items or in a filed GST month is refused as before.
+- B6 (part): the khaata page lists everyone who owes, with name search; tap opens the account. Still missing: taking a payment
+  on the account itself, udhaar without a mobile.
+- B13 (part): "Add customer" has a call-back date and speaks Hindi. Source and "give to" are still set after saving.
+
+None of this was seen live. The three e-way bill tests in `einvoice-server.test.mjs` fail since 30 Dec: their dates are fixed
+to 29 and 30 Dec 2026 in the test itself. Not caused by this work; the test needs dates that move.

@@ -194,7 +194,8 @@ export const qtyAt = (i: Pick<ItemRow, "id" | "qty">, store: string, branches: R
 /* ---------------- bills ---------------- */
 
 /** from_paper: the order or proforma it was made from (lib/papers-server.ts). */
-export type NewBill = { from_paper?: string } & Partial<Pick<BillRow, "ref_bill_id" | "store">> & Pick<BillRow, "customer_name" | "customer_phone" | "customer_gstin" | "customer_state" | "lines" | "payments" | "discount_paise" | "notes" | "due_date" | "client_id" | "created_by" | "created_by_name">;
+/** created_at: only for a bill of an earlier day typed in afterwards (noon of that day, India time). */
+export type NewBill = { from_paper?: string; created_at?: string } & Partial<Pick<BillRow, "ref_bill_id" | "store">> & Pick<BillRow, "customer_name" | "customer_phone" | "customer_gstin" | "customer_state" | "lines" | "payments" | "discount_paise" | "notes" | "due_date" | "client_id" | "created_by" | "created_by_name">;
 
 /**
  * The bill's lines made true against the stock: cost, HSN, GST rate and warranty always come from the item (never from the app);
@@ -250,7 +251,8 @@ export async function createBill(scope: Scope, setup: MsSetup, kind: BillKind, f
     if (had) return had;
   }
   const t = billTotals(billInputOf(f), setup);
-  const fy = finYear(new Date(`${istDay()}T12:00:00`));
+  // The year of the bill number is the year of the bill's own day.
+  const fy = finYear(new Date(`${f.created_at ? f.created_at.slice(0, 10) : istDay()}T12:00:00`));
   const prefix = kind === "sale" ? setup.billPrefix : kind === "return" ? "CN" : setup.estimatePrefix;
   for (let tries = 0; tries < 4; tries++) {
     const last = list(await restAsService<{ number: number }[]>(`ms_bills?owner_id=eq.${scope.ownerId}&kind=eq.${kind}&fin_year=eq.${fy}&select=number&order=number.desc&limit=1`))[0];

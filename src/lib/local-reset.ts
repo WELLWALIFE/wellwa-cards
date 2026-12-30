@@ -42,7 +42,7 @@ export const PER_UID_PREFIXES = ["onboard-draft:", "hello-draft:", "vcard-draft:
 export const PER_CARD_PREFIXES = ["card-undo:"];
 /** This tab's only: gone when the tab moves to another account (Home's score, "already sent on once" and the call just made were the last one's). */
 export const SESSION_KEYS = ["setup-resume-hidden", "setup-from", "card-seed", "akp-ad-seed", "akp-photoshoot-snap", "akp-crm-pending-call", "home-health", "create.idea",
-  "shubhora.choose-seen", "shubhora.fresh-seen", "shubhora.order-seen", "shubhora.resume-seen", "vcard-make-edit"];
+  "shubhora.choose-seen", "shubhora.fresh-seen", "shubhora.order-seen", "shubhora.resume-seen", "vcard-make-edit", "ms_again_v1"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const seenKey = (uid: string) => `shubhora.cleared:${uid}`;

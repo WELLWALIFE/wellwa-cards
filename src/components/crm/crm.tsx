@@ -723,6 +723,11 @@ export function spokenLead(said: string): { name: string; phone: string; city: s
 }
 export function AddLead({ ctx, onClose, onAdded }: { ctx: Ctx; onClose: () => void; onAdded: (l: Lead) => void }) {
   const [f, setF] = useState({ name: "", phone: "", city: "", note: "" });
+  // When to call them back, asked in the same sheet (final review, Dec 2026): saved as the customer's follow-up.
+  const [when, setWhen] = useState("");
+  const [hi, setHi] = useState(false);
+  useEffect(() => { try { setHi(localStorage.getItem("akp-ui-lang") === "hi"); } catch { /* private mode */ } }, []);
+  const T = (en: string, h: string) => (hi ? h : en);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   // Say it instead of typing it (owner, 18 Nov 2026): "Ramesh Sharma 98765 43210 Jaipur" - the ten digits are the number, the words
   // before them the name, the words after them the city. The phone's own speech recognition; nothing is saved until "Add lead".
@@ -739,20 +744,23 @@ export function AddLead({ ctx, onClose, onAdded }: { ctx: Ctx; onClose: () => vo
   async function add() {
     setBusy(true); setErr("");
     const r = await api<{ lead: Lead; error?: string; id?: string }>("/api/crm/lead", { method: "POST", json: { ...f, as: ctx.as ?? undefined } });
+    if (!r.ok) { setBusy(false); setErr(r.data.error || T("Could not add.", "जुड़ नहीं पाया।")); return; }
+    // The follow-up day, at 10 in the morning India time. The customer is saved already, so a failure here does not lose them.
+    if (when && r.data.lead?.id) await api("/api/crm/lead", { method: "PATCH", json: { id: r.data.lead.id, next_follow_up: `${when}T10:00:00+05:30`, as: ctx.as ?? undefined } }).catch(() => null);
     setBusy(false);
-    if (!r.ok) { setErr(r.data.error || "Could not add."); return; }
     onAdded(r.data.lead);
   }
   return (
-    <Sheet title="Add lead" onClose={onClose}>
+    <Sheet title={T("Add customer", "ग्राहक जोड़ें")} onClose={onClose}>
       <div className="space-y-2 text-sm">
-        {SR && <button type="button" onClick={speak} disabled={listening} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border py-2 text-xs font-semibold text-brand-ink disabled:opacity-60">🎤 {listening ? "Listening… say the name, then the number" : "Speak: name, mobile number, city"}</button>}
-        <input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" placeholder="Mobile number *" className={inputCls} autoFocus />
-        <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Name" className={inputCls} />
-        <input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder="City" className={inputCls} />
-        <input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="What do they want?" className={inputCls} />
+        {SR && <button type="button" onClick={speak} disabled={listening} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border py-2 text-xs font-semibold text-brand-ink disabled:opacity-60">🎤 {listening ? T("Listening… say the name, then the number", "सुन रहे हैं… नाम बोलें, फिर नंबर") : T("Speak: name, mobile number, city", "बोलकर भरें: नाम, मोबाइल नंबर, शहर")}</button>}
+        <input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" placeholder={T("Mobile number *", "मोबाइल नंबर *")} className={inputCls} autoFocus />
+        <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={T("Name", "नाम")} className={inputCls} />
+        <input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder={T("City", "शहर")} className={inputCls} />
+        <input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={T("What do they want?", "उन्हें क्या चाहिए?")} className={inputCls} />
+        <label className="block text-xs font-semibold text-muted">{T("Call back on", "दोबारा कब बात करनी है")} <span className="font-normal">({T("optional", "ज़रूरी नहीं")})</span><input type="date" value={when} onChange={(e) => setWhen(e.target.value)} className={`${inputCls} mt-1`} /></label>
         {err && <p className="text-xs text-danger">{err}</p>}
-        <button type="button" disabled={busy || !f.phone} onClick={add} className="grad-brand w-full rounded-xl py-2.5 font-semibold text-white disabled:opacity-60">{busy ? "Adding…" : "Add lead"}</button>
+        <button type="button" disabled={busy || !f.phone} onClick={add} className="grad-brand w-full rounded-xl py-2.5 font-semibold text-white disabled:opacity-60">{busy ? T("Adding…", "जुड़ रहा है…") : T("Add customer", "ग्राहक जोड़ें")}</button>
       </div>
     </Sheet>
   );
