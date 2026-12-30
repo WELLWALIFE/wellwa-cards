@@ -5,7 +5,7 @@
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
 
-## 30 Dec 2026: final review before launch: two batches of repairs and two of additions. LIVE 31 Dec 2026 (f5748733)
+## 30 Dec 2026: final review before launch: two batches of repairs and four of additions. LIVE 31 Dec 2026 (6d92e955)
 The whole list is `docs/FINAL-REVIEW.md` (A broken 18, B missing 27, C merge or remove 11, D easier 11). The owner said "broken first".
 First batch built (the end of that file has the numbers): GST rate on a hand-typed bill line, delete a customer from the CRM
 (`DELETE /api/crm/lead`, `DeleteLeadButton` in `components/crm/call.tsx`), a confirm sheet before every message to many, Idea page
@@ -13,6 +13,7 @@ door, Library links, Logo maker price (`GET /api/poster/brand-kit`), Set-up SEO 
 Second batch (29e70a19): cancel a wrong purchase, jewellery balance and confirms, link change asks, Hindi load errors (lib/say.ts). Left for a build of their own: units and part quantities, the cash drawer (both need a migration), own-domain rule (owner decides). One test fails late on 30 Dec only: einvoice-server.test.mjs 11 is tied to that date, not to this work.
 First additions (b31d1669, see the end of docs/FINAL-REVIEW.md): Cash + UPI on one bill, bill date, discount in percent, Change on a saved bill, everyone who owes on the khaata page, call-back date when adding a customer. Seen live: the new-bill screen. Three e-way tests in einvoice-server.test.mjs fail since 30 Dec (fixed dates in the test).
 Second additions (f5748733): take payment on the khaata page (oldest bills first), Who bought most + customer-wise file in Reports, Bought from each supplier, Give-to when adding a customer; the e-way tests run on a fixed clock, whole suite green. Seen live: Who bought most. Not seen live: take payment, Change on a bill.
+Third and fourth additions (debdf2cc, 6d92e955): doors for Review replies and Google profile (83 tools), Give another item on a return bill, customers from an Excel file (api/crm/lead/file), sale and money received in the month report. Seen live: the two doors, the report tiles; the batch-1 and batch-2 bill parts were run live with a TEST bill (MB/2026-27/8, cancelled). Left of part B: what needs a migration (units, day close, second price, stock reason, udhaar without mobile) and the list at the end of docs/FINAL-REVIEW.md.
 Nothing is removed without the owner's yes per page. Dummy data left in @Next_Level: item "TEST Mixer grinder", cancelled bill MB/2026-27/7.
 
 ## 30 Dec 2026: a filled sample on the first-open card. LIVE 30 Dec 2026 (feff010a)
