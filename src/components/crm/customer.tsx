@@ -8,12 +8,13 @@ import Link from "next/link";
 import { usePlan } from "@/lib/plan";
 import { useShopModules } from "@/components/poster/advanced-features";
 import { api } from "@/lib/poster-client";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Thread, STAGES } from "@/components/crm/crm";
 import { LOST_REASONS, useShell, waLink, inputCls, Chip, Avatar, StagePill, BottomSheet, fmtWhen, ago, rupees, isPast, CLOSED, type LeadPro, type Task, type Call, waClick, openWhatsAppChat, Stars, starsOf, shownTags, STAR_TAG, TEMP_TAG, LastCallBox, TempPill, tempOf, nextTemp } from "@/components/crm/shared";
 import { STAGE_LABEL, OUTCOME_LABEL, sourceLabel } from "@/components/crm/i18n";
 import { TaskSheet, TaskRow } from "@/components/crm/tasks";
 import { SalesTab, SaleSheet } from "@/components/crm/sales";
-import { CallOutcomeSheet, PersonalButton } from "@/components/crm/call";
+import { CallOutcomeSheet, PersonalButton, DeleteLeadButton } from "@/components/crm/call";
 import { FollowupLine } from "@/components/crm/followup";
 import { AppHelp } from "@/components/poster/field-help";
 import { HELP_CRM } from "@/lib/help-texts";
@@ -125,6 +126,7 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
             {bill && <Link href={`/poster/mobile/ledger?phone=${ten}`} className={extra}><BookOpen className="h-4 w-4 shrink-0 text-lead" />{hiUi ? "खाता" : "Khaata"}</Link>}
             {l.phone && <button type="button" onClick={() => setSheet("aicall")} className={extra}><Bot className="h-4 w-4 shrink-0 text-ai" />{L.hi ? "AI से call करवाएँ" : "AI calls this customer"}</button>}
             <PersonalButton lead={l} onDone={onBack} className="min-h-11 rounded-xl border border-border px-3 text-left" />
+            <DeleteLeadButton lead={l} onDone={onBack} className="min-h-11 rounded-xl border border-border px-3 text-left" />
           </div>
         )}
       </section>
@@ -181,7 +183,7 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
       {sheet === "aicall" && <AiCallSheet leadId={l.id} onClose={() => setSheet("")} onDone={() => load(true)} />}
       {sheet === "stage" && (
         <BottomSheet title={L.stage} onClose={() => setSheet("")}>
-          <div className="flex flex-wrap gap-2">{STAGES.map((s) => <Chip key={s.key} on={l.status === s.key || (s.key === "converted" && l.status === "won")} tone={s.key === "converted" ? "good" : s.key === "lost" ? "danger" : "brand"} onClick={async () => { const ok = await patch({ status: s.key }); if (ok) setSheet(s.key === "converted" ? "sale" : ""); }}>{STAGE_LABEL[s.key][L.lang]}</Chip>)}</div>
+          <div className="flex flex-wrap gap-2">{STAGES.map((s) => <Chip key={s.key} on={l.status === s.key || (s.key === "converted" && l.status === "won")} tone={s.key === "converted" ? "good" : s.key === "lost" ? "danger" : "brand"} onClick={async () => { if (s.key === "converted" && l.status !== "converted" && l.status !== "won" && !(await confirmSheet({ title: L.hi ? "Converted करें?" : "Mark as Converted?", body: L.hi ? "ग्राहक को धन्यवाद और review का लिंक WhatsApp पर जाएगा।" : "The customer gets a thank-you with your review link on WhatsApp.", ok: L.hi ? "हाँ" : "Yes" }))) return; const ok = await patch({ status: s.key }); if (ok) setSheet(s.key === "converted" ? "sale" : ""); }}>{STAGE_LABEL[s.key][L.lang]}</Chip>)}</div>
           <p className="mt-3 text-xs text-muted">{L.convertedHint}<AppHelp e={HELP_CRM.stage} /></p>
         </BottomSheet>
       )}

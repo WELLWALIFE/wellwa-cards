@@ -107,7 +107,7 @@ export default function CollectPage() {
       {d.today.length ? <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">{T(`${d.today.length} customer(s) · ${inr(total)} to collect today`, `${d.today.length} ग्राहक · आज ${inr(total)} लेना है`)}</p>
         : <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted">{T("Nobody to ask today.", "आज किसी से नहीं लेना।")}</p>}
       {d.today.map(row)}
-      {d.later.length > 0 && <button type="button" onClick={() => setMore((v) => !v)} className="inline-flex items-center gap-1 text-sm font-semibold text-muted">{more ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />} {T(`${d.later.length} more owe (not due today)`, `${d.later.length} और बाक़ी हैं (आज नहीं)`)}</button>}
+      {d.later.length > 0 && <button type="button" onClick={() => setMore((v) => !v)} className="inline-flex items-center gap-1 text-sm font-semibold text-muted">{more ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />} {T(`${d.later.length} more ${d.later.length === 1 ? "customer owes" : "customers owe"} you, not due today. Tap to see.`, `${d.later.length} और ग्राहकों का उधार बाक़ी है, आज की तारीख़ नहीं। देखने के लिए दबाएँ।`)}</button>}
       {more && d.later.map(row)}
     </div>
   );

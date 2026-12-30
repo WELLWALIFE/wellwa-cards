@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Search, X, Columns3, List, LoaderCircle, PhoneCall, SlidersHorizontal, CheckSquare, Square, Pin } from "lucide-react";
 import { api } from "@/lib/poster-client";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Pipeline } from "@/components/crm/crm";
 import { useShell, inputCls, Chip, ago, CLOSED, type LeadPro, type CrmSegment, shownTags, previewOf, TEMP_LOOK } from "@/components/crm/shared";
 import { LeadLine, dueOf } from "@/components/crm/lead-line";
@@ -196,7 +197,11 @@ function BulkBar({ ids, all, clear, onDone }: { ids: string[]; all: () => void; 
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState("");
   async function run(action: string, v: string | null) {
-    if (!ids.length || busy) return; setBusy(true); setRes("");
+    if (!ids.length || busy) return;
+    const n = ids.length;
+    if (action === "send" && !(await confirmSheet({ title: L.hi ? `${n} ग्राहकों को WhatsApp भेजें?` : `Send WhatsApp to ${n} ${n === 1 ? "customer" : "customers"}?`, body: L.hi ? "यह message आपके नंबर से जाएगा। जिन्होंने मना किया है वे छोड़ दिए जाएँगे। भेजा हुआ वापस नहीं आता।" : "This message goes from your number. Customers who opted out are skipped. It cannot be taken back.", ok: L.hi ? "हाँ, भेजें" : "Yes, send" }))) return;
+    if (action === "stage" && (v === "lost" || v === "converted") && n > 1 && !(await confirmSheet({ title: L.hi ? `${n} ग्राहकों को "${STAGE_LABEL[v].hi}" में डालें?` : `Move ${n} customers to "${STAGE_LABEL[v].en}"?`, body: L.hi ? "सबका stage एक साथ बदलेगा।" : "The stage of all of them changes together.", ok: L.hi ? "हाँ, बदलें" : "Yes, move", danger: v === "lost" }))) return;
+    setBusy(true); setRes("");
     const r = await api<{ done: number; failed: number; skipped: number; error?: string }>("/api/crm/bulk", { method: "POST", json: { ids, action, value: v, as: as ?? undefined } });
     setBusy(false);
     if (!r.ok) { setRes(r.data.error || L.failed); return; }

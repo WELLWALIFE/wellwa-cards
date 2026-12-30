@@ -97,7 +97,7 @@ export default function JinglePage() {
               <button type="button" onClick={() => { setMusic(""); audio.current?.pause(); setPlaying(""); }} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${music === "" ? "border-brand bg-brand-soft text-brand-ink" : "border-border text-muted"}`}>{hi ? "सिर्फ़ आवाज़" : "Voice only"}</button>
               {d.music.map((m) => <button key={m.key} type="button" onClick={() => { setMusic(m.key); hear(`m-${m.key}`, m.url); }} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${music === m.key ? "border-brand bg-brand-soft text-brand-ink" : "border-border text-muted"}`}>{playing === `m-${m.key}` ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}{m.name}</button>)}
             </div>
-            {!d.music.length && <p className="text-[11px] text-muted">{hi ? "Music की files इस machine पर नहीं हैं — jingle सिर्फ़ आवाज़ में बनेगा।" : "No music files on this machine — the jingle will be voice only."}</p>}
+            {!d.music.length && <p className="text-[11px] text-muted">{hi ? "Music अभी नहीं मिल रहा। Jingle सिर्फ़ आवाज़ में बनेगा।" : "Music is not available right now. The jingle will be voice only."}</p>}
           </section>
 
           {err && <p className="text-sm font-semibold text-red-600">{err}</p>}
@@ -105,7 +105,7 @@ export default function JinglePage() {
           <button type="button" disabled={!!busy || !ready} onClick={make} className="inline-flex w-full items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-bold text-white disabled:opacity-50">{busy === "make" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Music className="h-4 w-4" />} {hi ? `Jingle बनाएँ · ${d.credits} credits` : `Make the jingle · ${d.credits} credits`}</button>
           <p className="text-center text-[11px] text-muted">{hi ? `अभी आपके पास ${d.have ?? "—"} credits · न बने तो credits वापस` : `You have ${d.have ?? "—"} credits · returned if it cannot be made`}</p>
           {busy === "make" && <p className="text-center text-xs text-muted">{hi ? "आवाज़ record हो रही है, फिर music मिल रहा है… करीब एक मिनट" : "Recording the voice, then mixing the music… about a minute"}</p>}
-          {made?.waiting && <p className="rounded-xl bg-brand-soft/60 p-3 text-sm">{hi ? "Jingle बन रहा है (worker के पास)। कुछ मिनट में यहाँ और \"मेरा सारा काम\" में दिखेगा।" : "The jingle is being made (by the worker). In a few minutes it appears here and in All my work."}</p>}
+          {made?.waiting && <p className="rounded-xl bg-brand-soft/60 p-3 text-sm">{hi ? "Jingle बन रहा है। कुछ मिनट में यहाँ और \"मेरा सारा काम\" में दिखेगा।" : "The jingle is being made (by the worker). In a few minutes it appears here and in All my work."}</p>}
 
           {d.jingles.length > 0 && (
             <section className="space-y-2">

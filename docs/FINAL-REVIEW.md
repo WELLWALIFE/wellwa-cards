@@ -114,3 +114,16 @@ karigar piece-rate wages, day report, GST bill from a job card, a start for trad
 Phone width and the Play Store app; printing; real WhatsApp sends; real payment; the Admin's 33 pages; the public website's pages;
 Hindi wording itself; the partner office's inner pages; most API routes. The readers read the biggest files (website editor,
 onboard, card build) by structure, not line by line.
+
+## Repaired, first batch (30 Dec 2026, not deployed yet)
+
+From part A: 2 (a hand-typed bill line takes its own GST rate: 0, 5, 12, 18, 28), 3 (delete a customer from the CRM: owner or
+manager, the number is not blocked; `DELETE /api/crm/lead?id=`), 4 (a confirm before: CRM message to many, many moved to
+Converted or Lost, "Remind everyone" on udhaar, "Ask everyone now" to staff, Converted from the customer's screen), 5 (Idea page
+door), 6 (Library opens the maker each video came from), 7 (Logo maker says the price and asks; `GET /api/poster/brand-kit`),
+8 (Idea poster confirm cannot be skipped any more; the long-video remake is still open), 12 (the two Set-up lines open
+`/poster/site/seo`; the dead "Get Premium" is still open), 15 (the 13th photo says it was not added), 16 (developer words),
+18 (welcome mail). Also the wrong English on Collect.
+
+Still open from part A: 1 (units and part quantities: needs a database column), 8 (long-video remake), 9, 10, 11, 12 (Get
+Premium), 13, 14, 17 (English-only screens). "AI calls this customer" was left as it is: the sheet already asks for the purpose.

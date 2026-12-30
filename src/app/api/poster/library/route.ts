@@ -26,11 +26,12 @@ export async function GET() {
   const posters = ids.length ? await admin.from("posters").select("id, url, title, for_date, created_at").in("profile_id", ids).gte("for_date", since).order("created_at", { ascending: false }).limit(60) : { data: [] };
 
   const items: Item[] = [];
-  const href = (k: string) => (k === "explainer" ? "/poster/explainer" : k === "ad" ? "/poster/reel" : k === "jingle" ? "/poster/jingle" : "/poster/videos");
+  // An "ad" job is a reel (tier stock), a film-like video (realistic) or a product video (anything else): each has its own maker and list.
+  const href = (k: string, tier?: string) => (k === "explainer" ? "/poster/explainer" : k === "ad" ? (tier === "stock" ? "/poster/reel" : tier === "realistic" ? "/poster/video/real" : "/poster/video") : k === "jingle" ? "/poster/jingle" : "/poster/videos");
   const jingleIds = new Set<string>();
-  for (const j of (jobs.data ?? []) as { id: string; kind: string; output_url: string; created_at: string; input?: { title?: string; product?: string; topic?: string } }[]) {
+  for (const j of (jobs.data ?? []) as { id: string; kind: string; output_url: string; created_at: string; input?: { title?: string; product?: string; topic?: string; tier?: string } }[]) {
     if (j.kind === "jingle") jingleIds.add(j.id);
-    items.push({ id: j.id, type: j.kind === "jingle" ? "audio" : "video", url: j.output_url, title: j.input?.title || j.input?.product || j.input?.topic || (j.kind === "jingle" ? "Jingle" : "Video"), at: j.created_at, href: href(j.kind) });
+    items.push({ id: j.id, type: j.kind === "jingle" ? "audio" : "video", url: j.output_url, title: j.input?.title || j.input?.product || j.input?.topic || (j.kind === "jingle" ? "Jingle" : "Video"), at: j.created_at, href: href(j.kind, j.input?.tier) });
   }
   // A jingle made before migration 0151 has no job row: the file itself is listed (the mp3 sits in the same folder).
   for (const f of (files.data ?? []).filter((f) => /^jingle-.+\.mp3$/.test(f.name) && !jingleIds.has(f.name.slice(7, -4))).slice(0, 12))

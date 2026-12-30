@@ -8,6 +8,7 @@ import { LoaderCircle, ChevronLeft, Check } from "lucide-react";
 import { api, isLoggedIn, type Profile } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { goBack } from "@/lib/nav-back";
+import { confirmSpend } from "@/components/poster/confirm-spend";
 
 type Style = "modern" | "classic" | "playful" | "premium";
 type Kit = { options: string[]; variants?: { icon: string; wide: string; stacked: string; dark: string }[]; charged?: number; taglines: string[]; voice: string; palette: { name: string; hex: string }[]; keywords: string[]; partial?: boolean; error?: string };
@@ -30,6 +31,7 @@ export default function BrandKitPage() {
   const [logo, setLogo] = useState("");
   const [tagline, setTagline] = useState("");
   const [done, setDone] = useState(false);
+  const [cost, setCost] = useState(0);   // credits the next set takes: 0 for the first one
 
   const noNet = hi ? "अभी internet नहीं है। Connection देखकर फिर कोशिश करें।" : "No internet right now. Check your connection and try again.";
 
@@ -37,6 +39,7 @@ export default function BrandKitPage() {
     (async () => {
       // replace, not push: Back from the login screen must not land here and bounce straight back to it.
       if (!(await isLoggedIn())) { router.replace("/login?next=/poster/brand"); return; }
+      api<{ cost?: number }>("/api/poster/brand-kit").then((c) => { if (c.ok && typeof c.data.cost === "number") setCost(c.data.cost); }).catch(() => null);
       try {
         const r = await api<{ profiles: Profile[] }>("/api/poster/profiles");
         const list = r.data.profiles ?? [];
@@ -55,11 +58,14 @@ export default function BrandKitPage() {
   }, [router]);
 
   async function generate() {
+    if (cost > 0 && !(await confirmSpend({ cost, hi, what: hi ? "नया logo set बनाएँ?" : "Make a new logo set?" }))) return;
     setBusy(true); setErr(""); setKit(null); setLogo(""); setTagline(""); setDone(false);
     try {
       const r = await api<Kit>("/api/poster/brand-kit", { method: "POST", json: { business, category, city, style, colors_hint: colors, lang, tagline: tagline || undefined } });
       if (!r.ok) { setErr(r.data.error || (hi ? "कुछ गड़बड़ हो गई। फिर से कोशिश करें।" : "Something went wrong. Please try again.")); return; }
       setKit(r.data);
+      // The free one may be used now: ask again what the next set costs.
+      api<{ cost?: number }>("/api/poster/brand-kit", { fresh: true }).then((c) => { if (c.ok && typeof c.data.cost === "number") setCost(c.data.cost); }).catch(() => null);
       if (r.data.options?.[0]) setLogo(r.data.options[0]);
     } catch { setErr(noNet); } finally { setBusy(false); }
   }
@@ -126,7 +132,7 @@ export default function BrandKitPage() {
           <input className={`${inp} mt-1`} placeholder={hi ? "जैसे: नीला और सुनहरा" : "e.g. blue and gold"} value={colors} onChange={(e) => setColors(e.target.value)} maxLength={80} />
         </label>
         <button type="button" onClick={generate} disabled={busy || !business.trim()} className="w-full rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
-          {busy ? <span className="inline-flex items-center gap-2"><LoaderCircle className="h-4 w-4 animate-spin" /> {hi ? "बन रहा है… (लगभग 30 सेकंड)" : "Making… (about 30 seconds)"}</span> : hi ? "✨ Brand Kit बनाओ (₹0 अभी)" : "✨ Make my Brand Kit (₹0 for now)"}
+          {busy ? <span className="inline-flex items-center gap-2"><LoaderCircle className="h-4 w-4 animate-spin" /> {hi ? "बन रहा है… (लगभग 30 सेकंड)" : "Making… (about 30 seconds)"}</span> : cost > 0 ? (hi ? `✨ नया logo set बनाओ (${cost} credits)` : `✨ Make a new logo set (${cost} credits)`) : hi ? "✨ Brand Kit बनाओ (पहला मुफ़्त)" : "✨ Make my Brand Kit (the first one is free)"}
         </button>
         {/* Why the button is dimmed (E3), then what went wrong when it ran — both right under it. */}
         {!business.trim() && !busy && <p className="text-xs font-semibold text-danger">{hi ? "पहले बिज़नेस का नाम लिखें।" : "Write your business name first."}</p>}

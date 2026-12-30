@@ -44,7 +44,7 @@ export default function ManagerSetupPage() {
     <div className="space-y-4">
       <h1 className="text-lg font-bold">{T(`Set up ${mgr}`, `${mgr} का setup`)}</h1>
 
-      {d.missing && <p className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />{T("One database step is pending (migration 0106). Saving will work after it is run.", "Database का एक step बाकी है (migration 0106)। उसके बाद save होगा।")}</p>}
+      {d.missing && <p className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />{T("This part is not ready on the server yet, so it cannot save. Please tell Shubhora support.", "यह हिस्सा server पर अभी तैयार नहीं है, इसलिए save नहीं होगा। Shubhora support को बताएँ।")}</p>}
       {err && <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-600">{err}</p>}
       {msg && <p className="rounded-xl bg-green-500/10 p-3 text-sm text-green-600">{msg}</p>}
 

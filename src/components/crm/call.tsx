@@ -4,6 +4,7 @@
 // one lead at a time. Phase 2 (Exotel click-to-call) plugs into startCall without changing these screens.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Phone, MessageCircle, LoaderCircle, Mic, Check, Copy, SkipForward, Sparkles, ClipboardPaste, UserPlus, X, AlertTriangle, ChevronDown, Search } from "lucide-react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { api } from "@/lib/poster-client";
 import { ownKey } from "@/lib/local-reset";
 import { useShell, quickMoments, telLink, waLink, inputCls, Chip, Avatar, StagePill, BottomSheet, fmtWhen, type LeadPro, type Task, waClick, Stars, starsOf, LastCallBox, type LastCall, TempPill, tempOf, nextTemp, type Temp, TEMP_LOOK } from "@/components/crm/shared";
@@ -452,6 +453,32 @@ export function DialSheet({ onClose }: { onClose: () => void }) {
 /* ---------------- personal number: out of the CRM, away from the AI, for good ---------------- */
 /** "Personal number" (owner, 23 Oct 2026): family / friends. Asks once, then removes the customer (and their chat) from the CRM
  *  and puts the number on the never-reply list, so the AI never answers it and it never comes back as a lead. */
+/** "Delete this customer": removes the entry from the CRM only. The number is not blocked, so it comes back if they write again. */
+export function DeleteLeadButton({ lead, onDone, className = "" }: { lead: Pick<LeadPro, "id" | "name" | "phone">; onDone: () => void; className?: string }) {
+  const { L, ctx, as, reload } = useShell();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  if (ctx.role === "agent") return null;
+  const T = (en: string, hi: string) => (L.hi ? hi : en);
+  async function go() {
+    if (busy) return;
+    const who = lead.name || lead.phone || T("this customer", "यह ग्राहक");
+    if (!(await confirmSheet({ title: T(`Delete ${who}?`, `${who} को हटाएँ?`), body: T("It goes out of your CRM with its notes, follow-ups and calls. It cannot be brought back. The number is not blocked: if they write again, they come back as new.", "यह आपके CRM से notes, follow-up और calls के साथ हट जाएगा। वापस नहीं आएगा। नंबर block नहीं होता: वे दोबारा लिखेंगे तो नए बनकर आ जाएँगे।"), ok: T("Delete", "हटाएँ"), danger: true }))) return;
+    setBusy(true); setErr("");
+    const q = `id=${encodeURIComponent(lead.id)}${as ? `&as=${encodeURIComponent(as)}` : ""}`;
+    const r = await api<{ ok?: boolean; error?: string }>(`/api/crm/lead?${q}`, { method: "DELETE" }).catch(() => null);
+    setBusy(false);
+    if (!r?.ok) { setErr(r?.data?.error || L.failed); return; }
+    reload(); onDone();
+  }
+  return (
+    <>
+      <button type="button" disabled={busy} onClick={() => void go()} className={`inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-danger disabled:opacity-50 ${className}`}>🗑 {busy ? "…" : T("Delete this customer", "यह ग्राहक हटाएँ")}</button>
+      {err && <p role="alert" className="col-span-full text-xs font-semibold text-danger">{err}</p>}
+    </>
+  );
+}
+
 export function PersonalButton({ lead, onDone, className = "" }: { lead: Pick<LeadPro, "id" | "name" | "phone">; onDone: () => void; className?: string }) {
   const { L, ctx, as, reload } = useShell();
   const [ask, setAsk] = useState(false);

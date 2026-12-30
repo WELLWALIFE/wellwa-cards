@@ -8,6 +8,7 @@ import { ArrowLeft, LoaderCircle, MessageCircle, Search, Smartphone } from "luci
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { inr } from "@/lib/jewellery";
 import type { BillRow } from "@/lib/mobile";
@@ -54,6 +55,7 @@ function Bills() {
   const [now] = useState(() => Date.now());
   const due = (bills ?? []).reduce((a, b) => a + Math.max(0, b.balance_paise), 0);
   async function remindAll() {
+    if (!(await confirmSheet({ title: T("Remind everyone who owes you?", "जिन-जिन का उधार बाक़ी है, सबको याद दिलाएँ?"), body: T("A WhatsApp message with the amount and a link to pay goes from your number to every customer with udhaar. It cannot be taken back.", "आपके नंबर से हर उधार वाले ग्राहक को रक़म और pay link के साथ WhatsApp जाएगा। भेजा हुआ वापस नहीं आता।"), ok: T("Yes, send", "हाँ, भेजें") }))) return;
     setBusy(true); setRem(null);
     try {
       const r = await api<Remind>("/api/mobile/bills/remind", { method: "POST", json: { as: ws.as || undefined } });

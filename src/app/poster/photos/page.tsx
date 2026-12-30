@@ -86,6 +86,7 @@ export default function PhotosPage() {
         if (!sv.ok) throw new Error("save");
         setFacts(next);
       } else if (w.slot === "photo") {
+        if (facts.photos.length >= 12) { setUpErr({ key: w.key, text: T("The website holds 12 work photos and all 12 are filled. This one was not added.", "Website पर काम की 12 photo आती हैं और 12 भर चुकी हैं। यह photo नहीं जुड़ी।") }); return; }
         const url = await uploadImage(await compressToFile(file, "photo.jpg", 1600, 0.85), "wide");
         if (!url) throw new Error("upload");
         const photos = [...facts.photos, url].slice(0, 12);

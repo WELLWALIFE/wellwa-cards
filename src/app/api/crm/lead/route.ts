@@ -1,5 +1,6 @@
 // POST (bearer) { name, phone, city?, tags?, note? } → create a lead by hand (owner/manager).
 // POST { leads: [{name, phone, city, tags, note}] } → bulk import (owner), skips numbers already present.
+// DELETE ?id=&as= → remove one lead (owner or manager); the number is not blocked.
 // PATCH { id, as?, status?, tags?, rating? (0-5 stars), notes?, next_follow_up?, value_paise?, lost_reason?, name?, city?, note?, assigned_to? }
 import { runStageRule } from "@/lib/crm-stage-rules";
 import { NextResponse } from "next/server";
@@ -51,6 +52,22 @@ export async function POST(request: Request) {
   if (!lead) return NextResponse.json({ error: /card_id/.test(r.text) ? "Make your digital card first (Card tab), then add leads." : friendly(r.text) }, { status: 502 });
   await addEvent(me.token, scope.ownerId, lead.id, "created", "Added manually");
   return NextResponse.json({ lead });
+}
+
+/** DELETE ?id=…&as=… → remove one lead from the CRM (owner or manager). Its tasks, calls and notes go with it; the number is not blocked. */
+export async function DELETE(request: Request) {
+  const me = await userFromRequest(request);
+  if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
+  const u = new URL(request.url);
+  const scope = await resolveScope(me, u.searchParams.get("as"));
+  if (!scope || scope.role === "agent") return NextResponse.json({ error: "Only the owner or a manager can delete a customer." }, { status: 403 });
+  const id = u.searchParams.get("id") ?? "";
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
+  const before = await leadById(me.token, id, scope.ownerId);
+  if (!before) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
+  const gone = await restAsService<{ id: string }[]>(`leads?id=eq.${id}&owner_id=eq.${scope.ownerId}&select=id`, { method: "DELETE", headers: { Prefer: "return=representation" } });
+  if (!gone.ok || !Array.isArray(gone.data) || !gone.data.length) return NextResponse.json({ error: "Could not delete. Please try again." }, { status: 502 });
+  return NextResponse.json({ ok: true });
 }
 
 export async function PATCH(request: Request) {

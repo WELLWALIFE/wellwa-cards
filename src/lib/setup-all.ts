@@ -348,7 +348,7 @@ const DEFS: Def[] = [
     note: (f) => (f.social?.facebook === "none" ? { en: "Connect Facebook first.", hi: "पहले Facebook जोड़ें।" } : null) },
   { key: "seo", emoji: "🔍", en: "Google search (SEO)", hi: "Google search (SEO)", subEn: "Your city, areas and kind of work on the website", subHi: "Website पर आपका शहर, इलाक़े और काम", 
     whyEn: "Google understands what you do and in which area.", whyHi: "Google समझता है कि आप क्या करते हैं और किस इलाक़े में।", askEn: "How do I come up on Google search?", askHi: "Google search में ऊपर कैसे आऊँ?", min: 3, opt: true,
-    kind: "task", owner: true, href: () => "/poster/seo", state: (f) => yes(f.more?.seo) },
+    kind: "task", owner: true, href: () => "/poster/site/seo", state: (f) => yes(f.more?.seo) },
 
   /* ---- this phone and your account ---- */
   { key: "push", emoji: "🔔", en: "Notifications on this phone", hi: "इस phone पर notification", subEn: "A new customer or payment rings here", subHi: "नया ग्राहक या payment आते ही यहाँ घंटी बजती है", 
@@ -382,7 +382,7 @@ const DEFS: Def[] = [
     kind: "task", owner: true, href: () => "/poster/testimonials", state: (f) => yes(f.more?.reviews) },
   { key: "gsc", emoji: "🔎", en: "Google Search Console", hi: "Google Search Console", subEn: "Google's own tool that shows your searches", subHi: "Google का अपना tool, जो आपकी searches दिखाता है", 
     whyEn: "You see which words bring people to your website.", whyHi: "दिखता है कि लोग किन शब्दों से आपकी website पर आते हैं।", haveEn: "Your Google login. The code from Search Console goes into the website's settings.", haveHi: "आपका Google login। Search Console का code website की settings में लगता है।", min: 10, opt: true, askEn: "How do I add my website to Google Search Console?", askHi: "Google Search Console में website कैसे जोड़ूँ?",
-    kind: "task", owner: true, href: () => "/poster/seo", state: (f) => yes(f.more?.gsc) },
+    kind: "task", owner: true, href: () => "/poster/site/seo", state: (f) => yes(f.more?.gsc) },
   { key: "waapi", emoji: "✅", en: "Official WhatsApp number (Meta)", hi: "Official WhatsApp नंबर (Meta)", subEn: "Only for messages to many customers at once", subHi: "सिर्फ़ एक साथ बहुत ग्राहकों को message के लिए", 
     whyEn: "Offers go to hundreds of customers without your number being blocked.", whyHi: "सैकड़ों ग्राहकों को offer जाता है, और नंबर बंद होने का डर नहीं रहता।", haveEn: "A number that is not on WhatsApp now, and your Facebook login. Meta charges per message.", haveHi: "ऐसा नंबर जो अभी WhatsApp पर न हो, और आपका Facebook login। हर message का पैसा Meta लेता है।", min: 15, opt: true, askEn: "What is the official WhatsApp number for?", askHi: "Official WhatsApp नंबर किस काम का है?",
     kind: "task", owner: true, href: () => "/poster/leads?tab=wa", state: (f) => yes(f.more?.waApi) },

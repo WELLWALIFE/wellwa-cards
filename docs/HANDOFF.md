@@ -5,6 +5,13 @@
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
 
+## 30 Dec 2026: final review before launch, and the first batch of repairs. BUILT, NOT YET DEPLOYED
+The whole list is `docs/FINAL-REVIEW.md` (A broken 18, B missing 27, C merge or remove 11, D easier 11). The owner said "broken first".
+First batch built (the end of that file has the numbers): GST rate on a hand-typed bill line, delete a customer from the CRM
+(`DELETE /api/crm/lead`, `DeleteLeadButton` in `components/crm/call.tsx`), a confirm sheet before every message to many, Idea page
+door, Library links, Logo maker price (`GET /api/poster/brand-kit`), Set-up SEO lines, 13th photo, developer words, welcome mail.
+Not seen live. Nothing is removed without the owner's yes per page. Dummy data left in @Next_Level: item "TEST Mixer grinder", cancelled bill MB/2026-27/7.
+
 ## 30 Dec 2026: a filled sample on the first-open card. LIVE 30 Dec 2026 (feff010a)
 
 Owner: "bachaya hua sample ... kevel sample wala kaam karo".

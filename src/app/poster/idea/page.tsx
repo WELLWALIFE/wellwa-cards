@@ -34,7 +34,7 @@ export default function IdeaPostPage() {
 
   const loadCredits = () => api<{ price: number; credits: number }>("/api/poster/idea", { fresh: true }).then((r) => { if (r.ok) { setCredits(r.data.credits); setPrice(r.data.price); } }).catch(() => {});
   useEffect(() => { void (async () => {
-    if (!(await isLoggedIn())) { router.replace("/poster/login"); return; }
+    if (!(await isLoggedIn())) { router.replace("/login?next=/poster/idea"); return; }
     const r = await api<{ profiles: Profile[] }>("/api/poster/profiles"); const list = r.data.profiles ?? [];
     setProfile(list.find((x) => x.id === currentProfileId()) ?? list.find((x) => x.is_default) ?? list[0] ?? null);
     // From Create (27 Dec 2026): the line typed there. Nothing is made until "Make" is pressed.
@@ -58,7 +58,7 @@ export default function IdeaPostPage() {
 
   async function make() {
     if (!profile || idea.trim().length < 3) { setErr(hi ? "अपना idea कुछ शब्दों में लिखें।" : "Write your idea in a few words."); return; }
-    if (!(await confirmSpend({ cost: price, have: credits ?? 0, hi, what: hi ? "यह post बनाएँ?" : "Make this post?" }))) return;
+    if (!(await confirmSpend({ cost: price, have: credits, hi, what: hi ? "यह post बनाएँ?" : "Make this post?" }))) return;
     setBusy(true); setErr("");
     const r = await api<{ url?: string; caption?: string; hashtags?: string[]; credits?: number; error?: string; message?: string }>("/api/poster/idea", { method: "POST", json: { profile: profile.id, idea, photo } });
     setBusy(false);

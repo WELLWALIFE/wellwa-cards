@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronDown, ChevronRight, ClipboardList, Loader2, Mic, Pencil, Plus, Repeat, Send, Settings, Target, Trash2, TriangleAlert, X } from "lucide-react";
 import { useT } from "@/lib/poster-i18n";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { ManagerJobs } from "@/components/poster/manager-jobs";
 import { SameNumber } from "@/components/poster/manager-line";
 import { ManagerAsk } from "@/components/poster/manager-ask";
@@ -132,7 +133,7 @@ export default function ManagerDeskPage() {
         <span className="min-w-0 flex-1"><b className="block">{T("Plan: year, quarter, month, today", "योजना: साल, तिमाही, महीना, आज")}</b><span className="text-xs text-muted">{T("A few questions, then I plan the work with you", "कुछ सवाल, फिर आपके साथ काम की योजना बनती है")}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-muted" />
       </Link>
 
-      {d.missing && <p className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />{T("One database step is pending (migration 0106). Saving will work after it is run.", "Database का एक step बाकी है (migration 0106)। उसके बाद save होगा।")}</p>}
+      {d.missing && <p className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />{T("This part is not ready on the server yet, so it cannot save. Please tell Shubhora support.", "यह हिस्सा server पर अभी तैयार नहीं है, इसलिए save नहीं होगा। Shubhora support को बताएँ।")}</p>}
       {err && <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-600">{err}</p>}
       {msg && <p className="rounded-xl bg-green-500/10 p-3 text-sm text-green-600">{msg}</p>}
 
@@ -145,7 +146,7 @@ export default function ManagerDeskPage() {
           ))}
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          <button disabled={!!busy || !d.people.length} onClick={() => void act("checkin_now", {})} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold disabled:opacity-50">{busy === "checkin_now" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}{T("Ask everyone now", "अभी सबसे पूछें")}</button>
+          <button disabled={!!busy || !d.people.length} onClick={async () => { if (await confirmSheet({ title: T(`Ask all ${active.length} people now?`, `अभी सभी ${active.length} लोगों से पूछें?`), body: T("Each of them gets a WhatsApp message asking for today's work.", "हर एक को आज के काम का WhatsApp message जाएगा।"), ok: T("Yes, ask", "हाँ, पूछें") })) void act("checkin_now", {}); }} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold disabled:opacity-50">{busy === "checkin_now" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}{T("Ask everyone now", "अभी सबसे पूछें")}</button>
           <button disabled={!!busy} onClick={() => void act("report_now", {})} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold disabled:opacity-50">{busy === "report_now" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}{T("Send me the report now", "Report अभी भेजें")}</button>
         </div>
       </section>

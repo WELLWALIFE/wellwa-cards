@@ -105,7 +105,7 @@ const FB_RETURN: Record<string, [string, string]> = {
   denied: ["Facebook login was cancelled. Press Connect again and allow every permission.", "Facebook login बीच में बंद हुआ। फिर Connect दबाएँ और सारी permissions allow करें।"],
   permission: ["Facebook did not give the lead permissions. Press Connect again and keep every switch ON.", "Facebook ने lead permissions नहीं दीं। फिर Connect दबाएँ और सारे switch ON रखें।"],
   nopages: ["No Facebook Page found on this login. You must be an admin of the Page.", "इस login पर कोई Facebook Page नहीं मिला। आपको Page का admin होना चाहिए।"],
-  migration: ["This needs a small server update first (migration 0118). Ask Shubhora support.", "इसके लिए पहले server update चाहिए (migration 0118)। Shubhora support से कहें।"],
+  migration: ["This part is not ready on the server yet. Please tell Shubhora support.", "यह हिस्सा server पर अभी तैयार नहीं है। Shubhora support को बताएँ।"],
   graph: ["Facebook did not answer. Please try again.", "Facebook से जवाब नहीं आया। दोबारा try करें।"],
   nocode: ["Facebook login did not finish. Please try again.", "Facebook login पूरा नहीं हुआ। दोबारा try करें।"],
 };

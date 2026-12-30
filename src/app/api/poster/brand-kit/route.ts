@@ -134,6 +134,19 @@ async function upload(userId: string, name: string, png: Buffer): Promise<string
   return r?.ok ? `${SUPA_URL}/storage/v1/object/public/media/${key}` : null;
 }
 
+/** Had a logo set before? The first one is free, every later one costs LOGO_CREDITS. */
+async function hadOne(userId: string): Promise<number> {
+  return fetch(`${SUPA_URL}/storage/v1/object/list/media`, { method: "POST", headers: serviceHeaders(), body: JSON.stringify({ prefix: `poster/${userId}/logo`, limit: 1 }) })
+    .then(async (r) => (r.ok ? ((await r.json()) as unknown[]).length : 0)).catch(() => 0);
+}
+
+/** GET → { cost }: what the next logo set costs in credits (0 = the free first one), so the page can say it before the button. */
+export async function GET(request: Request) {
+  const me = await userFromRequest(request);
+  if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
+  return NextResponse.json({ cost: (await hadOne(me.id)) > 0 ? LOGO_CREDITS : 0 });
+}
+
 export async function POST(request: Request) {
   const me = await userFromRequest(request);
   if (!me) return NextResponse.json({ error: "Please log in." }, { status: 401 });
@@ -151,8 +164,7 @@ export async function POST(request: Request) {
 
   // First kit free; from the second one LOGO_CREDITS (a designer's 4 options cost more than a chai).
   // "Had one before" = logo files already in this account's folder.
-  const prior = await fetch(`${SUPA_URL}/storage/v1/object/list/media`, { method: "POST", headers: serviceHeaders(), body: JSON.stringify({ prefix: `poster/${me.id}/logo`, limit: 1 }) })
-    .then(async (r) => (r.ok ? ((await r.json()) as unknown[]).length : 0)).catch(() => 0);
+  const prior = await hadOne(me.id);
   const spendRef = `logo:${me.id}:${Date.now()}`;
   if (prior > 0) {
     const spend = await restAsService<{ ok?: boolean }>("rpc/spend_credits", { method: "POST", body: JSON.stringify({ p_user: me.id, p_amount: LOGO_CREDITS, p_reason: "logo_kit", p_ref: spendRef }) });

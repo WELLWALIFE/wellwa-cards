@@ -72,7 +72,7 @@ function NewBill() {
   const [emi, setEmi] = useState("");
   const [ex, setEx] = useState({ open: false, model: "", imei: "", value: "" });
   const [notes, setNotes] = useState("");
-  const [custom, setCustom] = useState({ open: false, name: "", price: "" });
+  const [custom, setCustom] = useState({ open: false, name: "", price: "", gst: "18" });
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
   const [offlineBill, setOfflineBill] = useState<BillRow | null>(null);
@@ -332,7 +332,8 @@ function NewBill() {
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-2.5">
             <input autoFocus className={`${small} min-w-0 flex-1`} value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} placeholder={T("Name (e.g. glass fitting)", "नाम (जैसे glass लगाई)")} />
             <input className={`${small} w-24`} inputMode="decimal" value={custom.price} onChange={(e) => setCustom({ ...custom, price: e.target.value })} placeholder="₹" />
-            <button type="button" disabled={!custom.name.trim() || !paiseOf(custom.price)} onClick={() => { setCart((c) => [...c, { key: `l${++seq}`, itemId: "", name: custom.name.trim(), qty: 1, price: custom.price, disc: "", imei: "", serial: false, gstBp: 1800, stock: null }]); setCustom({ open: false, name: "", price: "" }); }} className="inline-flex min-h-10 items-center justify-center rounded-lg grad-brand px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">{T("Add", "जोड़ें")}</button>
+            {setup?.gstOn && <select aria-label="GST %" className={small} value={custom.gst} onChange={(e) => setCustom({ ...custom, gst: e.target.value })}>{["0", "5", "12", "18", "28"].map((r) => <option key={r} value={r}>GST {r}%</option>)}</select>}
+            <button type="button" disabled={!custom.name.trim() || !paiseOf(custom.price)} onClick={() => { setCart((c) => [...c, { key: `l${++seq}`, itemId: "", name: custom.name.trim(), qty: 1, price: custom.price, disc: "", imei: "", serial: false, gstBp: Number(custom.gst) * 100, stock: null }]); setCustom({ open: false, name: "", price: "", gst: custom.gst }); }} className="inline-flex min-h-10 items-center justify-center rounded-lg grad-brand px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">{T("Add", "जोड़ें")}</button>
           </div>
         ) : <p className="text-sm font-semibold text-brand-ink"><button type="button" onClick={() => setCustom({ ...custom, open: true })}>+ {T("Custom line (not in items)", "Custom line (items में नहीं)")}</button><FieldTip lang={lang} en="For something you sell or do once and have not added to Items — like a fitting charge. It does not change stock." hi="जो चीज़ या काम एक बार का है और Items में नहीं जोड़ा — जैसे fitting charge। इससे स्टॉक नहीं बदलता।" /></p>}
       </section>
