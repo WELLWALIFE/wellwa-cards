@@ -12,6 +12,7 @@ import { isThinCard } from "@/lib/card-facts";
 import { loadCardInputs } from "@/lib/card-inputs";
 import { NO_FACTS, NO_SERVER_FACTS, cleanSkip, type Conn, type ServerFacts, type SetupFacts } from "@/lib/setup-all";
 import { ownApi } from "@/lib/gm-tell-server";
+import { planState } from "@/lib/gm-plan-server";
 import { posterQuota } from "@/lib/poster-server";
 import { runningUntil, serviceDates } from "@/lib/single-services-server";
 import type { Card } from "@/lib/types";
@@ -105,6 +106,8 @@ export async function setupFacts(me: { id: string; token?: string }, details = l
         ca: staff ? staff.some((s) => s.active !== false && !!s.tasks?.includes("ca")) : null,
         // Any one door open is enough; "none" only when every one of them answered.
         sources: indiamart || fbLeads || outside ? true : indiamart === null || fbLeads === null || outside === null ? null : false,
+        // The plan is kept with the AI Manager's settings (lib/gm-plan-server.ts): null = that could not be read.
+        bizplan: await safe(planState(id)).then((x) => (x ? !!x.plan : null)),
       },
       skip: crm ? cleanSkip(crm.setupSkip) : null,
       since: who?.[0]?.created_at ?? "",

@@ -7,6 +7,9 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
 
 ## 30 Dec 2026: the plan's four gaps. BUILT, NOT YET DEPLOYED
 
+Also: the plan is the 14th heading of the Set-up list ("Plan to grow", line `bizplan`, done = a plan is made; fact `more.bizplan` from setup-state-server.ts).
+
+
 Owner, on the four things named as missing: "ye bana do".
 - **Questions in the talk** (`planTalk`, gm-plan-server.ts; router kind `plan`, hand `bizPlan`): "mera plan banao" in the AI Manager's
   talk asks ONE question at a time (the five fixed ones, then up to three of the AI's own), reads the answer with the light AI into the

@@ -24,8 +24,9 @@ export type SetupKey =
   | "sources" | "followups"
   | "orders" | "jewel"
   | "posts" | "push"
+  | "bizplan"
   | "profiles" | "auto" | "crm" | "integrations" | "rate" | "language" | "plan" | "password" | "delete";
-export type GroupKey = "identity" | "brand" | "sell" | "site" | "domain" | "wa" | "social" | "bills" | "gst" | "team" | "crm" | "trade" | "start" | "you";
+export type GroupKey = "identity" | "brand" | "sell" | "site" | "domain" | "wa" | "social" | "bills" | "gst" | "team" | "crm" | "trade" | "start" | "grow" | "you";
 /** on / off / unfinished are the three pills. unknown = could not be read. plan = not in this account's plan. none = a line with no state. */
 export type SetupState = "on" | "off" | "unfinished" | "unknown" | "plan" | "none";
 export type Speak = "off" | "less" | "normal" | "more";
@@ -51,7 +52,8 @@ export type ServerFacts = {
   /** The rest, each on its own: null = that one could not be read. */
   more: { domain: boolean | null; seo: boolean | null; gsc: boolean | null; reviews: boolean | null; buyers: boolean | null; waApi: boolean | null; adAccount: boolean | null;
     /** number = the GST number is known, GST is not switched on in the bills */ gst: "on" | "number" | "off" | null; /** half = the name and address are saved, the e-invoice login is not */ einvoice: "on" | "half" | "off" | null;
-    books: boolean | null; ca: boolean | null; calls: boolean | null; sources: boolean | null } | null;
+    books: boolean | null; ca: boolean | null; calls: boolean | null; sources: boolean | null;
+    /** the business plan is made (lib/gm-plan.ts); may be absent in an older answer = could not be read */ bizplan?: boolean | null } | null;
   /** The lines the owner put aside ("Not now"). null = could not be read: then nothing is called skipped. */
   skip: SetupKey[] | null;
   /** When the account was made (ISO); "" = not known. */
@@ -126,6 +128,7 @@ export const SETUP_GROUPS: Group[] = [
   { key: "crm", emoji: "🧲", en: "Leads (CRM)", hi: "Leads (CRM)", subEn: "Every enquiry in one place", subHi: "हर पूछताछ एक जगह", keys: ["sources", "followups"] },
   { key: "trade", emoji: "🧵", en: "For your trade", hi: "आपके काम के लिए", subEn: "The settings of your own trade", subHi: "आपके ख़ास काम की settings", keys: ["orders", "jewel"] },
   { key: "start", emoji: "🚀", en: "Start it", hi: "चालू करें", subEn: "The last step: it runs by itself", subHi: "आख़िरी कदम: अब यह अपने-आप चले", keys: ["posts", "push"] },
+  { key: "grow", emoji: "🎯", en: "Plan to grow", hi: "बढ़ने की योजना", subEn: "The target of the year, and each day's work", subHi: "साल का लक्ष्य, और रोज़ का काम", keys: ["bizplan"] },
   { key: "you", emoji: "⚙️", en: "Settings you change any time", hi: "Settings, जो कभी भी बदलें", subEn: "Not part of the set-up", subHi: "ये set-up का हिस्सा नहीं हैं", keys: ["profiles", "auto", "crm", "integrations", "rate", "language", "plan", "password", "delete"] },
 ];
 const GROUP_OF: Partial<Record<SetupKey, GroupKey>> = Object.fromEntries(SETUP_GROUPS.flatMap((g) => g.keys.map((k) => [k, g.key])));
@@ -258,6 +261,14 @@ const DEFS: Def[] = [
     href: () => "/poster/manager/setup",
     state: (f) => (!f.manager ? "unknown" : f.manager.speak === "off" ? "off" : "on"),
     note: (f) => (f.manager ? { en: `Name: ${f.manager.name}. Speaks: ${SPEAK_WORD[f.manager.speak].en}.`, hi: `नाम: ${f.manager.name}। बोलना: ${SPEAK_WORD[f.manager.speak].hi}।` } : null) },
+
+  /* ---- the plan (owner, 30 Dec 2026: "the 14th step") ---- */
+  { key: "bizplan", emoji: "🎯", en: "Business plan", hi: "Business की योजना", subEn: "The AI Manager asks a few questions and makes the plan", subHi: "AI Manager कुछ सवाल पूछकर योजना बनाता है",
+    whyEn: "You get a target for the year, the quarter and the month, and the work of each day.", whyHi: "साल, तिमाही और महीने का लक्ष्य मिलता है, और हर दिन का काम।",
+    haveEn: "A rough idea of how much you want to sell this year. If you have none, the AI Manager works it out.", haveHi: "इस साल कितनी बिक्री चाहिए, इसका मोटा अंदाज़ा। न हो तो AI Manager ख़ुद निकाल लेता है।",
+    askEn: "Will you make my business plan?", askHi: "क्या आप मेरा business plan बनाओगे?", min: 5,
+    kind: "task", owner: true,
+    href: () => "/poster/manager/plan", state: (f) => yes(f.more?.bizplan) },
 
   /* ---- posts and connections ---- */
   { key: "google", emoji: "🔎", en: "Google", hi: "Google", subEn: "Your shop on Google Search and Maps", subHi: "Google Search और Maps पर आपकी दुकान", 

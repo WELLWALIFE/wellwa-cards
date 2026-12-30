@@ -14,7 +14,7 @@ const NEW = {
   social: { facebook: "none", instagram: "none", autoPost: false }, google: { conn: "none", autoPost: false }, bills: { shop: false, pay: false },
   manager: { name: "AI Manager", named: false, speak: "less", line: false },
   apps: { orders: false, jewellery: false, ordersSet: false, jewelSet: false, items: 0, payOn: false, repeat: 0, booking: false, links: false },
-  values: NOTHING, more: { domain: false, seo: false, gsc: false, reviews: false, buyers: false, waApi: false, adAccount: false, gst: "off", einvoice: "off", books: false, ca: false, calls: false, sources: false },
+  values: NOTHING, more: { domain: false, seo: false, gsc: false, reviews: false, buyers: false, waApi: false, adAccount: false, gst: "off", einvoice: "off", books: false, ca: false, calls: false, sources: false, bizplan: false },
   skip: [], since: "2026-12-29T00:00:00Z",
   aiPlan: true, postsPlan: true, business: { name: false, kind: false }, logo: false, mobile: false, wa: { linked: false, broken: false }, aiOn: null, who: null, push: "off",
 };
@@ -25,7 +25,7 @@ const FULL = {
   manager: { name: "Munim ji", named: true, speak: "normal", line: true },
   apps: { orders: true, jewellery: true, ordersSet: true, jewelSet: true, items: 1, payOn: true, repeat: 2, booking: true, links: true },
   values: { address: "12 Main Road", about: "We make sweets. Since 1990.", map: "https://maps.app.goo.gl/x", gstin: "06AAAAA0000A1Z5", hours: "10 to 8", upi: "shop@okaxis" },
-  more: { domain: true, seo: true, gsc: true, reviews: true, buyers: true, waApi: true, adAccount: true, gst: "on", einvoice: "on", books: true, ca: true, calls: true, sources: true },
+  more: { domain: true, seo: true, gsc: true, reviews: true, buyers: true, waApi: true, adAccount: true, gst: "on", einvoice: "on", books: true, ca: true, calls: true, sources: true, bizplan: true },
   business: { name: true, kind: true }, logo: true, mobile: true, wa: { linked: true, broken: false }, aiOn: true, who: "ai", push: "on",
 };
 const line = (v, key) => v.lines.find((l) => l.key === key);
@@ -49,11 +49,11 @@ test("every line has its words in both languages, one heading, and a place to op
 test("every line of the set-up says why, and (but for what is only reading) how long; the settings at the end have no number", () => {
   const v = S.setupView(FULL);
   for (const l of v.lines.filter((x) => x.group !== "you")) { assert.ok(l.why, l.key); assert.ok(l.why.en.length < 125 && l.why.hi.length < 125, `${l.key}: too long`); if (l.counted) assert.ok(l.min > 0, l.key); }
-  assert.deepEqual(v.groups.map((g) => g.no), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 0]);
+  assert.deepEqual(v.groups.map((g) => g.no), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0]);
   assert.deepEqual(v.groups.map((g) => g.key), S.SETUP_GROUPS.map((g) => g.key));
   assert.equal(v.groups.at(-1).total, 0);
   // Without the two trade add-ons their heading is not there, and the numbers have no gap.
-  assert.deepEqual(S.setupView(NEW).groups.map((g) => g.no), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0]);
+  assert.deepEqual(S.setupView(NEW).groups.map((g) => g.no), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 0]);
 });
 
 test("a line typed on the page is one of the business details the AI Manager keeps, and its sentence is the start of telling it", () => {
@@ -80,7 +80,7 @@ test("the next step walks the page from top to bottom, and at the end everything
   for (let i = 0; i < 60; i++) { const v = S.setupView({ ...NEW, skip }); if (!v.next) break; order.push(v.next.key); skip = S.withSkip(skip, [v.next.key], true); }
   assert.deepEqual(order, S.SETUP_GROUPS.flatMap((g) => g.keys).filter((k) => open(S.setupView(NEW)).includes(k)));
   assert.deepEqual(order.slice(0, 5), ["business", "mobile", "where", "map", "hours"]);
-  assert.deepEqual(order.slice(-2), ["posts", "push"]);                                                        // switching on comes last
+  assert.deepEqual(order.slice(-3), ["posts", "push", "bizplan"]);                                                        // switching on comes last
   const v = S.setupView(FULL);
   assert.equal(v.done, v.total); assert.equal(v.next, null); assert.ok(v.allDone); assert.equal(v.minutes, 0);
   assert.equal(S.setupSay(v, false), "Set-up complete"); assert.equal(S.setupSay(v, true), "Set-up पूरा");

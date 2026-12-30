@@ -44,7 +44,7 @@ test("the names list for the AI holds every tool once; a group can be told whole
   assert.equal(G.groupText("nothing", true), null);
 });
 /* ---------------- the set-up, one step at a time ---------------- */
-const MORE = { domain: true, seo: true, gsc: true, reviews: true, buyers: true, waApi: true, adAccount: true, gst: "on", einvoice: "on", books: true, ca: true, calls: true, sources: true };
+const MORE = { domain: true, seo: true, gsc: true, reviews: true, buyers: true, waApi: true, adAccount: true, gst: "on", einvoice: "on", books: true, ca: true, calls: true, sources: true, bizplan: true };
 const FACTS = { ...S.NO_FACTS, business: { name: true, kind: true }, logo: true, mobile: true, wa: { linked: true, broken: false }, aiOn: true, who: "ai", push: "on", aiPlan: true, postsPlan: true, billsOpen: true,
   card: { id: "c", real: true, site: true, hours: false, taught: true }, products: 3, staff: 1, followups: true, bills: { shop: true, pay: false }, google: { conn: "ok", autoPost: true }, social: { facebook: "ok", instagram: "ok", autoPost: true },
   manager: { name: "Meera", named: true, speak: "less", line: true }, apps: { orders: false, jewellery: false, ordersSet: false, jewelSet: false, items: 2, payOn: true, repeat: 1, booking: true, links: true },
