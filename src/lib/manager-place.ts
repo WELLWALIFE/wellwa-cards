@@ -4,7 +4,7 @@
 //   /poster/manager/setup  its name, its number, its times and what it looks after
 // Which of them an address belongs to, so every older link and notification still lands right. No 'use client'. Test: manager-place.test.mjs.
 
-export const MGR_TALK = "/poster/manager", MGR_DESK = "/poster/manager/desk", MGR_SETUP = "/poster/manager/setup";
+export const MGR_TALK = "/poster/manager", MGR_DESK = "/poster/manager/desk", MGR_SETUP = "/poster/manager/setup", MGR_PLAN = "/poster/manager/plan";
 export const DESK_TABS = ["today", "work", "people", "money"] as const;
 export type DeskTab = (typeof DESK_TABS)[number];
 export const deskTab = (v: string | null | undefined): DeskTab => (DESK_TABS as readonly string[]).includes(v ?? "") ? (v as DeskTab) : "today";

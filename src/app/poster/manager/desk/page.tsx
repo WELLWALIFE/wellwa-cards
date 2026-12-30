@@ -7,7 +7,7 @@
 // or departments (several lines = several pieces of work), and fixed work repeats daily / weekly / monthly.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, ChevronRight, ClipboardList, Loader2, Mic, Pencil, Plus, Repeat, Send, Settings, Trash2, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ClipboardList, Loader2, Mic, Pencil, Plus, Repeat, Send, Settings, Target, Trash2, TriangleAlert, X } from "lucide-react";
 import { useT } from "@/lib/poster-i18n";
 import { ManagerJobs } from "@/components/poster/manager-jobs";
 import { SameNumber } from "@/components/poster/manager-line";
@@ -24,7 +24,7 @@ import { ManagerPartner } from "@/components/poster/manager-partner";
 import { ManagerRules } from "@/components/poster/manager-rules";
 import { ManagerBrowserHistory } from "@/components/poster/manager-browser";
 import { nextStep, setupState } from "@/lib/ai-manager-setup";
-import { MGR_DESK, MGR_SETUP, MGR_TALK, deskTab, needsCount, type DeskTab } from "@/lib/manager-place";
+import { MGR_DESK, MGR_PLAN, MGR_SETUP, MGR_TALK, deskTab, needsCount, type DeskTab } from "@/lib/manager-place";
 import type { MgrDept, MgrMoney } from "@/lib/ai-manager";
 import { BIZ_KITS } from "@/lib/ai-manager-kits";
 import { FREQ_EN, FREQ_HI, STD_DEPTS, STD_METRICS, stdDept } from "@/lib/ai-manager-depts";
@@ -125,6 +125,12 @@ export default function ManagerDeskPage() {
           <span className="min-w-0 flex-1 font-semibold">{T("Talk to it: give work or ask anything", "बोलकर काम दें या कुछ भी पूछें")}</span><ChevronRight className="h-4 w-4 shrink-0 text-muted" />
         </Link>
       )}
+
+      {/* The plan for the year, the quarter, the month and each day: a page of its own (owner, 30 Dec 2026). */}
+      <Link href={MGR_PLAN} className={`${go} border-border bg-surface`}>
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-ink"><Target className="h-5 w-5" /></span>
+        <span className="min-w-0 flex-1"><b className="block">{T("Plan: year, quarter, month, today", "योजना: साल, तिमाही, महीना, आज")}</b><span className="text-xs text-muted">{T("A few questions, then I plan the work with you", "कुछ सवाल, फिर आपके साथ काम की योजना बनती है")}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-muted" />
+      </Link>
 
       {d.missing && <p className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />{T("One database step is pending (migration 0106). Saving will work after it is run.", "Database का एक step बाकी है (migration 0106)। उसके बाद save होगा।")}</p>}
       {err && <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-600">{err}</p>}

@@ -5,6 +5,24 @@
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
 
+## 30 Dec 2026: the AI Manager plans: year, quarter, month, day. BUILT, NOT YET DEPLOYED
+
+Owner: "ek senior manager poori planning ke saath kaam karta hai … planning for a year, a quarter, a month and a day" and "jaise aap
+sawaal poochte ho, AI bhi pooch le taaki perfect plan nikal sake".
+- **Page** `/poster/manager/plan` (a line on the desk page leads to it): six questions → the AI's own questions (at most 3, then once
+  more at most 2, five in all) → the plan. Server `api/manager/plan`, `lib/gm-plan-server.ts`; rules and figures `lib/gm-plan.ts` (pure, tested).
+- **Every figure is the code's**: the owner's yearly sale (or, on "you decide", the pace of the last ≤60 days of `gm_days` × 365 × 1.2, only
+  with 14+ days on record; else it asks for the figure), shared over twelve months by days and by strong (×1.3) / weak (×0.7) months,
+  adding up to the rupee. The AI writes only the work; a line of its words with a figure, ₹ or % is dropped; no usable words = plain
+  lines, and the screen says so.
+- **No migration**: the state is `gm_settings.limits.plan`; `saveLimits` keeps it. The targets are rows of `gm_goals` titled "Plan · …"
+  (year, this quarter, this month, the month's leads), so pace, the Monday line and the answers read them. `planSync` runs after a plan
+  is made and at the end of the daily `gmCheck`: the month and the quarter roll over by themselves. The owner's own goals are never touched.
+- **Answers**: `gmFacts` carries `plan` (also "not made, make it on AI Manager → Plan"); the rule is in `answerOwner`'s system prompt.
+- Nothing here sends anything. Under a week left in the month = the plan begins next month.
+- NOT built: a weekly plan message on WhatsApp, the plan's daily lines as tick-off tasks, a Home line, festivals in the plan, a month-end
+  review written by the AI, the talk popup opening the plan page. Not seen live with a real AI answer.
+
 ## 30 Dec 2026 (morning): "what the app did for you", a "Call me" button, commas in the manager's amounts. BUILT, NOT YET DEPLOYED
 
 Owner: "jo pending hai woh sab niptao, phir check karte hain".

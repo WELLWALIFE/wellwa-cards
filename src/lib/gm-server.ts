@@ -10,6 +10,7 @@ import { cleanWatch, itemName, type Watch } from "@/lib/ai-manager-biz-calc";
 import type { loadAll, MgrDept, MgrPerson, MgrTask } from "@/lib/ai-manager";
 import { booksByDay, briefText, byUrgency, cleanLimits, goalLine, goalName, goalPace, isQuiet, leadCheck, measure, moneyCheck, productCheck, propose, sayProposal, sayTodo, sayWhy, soldLines, sourceName, taskOf, weekCheck,
   type Action, type Base, type Books, type GmRaw, type Goal, type Insight, type ItemLine, type Limits, type Pace } from "@/lib/gm-calc";
+import { cleanState, planForAnswers, type PlanState } from "@/lib/gm-plan";
 
 type All = Awaited<ReturnType<typeof loadAll>>;
 /** What it may do through the AI Manager: give work, find a department's people, send a piece of work, write to the owner. */
@@ -23,7 +24,7 @@ export type Hands = {
 };
 export type ProposalRow = { id: string; owner_id: string; ref: string; area: string; kind: string; lane: string; data: Record<string, unknown>; action: Action; weight: number;
   status: "pending" | "done" | "rejected" | "failed" | "expired"; result: Record<string, unknown>; base: Partial<Base>; outcome: { value?: number; day?: string }; created_at: string; decided_at: string | null };
-type Settings = { limits: Limits; insight: Insight | null; asked: { n: number; id: string }[]; check_day: string | null; brief_day: string | null; checked_at: string | null };
+type Settings = { limits: Limits; /** the plan (lib/gm-plan.ts): kept inside the limits column, beside them */ plan: PlanState; insight: Insight | null; asked: { n: number; id: string }[]; check_day: string | null; brief_day: string | null; checked_at: string | null };
 export type GoalRow = Goal & { pace: Pace };
 
 const enc = encodeURIComponent, HOUR = 3600_000, DAY = 86_400_000;
@@ -56,12 +57,18 @@ async function settingsOf(ownerId: string): Promise<Settings | null> {
   const r = await rest<Partial<Settings>[]>(`gm_settings?owner_id=eq.${ownerId}&limit=1`).catch(() => null);
   if (!r?.ok) return null;
   const row = list(r)[0] ?? {}, insight = row.insight as Insight | null | undefined;
-  return { limits: cleanLimits(row.limits), insight: insight && insight.day && insight.products && insight.leads && insight.money ? insight : null,
+  return { limits: cleanLimits(row.limits), plan: cleanState((row.limits as { plan?: unknown } | undefined)?.plan), insight: insight && insight.day && insight.products && insight.leads && insight.money ? insight : null,
     asked: (Array.isArray(row.asked) ? row.asked : []).filter((x) => x && isId(x.id) && Number.isFinite(Number(x.n))), check_day: row.check_day ?? null, brief_day: row.brief_day ?? null, checked_at: row.checked_at ?? null };
 }
 const saveSettings = (ownerId: string, patch: Record<string, unknown>) =>
   rest("gm_settings?on_conflict=owner_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ owner_id: ownerId, ...patch, updated_at: new Date().toISOString() }) });
-export async function saveLimits(ownerId: string, v: unknown): Promise<boolean> { return (await saveSettings(ownerId, { limits: cleanLimits(v) })).ok; }
+/** The plan lives in the same column (lib/gm-plan-server.ts): it is read again and kept, so saving a limit never wipes it. */
+export async function saveLimits(ownerId: string, v: unknown): Promise<boolean> {
+  const r = await rest<{ limits: { plan?: unknown } | null }[]>(`gm_settings?owner_id=eq.${ownerId}&select=limits&limit=1`).catch(() => null);
+  if (!r?.ok) return false;
+  const plan = list(r)[0]?.limits?.plan;
+  return (await saveSettings(ownerId, { limits: { ...cleanLimits(v), ...(plan ? { plan } : {}) } })).ok;
+}
 
 /* ---------------- reading the records ---------------- */
 type ItemRow = { id: string; name: string; brand: string; model: string; variant: string; qty: number; low_qty: number; serial: boolean; cost_paise: number; created_at: string };
@@ -138,6 +145,8 @@ export async function gmCheck(ownerId: string, watch: Watch, lowKnown: string[],
   for (const p of done.filter((x) => typeof x.outcome?.value !== "number")) { const m = measure(p.base, insight); if (m) await rest(`gm_proposals?id=eq.${p.id}&owner_id=eq.${ownerId}`, { method: "PATCH", headers: quiet, body: JSON.stringify({ outcome: m }) }).catch(() => null); }
   // The per-item counts are only for the measuring above: they are not kept.
   await saveSettings(ownerId, { insight: { ...insight, products: { ...insight.products, units: {} } }, checked_at: stamp });
+  // The plan's month and quarter roll over by themselves (lib/gm-plan-server.ts); nothing is written to anybody.
+  await import("@/lib/gm-plan-server").then((m) => m.planSync(ownerId, day)).catch(() => null);
   return { insight, fresh };
 }
 
@@ -165,8 +174,10 @@ export type GmState = Awaited<ReturnType<typeof gmState>>;
 /** For the AI that answers the owner's questions ("what sells the most, and why?"): the daily check, in words. {} before the first check. */
 export async function gmFacts(ownerId: string): Promise<Record<string, unknown>> {
   const s = await settingsOf(ownerId);
-  if (!s?.insight) return {};
-  const P = s.insight.products, L = s.insight.leads, { day } = istNow();
+  if (!s) return {};
+  const { day } = istNow(), plan = planForAnswers(s.plan, day);
+  if (!s.insight) return plan;
+  const P = s.insight.products, L = s.insight.leads;
   const line = (x: ItemLine) => ({ name: x.name, sold_30d: x.units, sold_30d_before: x.was, rupees_30d: x.rupees, rupees_30d_before: x.wasRupees, ...(x.left !== null ? { left_in_stock: x.left } : {}),
     ...(x.why.length ? { why: x.why.map((w) => sayWhy(w, false)) } : {}), ...(x.todo.length ? { what_to_do: x.todo.map((w) => sayTodo(w, false)) } : {}) });
   const goals = (await goalsOf(ownerId, day)).filter((g) => g.kind !== "other" && !g.pace.over && !g.pace.early).slice(0, 5)
@@ -177,6 +188,7 @@ export async function gmFacts(ownerId: string): Promise<Record<string, unknown>>
     leads_by_source: { last_7_days: L.a, the_7_before: L.b, why_fewer: L.why.map((w) => sayWhy(w, false)), what_to_do: (L.todo ?? []).map((w) => sayTodo(w, false)), not_spoken_to: L.untouched,
       sources: L.sources.map((x) => ({ from: sourceName(x.key, false), last_7_days: x.a, the_7_before: x.b, last_30_days: x.m, became_customers: x.won, out_of: x.all })) },
     ...(goals.length ? { goals } : {}),
+    ...plan,
   };
 }
 
