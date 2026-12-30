@@ -6,7 +6,7 @@ import { Loader2, MessageCircle, Phone, Mail, Trash2 } from "lucide-react";
 import { adminHeaders } from "@/lib/admin-client";
 
 type Lead = { id: number; created_at: string; source: string; name: string; phone: string; email: string; message: string; card: string; status: string };
-const SOURCE: Record<string, string> = { "website-contact": "Website form", "google-check": "Google check", "gbp-order": "Google profile order (paid ₹499)" };
+const SOURCE: Record<string, string> = { "website-contact": "Website form", "google-check": "Google check", "gbp-order": "Google profile order (paid ₹499)", "call-me": "Call me (stuck in the app)" };
 const when = (s: string) => new Date(s).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const wa = (p: string) => { const d = p.replace(/\D/g, ""); return `https://wa.me/${d.length === 10 ? `91${d}` : d}`; };
 

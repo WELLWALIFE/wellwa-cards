@@ -159,6 +159,9 @@ export function planFound<P extends { id: string }>(inTurn: Found[], used: { all
 /* ---------------- an answer holds only figures from the data ---------------- */
 const DEV = "०१२३४५६७८९";
 const figures = (s: string) => (s.replace(/[०-९]/g, (c) => String(DEV.indexOf(c))).replace(/(\d),(?=\d)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map((n) => String(Number(n)));
+/** "₹241900" reads as "₹2,41,900": the Indian commas go into every rupee amount of an answer that came without them. Only the
+ *  whole rupees change; paise, and an amount that already has commas, stay as written. Run AFTER strangeFigures has passed. */
+export const rupeeCommas = (text: string): string => text.replace(/(₹\s?)(\d{4,})(?![\d,])/g, (_m, r: string, n: string) => `${r}${Number(n).toLocaleString("en-IN")}`);
 /** The figures of 100 and above in an answer that are nowhere in the data or the question. Small counts are left to the reader. */
 export function strangeFigures(answer: string, known: string): string[] {
   const have = new Set(figures(known));

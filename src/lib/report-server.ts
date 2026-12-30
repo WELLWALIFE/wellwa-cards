@@ -2,17 +2,22 @@
 import { restAsService } from "@/lib/poster-server";
 import { graph } from "@/lib/social-server";
 import { googleLine } from "@/lib/google-insights";
+import { didLines, notInUse, type Did } from "@/lib/report-did";
+
+/** The report as lib/report-did.ts reads it; an old report without the new figures counts as nothing idle. */
+export const didOf = (r: Report): Did => ({ aiReplies: r.aiReplies ?? 0, aiRepliesMore: r.aiRepliesMore, bills: r.bills ?? 0, fbOn: r.fbOn ?? true, googleOn: r.googleOn ?? true, posts: r.posts.facebook + r.posts.instagram + r.posts.whatsapp + (r.posts.google ?? 0), posters: r.posters, calendarPlanned: r.calendarPlanned });
 
 export type Report = {
   days: number; since: string;
   posters: number; posts: { facebook: number; instagram: number; whatsapp: number; google: number }; reach: number | null;
   leads: number; leadsHot: number; videos: number; learned: number; calendarPlanned: number;
+  /** What the app did by itself, and what stood idle (lib/report-did.ts). Missing on a report built before 30 Dec 2026. */ aiReplies?: number; aiRepliesMore?: boolean; bills?: number; fbOn?: boolean; googleOn?: boolean;
   /** The Google profile's week (lib/google-insights.ts), as /api/google/status last kept it; undefined = no profile connected or never read. */ google?: unknown;
 };
 
 export async function buildReport(userId: string, days = 30): Promise<Report> {
   const since = new Date(Date.now() - days * 86400_000).toISOString();
-  const [posters, posts, leads, videos, learned, cal, accts, gb] = await Promise.all([
+  const [posters, posts, leads, videos, learned, cal, accts, gb, ai, bills] = await Promise.all([
     restAsService<{ id: string }[]>(`posters?select=id,poster_profiles!inner(user_id)&poster_profiles.user_id=eq.${userId}&created_at=gte.${since}`),
     restAsService<{ provider: string; remote_id: string | null; status: string }[]>(`social_posts?user_id=eq.${userId}&status=eq.ok&created_at=gte.${since}&select=provider,remote_id,status`),
     restAsService<{ status: string; score: number | null }[]>(`leads?owner_id=eq.${userId}&created_at=gte.${since}&select=status,score`),
@@ -21,6 +26,8 @@ export async function buildReport(userId: string, days = 30): Promise<Report> {
     restAsService<{ id: string }[]>(`poster_calendar?user_id=eq.${userId}&for_date=gte.${new Date().toISOString().slice(0, 10)}&status=eq.planned&select=id`),
     restAsService<{ provider: string; access_token: string; is_active: boolean }[]>(`social_accounts?user_id=eq.${userId}&provider=eq.facebook&is_active=eq.true&select=provider,access_token,is_active`),
     restAsService<{ insights: unknown }[]>(`google_accounts?user_id=eq.${userId}&status=eq.ok&select=insights&limit=1`),
+    restAsService<{ id: string }[]>(`lead_events?owner_id=eq.${userId}&kind=eq.ai&created_at=gte.${since}&select=id&limit=1000`),
+    restAsService<{ id: string }[]>(`ms_bills?owner_id=eq.${userId}&kind=eq.sale&status=neq.cancelled&created_at=gte.${since}&select=id&limit=1000`),
   ]);
   const p = { facebook: 0, instagram: 0, whatsapp: 0, google: 0 };
   for (const x of posts.data ?? []) if (x.provider in p) p[x.provider as keyof typeof p]++;
@@ -38,12 +45,14 @@ export async function buildReport(userId: string, days = 30): Promise<Report> {
     }
   }
   const L = leads.data ?? [];
-  return { days, since, posters: posters.data?.length ?? 0, posts: p, reach, leads: L.length, leadsHot: L.filter((l) => l.status === "hot" || l.status === "interested" || (l.score ?? 0) >= 70).length, videos: videos.data?.length ?? 0, learned: learned.data?.length ?? 0, calendarPlanned: cal.data?.length ?? 0, ...(gb.data?.[0]?.insights ? { google: gb.data[0].insights } : {}) };
+  return { days, since, posters: posters.data?.length ?? 0, posts: p, reach, leads: L.length, leadsHot: L.filter((l) => l.status === "hot" || l.status === "interested" || (l.score ?? 0) >= 70).length, videos: videos.data?.length ?? 0, learned: learned.data?.length ?? 0, calendarPlanned: cal.data?.length ?? 0, aiReplies: ai.data?.length ?? 0, aiRepliesMore: (ai.data?.length ?? 0) >= 1000, bills: bills.data?.length ?? 0, fbOn: !!fb, googleOn: !!gb.data?.length, ...(gb.data?.[0]?.insights ? { google: gb.data[0].insights } : {}) };
 }
 
 export function reportText(r: Report, name: string, hi = true): string {
   const total = r.posts.facebook + r.posts.instagram + r.posts.whatsapp + (r.posts.google ?? 0);
+  const ai = (r.aiReplies ?? 0) > 0 ? `\n💬 ${didLines(didOf(r), hi)[0]}` : "", bills = (r.bills ?? 0) > 0 ? `\n🧾 ${hi ? "बिल बने" : "Bills made"}: ${r.bills}` : "";
+  const idle = r.aiReplies === undefined ? [] : notInUse(didOf(r), hi), left = idle.length ? `\n\n${hi ? "यह आपके पास है, पर इन दिनों काम में नहीं आया:" : "You have these, but they stood idle in these days:"}\n${idle.map((x) => `• ${x.text}`).join("\n")}` : "";
   return hi
-    ? `📊 *${name} — पिछले ${r.days} दिन की marketing report*\n\n🖼️ Posters बने: ${r.posters}\n📣 Posts हुईं: ${total} (Facebook ${r.posts.facebook} · Instagram ${r.posts.instagram} · Status ${r.posts.whatsapp} · Google ${r.posts.google ?? 0})${r.reach !== null ? `\n👀 Facebook reach: ${r.reach.toLocaleString("en-IN")}` : ""}\n${googleLine(r.google, true) ? `${googleLine(r.google, true)}\n` : ""}🎬 Video ads: ${r.videos}\n📥 नई leads: ${r.leads} (hot: ${r.leadsHot})\n🤖 Bot ने नया सीखा: ${r.learned}\n📅 आगे planned: ${r.calendarPlanned} दिन\n\nखर्च: ₹0 agency fee 😊 — Shubhora`
-    : `📊 *${name} — last ${r.days} days marketing report*\n\n🖼️ Posters made: ${r.posters}\n📣 Posts published: ${total} (Facebook ${r.posts.facebook} · Instagram ${r.posts.instagram} · Status ${r.posts.whatsapp} · Google ${r.posts.google ?? 0})${r.reach !== null ? `\n👀 Facebook reach: ${r.reach.toLocaleString("en-IN")}` : ""}\n${googleLine(r.google, false) ? `${googleLine(r.google, false)}\n` : ""}🎬 Video ads: ${r.videos}\n📥 New leads: ${r.leads} (hot: ${r.leadsHot})\n🤖 Bot learned: ${r.learned}\n📅 Planned ahead: ${r.calendarPlanned} days\n\nAgency fee: ₹0 😊 — Shubhora`;
+    ? `📊 *${name} — पिछले ${r.days} दिन की marketing report*\n\n🖼️ Posters बने: ${r.posters}\n📣 Posts हुईं: ${total} (Facebook ${r.posts.facebook} · Instagram ${r.posts.instagram} · Status ${r.posts.whatsapp} · Google ${r.posts.google ?? 0})${r.reach !== null ? `\n👀 Facebook reach: ${r.reach.toLocaleString("en-IN")}` : ""}\n${googleLine(r.google, true) ? `${googleLine(r.google, true)}\n` : ""}🎬 Video ads: ${r.videos}\n📥 नई leads: ${r.leads} (hot: ${r.leadsHot})\n🤖 Bot ने नया सीखा: ${r.learned}${ai}${bills}\n📅 आगे planned: ${r.calendarPlanned} दिन${left}\n\nखर्च: ₹0 agency fee 😊 — Shubhora`
+    : `📊 *${name} — last ${r.days} days marketing report*\n\n🖼️ Posters made: ${r.posters}\n📣 Posts published: ${total} (Facebook ${r.posts.facebook} · Instagram ${r.posts.instagram} · Status ${r.posts.whatsapp} · Google ${r.posts.google ?? 0})${r.reach !== null ? `\n👀 Facebook reach: ${r.reach.toLocaleString("en-IN")}` : ""}\n${googleLine(r.google, false) ? `${googleLine(r.google, false)}\n` : ""}🎬 Video ads: ${r.videos}\n📥 New leads: ${r.leads} (hot: ${r.leadsHot})\n🤖 Bot learned: ${r.learned}${ai}${bills}\n📅 Planned ahead: ${r.calendarPlanned} days${left}\n\nAgency fee: ₹0 😊 — Shubhora`;
 }

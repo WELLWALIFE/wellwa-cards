@@ -16,7 +16,7 @@ import { friendReply } from "@/lib/partner-talk";
 import { notify } from "@/lib/notify";
 import { stdDept } from "@/lib/ai-manager-depts";
 import { dropRepeats, greetHi, citiesOf, cityKey, jobDue, jobKind, pickTech, sameJob, JOB_HI, type JobKind, parseLoc, distM, distText, FAR_M, selfToday, selfRemind, type SelfItem, langFor, mgrLang, translationOk, daysOpen, leaveDays, leaveOk, partyReminderDue, stockAfter, addDays, crmRows, metricLine, prevMonth, salaryLine, scoreLine, weekdayOf, CAT_HI, IN_CATS, OUT_CATS, type AttRow, type AttStatus, type CrmRow, type NumRow, type PayRow } from "@/lib/ai-manager-calc";
-import { bizFigures, cleanWatch, findWork, foundInTurn, hasBooks, istDay, planFound, strangeFigures, type BizRaw, type Watch } from "@/lib/ai-manager-biz-calc";
+import { bizFigures, cleanWatch, findWork, foundInTurn, hasBooks, istDay, planFound, strangeFigures, type BizRaw, type Watch, rupeeCommas } from "@/lib/ai-manager-biz-calc";
 import { loadBiz } from "@/lib/ai-manager-biz";
 import { gmAnswer, gmFacts, gmReportLines, gmRun, gmWaiting, type Hands } from "@/lib/gm-server";
 import { eyesFacts } from "@/lib/gm-eyes-server";
@@ -833,7 +833,7 @@ DATA: ${data.slice(0, 60_000)}${before ? `\nThe last messages with the owner (ol
     const text = r && !r.blocked ? r.text.trim() : "";
     if (!text) continue;
     const odd = strangeFigures(text, `${data} ${question}${mem ? ` ${before}` : ""}`);
-    if (!odd.length) return `🤖 *AI Manager*\n${text.slice(0, 1500)}`;
+    if (!odd.length) return `🤖 *AI Manager*\n${rupeeCommas(text).slice(0, 1500)}`;
     note = `\n\n(Your last answer held figures that are not in the DATA: ${odd.join(", ")}. Answer again with figures from the DATA only.)`;
   }
   return plain;

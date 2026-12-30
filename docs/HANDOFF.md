@@ -5,6 +5,20 @@
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
 
+## 30 Dec 2026 (morning): "what the app did for you", a "Call me" button, commas in the manager's amounts. BUILT, NOT YET DEPLOYED
+
+Owner: "jo pending hai woh sab niptao, phir check karte hain".
+- **Report** (`/poster/report`, and the WhatsApp text of the 1st): a box "what the app did for you" (AI replies from `lead_events kind=ai`,
+  posts, posters, sale bills from `ms_bills`), two new tiles, and at most three lines "you have this, but it stood idle" with the screen
+  that starts each (`lib/report-did.ts`, pure, tested). An AI-reply count stops at 1,000 and then shows "1,000+".
+- **Call me**: third choice in the Help sheet (`components/poster/help-dock.tsx`): number + optional trouble →
+  `POST /api/poster/call-me` → `site_leads` source `call-me` → Admin → Leads, and the Super Admins are told as of any site lead.
+  Nothing goes to the person. Three an hour per account. `lib/call-me.ts` (pure, tested) keeps only the path of the screen.
+- **Commas**: `rupeeCommas` (`lib/ai-manager-biz-calc.ts`) on the answers of `answerOwner` and `guideAnswer`, after the figure check.
+- NOT built, on purpose: a saved sample (a sample lead needs a real phone number and the automations would write to it; leads and
+  items have no delete), the AI Manager pointing on the screen (needs anchors on every screen and a signed-in look), how-to videos
+  (credits = the owner's money). Not seen live yet: all of the above; the tool card at phone width.
+
 ## First-open card on every tool, and the AI Manager's knowledge and voice. LIVE 30 Dec 2026 (72f77119)
 
 Owner: "jo hai usko user easily use kar paye, how to use" and "AI Manager ko saari knowledge honi chahiye … ek senior manager ki tarah

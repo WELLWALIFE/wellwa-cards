@@ -4,6 +4,7 @@ import "server-only";
 import { geminiComplete } from "@/lib/gemini";
 import { pickModel } from "@/lib/ai-usage";
 import { cleanKnow, knowInput, knowSystem } from "@/lib/gm-know";
+import { rupeeCommas } from "@/lib/ai-manager-biz-calc";
 
 export async function guideAnswer(ownerId: string, q: { question: string; about: string; lang: string; talk: string[] }): Promise<{ text: string; href: string } | null> {
   const key = process.env.GEMINI_API_KEY ?? "";
@@ -13,5 +14,5 @@ export async function guideAnswer(ownerId: string, q: { question: string; about:
   if (!r || r.blocked || !r.text) return null;
   const t = r.text.replace(/^```(?:json)?|```$/g, "").trim(), a = t.indexOf("{"), z = t.lastIndexOf("}");
   if (a < 0 || z <= a) return null;
-  try { return cleanKnow(JSON.parse(t.slice(a, z + 1)), q.question); } catch { return null; }
+  try { const got = cleanKnow(JSON.parse(t.slice(a, z + 1)), q.question); return got ? { ...got, text: rupeeCommas(got.text) } : null; } catch { return null; }
 }
