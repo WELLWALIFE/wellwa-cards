@@ -62,3 +62,18 @@ test("what the phone remembers", () => {
   assert.deepEqual(I.withSeen(["a"], "a"), ["a"]);
   assert.deepEqual(I.withSeen(["a"], "b"), ["a", "b"]);
 });
+
+test("a filled sample belongs to a real tool, says the same in both languages, and its total is the sum where the rows are the parts", () => {
+  for (const [href, sh] of Object.entries(I.SAMPLES)) {
+    assert.ok(C.ALL_TOOLS.some((t) => t.href === href), href);
+    for (const pair of [sh.title, ...sh.rows.flat(), ...(sh.total ?? []), ...sh.after]) { assert.ok(pair[0].trim() && pair[1].trim(), href); assert.ok(pair[0].length <= 60 && pair[1].length <= 60, `${href}: ${pair[0]}`); }
+    assert.ok(sh.after.length >= 2 && sh.rows.length >= 2, href);
+    // No phone number, no real person's details: nothing that could be taken for a record.
+    assert.doesNotMatch(JSON.stringify(sh), /\d{10}/, href);
+    const c = I.introFor(href.split("?")[0], "", true);
+    assert.equal(c.sample.title, sh.title[1]); assert.equal(c.sample.rows.length, sh.rows.length);
+  }
+  const n = (v) => Number(v.replace(/[^0-9]/g, ""));
+  for (const href of ["/poster/mobile/expenses", "/poster/mobile/collect"]) { const sh = I.SAMPLES[href]; assert.equal(sh.rows.reduce((a, r) => a + n(r[1][0]), 0), n(sh.total[1][0]), href); }
+  assert.equal(I.introFor("/poster/tools", "", true)?.sample ?? null, null);
+});

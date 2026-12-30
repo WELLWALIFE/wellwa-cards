@@ -20,8 +20,9 @@ export function ToolIntro() {
   const { lang } = useT();
   const hi = lang !== "en";
   const [card, setCard] = useState<Intro | null>(null);
+  const [sheet, setSheet] = useState(false);
   const find = useCallback(() => introFor(path, window.location.search, hi), [path, hi]);
-  useEffect(() => { const c = find(); setCard(c && !isSeen(read(), c.href) ? c : null); }, [find]);
+  useEffect(() => { const c = find(); setCard(c && !isSeen(read(), c.href) ? c : null); setSheet(false); }, [find]);
   useEffect(() => {
     const again = () => { const c = find(); if (c) { setCard(c); window.scrollTo({ top: 0, behavior: "smooth" }); } };
     window.addEventListener(TOOL_INTRO_EVENT, again);
@@ -56,6 +57,21 @@ export function ToolIntro() {
           <p className="text-xs font-bold text-muted">{T("An example", "एक उदाहरण")}</p>
           <ul className="mt-1 space-y-0.5">{card.example.lines.map((x, i) => <li key={i} className="text-sm leading-snug">{x}</li>)}</ul>
           <p className="mt-2 text-sm font-semibold leading-snug text-brand-ink">{T("Then: ", "फिर: ")}{card.example.out}</p>
+        </div>
+      )}
+      {card.sample && !sheet && <button type="button" onClick={() => setSheet(true)} className="mt-3 min-h-[44px] rounded-xl border border-brand px-4 text-sm font-bold text-brand">{T("See a filled sample", "भरा हुआ sample देखें")}</button>}
+      {card.sample && sheet && (
+        <div className="mt-3 overflow-hidden rounded-xl border border-border bg-surface">
+          <p className="bg-surface2 px-3 py-1.5 text-xs font-bold text-muted">{T("Sample · only to look at, nothing is saved", "Sample · सिर्फ़ देखने के लिए, कुछ save नहीं होता")}</p>
+          <div className="p-3">
+            <p className="text-sm font-bold">{card.sample.title}</p>
+            <dl className="mt-2 space-y-1">
+              {card.sample.rows.map(([l, v], i) => <div key={i} className="flex items-baseline justify-between gap-3 text-sm"><dt className="min-w-0 text-ink">{l}</dt><dd className="shrink-0 font-semibold tabular-nums">{v}</dd></div>)}
+              {card.sample.total && <div className="flex items-baseline justify-between gap-3 border-t border-border pt-1.5 text-sm font-bold"><dt>{card.sample.total[0]}</dt><dd className="tabular-nums">{card.sample.total[1]}</dd></div>}
+            </dl>
+            <p className="mt-3 text-xs font-bold text-muted">{T("What the app did then", "फिर app ने क्या किया")}</p>
+            <ul className="mt-1 space-y-0.5">{card.sample.after.map((x, i) => <li key={i} className="flex gap-2 text-sm leading-snug"><span aria-hidden className="text-good">✓</span><span className="min-w-0">{x}</span></li>)}</ul>
+          </div>
         </div>
       )}
       {card.why && <p className="mt-3 text-sm leading-snug text-muted"><b className="text-ink">{T("Why: ", "फ़ायदा: ")}</b>{card.why}</p>}

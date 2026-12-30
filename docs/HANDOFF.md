@@ -5,6 +5,17 @@
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
 
+## 30 Dec 2026: a filled sample on the first-open card. BUILT, NOT YET DEPLOYED
+
+Owner: "bachaya hua sample ... kevel sample wala kaam karo".
+- `SAMPLES` in lib/tool-intro.ts: a filled bill, item, expenses, money to collect and a lead. The card (components/poster/tool-intro.tsx)
+  has "See a filled sample": the paper, its total, and "what the app did then".
+- It is DRAWN, never saved: a saved bill would take a bill number, a saved lead would need a phone number and the follow-ups would
+  write to it. Everybody in it is invented; a test refuses any ten-digit number in a sample.
+- To add one: an entry in `SAMPLES` under the tool's address (both languages, lines under 60 letters).
+- The AI Manager pointing on the screen was started and put aside on the owner's word ("baad me banana"). The design: a `gp=1` mark
+  on the link the manager gives; the screen then rings its first box to fill (or a `data-point` place). Nothing of it is in the code.
+
 ## 30 Dec 2026: the plan's four gaps. LIVE 30 Dec 2026 10:00 IST (735a6946)
 
 Also: the plan is the 14th heading of the Set-up list ("Plan to grow", line `bizplan`, done = a plan is made; fact `more.bizplan` from setup-state-server.ts).

@@ -53,6 +53,36 @@ export const EXAMPLES: Record<string, { lines: Say[]; out: Say }> = {
 
 /** Screens that explain themselves, or are not one screen: Home, the Set-up list, a part of another page. */
 const NO_CARD = new Set(["/poster", "/poster/setup/all", "/poster/manager/setup#browser"]);
+/** A filled one, drawn on the card (owner, 30 Dec 2026: "bachaya hua sample"): the paper as it looks when it is done, and what the app
+ *  did after it. It is DRAWN, never saved: a saved sample bill would take a bill number, a saved sample customer would need somebody's
+ *  phone number and the follow-ups would write to it. Everybody in it is invented. Keyed by the tool's address. */
+export type Sheet = { title: Say; rows: [label: Say, value: Say][]; total?: [label: Say, value: Say]; after: Say[] };
+export const SAMPLES: Record<string, Sheet> = {
+  "/poster/mobile/bill": {
+    title: ["Bill no. 101 · Ramesh ji", "बिल नं. 101 · रमेश जी"],
+    rows: [[["2 × Mixer grinder", "2 × Mixer grinder"], ["₹4,800", "₹4,800"]], [["Paid now (UPI)", "अभी मिले (UPI)"], ["₹3,000", "₹3,000"]], [["Left to pay", "बाकी"], ["₹1,800", "₹1,800"]]],
+    total: [["Bill total", "बिल का कुल"], ["₹4,800", "₹4,800"]],
+    after: [["The bill went to Ramesh ji on WhatsApp", "बिल रमेश जी के WhatsApp पर गया"], ["Stock of Mixer grinder: 12 became 10", "Mixer grinder का stock: 12 से 10"], ["₹1,800 written in his account, with a reminder", "₹1,800 उनके खाते में लिखे, याद के साथ"]] },
+  "/poster/mobile/items": {
+    title: ["Item · Mixer grinder", "Item · Mixer grinder"],
+    rows: [[["Selling price", "बेचने का दाम"], ["₹2,400", "₹2,400"]], [["Bought at", "ख़रीद"], ["₹1,900", "₹1,900"]], [["In the shop", "दुकान में"], ["12", "12"]], [["Call it low at", "इतने बचें तो कम"], ["3", "3"]]],
+    after: [["It comes up in a bill as you type its name", "बिल में नाम लिखते ही आ जाता है"], ["Each sale takes one off the count", "हर बिक्री पर गिनती घटती है"], ["At 3 left you are told to order", "3 बचते ही मँगाने की ख़बर"]] },
+  "/poster/mobile/expenses": {
+    title: ["Expenses · this month", "ख़र्चे · इस महीने"],
+    rows: [[["Shop rent", "दुकान का किराया"], ["₹15,000", "₹15,000"]], [["Electricity", "बिजली"], ["₹2,300", "₹2,300"]], [["Helper's salary", "Helper की तनख़्वाह"], ["₹9,000", "₹9,000"]]],
+    total: [["Spent", "कुल ख़र्च"], ["₹26,300", "₹26,300"]],
+    after: [["The month's profit is shown after these", "महीने का मुनाफ़ा इन्हें घटाकर दिखता है"], ["Your CA gets them in the books, sorted", "CA को बही में छँटे हुए मिलते हैं"]] },
+  "/poster/mobile/collect": {
+    title: ["Money to collect", "लेना बाकी"],
+    rows: [[["Ramesh ji · 12 days", "रमेश जी · 12 दिन"], ["₹1,800", "₹1,800"]], [["Sunita Traders · 31 days", "सुनीता Traders · 31 दिन"], ["₹6,500", "₹6,500"]]],
+    total: [["To come", "आना है"], ["₹8,300", "₹8,300"]],
+    after: [["One tap sends each a polite reminder", "एक tap में हर एक को विनम्र याद"], ["The reminder carries a link to pay", "याद के साथ पैसे भेजने का link"], ["Paid: it leaves this list by itself", "पैसा आते ही list से हट जाता है"]] },
+  "/poster/crm": {
+    title: ["Lead · Sunita ji", "Lead · सुनीता जी"],
+    rows: [[["Asked about", "क्या पूछा"], ["5-plate machine", "5-plate machine"]], [["Came from", "कहाँ से आईं"], ["WhatsApp", "WhatsApp"]], [["Stage", "Stage"], ["Interested", "Interested"]], [["Call again", "फिर call"], ["Friday, 11 am", "शुक्रवार, 11 बजे"]]],
+    after: [["On Friday she is at the top of your list", "शुक्रवार को वे list में सबसे ऊपर"], ["Whoever has to call is reminded", "जिसे call करना है उसे याद दिलाई जाती है"], ["Every talk with her is kept under her name", "हर बातचीत उनके नाम के नीचे रहती है"]] },
+};
+
 const TOOLS: Tool[] = ALL_TOOLS.filter((t) => !NO_CARD.has(t.href));
 
 /** The tool of the open screen. An address with a question in it ("/poster/leads?tab=wa") is that tool only when the screen has the same
@@ -68,15 +98,17 @@ export function toolOpen(path: string, search = ""): Tool | null {
   return exact ?? best;
 }
 
-export type Intro = { href: string; emoji: string; name: string; note: string; fill: string[]; why: string; example: { lines: string[]; out: string } | null };
+export type Intro = { href: string; emoji: string; name: string; note: string; fill: string[]; why: string; example: { lines: string[]; out: string } | null;
+  /** a filled one to look at (drawn, never saved); null where there is none */ sample: { title: string; rows: [string, string][]; total: [string, string] | null; after: string[] } | null };
 /** What the card says for this screen, in the owner's language; null where no card is shown. */
 export function introFor(path: string, search: string, hi: boolean): Intro | null {
   const t = toolOpen(path, search);
   if (!t) return null;
   const say = (s: Say) => (hi ? s[1] : s[0]);
-  const f = FILLS[t.href], e = EXAMPLES[t.href];
+  const f = FILLS[t.href], e = EXAMPLES[t.href], s = SAMPLES[t.href];
   return { href: t.href, emoji: t.emoji, name: hi ? t.hi : t.en, note: hi ? t.noteHi : t.noteEn, fill: (f?.fill ?? []).map(say), why: f ? say(f.why) : "",
-    example: e ? { lines: e.lines.map(say), out: say(e.out) } : null };
+    example: e ? { lines: e.lines.map(say), out: say(e.out) } : null,
+    sample: s ? { title: say(s.title), rows: s.rows.map(([l, v]) => [say(l), say(v)]), total: s.total ? [say(s.total[0]), say(s.total[1])] : null, after: s.after.map(say) } : null };
 }
 
 /** What the phone remembers: the tools whose card was closed, or "*" once the owner said "do not show these". */
