@@ -10,6 +10,7 @@ The whole list is `docs/FINAL-REVIEW.md` (A broken 18, B missing 27, C merge or 
 First batch built (the end of that file has the numbers): GST rate on a hand-typed bill line, delete a customer from the CRM
 (`DELETE /api/crm/lead`, `DeleteLeadButton` in `components/crm/call.tsx`), a confirm sheet before every message to many, Idea page
 door, Library links, Logo maker price (`GET /api/poster/brand-kit`), Set-up SEO lines, 13th photo, developer words, welcome mail.
+Second batch (29e70a19): cancel a wrong purchase, jewellery balance and confirms, link change asks, Hindi load errors (lib/say.ts). Left for a build of their own: units and part quantities, the cash drawer (both need a migration), own-domain rule (owner decides). One test fails late on 30 Dec only: einvoice-server.test.mjs 11 is tied to that date, not to this work.
 Not seen live. Nothing is removed without the owner's yes per page. Dummy data left in @Next_Level: item "TEST Mixer grinder", cancelled bill MB/2026-27/7.
 
 ## 30 Dec 2026: a filled sample on the first-open card. LIVE 30 Dec 2026 (feff010a)
