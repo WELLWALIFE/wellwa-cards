@@ -1039,8 +1039,20 @@ export function ImportSheet({ ctx, onClose, onDone }: { ctx: Ctx; onClose: () =>
   return (
     <Sheet title="Import leads" onClose={onClose}>
       <div className="space-y-2 text-sm">
-        <p className="text-xs text-muted">Paste from Excel / Google Sheets (select cells → copy → paste here) or choose a CSV. Columns: <b>Name, Phone, City, Tags, Note</b> — a header row is optional; the phone column is found automatically.</p>
-        <input type="file" accept=".csv,text/csv,text/plain" className="text-xs" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setText(await f.text()); }} />
+        <p className="text-xs text-muted">Choose an Excel (.xlsx) or CSV file, or paste from Excel / Google Sheets (select cells → copy → paste here). Columns: <b>Name, Phone, City, Tags, Note</b> — a header row is optional; the phone column is found automatically.</p>
+        <input type="file" accept=".xlsx,.xls,.csv,text/csv,text/plain" className="text-xs" onChange={async (e) => {
+          const f = e.target.files?.[0]; if (!f) return; setRes("");
+          if (!/\.xlsx?$/i.test(f.name)) { setText(await f.text()); return; }
+          // An Excel file is read on the server (lib/sheet-read.ts) and comes back as rows for this box: nothing is saved yet.
+          setBusy(true);
+          try {
+            const h = await authHeaders(); delete h["content-type"];
+            const form = new FormData(); form.set("file", f); if (ctx.as) form.set("as", ctx.as);
+            const r = await fetch("/api/crm/lead/file", { method: "POST", headers: h, body: form }), j = (await r.json().catch(() => ({}))) as { text?: string; error?: string };
+            if (r.ok && j.text) setText(j.text); else setRes(j.error || "Could not read the file.");
+          } catch { setRes("No internet."); }
+          setBusy(false);
+        }} />
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={7} placeholder={"Rajesh Kumar\t9876543210\tDelhi\tAura Plus\tWants demo"} className={inputCls + " font-mono text-xs"} />
         {rows.length > 0 && (
           <div className="rounded-xl border border-border p-2 text-xs">

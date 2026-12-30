@@ -9,7 +9,7 @@ import { Guide } from "@/components/poster/guide";
 import Link from "next/link";
 import { didLines, notInUse, type Did } from "@/lib/report-did";
 
-type R = { days: number; posters: number; posts: { facebook: number; instagram: number; whatsapp: number; google?: number }; reach: number | null; leads: number; leadsHot: number; videos: number; learned: number; calendarPlanned: number; aiReplies?: number; aiRepliesMore?: boolean; bills?: number; fbOn?: boolean; googleOn?: boolean };
+type R = { sale?: number; received?: number; days: number; posters: number; posts: { facebook: number; instagram: number; whatsapp: number; google?: number }; reach: number | null; leads: number; leadsHot: number; videos: number; learned: number; calendarPlanned: number; aiReplies?: number; aiRepliesMore?: boolean; bills?: number; fbOn?: boolean; googleOn?: boolean };
 const didOf = (r: R): Did => ({ aiReplies: r.aiReplies ?? 0, aiRepliesMore: r.aiRepliesMore, bills: r.bills ?? 0, fbOn: r.fbOn ?? true, googleOn: r.googleOn ?? true, posts: r.posts.facebook + r.posts.instagram + r.posts.whatsapp + (r.posts.google ?? 0), posters: r.posters, calendarPlanned: r.calendarPlanned });
 export default function ReportPage() {
   const router = useRouter(); const { lang } = useT(); const hi = lang !== "en";
@@ -54,6 +54,8 @@ export default function ReportPage() {
             {tile(hi ? "Bot ने सीखा" : "Bot learned", d.report.learned)}
             {d.report.aiReplies !== undefined && tile(hi ? "AI के जवाब" : "AI replies", `${d.report.aiReplies.toLocaleString("en-IN")}${d.report.aiRepliesMore ? "+" : ""}`)}
             {d.report.bills !== undefined && tile(hi ? "बिल बने" : "Bills made", d.report.bills)}
+            {!!d.report.sale && tile(hi ? "बिक्री" : "Sale", `₹${Math.round(d.report.sale / 100).toLocaleString("en-IN")}`, hi ? "इन दिनों के बिल" : "bills of these days")}
+            {!!d.report.sale && tile(hi ? "पैसा मिला" : "Money received", `₹${Math.round((d.report.received ?? 0) / 100).toLocaleString("en-IN")}`, hi ? `बाक़ी ₹${Math.round((d.report.sale - (d.report.received ?? 0)) / 100).toLocaleString("en-IN")}` : `still to come ₹${Math.round((d.report.sale - (d.report.received ?? 0)) / 100).toLocaleString("en-IN")}`)}
           </div>
           {d.report.aiReplies !== undefined && notInUse(didOf(d.report), hi).length > 0 && (
             <div className="rounded-xl border border-border p-3">

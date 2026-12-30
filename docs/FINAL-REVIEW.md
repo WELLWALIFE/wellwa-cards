@@ -183,3 +183,10 @@ stock correction with a reason (needs a new column).
   (`/poster/social?tab=google`). The tool count goes from 81 to 83.
 - B10 (part): a return bill has "Give another item (new bill, same customer)". It is two bills, not one step.
 - B15 was there already since the first repairs: the bulk send asks with the number of customers. A test to myself is not built.
+
+## Added, fourth batch of part B (31 Dec 2026, not deployed yet)
+
+- B14 (part): the CRM import box takes an Excel file (.xlsx, .xls). `api/crm/lead/file` reads it with `lib/sheet-read.ts` and
+  gives the rows back to the box (`lib/lead-file.ts`); nothing is saved until Import. Column matching by hand and undo are not built.
+- B18 (part): the month report (`/poster/report`, and its WhatsApp text) shows sale and money received on the bills of those days.
+  Staff figures are not in it.

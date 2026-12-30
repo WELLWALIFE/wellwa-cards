@@ -11,7 +11,7 @@ export type Report = {
   days: number; since: string;
   posters: number; posts: { facebook: number; instagram: number; whatsapp: number; google: number }; reach: number | null;
   leads: number; leadsHot: number; videos: number; learned: number; calendarPlanned: number;
-  /** What the app did by itself, and what stood idle (lib/report-did.ts). Missing on a report built before 30 Dec 2026. */ aiReplies?: number; aiRepliesMore?: boolean; bills?: number; fbOn?: boolean; googleOn?: boolean;
+  /** What the app did by itself, and what stood idle (lib/report-did.ts). Missing on a report built before 30 Dec 2026. */ aiReplies?: number; aiRepliesMore?: boolean; bills?: number; /** paise, on the bills made in these days */ sale?: number; received?: number; fbOn?: boolean; googleOn?: boolean;
   /** The Google profile's week (lib/google-insights.ts), as /api/google/status last kept it; undefined = no profile connected or never read. */ google?: unknown;
 };
 
@@ -27,7 +27,7 @@ export async function buildReport(userId: string, days = 30): Promise<Report> {
     restAsService<{ provider: string; access_token: string; is_active: boolean }[]>(`social_accounts?user_id=eq.${userId}&provider=eq.facebook&is_active=eq.true&select=provider,access_token,is_active`),
     restAsService<{ insights: unknown }[]>(`google_accounts?user_id=eq.${userId}&status=eq.ok&select=insights&limit=1`),
     restAsService<{ id: string }[]>(`wa_messages?owner_id=eq.${userId}&sender=eq.bot&sent_at=gte.${since}&select=id&limit=1000`),
-    restAsService<{ id: string }[]>(`ms_bills?owner_id=eq.${userId}&kind=eq.sale&status=neq.cancelled&created_at=gte.${since}&select=id&limit=1000`),
+    restAsService<{ id: string; total_paise: number | null; balance_paise: number | null }[]>(`ms_bills?owner_id=eq.${userId}&kind=eq.sale&status=neq.cancelled&created_at=gte.${since}&select=id,total_paise,balance_paise&limit=1000`),
   ]);
   const p = { facebook: 0, instagram: 0, whatsapp: 0, google: 0 };
   for (const x of posts.data ?? []) if (x.provider in p) p[x.provider as keyof typeof p]++;
@@ -45,12 +45,12 @@ export async function buildReport(userId: string, days = 30): Promise<Report> {
     }
   }
   const L = leads.data ?? [];
-  return { days, since, posters: posters.data?.length ?? 0, posts: p, reach, leads: L.length, leadsHot: L.filter((l) => l.status === "hot" || l.status === "interested" || (l.score ?? 0) >= 70).length, videos: videos.data?.length ?? 0, learned: learned.data?.length ?? 0, calendarPlanned: cal.data?.length ?? 0, aiReplies: ai.data?.length ?? 0, aiRepliesMore: (ai.data?.length ?? 0) >= 1000, bills: bills.data?.length ?? 0, fbOn: !!fb, googleOn: !!gb.data?.length, ...(gb.data?.[0]?.insights ? { google: gb.data[0].insights } : {}) };
+  return { days, since, posters: posters.data?.length ?? 0, posts: p, reach, leads: L.length, leadsHot: L.filter((l) => l.status === "hot" || l.status === "interested" || (l.score ?? 0) >= 70).length, videos: videos.data?.length ?? 0, learned: learned.data?.length ?? 0, calendarPlanned: cal.data?.length ?? 0, aiReplies: ai.data?.length ?? 0, aiRepliesMore: (ai.data?.length ?? 0) >= 1000, bills: bills.data?.length ?? 0, sale: (bills.data ?? []).reduce((a, b) => a + Math.max(0, b.total_paise ?? 0), 0), received: (bills.data ?? []).reduce((a, b) => a + Math.max(0, (b.total_paise ?? 0) - Math.max(0, b.balance_paise ?? 0)), 0), fbOn: !!fb, googleOn: !!gb.data?.length, ...(gb.data?.[0]?.insights ? { google: gb.data[0].insights } : {}) };
 }
 
 export function reportText(r: Report, name: string, hi = true): string {
   const total = r.posts.facebook + r.posts.instagram + r.posts.whatsapp + (r.posts.google ?? 0);
-  const ai = (r.aiReplies ?? 0) > 0 ? `\n💬 ${didLines(didOf(r), hi)[0]}` : "", bills = (r.bills ?? 0) > 0 ? `\n🧾 ${hi ? "बिल बने" : "Bills made"}: ${r.bills}` : "";
+  const ai = (r.aiReplies ?? 0) > 0 ? `\n💬 ${didLines(didOf(r), hi)[0]}` : "", rs = (p: number) => `₹${Math.round(p / 100).toLocaleString("en-IN")}`, bills = (r.bills ?? 0) > 0 ? `\n🧾 ${hi ? "बिल बने" : "Bills made"}: ${r.bills}${r.sale ? (hi ? ` · बिक्री ${rs(r.sale)} · मिले ${rs(r.received ?? 0)}` : ` · sale ${rs(r.sale)} · received ${rs(r.received ?? 0)}`) : ""}` : "";
   const idle = r.aiReplies === undefined ? [] : notInUse(didOf(r), hi), left = idle.length ? `\n\n${hi ? "यह आपके पास है, पर इन दिनों काम में नहीं आया:" : "You have these, but they stood idle in these days:"}\n${idle.map((x) => `• ${x.text}`).join("\n")}` : "";
   return hi
     ? `📊 *${name} — पिछले ${r.days} दिन की marketing report*\n\n🖼️ Posters बने: ${r.posters}\n📣 Posts हुईं: ${total} (Facebook ${r.posts.facebook} · Instagram ${r.posts.instagram} · Status ${r.posts.whatsapp} · Google ${r.posts.google ?? 0})${r.reach !== null ? `\n👀 Facebook reach: ${r.reach.toLocaleString("en-IN")}` : ""}\n${googleLine(r.google, true) ? `${googleLine(r.google, true)}\n` : ""}🎬 Video ads: ${r.videos}\n📥 नई leads: ${r.leads} (hot: ${r.leadsHot})\n🤖 Bot ने नया सीखा: ${r.learned}${ai}${bills}\n📅 आगे planned: ${r.calendarPlanned} दिन${left}\n\nखर्च: ₹0 agency fee 😊 — Shubhora`
