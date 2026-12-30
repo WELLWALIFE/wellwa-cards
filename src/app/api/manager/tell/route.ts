@@ -59,6 +59,7 @@ function handsFor(me: { id: string; token: string }, hi: boolean): Hands {
       if (rateLimited(`gm-web:${me.id}`, 30, 24 * 60 * 60_000)) return { text: hi ? "आज internet पर देखने की सीमा पूरी हो गई। कल फिर पूछें।" : "Today's limit for looking on the internet is used up. Ask again tomorrow.", sources: [], searched: [], ok: false };
       return askWeb(me.id, question, { links, biz: await webBiz(me.id, question), lang: hi ? "hi" : "en" });
     },
+    bizPlan: async (words) => (rateLimited(`gm-plan-talk:${me.id}`, 40, 60 * 60_000) ? null : (await import("@/lib/gm-plan-server")).planTalk(me.id, words, hi)),
     guide: async (question, about, mem) => (rateLimited(`gm-know:${me.id}`, 60, 24 * 60 * 60_000) ? null : guideAnswer(me.id, { question, about, lang: hi ? "Hindi" : "English", talk: mem ? mem.talk.slice(-6).map((l) => `${l.from === "owner" ? "Owner" : "You"}: ${l.text}`) : [] })),
     write: async (want, said, mem) => writeDraft(me.id, want, said, await writeBiz(me.id, want.points), mem ? mem.talk.slice(-6).map((l) => `${l.from === "owner" ? "Owner" : "You"}: ${l.text}`) : []),
     googleName: async () => { const g = await googleRow(me.id).catch(() => null); return g?.refresh_token && g.location_name ? g.location_title || "Google" : ""; },

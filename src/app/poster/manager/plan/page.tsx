@@ -11,7 +11,7 @@ import { useT } from "@/lib/poster-i18n";
 import { MGR_TALK } from "@/lib/manager-place";
 import { ownKey } from "@/lib/local-reset";
 import { MANAGER, useManagerName } from "@/components/poster/manager-name";
-import { DONE_KEY, doneToday, nowOf, reviewLine, withDone, type Fest, type PlanFacts, type PlanState, type Review, type Span } from "@/lib/gm-plan";
+import { DONE_KEY, changeLine, doneToday, nowOf, reviewLine, withDone, type Fest, type PlanFacts, type PlanState, type Review, type Span } from "@/lib/gm-plan";
 import type { GoalRow } from "@/lib/gm-server";
 
 type View = { missing?: boolean; day: string; state: PlanState; suggest: number | null; history_days: number; goals: GoalRow[]; festivals?: Fest[]; last?: Review | null; plain?: boolean; error?: string };
@@ -21,6 +21,47 @@ const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const box = "w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-base outline-none focus:border-brand";
 const btn = "inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl grad-brand px-5 text-sm font-semibold text-white disabled:opacity-60";
 const ghost = "inline-flex min-h-[44px] items-center justify-center rounded-xl border border-border px-4 text-sm font-semibold disabled:opacity-60";
+type Person = { id: string; name: string; active: boolean };
+/** A line of the month's work, given as real work: to somebody of the team (it goes to them as any work given from the desk does) or
+ *  into the owner's own list. Nothing happens until a name is tapped. */
+function GiveLine({ line, hi }: { line: string; hi: boolean }) {
+  const T = (en: string, h: string) => (hi ? h : en);
+  const [open, setOpen] = useState(false);
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  async function show() {
+    setOpen(true); setNote(null);
+    if (people) return;
+    try { const r = await api<{ people?: Person[] }>("/api/manager", { fresh: true }); setPeople(r.ok ? (r.data.people ?? []).filter((x) => x.active) : []); } catch { setPeople([]); }
+  }
+  async function give(to: Person | null) {
+    setBusy(true); setNote(null);
+    try {
+      const r = await api<{ error?: string; sent?: boolean }>("/api/manager", { method: "POST", json: to ? { action: "task_add", title: line, person_id: to.id } : { action: "self_add", title: line } });
+      if (!r.ok) setNote({ bad: true, text: r.data.error || T("Could not save. Try again.", "Save नहीं हुआ, फिर से करें।") });
+      else { setOpen(false); setNote({ text: to ? (r.data.sent ? T(`Given to ${to.name} on WhatsApp.`, `${to.name} को WhatsApp पर दे दिया।`) : T(`Given to ${to.name}. It goes on WhatsApp once the manager's number is linked.`, `${to.name} को दे दिया। Manager का नंबर जुड़ते ही WhatsApp पर जाएगा।`)) : T("Added to your own work.", "आपके अपने काम में जोड़ दिया।") }); }
+    } catch { setNote({ bad: true, text: T("No internet right now. Try again.", "अभी internet नहीं है। फिर से करें।") }); }
+    setBusy(false);
+  }
+  return (
+    <div className="mt-1">
+      {!open && <button type="button" onClick={() => void show()} className="min-h-[36px] text-xs font-semibold text-brand">{T("Give this as work", "इसे काम बनाकर दें")}</button>}
+      {open && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button type="button" disabled={busy} onClick={() => void give(null)} className="min-h-[40px] rounded-full border border-brand bg-brand-soft px-3 text-xs font-semibold text-brand-ink disabled:opacity-60">{T("My own work", "मेरा अपना काम")}</button>
+          {people === null ? <Loader2 className="h-4 w-4 animate-spin text-muted" /> : people.map((x) => <button key={x.id} type="button" disabled={busy} onClick={() => void give(x)} className="min-h-[40px] rounded-full border border-border px-3 text-xs font-semibold disabled:opacity-60">{x.name}</button>)}
+          <button type="button" disabled={busy} onClick={() => setOpen(false)} className="min-h-[40px] px-2 text-xs text-muted">{T("Cancel", "रहने दें")}</button>
+        </div>
+      )}
+      {open && people !== null && people.length > 0 && (
+        <p className="text-xs text-muted">{T("Tapping a name gives them this work on WhatsApp.", "नाम दबाते ही यह काम उन्हें WhatsApp पर चला जाता है।")}</p>
+      )}
+      {note && <p role="status" className={`text-xs ${note.bad ? "text-danger" : "text-good"}`}>{note.text}</p>}
+    </div>
+  );
+}
+
 const BLANK: PlanFacts = { year_sale: 0, best: "", sources: "", busy: [], slow: [], budget: 0, note: "" };
 
 export default function ManagerPlanPage() {
@@ -161,7 +202,7 @@ export default function ManagerPlanPage() {
         const at = nowOf(p, v.day < p.start ? p.start : v.day), waiting = v.day < p.start;
         const pace = (sp: Span, kind = "sale") => v.goals.find((g) => g.kind === kind && g.from_day === sp.from && g.to_day === sp.to)?.pace;
         const monthPace = at ? pace(at.month) : undefined, leadPace = at ? pace(at.month, "leads") : undefined;
-        const span = (label: string, sp: Span, work: string[]) => { const pc = pace(sp); return (
+        const span = (label: string, sp: Span, work: string[], give = false) => { const pc = pace(sp); return (
           <section key={label} className="rounded-2xl border border-border bg-surface p-4">
             <div className="flex items-baseline justify-between gap-3"><h2 className="text-sm font-bold">{label}</h2><p className="text-xs text-muted">{sp.from} → {sp.to}</p></div>
             <p className="mt-1 text-xl font-bold">{rs(sp.target)}</p>
@@ -171,7 +212,7 @@ export default function ManagerPlanPage() {
                 <p className="mt-1 text-xs text-muted">{T(`Done ${rs(pc.done)} (${pc.pct}%)`, `हुआ ${rs(pc.done)} (${pc.pct}%)`)}{pc.reached ? T(" · target reached", " · लक्ष्य पूरा") : pc.behind ? T(" · behind", " · पीछे हैं") : ""}</p>
               </>
             )}
-            {work.length > 0 && <ul className="mt-3 space-y-1.5 text-sm">{work.map((w) => <li key={w} className="flex gap-2"><span aria-hidden className="text-brand">•</span><span>{w}</span></li>)}</ul>}
+            {work.length > 0 && <ul className="mt-3 space-y-2 text-sm">{work.map((w) => <li key={w} className="flex gap-2"><span aria-hidden className="text-brand">•</span><span className="min-w-0 flex-1">{w}{give && <GiveLine line={w} hi={hi} />}</span></li>)}</ul>}
           </section>); };
         return (
           <>
@@ -187,7 +228,7 @@ export default function ManagerPlanPage() {
               {p.words.daily.length > 0 && done.filter((x) => p.words.daily.includes(x)).length === p.words.daily.length && <p className="mt-1 text-sm font-semibold text-good">{T("Today's work is done.", "आज का काम पूरा हुआ।")}</p>}
               <Link href={MGR_TALK} className="mt-3 inline-flex min-h-[44px] items-center text-sm font-semibold text-brand">{T(`Ask ${mgr} about any of this`, `इसमें से कुछ भी ${mgr} से पूछें`)}</Link>
             </section>
-            {v.last && <p className="rounded-xl border border-border bg-surface p-3 text-sm">📅 {reviewLine(v.last, hi)}</p>}
+            {v.last && <p className="rounded-xl border border-border bg-surface p-3 text-sm">📅 {reviewLine(v.last, hi)}{changeLine(p.changes?.find((c) => c.month === v.last!.from), hi) ? <span className="mt-1 block text-muted">{changeLine(p.changes?.find((c) => c.month === v.last!.from), hi)}</span> : null}</p>}
             {(v.festivals?.length ?? 0) > 0 && (
               <section className="rounded-2xl border border-border bg-surface p-4"><h2 className="text-sm font-bold">{T("Coming up", "आने वाले त्योहार")}</h2>
                 <ul className="mt-2 space-y-1.5 text-sm">{v.festivals!.map((x) => <li key={x.date + x.en} className="flex gap-2"><span aria-hidden>🎉</span><span>{hi ? x.hi : x.en} · {x.date.slice(8, 10)}/{x.date.slice(5, 7)}</span></li>)}</ul>
@@ -197,7 +238,7 @@ export default function ManagerPlanPage() {
               <section className="rounded-2xl border border-border bg-surface p-4"><h2 className="text-sm font-bold">{T("Every week", "हर हफ़्ते")}</h2>
                 <ul className="mt-2 space-y-1.5 text-sm">{p.words.weekly.map((w) => <li key={w} className="flex gap-2"><span aria-hidden className="text-brand">•</span><span>{w}</span></li>)}</ul></section>
             )}
-            {at && span(T("This month", "यह महीना"), at.month, p.words.month)}
+            {at && span(T("This month", "यह महीना"), at.month, p.words.month, true)}
             {at && span(T("This quarter", "यह तिमाही"), at.quarter, p.words.quarter)}
             {span(T("The year", "साल"), p.year, p.words.year)}
             {!at && <p className="rounded-xl bg-amber-500/10 p-3 text-sm">{T("The twelve months of this plan are over. Make a new one.", "इस योजना के बारह महीने पूरे हो गए। नई योजना बनाइए।")}</p>}

@@ -58,6 +58,9 @@ export type Hands = {
   /** A question about the app itself, answered from the app's own knowledge in the manager's voice (src/lib/gm-know-server.ts): the
    *  words and the screen to open ("" = none). null, or left out = the tool's fixed card is said. */
   guide?: (question: string, about: string, mem?: Mem | null) => Promise<{ text: string; href: string } | null>;
+  /** The business plan in the talk (lib/gm-plan-server.ts planTalk): its next question, or the plan once everything is asked.
+   *  null, or left out = the owner is sent to the plan's own page. */
+  bizPlan?: (said: string) => Promise<{ text: string; done: boolean } | null>;
   /** The Google Business Profile that is linked: its name, "" when none is. */
   googleName: () => Promise<string>;
   /** A Google Form's questions written and kept for the owner to look at (src/lib/gform-server.ts): its name, "" = it could not be done. */
@@ -817,6 +820,12 @@ async function tellOne(ctx: Ctx, said: string, prev?: { said: string; asked: str
       return { kind: "text", text: guideText(g, hi), link: { href: g.href, label: g.name } };   // the owner reads first, the button opens it
     }
     case "start": return walk(ctx, routed.skip ? "" : null);
+    // The plan: one question at a time here in the talk; the whole of it on its own page.
+    case "plan": {
+      const p = hands.bizPlan ? await hands.bizPlan(said).catch(() => null) : null;
+      if (!p) return { kind: "text", text: T(hi, "योजना अपने पन्ने पर बनती है: कुछ सवाल, फिर साल, तिमाही, महीने और रोज़ का काम।", "The plan is made on its own page: a few questions, then the year, the quarter, the month and each day's work."), link: screenLink("bizplan", hi), open: true };
+      return { kind: "text", text: p.text, ...(p.done ? { link: screenLink("bizplan", hi) } : {}) };
+    }
     // The screen where the owner does it: it opens under the AI Manager by itself (components/poster/manager-dock.tsx says that it did).
     case "cannot": return { kind: "text", text: T(hi, "यह काम मैं अभी ख़ुद नहीं कर सकता।", "I cannot do this myself yet."), link: screenLink(routed.screen, hi), open: true };
     case "open": return { kind: "text", text: T(hi, "ठीक है।", "All right."), link: screenLink(routed.screen, hi), open: true };

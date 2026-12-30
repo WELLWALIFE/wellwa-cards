@@ -124,3 +124,54 @@ test("ticks: today's only, and a tick can be taken back", () => {
   assert.deepEqual(P.doneToday(P.withDone(["x", "y"], "x", false, "d"), "d"), ["y"]);
   assert.deepEqual(P.doneToday("not json", "d"), []);
 });
+
+test("a short month changes the plan: shared over the coming months, no month raised by more than a quarter, the rest off the year, once only", () => {
+  const p = plan(), jan = p.months[0];
+  const same = P.rebalance(p, jan, jan.target + 5);
+  assert.deepEqual(same.months, p.months); assert.deepEqual(same.settled, [jan.from]); assert.equal(same.changes, undefined);
+  const r = P.rebalance(p, jan, jan.target - 110_000);
+  assert.equal(r.year.target, p.year.target); assert.equal(r.months[0].target, jan.target);
+  assert.equal(r.months.slice(1).reduce((a, m) => a + m.target, 0), p.months.slice(1).reduce((a, m) => a + m.target, 0) + 110_000);
+  assert.equal(r.quarters.reduce((a, q) => a + q.target, 0), r.months.reduce((a, m) => a + m.target, 0));
+  assert.deepEqual(r.changes.at(-1), { month: jan.from, short: 110_000, spread: 110_000, lowered: 0 });
+  assert.deepEqual(P.rebalance(r, jan, 0), r);
+  // The second-last month fell short by all of it: only December can take a quarter more, the rest comes off the year.
+  const nov = p.months[10], dec = p.months[11], late = P.rebalance(p, nov, 0);
+  assert.equal(late.months[11].target, dec.target + Math.floor(dec.target * 0.25));
+  assert.equal(late.year.target, p.year.target - (nov.target - Math.floor(dec.target * 0.25)));
+  assert.match(P.changeLine(late.changes.at(-1), true), /योजना बदली/); assert.equal(P.changeLine(undefined, true), "");
+});
+test("new month: the work lines are due again, and not once they are written for it", () => {
+  const p = { ...plan(), month_for: "2027-01-01", quarter_for: "2027-01-01" };
+  assert.equal(P.wordsDue(p, "2027-01-20"), null);
+  assert.equal(P.wordsDue(p, "2027-02-02").month.from, "2027-02-01"); assert.equal(P.wordsDue(p, "2027-02-02").quarter, null);
+  assert.equal(P.wordsDue(p, "2027-04-02").quarter.from, "2027-04-01");
+  assert.equal(P.wordsDue({ ...p, month_for: "2027-02-01" }, "2027-02-02"), null);
+  assert.equal(P.wordsDue(p, "2028-04-02"), null);
+});
+test("the talk: the next question is the first not put and not answered; what was heard is laid over the facts and said back", () => {
+  assert.equal(P.nextKey(P.BLANK, []), "year_sale");
+  assert.equal(P.nextKey(P.BLANK, ["year_sale"]), "best");
+  assert.equal(P.nextKey({ ...P.BLANK, year_sale: 5, best: "x", sources: "y" }, []), "busy");
+  assert.equal(P.nextKey(P.BLANK, [...P.CHAT_KEYS]), "");
+  const m = P.mergeHeard({ ...P.BLANK, best: "Ionizer" }, { year_sale: 5000000, best: "", busy: [10, 11], slow: [11, 7], budget: null, skip: false, answer: " two people " });
+  assert.equal(m.facts.year_sale, 5000000); assert.equal(m.facts.best, "Ionizer"); assert.deepEqual(m.facts.slow, [7]); assert.equal(m.answer, "two people"); assert.equal(m.skip, false);
+  assert.match(P.heardLine(P.BLANK, m.facts, true), /₹50,00,000/);
+  assert.equal(P.heardLine(m.facts, m.facts, true), "");
+  assert.equal(P.mergeHeard(P.BLANK, "junk").facts.year_sale, 0);
+  assert.ok(P.chatQuestion("year_sale", true, 1766000).includes("₹17,66,000"));
+  assert.ok(P.wantsNew("नई योजना बनाओ")); assert.ok(!P.wantsNew("मेरी योजना क्या है"));
+  const kept = P.cleanState({ chat: { on: "best", seen: ["year_sale"], ai: false } });
+  assert.deepEqual(kept.chat, { on: "best", seen: ["year_sale"], ai: false });
+  assert.match(P.planSaid(plan(), "2027-01-05", true), /साल का लक्ष्य: ₹50,00,000/);
+});
+
+test("the talk: an answer that cannot be read is asked for once more, then left; 'make my plan' is no answer", () => {
+  assert.deepEqual(P.seenAfter([], "best", P.BLANK, false), ["best?"]);
+  assert.equal(P.nextKey(P.BLANK, ["year_sale", "best?"]), "best");
+  assert.deepEqual(P.seenAfter(["best?"], "best", P.BLANK, false), ["best?", "best"]);
+  assert.deepEqual(P.seenAfter([], "best", { ...P.BLANK, best: "Ionizer" }, false), ["best"]);
+  assert.deepEqual(P.seenAfter([], "budget", P.BLANK, true), ["budget"]);
+  assert.deepEqual(P.seenAfter(["best"], "q", P.BLANK, false), ["best"]);
+  assert.ok(P.asksPlan("mera plan banao")); assert.ok(P.asksPlan("योजना बनाओ")); assert.ok(!P.asksPlan("do log hain dukaan par"));
+});

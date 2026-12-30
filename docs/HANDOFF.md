@@ -5,6 +5,22 @@
 Read this first. It is the state of the project on 12 Oct 2026, written for a session running on the owner's Mac.
 
 
+## 30 Dec 2026: the plan's four gaps. BUILT, NOT YET DEPLOYED
+
+Owner, on the four things named as missing: "ye bana do".
+- **Questions in the talk** (`planTalk`, gm-plan-server.ts; router kind `plan`, hand `bizPlan`): "mera plan banao" in the AI Manager's
+  talk asks ONE question at a time (the five fixed ones, then up to three of the AI's own), reads the answer with the light AI into the
+  plan's facts (`heardSystem`, `mergeHeard`), says back what it noted, and makes the plan at the end. State: `limits.plan.chat`
+  ({on, seen, ai}). An answer it cannot read is asked once more, then left. A plan that stands is shown; "nayi yojana" starts again.
+- **The plan changes itself** (`turnMonth`, once a day from `planSync`): the month that ended short is shared over the coming months,
+  no month raised by more than a quarter, the rest comes off the year (`rebalance`, pure, tested). A month with NO sale on record
+  changes nothing (bills may not be made here). The new month's work lines are written again by the AI from last month's result
+  (`monthSystem`; a new quarter's too); no usable lines = the old ones stay and it tries the next day. `plan.changes` is shown on the
+  plan page under last month's line.
+- **A line as work**: under each line of "This month" on the plan page, "Give this as work": my own work (`self_add`) or a tap on a
+  team member's name (`task_add`, which sends on WhatsApp as work given from the desk does). Nothing goes by itself.
+- **Not seen**: no real plan has been made yet, in the talk or on the page; the AI's reading of spoken figures ("50 lakh") is untested live.
+
 ## 30 Dec 2026: the plan's add-ons. BUILT, NOT YET DEPLOYED
 
 Owner: "jo add-on nahin bane woh bhi bana do".

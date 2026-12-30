@@ -111,6 +111,8 @@ export type Routed =
   // The app itself (29 Dec 2026): how a tool is used, what is filled where and why (gm-guide.ts); and where a new owner begins.
   | { kind: "guide"; about: string }
   | { kind: "start"; /** put the step that is on now aside first */ skip?: true }
+  // The business plan (30 Dec 2026): asked for, or an answer to one of its questions (lib/gm-plan.ts).
+  | { kind: "plan" }
   // What it prepares on other people's apps and sites (27 Dec 2026): looked up on the web, written ready to send, put into the calendar,
   // the Google profile, and the papers for a registration or a listing. None of these changes anything, so none needs a card.
   | { kind: "web"; question: string; links: string[] }
@@ -206,6 +208,7 @@ export function cleanRouted(raw: unknown): Routed {
     case "ask": { const question = S(o.question, 300); return question ? { kind: "ask", question, fields: (Array.isArray(o.fields) ? o.fields : []).filter((x): x is string => typeof x === "string").map((x) => S(x, 40)).filter(Boolean).slice(0, 4) } : { kind: "none" }; }
     case "guide": return { kind: "guide", about: S(o.about, 120) };
     case "start": return o.skip === true ? { kind: "start", skip: true } : { kind: "start" };
+    case "plan": return { kind: "plan" };
     case "open": case "cannot": { const screen = S(o.screen, 30); return { kind: o.kind, screen: Object.hasOwn(SCREENS, screen) ? screen : "tools" }; }
     case "hello": return { kind: "hello" };
     case "web": { const question = S(o.question, 600); return question.length >= 3 ? { kind: "web", question, links: (Array.isArray(o.links) ? o.links : []).filter((x): x is string => typeof x === "string").slice(0, 3).map((x) => x.trim().slice(0, 500)).filter(Boolean) } : { kind: "none" }; }
@@ -275,6 +278,7 @@ Return exactly one of:
 {"kind":"outside","key":"<key>"}     they want to register or list the business somewhere else and need help with that site: a key from OUTSIDE, or "" when it is not there
 {"kind":"guide","about":"..."}        the owner asks about THIS APP itself: how something here is done, what a tool is for, where to fill something in, what to fill, which tool to use ("poster kaise banaye", "GST kahan bhare", "ye Phone AI kya hai", "staff ki salary kaise nikale", "website me product kaise jode", "tum kya kya kar sakte ho"). "about": the tool's name copied from TOOLS when one fits, else the thing asked in a few English words. NOT for doing the thing (that is "do") and NOT for a question about their own business's numbers ("answer")
 {"kind":"start"}                     the owner is new or lost and asks where to begin, what to fill first, to set the app up for them, or, after a set-up step, for the next one ("main naya hoon", "pehle kya bharun", "setup karwa do", "shuru kahan se karein", "kya kya set karna hai", "aage kya", "ho gaya, agla"). With "skip":true when your last line was a set-up step and they want to leave THAT step for now ("ye chhod do", "abhi nahi", "iski zaroorat nahi")
+{"kind":"plan"}                      the owner wants a PLAN for the business or asks you to plan its growth: for the year, the quarter, the month or the days ("mera plan banao", "business kaise badhaun, plan do", "saal bhar ki planning karo", "is mahine kya karna chahiye, plan batao", "nayi yojana banao"). ALSO when your last line was one of the plan's own questions (how much they want to sell in twelve months, what earns the most, where customers come from, which months run strong or weak, the marketing money of a month, or another question you asked for the plan) and this message answers it or leaves it ("50 lakh", "pata nahi", "aap tay karo", "Diwali aur shaadi ka season", "abhi nahi"). NOT for how the plan stands today or what to do today once it is made (that is "answer")
 {"kind":"hello"}                     talk, not work: a greeting, thanks, how the owner feels (tired, worried, sad, happy, unwell), or a small question that is neither about their business nor a request to do something ("how are you", "what is your name"), or they tell you something to keep in mind that needs no time and no work ("याद रखना, राजू डिलीवरी करता है")
 
 With "do" or "answer" you may add "remember":["..."]: a LASTING fact the owner said in THIS message that will help you later (who does which work, the weekly closed day, a regular supplier, how they like something done). One short plain English sentence each, at most 2, usually none. Never a password, a PIN, a card, bank or ID number, a phone number, a price, a sale or a stock figure, a customer's private matter, or anything already in NOTES.
