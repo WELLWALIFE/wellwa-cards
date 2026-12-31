@@ -14,7 +14,7 @@ import { slaCounts, slaOf } from "@/lib/biz-sla";
 import { onePlaceNote } from "@/lib/people-parts";
 import { BIZ, asks, copyWeek, formOf, leaveSummary, opens, questionsOf, surveySummary, listCsv, listTotals, salaryNet, slipsToMake, timesheetWorth, waWords, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
 
-type Ans = { records: BizRecord[]; counts: Record<string, number>; username: string; ready?: boolean; error?: string; code?: string };
+type Ans = { records: BizRecord[]; counts: Record<string, number>; username: string; /** the employer's name, for the salary slip */ business?: string; ready?: boolean; error?: string; code?: string };
 const inr = (p: number) => `₹${Math.round(p / 100).toLocaleString("en-IN")}`;
 const nice = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
@@ -325,6 +325,7 @@ export default function BizKind() {
       )}
       {slip && !app.print && (
         <article className="biz-slip hidden bg-white p-8 text-black print:block" style={{ fontFamily: "Arial, sans-serif", fontSize: 13 }}>
+          {d?.business && <p className="text-center text-xl font-bold">{d.business}</p>}
           <h1 className="border-b-2 border-black pb-1 text-center text-lg font-bold uppercase tracking-wide">Salary slip</h1>
           <p className="mt-3"><b>{slip.person}</b>{slip.phone ? ` · ${slip.phone.replace(/^\+91/, "")}` : ""}</p>
           <p>Month: <b>{slip.title}</b></p>

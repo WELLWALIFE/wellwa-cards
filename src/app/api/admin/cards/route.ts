@@ -3,7 +3,7 @@
 // platform-wide kill switch, not a display-only toggle).
 
 import { NextResponse } from "next/server";
-import { adminAllowed, serviceHeaders, serviceConfigured, SUPA_URL } from "@/lib/admin-guard";
+import { adminAllowed, auditFor, serviceHeaders, serviceConfigured, SUPA_URL } from "@/lib/admin-guard";
 
 export async function PATCH(request: Request) {
   if (!(await adminAllowed(request))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -18,6 +18,7 @@ export async function PATCH(request: Request) {
   if (typeof b.verified === "boolean") patch.verified = b.verified;
   if (!Object.keys(patch).length) return NextResponse.json({ error: "Send active or verified." }, { status: 400 });
 
+  const line = { type: "card", id, after: { ...patch } };
   // "verified" lives inside the card's JSON blob, not a column — merge it in.
   if ("verified" in patch) {
     const cur = await fetch(`${SUPA_URL}/rest/v1/cards?id=eq.${id}&select=data`, { headers: serviceHeaders() });
@@ -29,6 +30,7 @@ export async function PATCH(request: Request) {
       body: JSON.stringify({ ...patch, data }),
     });
     if (!r.ok) return NextResponse.json({ error: await r.text() }, { status: 400 });
+    await auditFor(request, "card.update", line);
     return NextResponse.json({ ok: true });
   }
 
@@ -37,5 +39,6 @@ export async function PATCH(request: Request) {
     body: JSON.stringify(patch),
   });
   if (!r.ok) return NextResponse.json({ error: await r.text() }, { status: 400 });
+  await auditFor(request, "card.update", line);
   return NextResponse.json({ ok: true });
 }

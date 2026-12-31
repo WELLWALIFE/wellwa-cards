@@ -96,7 +96,7 @@ export function Invoice({ bill, setup, shop }: { bill: BillRow; setup: JwSetup; 
           <p className="italic">{inWords(t.total)}</p>
           {bill.notes && <p>Note: {bill.notes}</p>}
         </div>
-        <table className="w-full border-collapse self-start">
+        <table className="w-full border-collapse self-start print:break-inside-avoid">
           <tbody>
             <tr><td className="py-0.5">Metal, wastage, stones</td><td className={r}>{inr(t.goods, true)}</td></tr>
             <tr><td className="py-0.5">Making charges</td><td className={r}>{inr(t.making, true)}</td></tr>
@@ -118,7 +118,7 @@ export function Invoice({ bill, setup, shop }: { bill: BillRow; setup: JwSetup; 
         </table>
       </section>
 
-      <footer className="mt-6 grid grid-cols-2 gap-6 border-t border-black/30 pt-2 text-[10.5px]">
+      <footer className="mt-6 grid grid-cols-2 gap-6 border-t border-black/30 pt-2 text-[10.5px] print:break-inside-avoid">
         <div>
           {setup.bank && <p className="whitespace-pre-line"><b>Bank / UPI:</b> {setup.bank}</p>}
           <p className="mt-1 whitespace-pre-line text-black/70">{setup.terms}</p>

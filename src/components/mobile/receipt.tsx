@@ -11,6 +11,11 @@ import { paperWidth } from "@/lib/print-page";
 const day = (d: string) => new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const MODE: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card", bank: "Bank", cheque: "Cheque", other: "Other" };
 
+// A bill kept on the phone without internet has no bill number yet (number 0): it is not a tax invoice until the number comes, so
+// the paper says so in both languages (the customer may read either). An estimate carries no number rule and keeps its own title.
+const PROVISIONAL = "Provisional slip, bill number follows · कच्ची पर्ची, बिल नंबर बाद में आएगा";
+const titleOf = (b: BillRow) => (b.number === 0 && b.kind !== "estimate" ? PROVISIONAL : billTitle(b));
+
 const payWord = (p: { mode: string; ref: string }, ret: boolean) => /^Razorpay /.test(p.ref) ? "Paid online (Razorpay)" : ret ? `Given back · ${MODE[p.mode] ?? p.mode}` : /^Return /.test(p.ref) ? `Goods returned (${p.ref.slice(7)})` : /^Exchange /.test(p.ref) ? `Old phone taken (${p.ref.slice(9)})` : /^Points /.test(p.ref) ? `Points used (${p.ref.slice(7)})` : /^TDS /.test(p.ref) ? `TDS kept back (${p.ref.slice(4)})` : /^EMI/.test(p.ref) ? p.ref : `${MODE[p.mode] ?? p.mode}${p.ref ? ` (${p.ref})` : ""}`;
 
 /** gov: the e-way bill / e-invoice numbers received for this bill, when there are any (lib/gst-files.ts). */
@@ -41,7 +46,7 @@ function Slip({ bill, setup, shop, qr, gov, lang }: { bill: BillRow; setup: MsSe
         <h1 style={{ fontSize: slip ? 15 : 20 }} className="font-bold leading-tight">{setup.shopName || shop}</h1>
         {setup.address && <p className="whitespace-pre-line">{setup.address}</p>}
         <p>{[setup.phone && `Ph: ${setup.phone}`, bill.gst_on && setup.gstin && `GSTIN: ${setup.gstin}`].filter(Boolean).join(" · ")}</p>
-        <p className="mt-1 border-y border-dashed border-black py-0.5 font-bold uppercase">{billTitle(bill)}</p>
+        <p className="mt-1 border-y border-dashed border-black py-0.5 font-bold uppercase">{titleOf(bill)}</p>
       </header>
       <div className="mt-1 flex justify-between gap-2"><span><b>{bill.code}</b></span><span>{day(bill.created_at)}</span></div>
       {(bill.customer_name || bill.customer_phone) && <p>{[bill.customer_name, bill.customer_phone, bill.customer_gstin && `GSTIN ${bill.customer_gstin}`].filter(Boolean).join(" · ")}</p>}
@@ -62,7 +67,7 @@ function Slip({ bill, setup, shop, qr, gov, lang }: { bill: BillRow; setup: MsSe
           ))}
         </tbody>
       </table>
-      <div className="mt-1 space-y-0.5">
+      <div className="mt-1 space-y-0.5 print:break-inside-avoid">
         {t.billDiscount > 0 && <p className="flex justify-between"><span>{w.discount}</span><span>− {inr(t.billDiscount)}</span></p>}
         {bill.gst_on && <>
           <p className="flex justify-between"><span>Taxable</span><span>{inr(t.taxable, true)}</span></p>
@@ -103,7 +108,7 @@ function Sheet({ bill, setup, shop, qr, look, gov, lang }: { bill: BillRow; setu
   const t = billTotals(billInputOf(bill), { gstOn: bill.gst_on, stateCode: setup.stateCode }), w = tOf(lang), own = !!lang && lang !== "en";
   const gst = bill.gst_on, est = bill.kind === "estimate", ret = bill.kind === "return";
   const pcs = (bill.lines ?? []).some((l) => l.unit) ? `${(bill.lines ?? []).length} ${(bill.lines ?? []).length === 1 ? "item" : "items"}` : `${t.qty} pcs`;
-  const title = billTitle(bill);
+  const title = titleOf(bill);
   const name = setup.shopName || shop;
   const pos = bill.customer_state || setup.stateCode;
   const grid = look === "tax";
@@ -129,7 +134,7 @@ function Sheet({ bill, setup, shop, qr, look, gov, lang }: { bill: BillRow; setu
     {gst && setup.gstin && <p><b>GSTIN: {setup.gstin}</b>{setup.stateCode ? ` · State: ${stateName(setup.stateCode)}` : ""}</p>}
   </>;
   const meta = <>
-    <p>{est ? "Estimate" : ret ? "Note" : gst ? "Invoice" : "Bill"} no: <b>{bill.code}</b></p>
+    <p>{est ? "Estimate" : ret ? "Note" : gst && bill.number !== 0 ? "Invoice" : "Bill"} no: <b>{bill.code}</b></p>
     <p>{w.date}: <b>{day(bill.created_at)}</b></p>
     {gst && pos && <p>Place of supply: <b>{stateName(pos)}</b></p>}
   </>;
@@ -202,7 +207,7 @@ function Sheet({ bill, setup, shop, qr, look, gov, lang }: { bill: BillRow; setu
         </tbody>
       </table>
 
-      <div className="mt-2 grid grid-cols-2 gap-3">
+      <div className="mt-2 grid grid-cols-2 gap-3 print:break-inside-avoid">
         <div className="space-y-1">
           <p><span className="opacity-70">Amount in words:</span> <i>{inWords(t.total)}</i></p>
           {!est && (bill.payments ?? []).length > 0 && <div>
@@ -242,7 +247,7 @@ function Sheet({ bill, setup, shop, qr, look, gov, lang }: { bill: BillRow; setu
       )}
       {gst && <p className="mt-1 opacity-70" style={{ fontSize: 11 }}>Rates include GST; the tax is shown from inside the price.</p>}
 
-      <div className="mt-3 grid grid-cols-2 items-end gap-3">
+      <div className="mt-3 grid grid-cols-2 items-end gap-3 print:break-inside-avoid">
         <div>
           {qr && !est && !ret && bill.status !== "cancelled" && t.balance > 0 && validUpi(setup.upi) ? <UpiQr upi={setup.upi} name={name} paise={t.balance} note={bill.code} size={120} />
             : setup.upi && !est && !ret && <p>UPI: {setup.upi}</p>}

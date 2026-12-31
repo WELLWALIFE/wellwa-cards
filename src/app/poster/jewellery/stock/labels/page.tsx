@@ -17,6 +17,10 @@ import { PageHelp } from "@/components/jewellery/page-help";
 
 type Ans = { items: StockRow[]; setup: JwSetup; shop: string; error?: string };
 const KEY = "jw-label-size";
+// The 50 × 25 mm sticker on paper. The page has no margin of its own (a 4 mm margin cut every sticker on a 50 × 25 mm roll). The width
+// of the page tells the two papers apart: a label roll (under 99 mm) gets one sticker a page; an A4 sticker sheet keeps a 4 mm edge.
+const STICKER_PRINT = " @media print and (max-width: 99mm) { .jw-labels { display: block !important; } .jw-labels > div { break-inside: avoid; } .jw-labels > div:not(:last-child) { break-after: page; page-break-after: always; } }"
+  + " @media print and (min-width: 99.01mm) { @page { margin: 4mm; } .jw-labels > div { break-inside: avoid; } }";
 
 function Labels() {
   const router = useRouter();
@@ -48,7 +52,7 @@ function Labels() {
   if (!d) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   return (
     <div className="space-y-4">
-      <style>{`@media print { body * { visibility: hidden !important; } .jw-labels, .jw-labels * { visibility: visible !important; } .jw-labels { position: absolute; left: 0; top: 0; } @page { margin: ${size === "tag" ? "0" : "4mm"}; } }`}</style>
+      <style>{`@media print { body * { visibility: hidden !important; } .jw-labels, .jw-labels * { visibility: visible !important; } .jw-labels { position: absolute; left: 0; top: 0; } .jw-labels > div { break-inside: avoid; page-break-inside: avoid; } @page { margin: 0; } }${size === "sticker" ? STICKER_PRINT : ""}`}</style>
       <Link href={`/poster/jewellery/stock${asQ}`} className="inline-flex items-center gap-1 text-sm font-semibold text-muted print:hidden"><ArrowLeft className="h-4 w-4" /> {T("Stock", "स्टॉक")}</Link>
       <div className="space-y-3 rounded-2xl border border-border bg-surface p-3 print:hidden">
         <h1 className="text-lg font-bold">{T(`Labels (${items.length})`, `लेबल (${items.length})`)}</h1>

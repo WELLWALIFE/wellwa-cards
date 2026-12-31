@@ -1,7 +1,7 @@
 // Super Admin → Leads (owner, 25 Nov 2026): every lead the platform's own website brought — the contact form and the free Google
 // check — newest first, with the card it also went to. PATCH { id, status } marks one contacted / closed.
 import { NextResponse } from "next/server";
-import { adminAllowed } from "@/lib/admin-guard";
+import { adminAllowed, auditFor } from "@/lib/admin-guard";
 import { restAsService } from "@/lib/poster-server";
 
 type Row = { id: number; created_at: string; source: string; name: string; phone: string; email: string; message: string; card: string; status: string };
@@ -28,5 +28,6 @@ export async function DELETE(request: Request) {
   const id = Number(new URL(request.url).searchParams.get("id"));
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "bad request" }, { status: 400 });
   const r = await restAsService(`site_leads?id=eq.${id}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+  if (r.ok) await auditFor(request, "site_lead.delete", { type: "site_lead", id: String(id) });
   return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Could not delete." }, { status: 502 });
 }

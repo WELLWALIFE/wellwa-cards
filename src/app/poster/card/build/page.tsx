@@ -1515,7 +1515,7 @@ export default function BuildCard() {
           </div>
         </section>
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="sticky bottom-20 lg:bottom-4 z-20 grid grid-cols-[auto_1fr] gap-2 rounded-2xl border border-border bg-surface p-2.5 shadow-float">
+        <div className="app-bar-lift sticky bottom-20 lg:bottom-4 z-[31] grid grid-cols-[auto_1fr] gap-2 rounded-2xl border border-border bg-surface p-2.5 shadow-float">
           <button type="button" onClick={goDone} className="inline-flex items-center justify-center rounded-xl border border-border px-5 py-3 text-base font-semibold">{T("Keep as is", "जैसा है ठीक")}</button>
           <button type="button" onClick={goDone} className="inline-flex items-center justify-center gap-2 rounded-xl grad-brand py-3 text-base font-semibold text-white"><Check className="h-5 w-5" /> {T("Done — next", "हो गया — आगे")}</button>
         </div>
@@ -1536,7 +1536,7 @@ export default function BuildCard() {
         <p className="-mt-1 text-xs text-muted">{T("People open your website and card at this address.", "लोग इसी address पर आपकी website और card खोलेंगे।")}</p>
         <DomainPick current={liveUser || username} cardOnly={cardOnly} hi={hi} beforeChange={settlePublish}
           onChanged={(u) => { setLiveUser(u); setCard((c) => (c ? { ...c, username: u } : c)); }} />
-        <div className="sticky bottom-20 lg:bottom-4 z-20 rounded-2xl border border-border bg-surface p-2.5 shadow-float">
+        <div className="app-bar-lift sticky bottom-20 lg:bottom-4 z-[31] rounded-2xl border border-border bg-surface p-2.5 shadow-float">
           <button type="button" onClick={() => { setState("done"); toTop(); }} className="inline-flex w-full items-center justify-center gap-2 rounded-xl grad-brand py-3 text-base font-semibold text-white"><Check className="h-5 w-5" /> {T("Done — next", "हो गया — आगे")}</button>
         </div>
       </div>
@@ -1725,7 +1725,7 @@ export default function BuildCard() {
 
       {/* The bottom bar (owner, 15 Oct 2026: "website upar, baaki sab buttons Save and next wale bar me, bottom se khulne wala"): Website | Card,
           Computer view, the six designs (opens upward, the website above stays visible and changes as you tap) and Save and next. */}
-      <div className="sticky bottom-20 lg:bottom-4 z-20 overflow-hidden rounded-2xl border border-border bg-surface shadow-float">
+      <div className="app-bar-lift-3 sticky bottom-20 lg:bottom-4 z-[31] overflow-hidden rounded-2xl border border-border bg-surface shadow-float">
         {/* The error sits INSIDE the bar, right above Save and next / the designs it belongs to — the page behind is long, so a line in the page flow was often off-screen. */}
         {err && <p ref={errRef} role="alert" className="border-b border-danger/40 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">{err}</p>}
         {PICK_BASIC && designOpen && looks.length > 0 && shown.site && (

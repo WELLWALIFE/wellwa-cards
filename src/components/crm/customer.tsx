@@ -83,7 +83,7 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
   // The four used every day in sight, the rest under "More" (owner, 27 Dec 2026: the CRM redesigned; there were eight small tiles and five
   // lines of links before the chat began). Bills & accounts open on this account: the bill stays in sight, with the name and mobile carried.
   const bill = billsOn && ten.length === 10;
-  const act = "flex min-h-14 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-xl text-[11px] font-semibold tracking-tight transition active:scale-95";
+  const act = "flex min-h-14 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-xl text-[10px] font-semibold tracking-tight transition @sm:text-[11px] active:scale-95";
   const extra = "flex min-h-11 items-center gap-2 rounded-xl border border-border px-3 text-left text-xs font-semibold text-ink hover:bg-surface2";
   return (
     <div className="space-y-2.5">
@@ -107,7 +107,7 @@ export function CustomerScreen({ id, onBack, initialTab = "chat" }: { id: string
           )}
         </div>
         {hdrErr && <p role="alert" className="mt-2 text-xs text-danger">{hdrErr}</p>}
-        <div className={`mt-3 grid gap-1 @sm:gap-1.5 ${bill ? "grid-cols-6" : "grid-cols-5"}`}>
+        <div className={`mt-3 grid gap-0.5 @sm:gap-1.5 ${bill ? "grid-cols-6" : "grid-cols-5"}`}>
           <button type="button" onClick={() => startCall(l, () => load(true))} className={`${act} grad-brand text-white`}><Phone className="h-[18px] w-[18px]" />{L.call}</button>
           {/* WhatsApp: the Chat tab was already open, so the button looked dead (owner, 23 Oct 2026). It goes to the reply box when WhatsApp
               is linked here; otherwise it opens the customer's chat in the WhatsApp app. */}

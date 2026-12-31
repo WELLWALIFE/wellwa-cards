@@ -9,7 +9,7 @@ import { SUPA_URL, serviceHeaders } from "@/lib/admin-guard";
 import { restAsService, userFromRequest } from "@/lib/poster-server";
 import { shopOpen } from "@/lib/mobile-server";
 import { stopSlip } from "@/lib/books-lock-server";
-import { publicNameOf } from "@/lib/public-name";
+import { publicCard, publicNameOf } from "@/lib/public-name";
 import { SOON_KINDS, comingUp, BIZ, cleanRecord, mergePeople, salaryExpense, salaryNet, type BizRecord } from "@/lib/biz";
 import { istDay, linkCustomerPhone } from "@/lib/jewellery-server";
 
@@ -47,7 +47,10 @@ export async function GET(request: Request) {
   const people = app.kind === "staff"
     ? mergePeople((r.data ?? []).map((x) => ({ name: x.person || x.title, phone: x.phone })), (await restAsService<{ name: string; phone: string }[]>(`crm_agents?owner_id=eq.${o}&active=is.true&select=name,phone&limit=200`).catch(() => ({ data: null }))).data ?? [])
     : undefined;
-  return NextResponse.json({ records: r.data ?? [], counts, username, ready: true, ...(people ? { people } : {}) });
+  // A salary slip names the employer: the business name on the card, else the person's.
+  const card = app.kind === "salary" && username ? (await publicCard(username).catch(() => null))?.data : null;
+  const business = String(card?.company || card?.name || "").slice(0, 120);
+  return NextResponse.json({ records: r.data ?? [], counts, username, ...(business ? { business } : {}), ready: true, ...(people ? { people } : {}) });
 }
 
 export async function POST(request: Request) {

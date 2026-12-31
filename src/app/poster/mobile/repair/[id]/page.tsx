@@ -20,6 +20,7 @@ import type { MsAccess } from "@/lib/mobile-types";
 import { PhotoPicker, SignPad, uploadSignature } from "@/components/mobile/job-proof";
 import { JOB_PHOTOS, JOB_STATUSES, conditionText, jobLate, jobOpen, jobStatus, jobTotals, jobUrgent, problemText, type JobRow, type JobStatus } from "@/lib/mobile-repair";
 import { estimateAnswer } from "@/lib/mobile-repair";
+import { printCss } from "@/lib/print-page";
 
 type Item = ItemRow & { stock: number };
 type Ans = { job: JobRow; setup: MsSetup; access: MsAccess; shop: string; link: string; staff: { id: string; name: string }[]; today: string; /** the "Urgent" mark exists (migration 0161) */ more?: boolean; error?: string };
@@ -94,12 +95,12 @@ function JobView() {
   const btn = "inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold disabled:opacity-50";
   const inp = "rounded-lg border border-border bg-surface px-2 py-2 text-sm";
   const card = "space-y-2 rounded-2xl border border-border bg-surface p-3 print:hidden";
-  const slip = setup.paper === "58" || setup.paper === "80";
   const row = (k: string, v: string) => (v ? <p className="text-[13px]"><span className="text-muted">{k}: </span><span className="font-semibold">{v}</span></p> : null);
 
   return (
     <div className="space-y-3">
-      <style>{`@media print { body * { visibility: hidden !important; } .ms-doc, .ms-doc * { visibility: visible !important; } .ms-doc { position: absolute; left: 0; top: 0; } @page { margin: ${slip ? "2mm" : "8mm"}; } }`}</style>
+      {/* Only the slip goes to paper, at the paper's size, the same as a bill (lib/print-page.ts). */}
+      <style>{printCss(setup.paper)}</style>
       <Link href={`/poster/mobile/repairs${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted print:hidden"><ArrowLeft className="h-4 w-4" /> {T("Repair jobs", "रिपेयर jobs")}</Link>
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <h1 className="text-lg font-bold">🔧 {job.code}{jobUrgent(job) && <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 align-middle text-xs font-bold text-white">{T("Urgent", "जल्दी")}</span>}</h1>

@@ -1,7 +1,7 @@
 // Super Admin: the platform's Google OAuth client (stored in platform_secrets, never public).
 // GET → { client_id, has_secret, redirect_uri, connected_users }. PUT { client_id, client_secret? }.
 import { NextResponse } from "next/server";
-import { adminAllowed } from "@/lib/admin-guard";
+import { adminAllowed, auditFor } from "@/lib/admin-guard";
 import { restAsService } from "@/lib/poster-server";
 import { GOOGLE_REDIRECT } from "@/lib/google-server";
 
@@ -21,5 +21,7 @@ export async function PUT(request: Request) {
   if (!cid) patch.google_client_secret = "";
   const r = await restAsService("platform_secrets?id=eq.1", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(patch) });
   if (!r.ok) return NextResponse.json({ error: r.text.slice(0, 200) || "Could not save (run migration 0040?)." }, { status: 502 });
+  // The secret itself is never written down: only whether one was sent.
+  await auditFor(request, "platform.google_client", { type: "platform", label: "Google sign-in client", after: { client_id: cid, secret: "google_client_secret" in patch ? (patch.google_client_secret ? "changed" : "cleared") : "kept" } });
   return NextResponse.json({ ok: true });
 }

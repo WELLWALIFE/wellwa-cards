@@ -28,7 +28,7 @@ export function SchemePassbook({ s, st, setup, shop }: { s: SchemeRow; st: Schem
       </div>
       <table className="w-full border-collapse"><thead><tr className="border-y border-black text-left"><th className="py-1">#</th><th>Date</th><th>Mode</th><th className="text-right">Amount</th></tr></thead>
         <tbody>{(s.payments ?? []).map((p, i) => <tr key={i} className="border-b border-neutral-200"><td className="py-1">{i + 1}</td><td>{day(p.at)}</td><td>{MODE[p.mode] ?? p.mode}</td><td className="text-right">{inr(p.paise, true)}</td></tr>)}</tbody></table>
-      <div className="ml-auto w-64 space-y-0.5">
+      <div className="ml-auto w-64 space-y-0.5 print:break-inside-avoid">
         <p className="flex justify-between"><span>Deposited</span><b>{inr(st.paid, true)}</b></p>
         <p className="flex justify-between"><span>Instalments</span><span>{st.installments} / {s.plan.months}</span></p>
         {s.plan.bonusPaise > 0 && <p className="flex justify-between"><span>Shop bonus at maturity*</span><span>{inr(s.plan.bonusPaise)}</span></p>}
@@ -56,7 +56,7 @@ export function GirviReceipt({ g, st, setup, shop, licence }: { g: GirviRow; st:
         <table className="w-full border-collapse"><thead><tr className="border-y border-black text-left"><th className="py-1">Paid on</th><th>Mode</th><th className="text-right">Amount</th><th className="text-right">Interest</th><th className="text-right">Principal</th></tr></thead>
           <tbody>{g.payments.map((p, i) => <tr key={i} className="border-b border-neutral-200"><td className="py-1">{day(p.at)}</td><td>{MODE[p.mode] ?? p.mode}</td><td className="text-right">{inr(p.paise, true)}</td><td className="text-right">{inr(p.interest, true)}</td><td className="text-right">{inr(p.principal, true)}</td></tr>)}</tbody></table>
       )}
-      <div className="ml-auto w-64 space-y-0.5">
+      <div className="ml-auto w-64 space-y-0.5 print:break-inside-avoid">
         {g.status === "open" ? <>
           <p className="flex justify-between"><span>Principal left</span><b>{inr(st.principal, true)}</b></p>
           <p className="flex justify-between"><span>Interest till today</span><span>{inr(st.interest, true)}</span></p>
@@ -65,7 +65,7 @@ export function GirviReceipt({ g, st, setup, shop, licence }: { g: GirviRow; st:
       </div>
       {g.close_note && <p>{g.close_note}</p>}
       <p className="text-[10px] text-neutral-600">The pieces above are kept in safe custody and returned on payment of the principal and interest. Bring this receipt and ID to release them. Interest is simple, by the day, at the rate above.</p>
-      <div className="flex justify-between pt-6 text-[11px]"><span>Borrower&apos;s signature</span><span>For {setup.shopName || shop}</span></div>
+      <div className="flex justify-between pt-6 text-[11px] print:break-inside-avoid"><span>Borrower&apos;s signature</span><span>For {setup.shopName || shop}</span></div>
       <p className="text-center text-[10px] text-neutral-500">Made with Shubhora · shubhora.com</p>
     </article>
   );

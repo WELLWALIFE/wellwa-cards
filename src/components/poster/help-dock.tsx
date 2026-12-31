@@ -73,7 +73,7 @@ export function HelpDock() {
           <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-surface p-5 pb-8" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-start justify-between gap-3">
               <p className="flex items-center gap-2 text-lg font-bold"><Headset className="h-5 w-5 text-brand" /> {hi ? "Live help बुलाएँ" : "Call for live help"}</p>
-              <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="text-muted"><X className="h-5 w-5" /></button>
+              <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="-m-2.5 grid h-10 w-10 shrink-0 place-items-center text-muted"><X className="h-5 w-5" /></button>
             </div>
 
             <div className="space-y-3">

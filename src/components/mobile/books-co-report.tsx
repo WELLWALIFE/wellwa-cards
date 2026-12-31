@@ -122,7 +122,7 @@ export function ReportTab(x: P) {
       <div className="flex flex-wrap gap-2">{STEPS.map(([k, en, h]) => <button key={k} type="button" aria-pressed={step === k} onClick={() => { r.clear(); go({ open: k }); }} className={chipOf(step === k)}>{T(en, h)}{k === "ask" && left ? ` · ${count(left)}` : ""}</button>)}</div>
       {step === "ask" ? <Questions z={z} /> : step === "year" ? <Numbers z={z} /> : <Report z={z} />}
       <Note r={r} />
-      {may && n > 0 && <div className="sticky bottom-20 z-10 flex items-center gap-3 rounded-2xl border border-border bg-surface p-2 shadow-lg lg:bottom-4"><button type="button" disabled={!!r.busy} onClick={() => void save()} className={mainBtn}><Spin on={r.busy === "year"} />{T("Save", "Save करें")}</button><span className={lab}>{T(`${n} ${n === 1 ? "change" : "changes"} not saved`, `${n} बदलाव save नहीं हुए`)}</span><button type="button" onClick={() => { touch(false); setE(NOTHING); }} className="ml-auto min-h-10 px-2 text-[13px] font-semibold text-muted underline">{T("Undo", "वापस लें")}</button></div>}
+      {may && n > 0 && <div className="app-bar-lift sticky bottom-20 z-[31] flex items-center gap-3 rounded-2xl border border-border bg-surface p-2 shadow-lg lg:bottom-4"><button type="button" disabled={!!r.busy} onClick={() => void save()} className={mainBtn}><Spin on={r.busy === "year"} />{T("Save", "Save करें")}</button><span className={lab}>{T(`${n} ${n === 1 ? "change" : "changes"} not saved`, `${n} बदलाव save नहीं हुए`)}</span><button type="button" onClick={() => { touch(false); setE(NOTHING); }} className="ml-auto min-h-10 px-2 text-[13px] font-semibold text-muted underline">{T("Undo", "वापस लें")}</button></div>}
     </>
   );
 }

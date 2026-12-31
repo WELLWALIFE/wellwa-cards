@@ -256,7 +256,7 @@ export default function BrandSetupPage() {
 
         <div className="lg:hidden">{preview}</div>
 
-        <div className="sticky bottom-20 z-10 space-y-2 rounded-2xl border border-border bg-surface/95 p-3 backdrop-blur lg:static">
+        <div className="app-bar-lift sticky bottom-20 z-[31] space-y-2 rounded-2xl border border-border bg-surface/95 p-3 backdrop-blur lg:static">
           {saveMsg && <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">{saveMsg}</p>}
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => save(false)} disabled={saving} className="rounded-xl border border-border py-3 text-sm font-semibold disabled:opacity-60">{saved ? (hi ? "Save हो गया ✓" : "Saved ✓") : (hi ? "Save करें" : "Save")}</button>

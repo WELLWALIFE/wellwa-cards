@@ -494,3 +494,20 @@ html[data-embed] .min-h-screen{min-height:0!important}
 /* While a reply is being written in the CRM, the two round corner buttons step aside: "Share screen" lay over Send (26 Dec 2026). */
 body:has([data-crm-reply]:focus) :is(.help-dock, .gm-dock),
 body:has([data-crm-reply]:not(:placeholder-shown)) :is(.help-dock, .gm-dock) { display: none; }
+
+/* ---- Paper (31 Dec 2026). The app's shell must not shape a printed page: a bill, statement, slip or label sheet is placed at the
+   page's own top-left corner and takes the page's width. Without this the phone column (448px, centred, relative) held the document
+   as a ~118 mm strip in the middle of an A4 sheet, label sheets missed their stickers, and the hidden bars left blank paper.
+   Only inside @media print: the screen is untouched. The desktop rule above (min-width:1024px) can match a landscape sheet, so
+   margin-left, the page's max-width and the edges are taken back here with !important. ---- */
+@media print {
+  body:has(.app-shell), .app-shell, .app-shell .app-col { background: #fff !important; }
+  .app-shell { display: block !important; }
+  .app-shell .app-col { position: static !important; display: block !important; width: auto !important; max-width: none !important; min-height: 0 !important; margin: 0 !important; border: 0 !important; }
+  html:root .app-shell .app-col main.app-main.app-main { padding: 0 !important; }
+  .app-shell .app-col .app-page { max-width: none !important; margin: 0 !important; }
+  /* The bars, menus and round buttons of the app: never on paper, and no room kept for them. */
+  .app-shell [data-chrome], .app-shell [data-share-block], .app-side, .app-tabbar, .app-bar, .app-pin, .help-dock, .gm-dock, .side-show, .side-hide, .pc-titlebar { display: none !important; }
+  /* A long bill: a row of a table, or the signature line at the foot, is never cut in two by the end of a page. */
+  .ms-doc tr, .jw-invoice tr, .jw-doc tr, .jw-invoice footer { break-inside: avoid; page-break-inside: avoid; }
+}

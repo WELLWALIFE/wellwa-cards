@@ -74,7 +74,8 @@ export default function PosterLayout({ children }: { children: React.ReactNode }
           {/* Payment sound (migration 0152): speaks a payment on every screen while the owner switched the sound on in /poster/mobile/sound; draws nothing. */}
           <PaySpeaker />
           <NavTracker />
-          <UpdateWatcher /><OfflineNotice />
+          {/* Never on paper: the "new version" strip and the no-internet strip (print:hidden; the screen is the same). */}
+          <div className="contents print:hidden"><UpdateWatcher /><OfflineNotice /></div>
         </div>
       </UiLangProvider>
       </PlanProvider>

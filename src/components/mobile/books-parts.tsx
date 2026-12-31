@@ -55,7 +55,6 @@ const MENU: { at: At; href: string; en: string; hi: string }[] = [
   { at: "home", href: "", en: "Overview", hi: "एक नज़र में" }, { at: "bank", href: "/bank", en: "Bank", hi: "Bank" }, { at: "dues", href: "/dues", en: "Dues", hi: "लेना-देना" }, { at: "reports", href: "/reports", en: "Reports", hi: "Reports" }, { at: "tds", href: "/tds", en: "TDS", hi: "TDS" }, { at: "year", href: "/year", en: "Year end", hi: "साल का अंत" }, { at: "company", href: "/company", en: "Company", hi: "Company" }, { at: "ca", href: "/ca", en: "CA", hi: "CA" }, { at: "setup", href: "/setup", en: "Settings", hi: "Settings" },
 ];
 export const BOOKS = "/poster/mobile/books";
-const COLS: Record<number, string> = { 5: "grid-cols-5", 6: "grid-cols-3", 9: "grid-cols-5" };
 /** What kind of business was open last: the menu of a company keeps its extra line while the next page loads. Set when an answer comes. */
 const seen: { entity: Entity | null; ca: boolean } = { entity: null, ca: false };
 /** The shopkeeper's own part of the books (final review D11): cash, bank and dues. The rest of the menu is the CA's work and stands
@@ -86,7 +85,7 @@ export function BooksShell({ at, title, help, x, fold, children }: { at: At; tit
           {top.map(item)}
           <button type="button" data-fold="ca" aria-expanded={ca.open} aria-controls="books-ca-menu" onClick={() => ca.set(!ca.open)} className={`inline-flex min-h-11 items-center justify-center gap-0.5 rounded-xl px-1 text-center text-[13px] font-semibold leading-tight sm:whitespace-nowrap sm:px-4 sm:text-sm ${!ca.open && !OWN.includes(at) ? "bg-brand-soft text-brand-ink" : "text-muted"}`}>{d?.ca ? T("CA's work", "CA का काम") : T("For your CA", "CA के लिए")}<ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${ca.open ? "rotate-180" : ""}`} aria-hidden /></button>
         </div>
-        {ca.open && <div id="books-ca-menu" className={`grid ${COLS[rest.length] ?? "grid-cols-3"} gap-1 border-t border-border pt-1 sm:flex sm:flex-wrap`}>{rest.map(item)}</div>}
+        {ca.open && <div id="books-ca-menu" className="grid grid-cols-3 gap-1 border-t border-border pt-1 sm:flex sm:flex-wrap">{rest.map(item)}</div>}
       </nav>
       <MsHelp k={help} />
       {err ? <ErrNote err={err} again={() => void load()} tight /> : !d ? <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>

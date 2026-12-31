@@ -133,7 +133,7 @@ export default function OrdersSetupPage() {
                     <span key={f} className={chip}>
                       {j > 0 && <button type="button" onClick={() => setItem(it.name, { fields: move(it.fields, j, -1) })} aria-label="Move left" className="text-muted">‹</button>}
                       {f}
-                      <button type="button" onClick={() => setItem(it.name, { fields: it.fields.filter((x) => x !== f) })} aria-label="Remove" className="text-muted"><X className="h-3 w-3" /></button>
+                      <button type="button" onClick={() => setItem(it.name, { fields: it.fields.filter((x) => x !== f) })} aria-label="Remove" className="-m-3 grid h-9 w-9 shrink-0 place-items-center text-muted"><X className="h-3 w-3" /></button>
                     </span>
                   ))}
                   {!it.fields.length && <p className="text-xs text-muted">{T("No measurement is asked for this item.", "इस item के लिए नाप नहीं पूछा जाएगा।")}</p>}
@@ -156,7 +156,7 @@ export default function OrdersSetupPage() {
       {/* 3 · Kinds of work and the unit */}
       <Fold hi={hi} title={T("3 · Kinds of work · unit", "3 · काम · नाप की इकाई")} open={open.works} onToggle={() => setOpen({ ...open, works: !open.works })} summary={`${s.works.join(", ")} · ${s.unit}`}>
         <div className="flex flex-wrap gap-1.5">
-          {s.works.map((w) => <span key={w} className={chip}>{w}<button type="button" onClick={() => change({ ...s, works: s.works.filter((x) => x !== w) })} aria-label="Remove" className="text-muted"><X className="h-3 w-3" /></button></span>)}
+          {s.works.map((w) => <span key={w} className={chip}>{w}<button type="button" onClick={() => change({ ...s, works: s.works.filter((x) => x !== w) })} aria-label="Remove" className="-m-3 grid h-9 w-9 shrink-0 place-items-center text-muted"><X className="h-3 w-3" /></button></span>)}
         </div>
         <div className="flex gap-2">
           <input className={field} placeholder={T("New work (e.g. Zari work)", "नया काम (जैसे Zari work)")} value={newWork} onChange={(e) => setNewWork(e.target.value)} />
@@ -172,7 +172,7 @@ export default function OrdersSetupPage() {
 
       <button type="button" onClick={async () => { if (await confirmSheet({ title: T("Go back to the starting lists and flow?", "शुरू वाली list और flow पर वापस जाएँ?"), body: T("Your own items, measurements and steps are replaced by the starting ones. Staff rights stay.", "आपके अपने item, नाप और step की जगह शुरू वाले आ जाएँगे। Staff के rights रहेंगे।"), ok: T("Go back", "वापस जाएँ"), danger: true, hi })) change({ ...DEFAULT_SETUP, staff: s.staff }); }} className="inline-flex items-center gap-1 text-xs text-muted underline"><RotateCcw className="h-3.5 w-3.5" /> {T("Back to the starting setup", "शुरू वाले setup पर वापस")}</button>
 
-      <div className="fixed inset-x-0 bottom-16 z-20 mx-auto max-w-lg px-4">
+      <div className={`${msg || (dirty && api.canEdit) ? "app-bar-lift " : ""}fixed inset-x-0 bottom-16 z-[31] mx-auto max-w-lg px-4`}>
         {msg && <p className="mb-2 rounded-xl bg-surface px-3 py-2 text-center text-xs font-semibold shadow-card">{msg}</p>}
         {dirty && api.canEdit && <button type="button" onClick={() => void save()} disabled={busy} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand px-4 py-3.5 text-sm font-bold text-white shadow-card disabled:opacity-50">{busy && <LoaderCircle className="h-4 w-4 animate-spin" />}{T("Save setup", "Setup सेव करें")}</button>}
       </div>

@@ -183,7 +183,7 @@ export default function PhotosPage() {
         </div>
       )}
       {card && (
-        <div className="sticky bottom-20 z-20 rounded-2xl border border-border bg-surface p-3 shadow-float">
+        <div className="app-bar-lift-2 sticky bottom-20 z-[31] rounded-2xl border border-border bg-surface p-3 shadow-float">
           {applyErr && <p role="alert" className="mb-2 rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{applyErr}</p>}
           {applied && <p role="status" className="mb-2 rounded-xl border border-good/40 bg-good/10 px-3 py-2 text-sm font-semibold text-good">{applied}</p>}
           <button type="button" onClick={() => void apply()} disabled={busy === "apply"} className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand py-3.5 text-base font-semibold text-white disabled:opacity-60">

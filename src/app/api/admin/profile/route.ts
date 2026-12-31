@@ -6,7 +6,8 @@
 //   • the V-Card(s): the old name / number on the card and its Call / WhatsApp buttons (26 Sep 2026)
 //   GET  ?id=<uuid>  → { meta, username, email, partner }
 //   PATCH { id, name?, username?, phone?, email?, photoUrl?, dob?, gender?, business?, posterProfile?, card?, partner? }
-import { adminAllowed, serviceConfigured, serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
+import { adminAllowed, auditFor, serviceConfigured, serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
+import { holdsAdminLogin, identify } from "@/lib/admin-v2";
 import { partnerCall } from "@/lib/partner-link";
 import { currentMobile, syncCardsIdentity } from "@/lib/member-sync";
 import { USERNAME_RE } from "@/lib/username";
@@ -110,9 +111,13 @@ export async function PATCH(request: Request) {
     authPatch.email_confirm = true;
     done.push(`login mobile → ${phone}`);
   }
+  // A new address is a new login: not on somebody with more admin access than the caller.
+  if (authPatch.email) { const me = await identify(request), held = me ? await holdsAdminLogin(me, id) : null; if (held) return held; }
   const ar = await fetch(`${SUPA_URL}/auth/v1/admin/users/${id}`, { method: "PUT", headers: h, body: JSON.stringify(authPatch) });
   if (!ar.ok) return Response.json({ error: `Login details: ${(await ar.json().catch(() => ({})))?.msg ?? ar.status}` }, { status: 400 });
   done.push("login");
+  // Which fields were sent, not what was written in them (a person's address and bank lines do not belong in the log).
+  await auditFor(request, "user.profile", { type: "user", id, label: u.email ?? "", after: { fields: Object.keys(b).filter((k) => k !== "id") } });
 
   // --- 2. profiles row
   const prPatch: Record<string, unknown> = {};

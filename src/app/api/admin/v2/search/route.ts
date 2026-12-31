@@ -23,8 +23,8 @@ export async function GET(request: Request) {
     const [pr, pp, cd] = await Promise.all([
       svc<{ id: string; full_name: string | null; username: string | null; business: string | null }[]>(`profiles?or=(full_name.ilike.${like},username.ilike.${like},business.ilike.${like})${scopeFilter(me)}&select=id,full_name,username,business&limit=8`),
       digits.length >= 4
-        ? svc<{ user_id: string; name: string; phone: string }[]>(`poster_profiles?phone.ilike.*${digits}*&select=user_id,name,phone&limit=8`)
-        : svc<{ user_id: string; name: string; phone: string }[]>(`poster_profiles?name.ilike.${like}&select=user_id,name,phone&limit=6`),
+        ? svc<{ user_id: string; name: string; phone: string }[]>(`poster_profiles?phone=ilike.*${digits}*&select=user_id,name,phone&limit=8`)
+        : svc<{ user_id: string; name: string; phone: string }[]>(`poster_profiles?name=ilike.${like}&select=user_id,name,phone&limit=6`),
       svc<{ owner_id: string; username: string; name: string; company: string }[]>(`cards?or=(username.ilike.${like},name.ilike.${like},company.ilike.${like})&select=owner_id,username,name,company&limit=6`),
     ]);
     for (const r of list(pr)) push({ type: "user", id: r.id, title: r.full_name || r.username || "User", sub: [r.username && `@${r.username}`, r.business].filter(Boolean).join(" · "), href: `/admin/users/${r.id}` });

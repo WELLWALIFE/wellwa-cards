@@ -110,8 +110,8 @@ export default function Reports() {
           {r.byPurity.length > 0 && (
             <section className={card}>
               <h2 className="mb-1 text-sm font-bold">{T("Sold by purity", "Purity के हिसाब से बिका")}</h2>
-              <table className="w-full text-sm"><thead><tr><th className={th}>{T("Purity", "Purity")}</th><th className={th}>{T("Pcs", "पीस")}</th><th className={th}>{T("Net", "शुद्ध")}</th><th className={th}>Fine</th><th className={th}>Taxable</th></tr></thead>
-                <tbody>{r.byPurity.map((p) => <tr key={p.purity} className="border-t border-border"><td className={td}>{p.label}</td><td className={td}>{p.pieces}</td><td className={td}>{grams(p.netMg)}</td><td className={td}>{grams(p.fineMg)}</td><td className={td}>{inr(p.amount)}</td></tr>)}</tbody></table>
+              <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className={th}>{T("Purity", "Purity")}</th><th className={th}>{T("Pcs", "पीस")}</th><th className={th}>{T("Net", "शुद्ध")}</th><th className={th}>Fine</th><th className={th}>Taxable</th></tr></thead>
+                <tbody>{r.byPurity.map((p) => <tr key={p.purity} className="border-t border-border"><td className={td}>{p.label}</td><td className={td}>{p.pieces}</td><td className={td}>{grams(p.netMg)}</td><td className={td}>{grams(p.fineMg)}</td><td className={td}>{inr(p.amount)}</td></tr>)}</tbody></table></div>
             </section>
           )}
 
@@ -120,16 +120,16 @@ export default function Reports() {
 
           <section className={card}>
             <h2 className="mb-1 text-sm font-bold">GST {d.gstin ? `· ${d.gstin}` : ""}</h2>
-            <table className="w-full text-sm"><thead><tr><th className={th}>HSN</th><th className={th}>{T("Net wt", "वज़न")}</th><th className={th}>Taxable</th><th className={th}>CGST</th><th className={th}>SGST</th><th className={th}>IGST</th></tr></thead>
-              <tbody>{r.hsn.map((h) => <tr key={h.hsn} className="border-t border-border"><td className={td}>{h.hsn}</td><td className={td}>{grams(h.netMg)}</td><td className={td}>{inr(h.taxable)}</td><td className={td}>{inr(h.cgst)}</td><td className={td}>{inr(h.sgst)}</td><td className={td}>{inr(h.igst)}</td></tr>)}</tbody></table>
+            <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className={th}>HSN</th><th className={th}>{T("Net wt", "वज़न")}</th><th className={th}>Taxable</th><th className={th}>CGST</th><th className={th}>SGST</th><th className={th}>IGST</th></tr></thead>
+              <tbody>{r.hsn.map((h) => <tr key={h.hsn} className="border-t border-border"><td className={td}>{h.hsn}</td><td className={td}>{grams(h.netMg)}</td><td className={td}>{inr(h.taxable)}</td><td className={td}>{inr(h.cgst)}</td><td className={td}>{inr(h.sgst)}</td><td className={td}>{inr(h.igst)}</td></tr>)}</tbody></table></div>
             <p className="mt-2 text-[11px] text-muted">{T(`B2B (customer GSTIN): ${r.b2b.length} bills · B2C: ${r.b2c.map((x) => `${x.state || "—"} ${inr(x.taxable)}`).join(", ") || "—"}. Check with your CA before filing.`, `B2B (ग्राहक GSTIN): ${r.b2b.length} बिल · B2C: ${r.b2c.map((x) => `${x.state || "—"} ${inr(x.taxable)}`).join(", ") || "—"}। फ़ाइल करने से पहले CA से मिलान करें।`)}</p>
           </section>
 
           {r.byDay.length > 1 && (
             <section className={card}>
               <h2 className="mb-1 text-sm font-bold">{T("Day by day", "दिन के हिसाब से")}</h2>
-              <table className="w-full text-sm"><thead><tr><th className={th}>{T("Date", "तारीख़")}</th><th className={th}>{T("Bills", "बिल")}</th><th className={th}>{T("Sale", "बिक्री")}</th><th className={th}>GST</th><th className={th}>{T("Money in", "आए पैसे")}</th></tr></thead>
-                <tbody>{r.byDay.map((x) => <tr key={x.day} className="border-t border-border"><td className={td}>{x.day}</td><td className={td}>{x.bills}</td><td className={td}>{inr(x.total)}</td><td className={td}>{inr(x.gst)}</td><td className={td}>{inr(x.money)}</td></tr>)}</tbody></table>
+              <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className={th}>{T("Date", "तारीख़")}</th><th className={th}>{T("Bills", "बिल")}</th><th className={th}>{T("Sale", "बिक्री")}</th><th className={th}>GST</th><th className={th}>{T("Money in", "आए पैसे")}</th></tr></thead>
+                <tbody>{r.byDay.map((x) => <tr key={x.day} className="border-t border-border"><td className={td}>{x.day}</td><td className={td}>{x.bills}</td><td className={td}>{inr(x.total)}</td><td className={td}>{inr(x.gst)}</td><td className={td}>{inr(x.money)}</td></tr>)}</tbody></table></div>
             </section>
           )}
 

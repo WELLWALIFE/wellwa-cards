@@ -241,7 +241,7 @@ export function ShareScreen() {
           <div className="w-full max-w-sm space-y-3 rounded-2xl bg-surface p-5 shadow-xl">
             <div className="flex items-start justify-between gap-3">
               <p className="flex items-center gap-2 text-base font-bold"><ShieldCheck className="h-5 w-5 text-good" /> {T("Share Screen", "Share Screen")}</p>
-              <button type="button" onClick={() => setAsk(null)} aria-label={T("Close", "बंद करें")} className="text-muted"><X className="h-5 w-5" /></button>
+              <button type="button" onClick={() => setAsk(null)} aria-label={T("Close", "बंद करें")} className="-m-2.5 grid h-10 w-10 shrink-0 place-items-center text-muted"><X className="h-5 w-5" /></button>
             </div>
             {live ? (
               <div className="space-y-3">

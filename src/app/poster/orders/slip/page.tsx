@@ -74,7 +74,7 @@ function Slips() {
                   <p className="truncate text-base font-bold">{job.customer_name}</p>
                   {job.customer_phone && <p className="text-xs text-slate-600">{job.customer_phone.replace(/^\+91/, "")}</p>}
                 </div>
-                <p className="shrink-0 rounded-xl bg-slate-900 px-3 py-1.5 text-xl font-black text-white">#{job.number}</p>
+                <p className="shrink-0 rounded-xl bg-slate-900 px-3 py-1.5 text-xl font-black text-white print:border-2 print:border-black! print:bg-white print:text-black">#{job.number}</p>
               </header>
               <div className="mt-2 flex items-baseline justify-between gap-2">
                 <p className="text-base font-bold">{[job.item, job.work].filter(Boolean).join(" · ")}{job.qty > 1 ? ` × ${job.qty}` : ""}</p>

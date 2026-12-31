@@ -200,10 +200,38 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       const tds = status === "paid" ? Math.max(0, paise(b.tds)) : 0;
       if (tds > Number(po.amount_paise)) return Response.json({ error: "TDS cannot be more than the payout." }, { status: 400 });
       const now = new Date().toISOString();
-      await svc(`payouts?id=eq.${po.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status, utr, note: String(b.note ?? "").slice(0, 300), decided_by: me.id || null, decided_at: now, ...(status === "paid" ? { paid_at: now, ...(tds ? { tds_paise: tds } : {}) } : {}) }) });
+      // Money first, status after (review, 31 Dec 2026): a payout can never read "paid" without the ledger line that takes the amount out of
+      // the balance. One line per payout (unique index on payment_ref): a line that is there already is an earlier try or a double click.
+      const line = `franchise_ledger?franchise_id=eq.${fr.id}&kind=eq.payout&payment_ref=eq.${encodeURIComponent(`payout:${po.id}`)}`;
+      const lineNote = `Paid · UTR ${utr}${tds ? ` · TDS ₹${(tds / 100).toFixed(2)} · to bank ₹${((Number(po.amount_paise) - tds) / 100).toFixed(2)}` : ""}`;
+      let wasThere = false;
       if (status === "paid") {
-        // The ledger line that takes the money out of the balance (once per payout — the unique index on payment_ref guards a double click).
-        await svc("franchise_ledger", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ franchise_id: fr.id, kind: "payout", amount_paise: -Number(po.amount_paise), payment_ref: `payout:${po.id}`, note: `Paid · UTR ${utr}${tds ? ` · TDS ₹${(tds / 100).toFixed(2)} · to bank ₹${((Number(po.amount_paise) - tds) / 100).toFixed(2)}` : ""}`, payout_id: po.id, created_by: me.id || null }) });
+        const l = await svc("franchise_ledger", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ franchise_id: fr.id, kind: "payout", amount_paise: -Number(po.amount_paise), payment_ref: `payout:${po.id}`, note: lineNote, payout_id: po.id, created_by: me.id || null }) });
+        wasThere = !l.ok && /23505|duplicate key/i.test(l.text);
+        if (!l.ok && !wasThere) return Response.json({ error: "Could not write the account line, so the payout was not marked paid. Please try again." }, { status: 502 });
+      }
+      // Only while it still has the status that was read above: two people deciding at once cannot both win.
+      const upd = await svc<{ id: string }[]>(`payouts?id=eq.${po.id}&status=eq.${po.status}&select=id`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status, utr, note: String(b.note ?? "").slice(0, 300), decided_by: me.id || null, decided_at: now, ...(status === "paid" ? { paid_at: now, ...(tds ? { tds_paise: tds } : {}) } : {}) }) });
+      if (!upd.ok) return Response.json({ error: status === "paid" ? "The account line is written, but the payout could not be marked paid. Press Paid again; the amount is taken only once." : "Could not save. Please try again." }, { status: 502 });
+      if (!list(upd).length) {
+        const now2 = list(await svc<{ status: string }[]>(`payouts?id=eq.${po.id}&select=status&limit=1`))[0]?.status;
+        // Rejected in between: our line must not take the money. (A rejected payout never becomes paid, so this can only be right.)
+        if (status === "paid" && now2 === "rejected") {
+          const undo = await svc(line, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+          if (!undo.ok) return Response.json({ error: "Somebody rejected this payout just now, and its account line could not be taken back. Check the account of this franchise." }, { status: 502 });
+        }
+        return Response.json({ error: `Somebody else decided this payout just now${now2 ? ` (it is ${now2})` : ""}. Refresh the page.` }, { status: 409 });
+      }
+      if (status === "rejected") {
+        // A line from a "Paid" that stopped half way goes with the rejection.
+        const undo = await svc(line, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+        if (!undo.ok) {
+          await audit(me, "payout.rejected", { type: "payout", id: po.id, label, before: { status: po.status }, after: { status, amount_paise: po.amount_paise }, note: "its account line could not be checked" }, request);
+          return Response.json({ error: "Rejected, but the account could not be checked for a line of this payout. Look at the account of this franchise." }, { status: 502 });
+        }
+      }
+      if (status === "paid") {
+        if (wasThere) await svc(line, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ note: lineNote }) }).catch(() => null);   // the UTR of the try that went through
         void notifyFranchise(fr.id, { title: `Payout paid: ₹${Math.round(Number(po.amount_paise) / 100).toLocaleString("en-IN")}`, body: tds ? `₹${Math.round((Number(po.amount_paise) - tds) / 100).toLocaleString("en-IN")} sent to your bank (TDS ₹${Math.round(tds / 100).toLocaleString("en-IN")} deducted) · UTR ${utr}.` : `Sent to your bank account · UTR ${utr}.`, ref: `payout:${po.id}` });
       }
       await audit(me, `payout.${status}`, { type: "payout", id: po.id, label, before: { status: po.status }, after: { status, utr, amount_paise: po.amount_paise } }, request);
@@ -215,7 +243,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       const note = String(b.note ?? "").trim().slice(0, 300);
       if (!amount) return Response.json({ error: "Write the amount (+ to add, − to take back)." }, { status: 400 });
       if (!note) return Response.json({ error: "Write why." }, { status: 400 });
-      await svc("franchise_ledger", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ franchise_id: fr.id, kind: "adjustment", amount_paise: amount, note, created_by: me.id || null }) });
+      const adj = await svc("franchise_ledger", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ franchise_id: fr.id, kind: "adjustment", amount_paise: amount, note, created_by: me.id || null }) });
+      if (!adj.ok) return Response.json({ error: "Could not write the adjustment. Nothing was changed; please try again." }, { status: 502 });
       await audit(me, "franchise.adjustment", { type: "franchise", id: fr.id, label, after: { amount_paise: amount, note } }, request);
       return Response.json({ ok: true });
     }

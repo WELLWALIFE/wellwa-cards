@@ -65,7 +65,7 @@ export default function StaffPage() {
   const [edit, setEdit] = useState<Member | null>(null);
   const [form, setForm] = useState<{ login: string; name: string; role: Role; rights: Right[]; franchise_id: string | null }>({ login: "", name: "", role: "support", rights: ROLES[2].rights, franchise_id: null });
   const [busy, setBusy] = useState("");
-  const [secret, setSecret] = useState<{ who: string; login: string; password: string; created: boolean } | null>(null);
+  const [secret, setSecret] = useState<{ who: string; login: string; password: string; created: boolean; kept?: boolean } | null>(null);
   const [confirm, dialog] = useConfirm();
   const canSuper = me?.role === "super_admin";
 
@@ -78,11 +78,11 @@ export default function StaffPage() {
 
   async function create() {
     setBusy("add");
-    const r = await adminApi<{ member: Member; password?: string; created?: boolean }>("/api/admin/v2/staff", { json: form });
+    const r = await adminApi<{ member: Member; password?: string; created?: boolean; passwordKept?: boolean }>("/api/admin/v2/staff", { json: form });
     setBusy("");
     if (!r.ok) { toast(r.data.error || "Could not add.", "err"); return; }
     setAdding(false);
-    setSecret({ who: form.name, login: form.login, password: r.data.password ?? "", created: !!r.data.created });
+    setSecret({ who: form.name, login: form.login, password: r.data.password ?? "", created: !!r.data.created, kept: !!r.data.passwordKept });
     setForm({ login: "", name: "", role: "support", rights: ROLES[2].rights, franchise_id: null });
     await load();
   }
@@ -176,13 +176,13 @@ export default function StaffPage() {
         )}
       </Modal>
 
-      <Modal open={!!secret} onClose={() => setSecret(null)} title={secret?.created ? "Login created" : "Temporary password"} sub="Shown once. Send it to the person on a channel you trust; they must change it at their first login." width="max-w-md"
+      <Modal open={!!secret} onClose={() => setSecret(null)} title={secret?.kept ? "Admin access given" : secret?.created ? "Login created" : "Temporary password"} sub={secret?.kept ? "They already had a Shubhora account, so they log in with their own password." : "Shown once. Send it to the person on a channel you trust; they must change it at their first login."} width="max-w-md"
         footer={<Btn variant="primary" onClick={() => setSecret(null)}>Done</Btn>}>
         {secret && (
           <div className="space-y-3 text-sm">
             <div className="rounded-xl bg-bg p-3"><p className="text-xs text-muted">Login</p><p className="font-semibold">{secret.login}</p></div>
-            <div className="rounded-xl bg-bg p-3"><p className="text-xs text-muted">Temporary password</p><p className="font-mono text-lg font-semibold tracking-wide">{secret.password || "(unchanged)"}</p></div>
-            <div className="flex gap-2"><CopyBtn size="md" text={`Shubhora Admin\nLogin: ${location.origin}/admin/login\nUser: ${secret.login}\nTemporary password: ${secret.password}\nChange it at your first login and set up 2-step (Security).`} label="Copy message" /></div>
+            <div className="rounded-xl bg-bg p-3"><p className="text-xs text-muted">{secret.kept ? "Password" : "Temporary password"}</p><p className="font-mono text-lg font-semibold tracking-wide">{secret.password || "(unchanged)"}</p></div>
+            <div className="flex gap-2"><CopyBtn size="md" text={secret.kept ? `Shubhora Admin\nLogin: ${location.origin}/admin/login\nUser: ${secret.login}\nPassword: your own Shubhora password\nSet up 2-step at your first login (Security).` : `Shubhora Admin\nLogin: ${location.origin}/admin/login\nUser: ${secret.login}\nTemporary password: ${secret.password}\nChange it at your first login and set up 2-step (Security).`} label="Copy message" /></div>
           </div>
         )}
       </Modal>

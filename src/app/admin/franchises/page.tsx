@@ -52,7 +52,7 @@ function FranchisesInner() {
     window.location.href = `/admin/franchises/${r.data.franchise.id}`;
   }
   async function decide(p: Payout, status: string) {
-    const ok = status === "rejected" ? await confirm({ title: "Reject this payout?", danger: true, ok: "Reject" }) : status === "paid" ? await confirm({ title: `Mark ${money(p.amount_paise)} to ${p.franchise?.code} as paid?`, body: "Only after the bank transfer is done.", ok: "Mark paid" }) : true;
+    const ok = status === "rejected" ? await confirm({ title: `Reject ${p.franchise ? `${p.franchise.name}'s (${p.franchise.code})` : "this"} payout of ${money(p.amount_paise)}?`, body: "The amount stays in their balance.", danger: true, ok: "Reject" }) : status === "paid" ? await confirm({ title: `Mark ${money(p.amount_paise)} to ${p.franchise?.code} as paid?`, body: "Only after the bank transfer is done.", ok: "Mark paid" }) : true;
     if (!ok) return;
     const r = await adminApi(`/api/admin/v2/franchises/${p.franchise_id}`, { json: { op: "payout_decide", payout_id: p.id, status, utr: utr[p.id] ?? "", tds: status === "paid" ? tds[p.id] ?? "" : "", note: status === "rejected" ? "Rejected by admin" : "" } });
     if (!r.ok) { toast(r.data.error || "Could not save.", "err"); return; }

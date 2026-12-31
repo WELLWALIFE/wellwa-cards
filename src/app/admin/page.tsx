@@ -11,11 +11,11 @@ type Newest = { id: string; full_name: string | null; username: string | null; p
 type Platform = {
   kind: "platform";
   users: { total: number; today: number; week: number; month: number; lastMonth: number; paid: number; paidSaas: number; paidGiven: number };
-  revenue: { month: number; lastMonth: number; mrr: number; byTier: Record<string, number> };
+  revenue: { month: number; lastMonth: number; mrr: number; byTier: Record<string, number> } | null;   // null without "See payments and revenue"
   franchises: { active: number; total: number }; payouts: { requested: number; approved: number };
   newest: Newest[]; audit: { id: number; at: string; actor_email: string; action: string; target_type: string; target_label: string }[];
   health: { load: number[]; cpus: number; mem: { total: number; used: number }; disk: { total: number; free: number } | null; uptime: number; appUptime: number; node: string; bridge: string } | null;
-  rights: { audit: boolean; system: boolean; billing: boolean; franchises: boolean };
+  rights: { audit: boolean; system: boolean; billing: boolean; users?: boolean; franchises: boolean };
 };
 type Franchise = {
   kind: "franchise"; franchise: { code: string; name: string; status: string; commission_first_pct: number; commission_renewal_pct: number } | null;
@@ -96,15 +96,15 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-6">
         <Stat label="Users" value={d.users.total.toLocaleString("en-IN")} hint={<>+{d.users.today} today · +{d.users.week} this week · <Delta now={d.users.month} before={d.users.lastMonth} /></>} icon={Users} href="/admin/users" />
         <Stat label="Paid plans" value={d.users.paid} hint={`${d.users.paidSaas} subscribed · ${d.users.paidGiven} given by admin`} icon={TrendingUp} tone="good" />
-        {d.rights.billing && <Stat label="Revenue this month" value={money(d.revenue.month)} hint={<Delta now={d.revenue.month} before={d.revenue.lastMonth} />} icon={IndianRupee} tone="good" />}
-        {d.rights.billing && <Stat label="MRR" value={money(d.revenue.mrr)} hint={Object.entries(d.revenue.byTier).map(([t, n]) => `${n} ${t}`).join(" · ") || "no running subscriptions"} icon={CreditCard} tone="brand" />}
+        {d.revenue && <Stat label="Revenue this month" value={money(d.revenue.month)} hint={<Delta now={d.revenue.month} before={d.revenue.lastMonth} />} icon={IndianRupee} tone="good" />}
+        {d.revenue && <Stat label="MRR" value={money(d.revenue.mrr)} hint={Object.entries(d.revenue.byTier).map(([t, n]) => `${n} ${t}`).join(" · ") || "no running subscriptions"} icon={CreditCard} tone="brand" />}
         {d.rights.franchises && <Stat label="Franchises" value={d.franchises.active} hint={`${d.franchises.total} in all`} icon={Store} tone="violet" href="/admin/franchises" />}
         {d.rights.franchises && <Stat label="Payouts waiting" value={d.payouts.requested + d.payouts.approved} hint={`${d.payouts.requested} to decide · ${d.payouts.approved} approved, to pay`} icon={Wallet} tone={d.payouts.requested ? "warn" : "neutral"} href="/admin/franchises?tab=payouts" />}
       </div>
 
       <div className="grid gap-5 lg:grid-cols-3">
         <Card title="Newest sign-ups" className="lg:col-span-2" pad={false} actions={<Link href="/admin/users" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-ink">All users <ArrowUpRight className="h-3 w-3" /></Link>}>
-          <Table head={["User", "Plan", "Franchise", "Joined"]} minW={520} empty="No sign-ups yet.">
+          <Table head={["User", "Plan", "Franchise", "Joined"]} minW={520} empty={d.rights.users === false ? "Your login cannot see users. Ask the Super Admin for that right." : "No sign-ups yet."}>
             {d.newest.map((u) => (
               <tr key={u.id} className="hover:bg-surface2/50">
                 <td className={td}><Link href={`/admin/users/${u.id}`} className="font-semibold hover:text-brand-ink">{u.full_name || u.username || "User"}</Link>{u.username && <span className="ml-1 text-xs text-muted">@{u.username}</span>}</td>

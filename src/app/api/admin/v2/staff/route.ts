@@ -1,10 +1,11 @@
 // Staff & roles (Admin v2): the people who may open the admin panel and what each may do. Needs "staff.manage".
 //   GET → { staff, franchises }
-//   POST { login (e-mail or mobile), name, role, rights?, franchise_id? } → { member, password? }  password: shown ONCE when a new login was made
+//   POST { login (e-mail or mobile), name, role, rights?, franchise_id? } → { member, password?, created, passwordKept }  password: shown ONCE when a new login was made; passwordKept: the account keeps its own
 //   POST { op: "reset_password" | "reset_mfa", id } → { ok, password? }
 //   PATCH { id, name?, role?, rights?, active?, franchise_id? } → { member }
 //   DELETE ?id= → { ok }   (removes the admin access; the Shubhora account itself stays)
-import { requireAdmin, audit, forgetIdentity, createOrResetAuthUser, loginAddress, resetFactors, adminRow, ADMIN_COLS, type AdminRow } from "@/lib/admin-v2";
+import { requireAdmin, audit, forgetIdentity, createOrResetAuthUser, findAuthUser, loginAddress, holdsAdminLogin, resetFactors, adminRow, rightsOf as heldRights, ADMIN_COLS, type AdminRow } from "@/lib/admin-v2";
+import { grantProblem, selfChange } from "@/lib/admin-grants";
 import { ALL_RIGHTS, ROLES, type Right, type Role } from "@/lib/admin-rights";
 import { svc } from "@/lib/service";
 
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
     if (!isUuid(b.id)) return Response.json({ error: "Bad id." }, { status: 400 });
     const row = await adminRow(b.id); if (!row) return Response.json({ error: "Not found." }, { status: 404 });
     if (row.role === "super_admin" && me.role !== "super_admin") return Response.json({ error: "Only a Super Admin can do this for a Super Admin." }, { status: 403 });
+    const held = await holdsAdminLogin(me, row.id); if (held) return held;
     if (b.op === "reset_mfa") {
       if (!(await resetFactors(row.id))) return Response.json({ error: "Could not reset 2-step." }, { status: 502 });
       forgetIdentity(row.id);
@@ -56,18 +58,33 @@ export async function POST(request: Request) {
   const phone = /^p91(\d{10})@phone\./.test(email) ? email.slice(3, 13) : String(b.phone ?? "").replace(/\D/g, "").slice(-10);
   // A first password the admin typed (franchise logins; owner, 1 Nov 2026) — else a temporary one is generated and returned once.
   const chosen = typeof b.password === "string" && b.password.length >= 8 ? b.password : undefined;
-  const auth = await createOrResetAuthUser(email, name, phone, chosen);
-  if ("error" in auth) return Response.json({ error: auth.error }, { status: 502 });
-  const have = await adminRow(auth.id);
-  if (have) return Response.json({ error: `${have.name || have.email} already has admin access (${have.role}). Change it in the list.` }, { status: 409 });
   const rights = role === "custom" ? rightsOf(b.rights) : (Array.isArray(b.rights) && b.rights.length ? rightsOf(b.rights) : ROLES.find((r) => r.key === role)!.rights);
-  const row = { id: auth.id, email, name, phone, role, rights, franchise_id, active: true, must_change_password: true, created_by: me.id || null };
+  // Nobody but a Super Admin gives a right they do not hold themselves (review, 31 Dec 2026).
+  const refused = grantProblem(me, null, { role, rights });
+  if (refused) return Response.json({ error: refused, code: "forbidden" }, { status: 403 });
+  // Look first, touch after (review, 31 Dec 2026): the password of an account that was already there was replaced BEFORE this looked
+  // whether it had admin access, so adding the Super Admin's own address gave the caller the Super Admin's password. An account that
+  // already has admin access is answered 409 with nothing changed. An account that is there without admin access keeps its own password,
+  // unless a Super Admin is adding it (the person is then given a temporary one, as before).
+  const existing = await findAuthUser(email);
+  const look = existing ? await svc<AdminRow[]>(`admin_users?id=eq.${existing.id}&select=${ADMIN_COLS}&limit=1`) : null;
+  // No answer is not "no access": stop before anything is touched.
+  if (look && !(look.ok && Array.isArray(look.data))) return Response.json({ error: "Could not check this login. Nothing was changed; please try again." }, { status: 502 });
+  const have = look ? list(look)[0] ?? null : null;
+  if (have) {
+    await audit(me, "staff.create_refused", { type: "staff", id: have.id, label: have.email, note: "already has admin access; nothing was changed" }, request);
+    return Response.json({ error: `${have.name || have.email} already has admin access (${have.role}). Change it in the list.` }, { status: 409 });
+  }
+  const keepPassword = !!existing && me.role !== "super_admin";
+  const auth = keepPassword ? { id: existing!.id, password: "", created: false } : await createOrResetAuthUser(email, name, phone, chosen, { onlyNew: !existing });
+  if ("error" in auth) return Response.json({ error: auth.error }, { status: 502 });
+  const row = { id: auth.id, email, name, phone, role, rights, franchise_id, active: true, must_change_password: !keepPassword, created_by: me.id || null };
   const r = await svc<AdminRow[]>(`admin_users?select=${ADMIN_COLS}`, { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
   const member = list(r)[0];
   if (!member) return Response.json({ error: /admin_users/.test(r.text) ? "Admin v2 is not set up yet — run migration 0078 in Supabase." : "Could not save." }, { status: 502 });
   if (franchise_id) await svc(`franchises?id=eq.${franchise_id}&owner_user_id=is.null`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_user_id: auth.id }) });
-  await audit(me, "staff.create", { type: "staff", id: member.id, label: `${name} <${email}>`, after: { role, rights, franchise_id } }, request);
-  return Response.json({ member: view(member), password: chosen ? "" : auth.password, created: auth.created });
+  await audit(me, "staff.create", { type: "staff", id: member.id, label: `${name} <${email}>`, after: { role, rights, franchise_id, account: auth.created ? "new" : keepPassword ? "was there, password kept" : "was there, password replaced" } }, request);
+  return Response.json({ member: view(member), password: chosen ? "" : auth.password, created: auth.created, passwordKept: keepPassword });
 }
 
 export async function PATCH(request: Request) {
@@ -85,6 +102,16 @@ export async function PATCH(request: Request) {
     if (!("rights" in b)) patch.rights = ROLES.find((r) => r.key === b.role)!.rights;
   }
   if ("rights" in b) patch.rights = rightsOf(b.rights);
+  // Nobody changes their own role or rights, and nobody but a Super Admin gives a right they do not hold themselves (review, 31 Dec
+  // 2026). A Super Admin's ticks mean nothing while the role stays (the role holds every right), so those are not looked at.
+  const next = { role: (patch.role as Role | undefined) ?? was.role, rights: (patch.rights as Right[] | undefined) ?? heldRights(was) };
+  if (was.id === me.id && !(was.role === "super_admin" && next.role === "super_admin") && selfChange({ role: was.role, rights: heldRights(was) }, { role: patch.role as Role | undefined, rights: patch.rights as Right[] | undefined })) {
+    return Response.json({ error: "You cannot change your own role or rights. Ask the Super Admin.", code: "forbidden" }, { status: 403 });
+  }
+  if ("role" in patch || "rights" in patch) {
+    const refused = grantProblem(me, { role: was.role, rights: heldRights(was) }, next);
+    if (refused) return Response.json({ error: refused, code: "forbidden" }, { status: 403 });
+  }
   if (typeof b.active === "boolean") patch.active = b.active;
   if ("franchise_id" in b) patch.franchise_id = isUuid(b.franchise_id) ? b.franchise_id : null;
   // Nobody locks themselves (or the last Super Admin) out.

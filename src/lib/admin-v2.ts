@@ -12,6 +12,7 @@ import crypto from "node:crypto";
 import { SUPA_URL, serviceHeaders, svc } from "@/lib/service";
 import { isOwnerEmail } from "@/lib/owner-emails";
 import { verifyAdminToken } from "@/lib/admin-token";
+import { grantProblem } from "@/lib/admin-grants";
 import { ALL_RIGHTS, RIGHTS, ROLES, type AdminMe, type Right, type Role } from "@/lib/admin-rights";
 
 /** franchiseId: the login's own franchise ("none" = a franchise login with no live franchise). franchiseIds: every franchise whose users it
@@ -228,6 +229,18 @@ export async function userInScope(me: Identity, userId: string): Promise<boolean
   return !!row?.franchise_id && me.franchiseIds.includes(row.franchise_id);
 }
 
+/** The login of somebody who may open this panel is not an ordinary user's: whoever sets its password or address, or opens it as that
+ *  person, holds everything that person holds. So only a caller who could have GIVEN that role and those rights may do it (31 Dec 2026).
+ *  null = go on; else the answer to send. No answer from the database = no. A Super Admin always may. */
+export async function holdsAdminLogin(me: Identity, userId: string): Promise<Response | null> {
+  if (me.role === "super_admin" || me.id === userId) return null;
+  const r = await svc<AdminRow[]>(`admin_users?id=eq.${encodeURIComponent(userId)}&select=${ADMIN_COLS}&limit=1`);
+  if (!r.ok || !Array.isArray(r.data)) return Response.json({ error: "Could not check this login. Nothing was changed; please try again." }, { status: 502 });
+  const row = r.data[0];
+  if (!row || !grantProblem(me, null, { role: row.role, rights: rightsOf(row) })) return null;
+  return Response.json({ error: "This person has more admin access than you, so their login cannot be changed or opened by you. Ask the Super Admin.", code: "forbidden" }, { status: 403 });
+}
+
 /* ---------------- audit ---------------- */
 export type AuditTarget = { type?: string; id?: string; label?: string; before?: unknown; after?: unknown; note?: string };
 export async function audit(me: Identity | null, action: string, t: AuditTarget = {}, request?: Request): Promise<void> {
@@ -275,11 +288,13 @@ export function tempPassword(): string {
   const words = ["Shubh", "Ora", "Admin", "Team", "Work", "Desk"];
   return `${words[Math.floor(Math.random() * words.length)]}-${crypto.randomBytes(3).toString("hex")}-${Math.floor(100 + Math.random() * 900)}`;
 }
-/** Makes the login (e-mail confirmed, a temporary password) or sets a new temporary password on an existing one. */
-export async function createOrResetAuthUser(email: string, name: string, phone: string, chosen?: string): Promise<{ id: string; password: string; created: boolean } | { error: string }> {
+/** Makes the login (e-mail confirmed, a temporary password) or sets a new temporary password on an existing one. `o.onlyNew`: the caller
+ *  looked and found no account, so one that is there after all (the first look got no answer) is left alone and an error comes back. */
+export async function createOrResetAuthUser(email: string, name: string, phone: string, chosen?: string, o: { onlyNew?: boolean } = {}): Promise<{ id: string; password: string; created: boolean } | { error: string }> {
   const h = serviceHeaders();
   const password = chosen && chosen.length >= 8 ? chosen : tempPassword();
   const have = await findAuthUser(email);
+  if (have && o.onlyNew) return { error: "That account is there already. Nothing was changed; please try again." };
   if (have) {
     const r = await fetch(`${SUPA_URL}/auth/v1/admin/users/${have.id}`, { method: "PUT", headers: h, body: JSON.stringify({ password }) });
     return r.ok ? { id: have.id, password, created: false } : { error: "Could not set a password on that account." };

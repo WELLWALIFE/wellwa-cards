@@ -134,7 +134,7 @@ export async function POST(request: Request) {
   let loginMade = "", loginError = "";
   if (login && (existing || password.length >= 8)) {
     const phone = String(p.phone ?? "").replace(/\D/g, "").slice(-10);
-    const auth = existing ? { id: existing.id, created: false } : await createOrResetAuthUser(login, String(p.name), phone, password);
+    const auth = existing ? { id: existing.id, created: false } : await createOrResetAuthUser(login, String(p.name), phone, password, { onlyNew: true });
     if ("error" in auth) loginError = auth.error;
     else {
       const role = ROLES.find((x) => x.key === "franchise")!;

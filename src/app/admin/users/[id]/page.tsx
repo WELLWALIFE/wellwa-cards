@@ -90,9 +90,11 @@ export default function AdminUserProfile() {
     setPassword(""); setEdit(false); void load();
   }
   async function suspend(v: boolean) {
-    if (!(await confirmSheet(v ? { title: "Suspend every card of this user?", ok: "Suspend", danger: true, hi: false } : { title: "Reinstate this user's cards?", ok: "Reinstate", hi: false }))) return;
+    const who = data?.auth.name || String(data?.profile?.full_name ?? "") || String(data?.profile?.username ?? "") || displayLogin(data?.auth.email ?? "") || "this user";
+    if (!(await confirmSheet(v ? { title: `Suspend every card of ${who}?`, body: "Their public page, WhatsApp bot and new leads stop.", ok: "Suspend", danger: true, hi: false } : { title: `Reinstate the cards of ${who}?`, ok: "Reinstate", hi: false }))) return;
     setBusy("susp");
-    await fetch("/api/admin/users", { method: "PATCH", headers: await adminHeaders(), body: JSON.stringify({ id, suspend: v }) });
+    const r = await fetch("/api/admin/users", { method: "PATCH", headers: await adminHeaders(), body: JSON.stringify({ id, suspend: v }) });
+    if (!r.ok) toast((await r.json().catch(() => ({}))).error || `Could not ${v ? "suspend" : "reinstate"} (${r.status}).`, "err");
     setBusy(""); void load();
   }
   /** "Clear all data": cards, posters, products, connections, CRM — the login, username, partner ID, plan, credits

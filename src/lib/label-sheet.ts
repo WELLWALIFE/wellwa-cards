@@ -7,7 +7,7 @@ export const LABEL_SIZES: LabelSize[] = [
   { key: "r38x25", en: "Roll 38 × 25 mm", hi: "Roll 38 × 25 mm", w: 38, h: 25, roll: true, cols: 1, rows: 1, top: 0, left: 0, gapX: 0, gapY: 0 },
   { key: "r50x30", en: "Roll 50 × 30 mm", hi: "Roll 50 × 30 mm", w: 50, h: 30, roll: true, cols: 1, rows: 1, top: 0, left: 0, gapX: 0, gapY: 0 },
   { key: "a4x65", en: "A4 sheet, 65 stickers (38 × 21 mm)", hi: "A4 sheet, 65 sticker (38 × 21 mm)", w: 38.1, h: 21.2, roll: false, cols: 5, rows: 13, top: 10.7, left: 4.7, gapX: 2.5, gapY: 0 },
-  { key: "a4x40", en: "A4 sheet, 40 stickers (52 × 30 mm)", hi: "A4 sheet, 40 sticker (52 × 30 mm)", w: 52.5, h: 29.7, roll: false, cols: 4, rows: 10, top: 0, left: 0, gapX: 0, gapY: 0 },
+  { key: "a4x40", en: "A4 sheet, 40 stickers (52 × 30 mm)", hi: "A4 sheet, 40 sticker (52 × 30 mm)", w: 52.5, h: 29.6, roll: false, cols: 4, rows: 10, top: 0, left: 0, gapX: 0, gapY: 0 },
   { key: "a4x24", en: "A4 sheet, 24 stickers (70 × 37 mm)", hi: "A4 sheet, 24 sticker (70 × 37 mm)", w: 70, h: 37, roll: false, cols: 3, rows: 8, top: 0.5, left: 0, gapX: 0, gapY: 0 },
 ];
 export const labelSize = (key: unknown): LabelSize => LABEL_SIZES.find((s) => s.key === key) ?? LABEL_SIZES[0];

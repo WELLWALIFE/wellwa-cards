@@ -8,7 +8,7 @@ import { NextResponse } from "next/server";
 import { promises as dns } from "node:dns";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { adminAllowed, serviceHeaders, serviceConfigured, SUPA_URL } from "@/lib/admin-guard";
+import { adminAllowed, auditFor, serviceHeaders, serviceConfigured, SUPA_URL } from "@/lib/admin-guard";
 
 const run = promisify(execFile);
 const SERVER_IP = process.env.NEURALEDGE_SERVER_IP ?? "148.72.247.91";
@@ -85,6 +85,7 @@ export async function POST(request: Request) {
       body: JSON.stringify({ brand_id: b.brandId, user_id: user.id }),
     });
     if (!link.ok) return NextResponse.json({ error: await link.text() }, { status: 400 });
+    await auditFor(request, "brand.add_admin", { type: "brand", id: String(b.brandId), label: email, after: { user_id: user.id, new_login: !!password } });   // never the password
 
     // Keep it in the super admin's credential book, same as ordinary signups.
     // Goes through the vault route because admin_vault is a single JSON row —
@@ -107,6 +108,7 @@ export async function POST(request: Request) {
       { method: "DELETE", headers: serviceHeaders() },
     );
     if (!r.ok) return NextResponse.json({ error: await r.text() }, { status: 400 });
+    await auditFor(request, "brand.remove_admin", { type: "brand", id: String(b.brandId), after: { user_id: String(b.userId) } });
     return NextResponse.json({ ok: true });
   }
 
@@ -146,10 +148,12 @@ export async function POST(request: Request) {
     body: JSON.stringify(row),
   });
   if (!r.ok) return NextResponse.json({ error: await r.text() }, { status: 400 });
+  const made = (await r.json())[0];
+  await auditFor(request, "brand.create", { type: "brand", id: String(made?.id ?? ""), label: `${String(b.name).trim()} (${base_domain})` });
 
   return NextResponse.json({
     ok: true,
-    brand: (await r.json())[0],
+    brand: made,
     dns: { type: "A", name: `*.${base_domain}`, value: SERVER_IP },
   });
 }
@@ -203,5 +207,6 @@ export async function DELETE(request: Request) {
   if (!id) return NextResponse.json({ error: "No id." }, { status: 400 });
   const r = await fetch(`${SUPA_URL}/rest/v1/brands?id=eq.${id}`, { method: "DELETE", headers: serviceHeaders() });
   if (!r.ok) return NextResponse.json({ error: await r.text() }, { status: 400 });
+  await auditFor(request, "brand.delete", { type: "brand", id });
   return NextResponse.json({ ok: true });
 }

@@ -105,12 +105,12 @@ export default function JewellerySettings() {
         <div className="flex items-center justify-between"><h2 className="text-sm font-bold">{T("Purities you sell", "आप कौन-सी purity बेचते हैं")}</h2>
           <button type="button" onClick={() => set({ purities: [...s.purities, { key: `c${Date.now().toString(36)}`, metal: "gold", label: "22K KDM", fine: 916, on: true }] })} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-ink"><Plus className="h-3.5 w-3.5" /> {T("Add", "जोड़ें")}</button></div>
         {s.purities.map((p, i) => (
-          <div key={p.key} className="grid grid-cols-[auto_1fr_6rem_5rem_auto] items-center gap-1.5">
+          <div key={p.key} className="grid grid-cols-[auto_1fr_5rem_4rem_auto] items-center gap-1.5 sm:grid-cols-[auto_1fr_6rem_5rem_auto]">
             <input type="checkbox" checked={p.on} onChange={(e) => set({ purities: s.purities.map((x, k) => (k === i ? { ...x, on: e.target.checked } : x)) })} className="h-4 w-4" aria-label="On" />
             <input className={inp} value={p.label} onChange={(e) => set({ purities: s.purities.map((x, k) => (k === i ? { ...x, label: e.target.value } : x)) })} />
             <select className={inp} value={p.metal} onChange={(e) => set({ purities: s.purities.map((x, k) => (k === i ? { ...x, metal: e.target.value as Metal } : x)) })}>{METALS.map((m) => <option key={m.key} value={m.key}>{hi ? m.hi : m.en}</option>)}</select>
             <input className={inp} inputMode="numeric" title={T("Fineness per 1000", "1000 में शुद्धता")} value={p.fine} onChange={(e) => set({ purities: s.purities.map((x, k) => (k === i ? { ...x, fine: Number(e.target.value) || 0 } : x)) })} />
-            <button type="button" aria-label="Remove" onClick={async () => { if (await confirmSheet({ title: T("Remove this line?", "यह line हटाएँ?"), body: T("Stock and old bills that use it will show its code instead of its name.", "जो stock और पुराने बिल इसे इस्तेमाल करते हैं, उनमें नाम की जगह इसका code दिखेगा।"), ok: T("Remove", "हटाएँ"), danger: true })) set({ purities: s.purities.filter((_, k) => k !== i) }); }} className="text-danger"><Trash2 className="h-4 w-4" /></button>
+            <button type="button" aria-label="Remove" onClick={async () => { if (await confirmSheet({ title: T("Remove this line?", "यह line हटाएँ?"), body: T("Stock and old bills that use it will show its code instead of its name.", "जो stock और पुराने बिल इसे इस्तेमाल करते हैं, उनमें नाम की जगह इसका code दिखेगा।"), ok: T("Remove", "हटाएँ"), danger: true })) set({ purities: s.purities.filter((_, k) => k !== i) }); }} className="-mx-2.5 grid h-9 w-9 place-items-center text-danger"><Trash2 className="h-4 w-4" /></button>
           </div>
         ))}
       </section>
@@ -127,7 +127,7 @@ export default function JewellerySettings() {
             <input className={inp} inputMode="decimal" title={T("Making", "मेकिंग")} value={it.makingValue / 100} onChange={(e) => set({ items: s.items.map((x, k) => (k === i ? { ...x, makingValue: Math.round(Number(e.target.value) * 100) || 0 } : x)) })} />
             <input className={inp} inputMode="decimal" title="VA %" placeholder="VA %" value={it.wastageBp / 100} onChange={(e) => set({ items: s.items.map((x, k) => (k === i ? { ...x, wastageBp: Math.round(Number(e.target.value) * 100) || 0 } : x)) })} />
             <input className={inp} title="HSN" value={it.hsn} onChange={(e) => set({ items: s.items.map((x, k) => (k === i ? { ...x, hsn: e.target.value } : x)) })} />
-            <button type="button" aria-label="Remove" onClick={async () => { if (await confirmSheet({ title: T("Remove this line?", "यह line हटाएँ?"), body: T("Stock and old bills that use it will show its code instead of its name.", "जो stock और पुराने बिल इसे इस्तेमाल करते हैं, उनमें नाम की जगह इसका code दिखेगा।"), ok: T("Remove", "हटाएँ"), danger: true })) set({ items: s.items.filter((_, k) => k !== i) }); }} className="text-danger"><Trash2 className="h-4 w-4" /></button>
+            <button type="button" aria-label="Remove" onClick={async () => { if (await confirmSheet({ title: T("Remove this line?", "यह line हटाएँ?"), body: T("Stock and old bills that use it will show its code instead of its name.", "जो stock और पुराने बिल इसे इस्तेमाल करते हैं, उनमें नाम की जगह इसका code दिखेगा।"), ok: T("Remove", "हटाएँ"), danger: true })) set({ items: s.items.filter((_, k) => k !== i) }); }} className="grid h-10 min-w-10 place-items-center text-danger sm:-mx-3 sm:h-9 sm:self-center"><Trash2 className="h-4 w-4" /></button>
           </div>
         ))}
       </section>
@@ -191,7 +191,7 @@ export default function JewellerySettings() {
         </section>
       )}
 
-      <div className="sticky bottom-0 z-40 -mx-4 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="app-bar-lift sticky bottom-20 z-[31] -mx-4 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:bottom-0">
         <div className="mx-auto flex max-w-3xl items-center gap-3">
           {msg && <p className={`flex-1 text-sm font-semibold ${msg.ok ? "text-good" : "text-danger"}`}>{msg.t}</p>}
           <button type="button" disabled={busy} onClick={() => void save()} className="ml-auto inline-flex items-center gap-1.5 rounded-xl grad-brand px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {T("Save settings", "Settings save करें")}</button>

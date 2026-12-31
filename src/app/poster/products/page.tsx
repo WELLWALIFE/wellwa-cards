@@ -913,7 +913,7 @@ export default function ProductsPage() {
       </div>
       {/* Setup journey (?setup=1): a product is not required to make the card — one clear way on, with or without. */}
       {setupMode && !draft && (
-        <div className="sticky bottom-20 z-20 rounded-2xl border border-border bg-surface p-3 shadow-float">
+        <div className="app-bar-lift-2 sticky bottom-20 z-[31] rounded-2xl border border-border bg-surface p-3 shadow-float">
           <button type="button" onClick={continueToSite} disabled={going} className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand py-3.5 text-base font-semibold text-white disabled:opacity-60">
             {going ? <LoaderCircle className="h-5 w-5 animate-spin" /> : null}
             {/* /poster/card/build?make=1 on an account whose website is already live opens the finished screen, never a second build — so then it is not "make". */}

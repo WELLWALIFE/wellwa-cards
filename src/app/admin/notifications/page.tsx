@@ -154,7 +154,7 @@ export default function NotificationsAdmin() {
         </form>
 
         <form className="rounded-xl border border-border bg-surface p-4 space-y-3" onSubmit={async (e) => {
-          e.preventDefault(); if (!(await confirmSheet({ title: "Send this to every user who turned on browser notifications?", ok: "Send", hi: false }))) return;
+          e.preventDefault(); if (!(await confirmSheet({ title: `Send "${ann.title.trim()}" to everyone?`, body: `It goes to all ${info.stats.browsers.toLocaleString("en-IN")} browsers signed up for notifications, and cannot be taken back.`, ok: "Send", hi: false }))) return;
           setAnn((a) => ({ ...a, busy: true, msg: "" }));
           const { ok, j } = await post({ action: "announce", title: ann.title, body: ann.body });
           setAnn((a) => ({ ...a, busy: false, msg: ok ? `Sent to ${j.sent} of ${j.users} users.` : j.error || "Could not send." }));

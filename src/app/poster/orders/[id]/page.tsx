@@ -293,7 +293,7 @@ export default function JobPage() {
         {panel === "measure" && <MeasureForm hi={hi} q={ws.q} phone={job.customer_phone} name={job.customer_name} jobId={job.id} item={job.item} setup={setup} onSaved={() => { setPanel(""); void load(); }} onCancel={() => setPanel("")} />}
         {others.length > 0 && (
           <Fold hi={hi} tone="inner" icon={<History className="h-4 w-4 text-muted" />} title={`${T("Older measurements", "पुराने नाप")} (${others.length})`} open={fold.older} onToggle={() => setFold({ ...fold, older: !fold.older })}>
-            {others.map((m) => <MeasurementView key={m.id} m={m} hi={hi} action={can(me, "measure") && <><button type="button" disabled={!!busy} onClick={() => void act("edit", { measurement_id: m.id })} className="rounded-lg border border-border bg-surface px-2 py-1 text-[11px] font-semibold">{T("Use for this job", "इस job में लगाएँ")}</button><button type="button" onClick={() => void removeMeasurement(m.id)} aria-label={T("Remove", "हटाएँ")} className="text-muted"><Trash2 className="h-3.5 w-3.5" /></button></>} />)}
+            {others.map((m) => <MeasurementView key={m.id} m={m} hi={hi} action={can(me, "measure") && <><button type="button" disabled={!!busy} onClick={() => void act("edit", { measurement_id: m.id })} className="rounded-lg border border-border bg-surface px-2 py-1 text-[11px] font-semibold">{T("Use for this job", "इस job में लगाएँ")}</button><button type="button" onClick={() => void removeMeasurement(m.id)} aria-label={T("Remove", "हटाएँ")} className="-m-[11px] grid h-9 w-9 shrink-0 place-items-center text-muted"><Trash2 className="h-3.5 w-3.5" /></button></>} />)}
           </Fold>
         )}
       </Fold>

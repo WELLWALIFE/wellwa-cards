@@ -289,7 +289,7 @@ function PayoutsTab({ d, mine, canPay, act, confirm }: { d: Detail; mine: boolea
                     <input className={`${inputCls} h-8 w-36 text-xs`} placeholder="UTR after transfer" value={utr[p.id] ?? ""} onChange={(e) => setUtr({ ...utr, [p.id]: e.target.value })} />
                     <Btn size="sm" variant="primary" disabled={!(utr[p.id] ?? "").trim()} onClick={async () => { if (await confirm({ title: `Mark ${money(p.amount_paise)} as paid?`, body: "Only after the bank transfer is done. This takes the amount out of the franchise's balance.", ok: "Mark paid" })) void act({ op: "payout_decide", payout_id: p.id, status: "paid", utr: utr[p.id], tds: tds[p.id] ?? "" }, "Marked paid."); }}>Paid</Btn>
                     {p.status === "requested" && <Btn size="sm" onClick={() => void act({ op: "payout_decide", payout_id: p.id, status: "approved" }, "Approved — transfer it, then mark paid.")}>Approve</Btn>}
-                    <Btn size="sm" variant="danger" onClick={async () => { if (await confirm({ title: "Reject this payout?", danger: true, ok: "Reject" })) void act({ op: "payout_decide", payout_id: p.id, status: "rejected", note: "Rejected by admin" }, "Rejected."); }}>Reject</Btn>
+                    <Btn size="sm" variant="danger" onClick={async () => { if (await confirm({ title: `Reject ${d.franchise.name}'s payout of ${money(p.amount_paise)}?`, body: "The amount stays in their balance.", danger: true, ok: "Reject" })) void act({ op: "payout_decide", payout_id: p.id, status: "rejected", note: "Rejected by admin" }, "Rejected."); }}>Reject</Btn>
                   </div>
                 )}
               </td>
@@ -306,18 +306,18 @@ function CreateLogin({ franchise, onDone }: { franchise: Fr; onDone: () => void 
   // the franchise changes it at the first login. Normally a franchise comes through the website form and sets its own.
   const [open, setOpen] = useState(false); const [login, setLogin] = useState(franchise.phone || franchise.email || ""); const [name, setName] = useState(franchise.name); const [busy, setBusy] = useState(false);
   const [pw, setPw] = useState(""); const [pw2, setPw2] = useState(""); const [show, setShow] = useState(false);
-  const [made, setMade] = useState<{ created: boolean } | null>(null);
+  const [made, setMade] = useState<{ created: boolean; kept: boolean } | null>(null);
   const bad = pw.length < 8 ? "At least 8 characters." : pw !== pw2 ? "The two passwords do not match." : "";
   return (
     <>
       <Btn size="sm" variant="primary" icon={Plus} onClick={() => setOpen(true)}>Create login</Btn>
       <Modal open={open} onClose={() => { setOpen(false); setMade(null); }} title={`Login for ${franchise.code}`} sub="A Franchise-role login tied to this franchise. Set the first password here; they change it at the first login." width="max-w-md"
-        footer={made ? <Btn variant="primary" onClick={() => { setOpen(false); setMade(null); onDone(); }}>Done</Btn> : <><Btn onClick={() => setOpen(false)}>Cancel</Btn><Btn variant="primary" loading={busy} disabled={!!bad || !login.trim() || !name.trim()} onClick={async () => { setBusy(true); const r = await adminApi<{ created?: boolean }>("/api/admin/v2/staff", { json: { login, name, role: "franchise", franchise_id: franchise.id, password: pw } }); setBusy(false); if (!r.ok) { toast(r.data.error || "Could not create.", "err"); return; } setMade({ created: r.data.created !== false }); setPw(""); setPw2(""); }}>Create</Btn></>}>
+        footer={made ? <Btn variant="primary" onClick={() => { setOpen(false); setMade(null); onDone(); }}>Done</Btn> : <><Btn onClick={() => setOpen(false)}>Cancel</Btn><Btn variant="primary" loading={busy} disabled={!!bad || !login.trim() || !name.trim()} onClick={async () => { setBusy(true); const r = await adminApi<{ created?: boolean; passwordKept?: boolean }>("/api/admin/v2/staff", { json: { login, name, role: "franchise", franchise_id: franchise.id, password: pw } }); setBusy(false); if (!r.ok) { toast(r.data.error || "Could not create.", "err"); return; } setMade({ created: r.data.created !== false, kept: !!r.data.passwordKept }); setPw(""); setPw2(""); }}>Create</Btn></>}>
         {made ? (
           <div className="space-y-3 text-sm">
             <div className="rounded-xl bg-bg p-3"><p className="text-xs text-muted">Login</p><p className="font-semibold">{login}</p></div>
-            <p className="text-muted">{made.created ? "Login made with the password you set." : "This mobile already had a Shubhora account — the password you typed was set on it."} Tell them in your own words; nothing is sent by itself.</p>
-            <CopyBtn size="md" text={`Shubhora Franchise panel\nLogin: ${location.origin}/admin/login\nUser: ${login}\nPassword: (as agreed on the phone)\nAt the first login set up 2-step verification.`} label="Copy message" />
+            <p className="text-muted">{made.kept ? "This login already had a Shubhora account: it keeps its own password, the one you typed was not set." : made.created ? "Login made with the password you set." : "This mobile already had a Shubhora account — the password you typed was set on it."} Tell them in your own words; nothing is sent by itself.</p>
+            <CopyBtn size="md" text={`Shubhora Franchise panel\nLogin: ${location.origin}/admin/login\nUser: ${login}\nPassword: ${made.kept ? "your own Shubhora password" : "(as agreed on the phone)"}\nAt the first login set up 2-step verification.`} label="Copy message" />
           </div>
         ) : (
           <div className="space-y-3">

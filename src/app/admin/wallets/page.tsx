@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Wallet, LoaderCircle, Check, X, AlertCircle, ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { adminHeaders } from "@/lib/admin-client";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 
 const rupees = (p: number) => `₹${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
@@ -27,7 +28,10 @@ export default function AdminWallets() {
 
   const load = useCallback(async () => {
     const r = await fetch("/api/admin/wallet", { headers: await adminHeaders() });
-    setD(await r.json());
+    const j = await r.json().catch(() => null);
+    // An answer that is an error has no lists in it: the page drew d.wallets.length and fell over.
+    if (!r.ok || !j || !Array.isArray(j.wallets)) { setErr(j?.error === "unauthorized" ? "You are not allowed to see Funds with this login." : (j?.error ?? `Could not load Funds (${r.status}).`)); setD((was) => was ?? { wallets: [], topups: [], ledger: [] }); return; }
+    setD({ wallets: j.wallets, topups: Array.isArray(j.topups) ? j.topups : [], ledger: Array.isArray(j.ledger) ? j.ledger : [] });
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -45,8 +49,23 @@ export default function AdminWallets() {
   async function adjust(w: WalletRow) {
     const v = prompt(`Adjust ${w.name}'s balance by how much (₹)? Use a minus sign to debit.`);
     if (!v) return;
-    const note = prompt("Reason (shows in their history):") ?? "Manual adjustment";
-    act("adjust", { brandId: w.id, amount: Number(v), note });
+    const amount = Number(v);
+    if (!Number.isFinite(amount) || Math.round(amount * 100) === 0) { setErr("Write an amount in rupees, like 500 or -500."); return; }
+    const note = prompt("Reason (shows in their history):");
+    if (note === null) return;                       // Cancel = nothing happens (it used to go on with "Manual adjustment")
+    const rs = `₹${Math.abs(amount).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+    if (!(await confirmSheet({ title: amount > 0 ? `Add ${rs} to ${w.name}?` : `Take ${rs} from ${w.name}?`, body: `Balance now: ${rupees(w.balance_paise)}. After: ${rupees(w.balance_paise + Math.round(amount * 100))}.${note.trim() ? `\nReason: ${note.trim()}` : ""}`, ok: amount > 0 ? "Add" : "Take", danger: amount < 0, hi: false }))) return;
+    act("adjust", { brandId: w.id, amount, note: note.trim() || "Manual adjustment" });
+  }
+  async function approve(t: Topup, brand: string) {
+    if (!(await confirmSheet({ title: `Approve ${rupees(t.amount_paise)} for ${brand}?`, body: "The amount is added to their balance now.", ok: "Approve", hi: false }))) return;
+    act("approve", { id: t.id });
+  }
+  async function reject(t: Topup, brand: string) {
+    const note = prompt("Reason?");
+    if (note === null) return;                       // Cancel = nothing happens (it used to reject with no reason)
+    if (!(await confirmSheet({ title: `Reject ${brand}'s request for ${rupees(t.amount_paise)}?`, body: note.trim() ? `Reason: ${note.trim()}` : "No reason written.", ok: "Reject", danger: true, hi: false }))) return;
+    act("reject", { id: t.id, note: note.trim() || null });
   }
 
   if (!d) return <div className="p-10 grid place-items-center"><LoaderCircle className="h-5 w-5 animate-spin text-muted" /></div>;
@@ -88,11 +107,11 @@ export default function AdminWallets() {
                   </p>
                   {t.note && <p className="text-xs text-muted mt-0.5">{t.note}</p>}
                 </div>
-                <button onClick={() => act("approve", { id: t.id })} disabled={!!busy}
+                <button onClick={() => void approve(t, brandName(t.brand_id))} disabled={!!busy}
                   className="inline-flex items-center gap-1 rounded-lg bg-good text-white px-3 py-1.5 text-xs font-medium disabled:opacity-50">
                   <Check className="h-3.5 w-3.5" /> Approve
                 </button>
-                <button onClick={() => act("reject", { id: t.id, note: prompt("Reason?") ?? null })} disabled={!!busy}
+                <button onClick={() => void reject(t, brandName(t.brand_id))} disabled={!!busy}
                   className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface2 disabled:opacity-50">
                   <X className="h-3.5 w-3.5" /> Reject
                 </button>

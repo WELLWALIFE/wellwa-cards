@@ -90,16 +90,23 @@ test("print: the paper's real width on the screen, the page's width on paper, th
   assert.equal(pp.paperWidth("80"), "80mm");
   assert.equal(pp.paperWidth("a5"), "148mm");
   assert.equal(pp.paperWidth("a4"), "210mm");
-  assert.equal(pp.pageSize("58"), "58mm auto");
+  assert.equal(pp.pageSize("58"), "", "a roll has no @page size: `58mm auto` is not valid CSS");
+  assert.equal(pp.pageSize("80"), "");
   assert.equal(pp.pageSize("a5"), "A5");
   assert.equal(pp.pageSize("a4"), "A4");
   for (const p of ["58", "80", "a5", "a4"]) {
     const css = pp.printCss(p);
     assert.match(css, /@media print/);
-    assert.match(css, /\.ms-doc \{[^}]*width: 100% !important/, "on paper the slip takes the page's width");
     assert.match(css, /body \* \{ visibility: hidden/, "only the slip prints");
-    assert.match(css, new RegExp(`size: ${pp.pageSize(p).replace("+", "\\+")};`));
+    assert.doesNotMatch(css, /mm auto/, "no invalid size");
   }
+  for (const p of ["a5", "a4"]) {
+    assert.match(pp.printCss(p), /\.ms-doc \{[^}]*width: 100% !important/, "on a sheet the slip takes the page's width");
+    assert.match(pp.printCss(p), new RegExp(`@page \\{ size: ${pp.pageSize(p)}; margin: 8mm; \\}`));
+  }
+  assert.match(pp.printCss("58"), /\.ms-doc \{[^}]*width: 58mm !important; max-width: 100% !important;[^}]*padding-left: 5mm !important; padding-right: 5mm !important/, "a 58 mm roll: its own width, 5 mm at the sides");
+  assert.match(pp.printCss("80"), /\.ms-doc \{[^}]*width: 80mm !important; max-width: 100% !important;[^}]*padding-left: 4mm !important; padding-right: 4mm !important/, "an 80 mm roll: its own width, 4 mm at the sides");
+  assert.match(pp.printCss("58"), /@page \{ margin: 0; \}/, "a roll: no size line, no page margin");
   assert.match(pp.printCss("58"), /margin: 0;/, "a roll gets no page margin");
   assert.match(pp.printCss("a4"), /margin: 8mm;/);
 });

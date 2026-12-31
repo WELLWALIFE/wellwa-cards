@@ -225,7 +225,7 @@ export function MsHelp({ k }: { k: string }) {
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-ink"><HelpCircle className="h-3.5 w-3.5" /> {hi ? "इस page को कैसे चलाएँ" : "How to use this page"}</button>
       {open && (
         <div className="mt-2 rounded-2xl border border-brand/30 bg-surface p-3 shadow-card">
-          <div className="mb-1.5 flex items-center justify-between"><p className="text-sm font-bold">{hi ? h.hi : h.en}</p><button type="button" onClick={() => setOpen(false)} aria-label="Close" className="text-muted"><X className="h-4 w-4" /></button></div>
+          <div className="mb-1.5 flex items-center justify-between"><p className="text-sm font-bold">{hi ? h.hi : h.en}</p><button type="button" onClick={() => setOpen(false)} aria-label="Close" className="-m-3 grid h-10 w-10 shrink-0 place-items-center text-muted"><X className="h-4 w-4" /></button></div>
           <ol className="space-y-1.5">{h.steps.map(([en, hh], i) => <li key={en} className="flex gap-2 text-[13px]"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-bold text-brand-ink">{i + 1}</span><span>{hi ? hh : en}</span></li>)}</ol>
         </div>
       )}

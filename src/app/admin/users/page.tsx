@@ -139,11 +139,12 @@ export default function AdminUsers() {
 
   async function remove(u: User) {
     if (!(await confirmSheet({ title: `Permanently delete "${who(u)}"?`, body: "Their cards and leads will be removed too.", ok: "Delete", danger: true, hi: false }))) return;
-    await fetch("/api/admin/users", {
+    const r = await fetch("/api/admin/users", {
       method: "DELETE",
       headers: await adminHeaders(),
       body: JSON.stringify({ id: u.id }),
-    });
+    }).catch(() => null);
+    if (!r?.ok) toast((await r?.json().catch(() => null))?.error || `"${who(u)}" was not deleted (${r?.status ?? "no internet"}).`, "err");
     load();
   }
 
@@ -233,11 +234,14 @@ export default function AdminUsers() {
       ? { title: `Block "${who(u)}"?`, body: "Unki card(s) turant band ho jayengi — public page, WhatsApp bot aur naye leads sab ruk jayenge.", ok: "Block", danger: true, hi: false }
       : { title: `Unblock "${who(u)}"?`, body: "Unki card(s) wapas live ho jayengi.", ok: "Unblock", hi: false }))) return;
     setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, status: suspend ? "suspended" : "active" } : x)));
-    await fetch("/api/admin/users", {
+    const r = await fetch("/api/admin/users", {
       method: "PATCH",
       headers: await adminHeaders(),
       body: JSON.stringify({ id: u.id, suspend }),
-    });
+    }).catch(() => null);
+    if (r?.ok) return;
+    setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, status: u.status } : x)));
+    toast((await r?.json().catch(() => null))?.error || `Could not ${suspend ? "block" : "unblock"} "${who(u)}" (${r?.status ?? "no internet"}).`, "err");
   }
 
   // Rows that share a name, email or mobile with another row — the place to spot one person with two IDs.
@@ -301,7 +305,7 @@ export default function AdminUsers() {
   /** An app account for the ID: mobile login like a mobile sign-up, name / username / email copied, tied to the ID. */
   async function createLogin(u: User, quiet = false): Promise<boolean> {
     const code = u.partner?.code; if (!code) return false;
-    if (!quiet && !(await confirmSheet({ title: `Create an app login for ${u.name} (${code})?`, body: `Login = their mobile ${u.phone || "(none on file)"}; name, username and email are copied from the ID. Set the password with "Edit login", or use "Login as" for a temporary one.`, ok: "Create login", hi: false }))) return false;
+    if (!quiet && !(await confirmSheet({ title: `Create an app login for ${u.name} (${code})?`, body: `Login = their mobile ${u.phone || "(none on file)"}; name, username and email are copied from the ID. Set the password with "Edit login"; "Login as" opens the account without one.`, ok: "Create login", hi: false }))) return false;
     setCreating(code); if (!quiet) setLinkNote("Working…");
     const r = await fetch("/api/admin/users/partner-only", { method: "POST", headers: await adminHeaders(), body: JSON.stringify({ op: "create_login", code }) });
     const d = await r.json().catch(() => ({}));
@@ -770,7 +774,8 @@ function EditUser({ user, onClose, onSaved }: { user: User; onClose: () => void;
     const r = await fetch("/api/admin/users", {
       method: "PATCH",
       headers: await adminHeaders(),
-      body: JSON.stringify({ id: user.id, email, password: password || undefined, plan }),
+      // Only what was changed: the server asks the right for every field it is sent (a plan-only login must not need the edit right).
+      body: JSON.stringify({ id: user.id, ...(email && email !== user.email ? { email } : {}), password: password || undefined, ...(plan !== user.plan ? { plan } : {}) }),
     });
     const d = await r.json();
     setBusy(false);

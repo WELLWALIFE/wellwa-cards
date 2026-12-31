@@ -39,7 +39,7 @@ export function SetupNextBar() {
   const here = lines.find((l) => l.key === from.key);
   return (
     <>
-      <div className="h-20" aria-hidden />
+      <div className="h-20 print:hidden" aria-hidden />
       {/* pr-16 leaves the bottom-right corner to the floating button (components/poster/float-dock.tsx). */}
       <div data-chrome className="app-bar app-bar-up fixed left-1/2 z-30 w-full max-w-md -translate-x-1/2 pl-3 pr-16" style={{ bottom: "calc(64px + env(safe-area-inset-bottom))" }}>
         <div className="rounded-2xl border border-brand/30 bg-surface p-2 shadow-float">

@@ -12,6 +12,9 @@
 // The sheets themselves are where they always were: manager-dock.tsx, help-dock.tsx, share-screen.tsx. This file only opens them.
 // The classes: .help-dock = while a reply is being written in the CRM the button steps aside (globals.css); .one-dock / .one-dock-wide =
 // it stands above a screen's own bar (.app-bar-up: a Save bar over the tabs), never on it.
+// .app-bar-lift, -2, -3 = a Save bar that is part of the page (sticky bottom-20): on a phone the button stands above it, by the bar's height
+// (one row, two rows, the design bar of card/build). Nothing on a computer: .app-bar-up would also move the bar itself there (globals.css).
+// --next = the Set-up "Next" bar is on the screen too: its empty strip under the page puts the Save bar 80px higher at the end.
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -30,6 +33,8 @@ import { SHARE_SCREEN_EVENT } from "@/components/poster/share-screen";
 
 const CSS = `
 @media (max-width:1023.98px){.app-col:has(.app-bar-up) .one-dock{bottom:calc(140px + env(safe-area-inset-bottom))!important}}
+@media (max-width:1023.98px){.app-col:has(.app-bar-lift,.app-bar-lift-2,.app-bar-lift-3) .one-dock{bottom:calc(var(--lift) + var(--next,0px) + env(safe-area-inset-bottom))!important}
+.app-col:has(.app-bar-up){--next:80px}.app-col:has(.app-bar-lift){--lift:172px}.app-col:has(.app-bar-lift-2){--lift:228px}.app-col:has(.app-bar-lift-3){--lift:300px}}
 @media (min-width:1024px){.app-col:has(.app-bar-up) .one-dock-wide{bottom:132px!important}}
 `;
 /** The key the "Finish setup" bar keeps its cross under (components/setup-resume.tsx): closed there = not offered here either. */

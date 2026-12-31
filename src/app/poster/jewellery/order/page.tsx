@@ -171,7 +171,7 @@ function OrderForm() {
       )}
 
       {err && <p className="text-sm font-semibold text-danger">{err}</p>}
-      <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur">
+      <div className="app-bar-lift sticky bottom-20 z-[31] -mx-4 flex gap-2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur lg:bottom-0">
         <button type="button" disabled={busy} onClick={() => void save(false)} className="flex-1 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-semibold disabled:opacity-50">{busy ? <LoaderCircle className="mx-auto h-4 w-4 animate-spin" /> : T("Save", "Save")}</button>
         <button type="button" disabled={busy || !cust.phone.trim()} onClick={() => void save(true)} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><Send className="h-4 w-4" /> {T("Save & WhatsApp", "Save और WhatsApp")}</button>
       </div>

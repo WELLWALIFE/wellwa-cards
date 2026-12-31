@@ -98,7 +98,7 @@ function One({ p, base, shop, rates, packing, label, last }: { p: PaperRow; base
             {rates && !grn && <p><span className="opacity-70">In words:</span> <i>{inWords(t.total)}</i></p>}
             {gst && <p className="opacity-70" style={{ fontSize: 11 }}>Rates include GST; the tax is shown from inside the price.</p>}
           </div>
-          {rates && !grn && <div className="border border-black p-2">
+          {rates && !grn && <div className="border border-black p-2 print:break-inside-avoid">
             {t.billDiscount > 0 && <p className="flex justify-between"><span>Discount</span><span>− {inr(t.billDiscount)}</span></p>}
             {gst && <><p className="flex justify-between"><span>Taxable value</span><span>{inr(t.taxable, true)}</span></p>
               {t.igst > 0 ? <p className="flex justify-between"><span>IGST</span><span>{inr(t.igst, true)}</span></p> : <><p className="flex justify-between"><span>CGST</span><span>{inr(t.cgst, true)}</span></p><p className="flex justify-between"><span>SGST</span><span>{inr(t.sgst, true)}</span></p></>}</>}
@@ -111,7 +111,7 @@ function One({ p, base, shop, rates, packing, label, last }: { p: PaperRow; base
       {(m.terms || (p.kind === "proforma" && s.terms)) && <div className="mt-2"><p className="font-bold">Terms</p><p className="whitespace-pre-line opacity-80">{m.terms || s.terms}</p></div>}
       {p.kind === "proforma" && <p className="mt-2 font-semibold">This is a proforma invoice, not a tax invoice.{s.upi ? ` To pay by UPI: ${s.upi}` : ""}</p>}
       {p.kind === "challan" && <p className="mt-2 font-semibold">This is a delivery challan, not a tax invoice.</p>}
-      <div className="mt-3 grid grid-cols-2 gap-10">
+      <div className="mt-3 grid grid-cols-2 gap-10 print:break-inside-avoid">
         {p.kind === "challan" || packing ? sign("Goods received in good order: name, sign, date") : p.kind === "voucher" ? sign("Receiver's signature") : grn ? sign("Checked by") : <div />}
         <div className="text-right"><p>For <b>{name}</b></p>{sign("Authorised signatory")}</div>
       </div>

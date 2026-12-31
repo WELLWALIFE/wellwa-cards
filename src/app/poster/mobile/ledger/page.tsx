@@ -110,7 +110,7 @@ function LedgerScreen() {
         <input className="min-w-0 flex-1 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm" inputMode="numeric" placeholder={T("Customer's mobile number", "ग्राहक का मोबाइल नंबर")} value={phone} onChange={(e) => setPhone(e.target.value)} />
         <button type="submit" disabled={busy} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} {T("See", "देखें")}</button>
       </form>
-      {err && (errWords(err, hi).to ? <ErrNote err={err} tight /> : <p className="text-sm font-semibold text-danger print:hidden">{errWords(err, hi).text}</p>)}
+      {err && (errWords(err, hi).to ? <div className="print:hidden"><ErrNote err={err} tight /></div> : <p className="text-sm font-semibold text-danger print:hidden">{errWords(err, hi).text}</p>)}
       {!d && owe && owe.length === 0 && noPhone.length === 0 && <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted print:hidden">{T("No udhaar is pending. A bill that is not fully paid shows here by itself.", "कोई उधार बाक़ी नहीं है। जिस बिल का पूरा पैसा नहीं आया वह यहाँ अपने-आप दिखेगा।")}</p>}
       {!d && noPhone.length > 0 && (
         <section className="space-y-1 rounded-2xl border border-border bg-surface p-3 print:hidden">
@@ -154,7 +154,9 @@ function LedgerScreen() {
       {d && !(l && l.balance > 0) && tp.note && tp.ok && <p className="text-sm font-semibold text-good print:hidden">{tp.note}</p>}
       {d && l && (!l.rows.length ? <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted">{T("No bill for this number yet.", "इस नंबर का अभी कोई बिल नहीं।")}</p> : (
         <>
-          <section className="rounded-2xl border border-border bg-surface p-3">
+          {/* On paper the statement is black on white whatever the app's theme (a dark theme printed pale words on white paper). */}
+          <style>{"@media print { .ud-doc, .ud-doc * { color: #000 !important; background: #fff !important; border-color: #888 !important; box-shadow: none !important; } .ud-doc { overflow: visible !important; } .ud-doc tr { break-inside: avoid; } @page { margin: 10mm; } }"}</style>
+          <section className="ud-doc rounded-2xl border border-border bg-surface p-3">
             <p className="text-sm font-bold">{d.name || T("Customer", "ग्राहक")} <span className="font-normal text-muted">· {d.phone.replace(/^\+91/, "")}</span></p>
             <p className="hidden text-[12px] print:block">{d.shop}</p>
             <div className="mt-2 grid grid-cols-3 gap-2 text-center">
@@ -171,7 +173,7 @@ function LedgerScreen() {
             <button type="button" onClick={() => save(`account_${d.phone.slice(-10)}.csv`, ledgerCsv(l, d.name, d.phone))} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold"><Download className="h-4 w-4" /> Excel</button>
           </div>
           {pdf && !pdf.busy && <p className="text-[13px] font-semibold print:hidden">{pdf.text} {pdf.link && <a href={pdf.link} target="_blank" rel="noreferrer" className="text-[#128C7E] underline">WhatsApp</a>}</p>}
-          <section className="overflow-x-auto rounded-2xl border border-border bg-surface">
+          <section className="ud-doc overflow-x-auto rounded-2xl border border-border bg-surface">
             <table className="w-full text-left text-[13px]">
               <thead><tr className="border-b border-border text-[11px] text-muted"><th className="px-3 py-2 font-semibold">{T("Date", "तारीख़")}</th><th className="px-2 py-2 font-semibold">{T("Bill", "बिल")}</th><th className="px-2 py-2 text-right font-semibold">{T("Bill ₹", "बिल ₹")}</th><th className="px-2 py-2 text-right font-semibold">{T("Received ₹", "जमा ₹")}</th><th className="px-3 py-2 text-right font-semibold">{T("Balance", "बाक़ी")}</th></tr></thead>
               <tbody>{l.rows.map((r, i) => (

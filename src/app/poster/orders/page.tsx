@@ -325,7 +325,7 @@ function NewOrder({ hi, q, data, onClose, onSaved }: { hi: boolean; q: string; d
     <div className="space-y-3 rounded-3xl border border-brand/30 bg-brand-soft/20 p-3">
       <div className="flex items-center justify-between px-1">
         <h2 className="text-base font-bold">{T("New order", "नया order")}</h2>
-        <button type="button" onClick={async () => { if ((!name && items.every((x) => !x.item)) || (await confirmSheet({ title: T("Close without saving?", "बिना सेव किए बंद करें?"), body: T("What you typed for this order is not kept.", "इस order में जो लिखा है वह नहीं रहेगा।"), ok: T("Close", "बंद करें"), cancel: T("Keep writing", "लिखते रहें"), danger: true, hi }))) onClose(); }} aria-label="Close" className="text-muted"><X className="h-5 w-5" /></button>
+        <button type="button" onClick={async () => { if ((!name && items.every((x) => !x.item)) || (await confirmSheet({ title: T("Close without saving?", "बिना सेव किए बंद करें?"), body: T("What you typed for this order is not kept.", "इस order में जो लिखा है वह नहीं रहेगा।"), ok: T("Close", "बंद करें"), cancel: T("Keep writing", "लिखते रहें"), danger: true, hi }))) onClose(); }} aria-label="Close" className="-m-2.5 grid h-10 w-10 shrink-0 place-items-center text-muted"><X className="h-5 w-5" /></button>
       </div>
 
       {/* 1 · Customer */}
@@ -363,7 +363,7 @@ function NewOrder({ hi, q, data, onClose, onSaved }: { hi: boolean; q: string; d
           <Fold key={it.key} hi={hi} icon={icon(Shirt)} open={it.open} onToggle={() => set(it.key, { open: !it.open })}
             title={<>{T(`${n + 2} · Item`, `${n + 2} · Item`)}{items.length > 1 ? ` ${n + 1}` : ""}{it.item ? <span className="font-normal text-muted"> — {it.item}</span> : null}</>}
             summary={[it.item, it.work, it.amount ? `₹${it.amount}` : "", it.item && (fields.length || it.mode !== "skip") ? `📏 ${mSummary}` : "", it.photos.length ? `📷 ${it.photos.length}` : ""].filter(Boolean).join(" · ") || T("Pick the item", "Item चुनें")}
-            right={items.length > 1 ? <button type="button" onClick={() => setItems(items.filter((x) => x.key !== it.key))} aria-label="Remove" className="text-muted"><Trash2 className="h-4 w-4" /></button> : null}>
+            right={items.length > 1 ? <button type="button" onClick={() => setItems(items.filter((x) => x.key !== it.key))} aria-label="Remove" className="-m-3 grid h-10 w-10 shrink-0 place-items-center text-muted"><Trash2 className="h-4 w-4" /></button> : null}>
             <div className="space-y-1.5"><p className={label}>{T("What is it?", "क्या है?")}</p>
               <PickChips hi={hi} options={setup.setup.items.map((x) => x.name)} value={it.item} onPick={(v) => pickItem(it, v)} onAdd={setup.canEdit ? setup.addItem : undefined} newLabel={T("Item name", "Item का नाम")} />
             </div>
@@ -467,7 +467,7 @@ function NewOrder({ hi, q, data, onClose, onSaved }: { hi: boolean; q: string; d
           <div className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl sm:rounded-3xl">
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <p className="text-base font-bold">{T("Check the order", "Order एक बार देख लें")}</p>
-              <button type="button" onClick={() => setReviewing(false)} aria-label="Close" className="text-muted"><X className="h-5 w-5" /></button>
+              <button type="button" onClick={() => setReviewing(false)} aria-label="Close" className="-m-2.5 grid h-10 w-10 shrink-0 place-items-center text-muted"><X className="h-5 w-5" /></button>
             </div>
             <div className="flex-1 space-y-3 overflow-y-auto p-4 text-sm">
               <div className="flex items-center justify-between rounded-xl bg-bg p-3">

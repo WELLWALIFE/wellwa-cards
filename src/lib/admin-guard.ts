@@ -9,7 +9,8 @@ import { verifyAdminToken, type AdminScope } from "./admin-token";
 
 export type { AdminScope };
 
-import { identify as identifyV2, ownerSession } from "./admin-v2";
+import { identify as identifyV2, ownerSession, getSettings, audit as auditV2, type AuditTarget } from "./admin-v2";
+import { sessionBlock } from "./admin-grants";
 import { SUPA_URL, serviceHeaders, serviceConfigured } from "./service";
 export { SUPA_URL, serviceHeaders, serviceConfigured };
 
@@ -44,11 +45,26 @@ export function adminKeyOk(request: Request): boolean {
  *  /api/admin route keeps meaning "the platform owner only". */
 export async function adminAllowed(request: Request): Promise<boolean> {
   if (passwordOk(request)) return true;
-  if (await ownerTokenOk(request)) return true;
+  const owner = await ownerTokenOk(request);
   // Admin v2 (31 Oct 2026): a Super Admin or Admin login opens every legacy route too; finer roles only the routes
   // that check their rights with requireAdmin().
   const me = await identifyV2(request).catch(() => null);
-  return !!me && (me.role === "super_admin" || me.role === "admin");
+  if (!owner && !(me && (me.role === "super_admin" || me.role === "admin"))) return false;
+  // A login (not the emergency password, not a handoff) passes the same two tests requireAdmin() makes of it, and nothing more:
+  // its 2-step code when it has 2-step set up (or the platform asks it of everyone), and its own password in place of the one it was
+  // given (review, 31 Dec 2026: these routes let a login in before either). No identity for an owner's session cannot happen (the
+  // owner test reads the same one); it is let through as before.
+  if (me?.via === "session") {
+    const enforce = await getSettings().then((s) => s.enforce_mfa).catch(() => false);
+    if (sessionBlock(me, enforce)) return false;
+  }
+  return true;
+}
+
+/** One audit line from a route that asks adminAllowed() (it gets no identity back): who is found the same way; never throws. */
+export async function auditFor(request: Request, action: string, t: AuditTarget = {}): Promise<void> {
+  const me = await identifyV2(request).catch(() => null);
+  await auditV2(me, action, t, request);
 }
 
 /** Who is calling and how much they may do: "all" for the owner, "support" for a Staff Admin member sent

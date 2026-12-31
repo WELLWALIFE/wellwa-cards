@@ -128,7 +128,7 @@ export function BulkAdd({ en, trade, city, onClose, onAdded }: { en: boolean; tr
     <section className="space-y-3 rounded-2xl border-2 border-brand/40 bg-brand-soft/30 p-3.5">
       <div className="flex items-center gap-2">
         <p className="flex-1 text-base font-bold">{T("Add many products at once", "बहुत से products एक साथ जोड़ें")}</p>
-        <button type="button" onClick={onClose} aria-label={T("Close", "बंद करें")} className="text-muted"><X className="h-5 w-5" /></button>
+        <button type="button" onClick={onClose} aria-label={T("Close", "बंद करें")} className="-m-2.5 grid h-10 w-10 shrink-0 place-items-center text-muted"><X className="h-5 w-5" /></button>
       </div>
       {!items && (
         <>

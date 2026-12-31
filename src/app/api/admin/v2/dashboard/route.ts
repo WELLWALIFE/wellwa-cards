@@ -31,6 +31,9 @@ async function health() {
 export async function GET(request: Request) {
   const g = await requireAdmin(request); if (!g.ok) return g.res;
   const { me } = g;
+  // Money needs "billing.view" and people's names "users.view" (review, 31 Dec 2026): the page hid them, the answer still carried them.
+  const money = me.rights.includes("billing.view"), people = me.rights.includes("users.view");
+  const none = <T,>() => Promise.resolve({ data: [] as T[] });
 
   if (me.franchise) {
     const fid = me.franchise.id;
@@ -44,7 +47,7 @@ export async function GET(request: Request) {
       svcCount(`profiles?${inF}&created_at=gte.${iso(monthStart())}&select=id`),
       svcCount(`profiles?${inF}&created_at=gte.${iso(daysAgo(7))}&select=id`),
       svcCount(`profiles?${inF}&or=(and(saas_tier.neq.none,saas_expires_at.gte.${nowIso}),plan_expires_at.gte.${nowIso})&select=id`),
-      svc<Newest[]>(`profiles?${inF}&select=${NEWEST}&order=created_at.desc&limit=8`),
+      people ? svc<Newest[]>(`profiles?${inF}&select=${NEWEST}&order=created_at.desc&limit=8`) : none<Newest>(),
       svc<Record<string, unknown>[]>(`payouts?franchise_id=eq.${fid}&select=id,amount_paise,status,utr,requested_at,paid_at&order=requested_at.desc&limit=5`),
       franchiseBalance(fid),
       ids.length > 1 ? svc<{ id: string; code: string; name: string; status: string }[]>(`franchises?parent_id=eq.${fid}&select=id,code,name,status&order=created_at`) : Promise.resolve({ data: [] as { id: string; code: string; name: string; status: string }[] }),
@@ -65,14 +68,14 @@ export async function GET(request: Request) {
     svcCount(`profiles?staff_of=is.null&created_at=gte.${iso(lastMonthStart())}&created_at=lt.${iso(monthStart())}&select=id`),
     svcCount(`profiles?saas_tier=neq.none&saas_expires_at=gte.${iso(now)}&select=id`),
     svcCount(`profiles?plan=in.(pro,team)&or=(plan_expires_at.is.null,plan_expires_at.gte.${iso(now)})&select=id`),
-    svc<{ amount: number | null }[]>(`subscriptions?created_at=gte.${iso(monthStart())}&select=amount&limit=10000`),
-    svc<{ amount: number | null }[]>(`subscriptions?created_at=gte.${iso(lastMonthStart())}&created_at=lt.${iso(monthStart())}&select=amount&limit=10000`),
-    svc<{ saas_tier: string }[]>(`profiles?saas_tier=neq.none&saas_expires_at=gte.${iso(now)}&select=saas_tier&limit=20000`),
+    !money ? none<{ amount: number | null }>() : svc<{ amount: number | null }[]>(`subscriptions?created_at=gte.${iso(monthStart())}&select=amount&limit=10000`),
+    !money ? none<{ amount: number | null }>() : svc<{ amount: number | null }[]>(`subscriptions?created_at=gte.${iso(lastMonthStart())}&created_at=lt.${iso(monthStart())}&select=amount&limit=10000`),
+    !money ? none<{ saas_tier: string }>() : svc<{ saas_tier: string }[]>(`profiles?saas_tier=neq.none&saas_expires_at=gte.${iso(now)}&select=saas_tier&limit=20000`),
     svcCount("franchises?status=eq.active&select=id"),
     svcCount("franchises?select=id"),
     svcCount("payouts?status=eq.requested&select=id"),
     svcCount("payouts?status=eq.approved&select=id"),
-    svc<Newest[]>(`profiles?staff_of=is.null&select=${NEWEST}&order=created_at.desc&limit=8`),
+    people ? svc<Newest[]>(`profiles?staff_of=is.null&select=${NEWEST}&order=created_at.desc&limit=8`) : none<Newest>(),
     me.rights.includes("audit.view") ? svc<Record<string, unknown>[]>("audit_log?select=id,at,actor_email,action,target_type,target_label&order=at.desc&limit=8") : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     me.rights.includes("system.view") ? health() : Promise.resolve(null),
   ]);
@@ -84,12 +87,12 @@ export async function GET(request: Request) {
   return Response.json({
     kind: "platform",
     users: { total: users, today, week, month, lastMonth, paid: paidSaas + paidGiven, paidSaas, paidGiven },
-    revenue: { month: sum(list(subsMonth)), lastMonth: sum(list(subsLast)), mrr, byTier },
+    revenue: money ? { month: sum(list(subsMonth)), lastMonth: sum(list(subsLast)), mrr, byTier } : null,
     franchises: { active: frActive, total: frAll },
     payouts: { requested: payReq, approved: payAppr },
     newest: list(newest).map((u) => ({ ...u, franchise: u.franchise_id ? frMap.get(u.franchise_id) ?? "" : "" })),
     audit: list(auditRows),
     health: h,
-    rights: { audit: me.rights.includes("audit.view"), system: me.rights.includes("system.view"), billing: me.rights.includes("billing.view"), franchises: me.rights.includes("franchises.view") },
+    rights: { audit: me.rights.includes("audit.view"), system: me.rights.includes("system.view"), billing: money, users: people, franchises: me.rights.includes("franchises.view") },
   });
 }

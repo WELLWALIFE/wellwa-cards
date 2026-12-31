@@ -7,7 +7,7 @@
 // The text and photos stay; only the design changes. dryRun = report only, nothing written. Runs in pages (offset / limit) so one
 // call never runs long; `next` is the offset to send next, null when done.
 import { NextResponse } from "next/server";
-import { adminAllowed } from "@/lib/admin-guard";
+import { adminAllowed, auditFor } from "@/lib/admin-guard";
 import { restAsService } from "@/lib/poster-server";
 import { setAdvancedOn } from "@/lib/site-advanced-ai";
 import { parseAdvanced } from "@/lib/site-advanced";
@@ -66,5 +66,6 @@ export async function POST(request: Request) {
     } catch (e) { line.ok = false; line.error = e instanceof Error ? e.message : String(e); }
     report.push(line);
   }
+  if (!dry) await auditFor(request, "sites.to_new", { type: "card", label: one || `websites ${offset + 1} to ${offset + rows.length}`, after: { done: report.filter((l) => l.ok).length, failed: report.filter((l) => !l.ok).length } });
   return NextResponse.json({ dryRun: dry, report, next: one || rows.length < limit ? null : offset + rows.length });
 }

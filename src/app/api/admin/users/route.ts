@@ -6,8 +6,9 @@
 
 import { kindOf } from "@/lib/account-kind";
 import { serviceHeaders, serviceConfigured, SUPA_URL } from "@/lib/admin-guard";
-import { requireAdmin, audit, scopeOf, userInScope } from "@/lib/admin-v2";
-import type { Right } from "@/lib/admin-rights";
+import { requireAdmin, audit, scopeOf, userInScope, holdsAdminLogin } from "@/lib/admin-v2";
+import { RIGHTS } from "@/lib/admin-rights";
+import { userPatchPlan, unmetNeeds } from "@/lib/admin-grants";
 import { svc } from "@/lib/service";
 import { partnerCall } from "@/lib/partner-link";
 
@@ -177,13 +178,14 @@ export async function GET(request: Request) {
 }
 
 /** POST { action: "login_as", id } → for email accounts a one-click magic link (open it in a private window);
- *  for phone-only accounts a temporary password is set and returned (log in with phone + that password). */
+ *  an account with no e-mail address is refused: its own password is never replaced. */
 export async function POST(request: Request) {
   const g = await requireAdmin(request, "users.login_as", { sensitive: true }); if (!g.ok) return g.res;
   if (!serviceConfigured()) return Response.json({ error: "service key missing" }, { status: 400 });
   const b = (await request.json().catch(() => ({}))) as { action?: string; id?: string; reason?: string };
   if (b.action !== "login_as" || !b.id) return Response.json({ error: "bad request" }, { status: 400 });
   if (!(await userInScope(g.me, b.id))) return Response.json({ error: "That user is outside your scope." }, { status: 403 });
+  const held = await holdsAdminLogin(g.me, b.id); if (held) return held;
   await audit(g.me, "user.login_as", { type: "user", id: b.id, note: String(b.reason ?? "").slice(0, 200) }, request);
   const h = serviceHeaders();
   const ur = await fetch(`${SUPA_URL}/auth/v1/admin/users/${b.id}`, { headers: h, cache: "no-store" });
@@ -201,10 +203,9 @@ export async function POST(request: Request) {
     const link = hashed ? `${SITE}/auth/as?t=${encodeURIComponent(hashed)}&n=${encodeURIComponent(who)}` : j.action_link;
     return Response.json({ ok: true, mode: "link", email: u.email, link });
   }
-  const temp = "Tmp-" + Math.random().toString(36).slice(2, 8) + Math.floor(100 + Math.random() * 900);
-  const r = await fetch(`${SUPA_URL}/auth/v1/admin/users/${b.id}`, { method: "PUT", headers: h, body: JSON.stringify({ password: temp }) });
-  if (!r.ok) return Response.json({ error: (await r.json())?.msg ?? "could not set password" }, { status: 400 });
-  return Response.json({ ok: true, mode: "password", phone: u.phone ?? "", password: temp, login_url: `${SITE}/login` });
+  // An account with no e-mail address cannot be opened by a link. Until 31 Dec 2026 a temporary password was set here: it REPLACED the
+  // person's own password, and they could not log in again. Nothing is changed on the account now.
+  return Response.json({ error: "This account has no e-mail login, so it cannot be opened from here without replacing the person's own password. Nothing was changed. Use Live help, or ask the person." }, { status: 409 });
 }
 
 export async function PATCH(request: Request) {
@@ -215,23 +216,28 @@ export async function PATCH(request: Request) {
   };
   const { id, email, password, plan, months, suspend, cardYears, demo, mobile, official } = body;
   const pkg = typeof body.package === "string" ? body.package : undefined;
-  // Which right the change needs (Admin v2): the plan / card years → users.plan; block → users.block; the rest → users.edit.
+  // Which rights the change needs (Admin v2): the plan / card years → users.plan; block → users.block; the rest → users.edit. EVERY field
+  // in the body is applied below, so the login must hold the right for every one of them (userPatchPlan; review, 31 Dec 2026).
   // A franchise with "May activate plans for its users" (Super Admin → Franchise → Profile) may give a plan by hand — for a payment it
   // took in cash / UPI, or agreed to collect later (owner, 5 Nov 2026). Only pro / free, at most 12 months; every change is audited.
-  const need = plan || pkg !== undefined || cardYears !== undefined ? ["users.plan", "franchises.view"] as const : typeof suspend === "boolean" ? "users.block" : "users.edit";
-  const g = await requireAdmin(request, need as Right | Right[], { sensitive: typeof suspend === "boolean" || !!password || !!email }); if (!g.ok) return g.res;
-  if ((plan || pkg !== undefined || cardYears !== undefined) && !g.me.rights.includes("users.plan")) {
+  const want = userPatchPlan(body);
+  if ("error" in want) return Response.json({ error: want.error }, { status: 400 });
+  const g = await requireAdmin(request, undefined, { sensitive: want.sensitive }); if (!g.ok) return g.res;
+  const unmet = unmetNeeds(g.me.rights, want.needs);
+  if (unmet.length) return Response.json({ error: `You do not have the right to do this (${unmet.map((n) => n.map((r) => RIGHTS.find((x) => x.key === r)?.label ?? r).join(" / ")).join(", ")}). Ask the Super Admin.`, code: "forbidden" }, { status: 403 });
+  if (want.planChange && !g.me.rights.includes("users.plan")) {
     if (!g.me.franchise?.canActivate) return Response.json({ error: "Only Shubhora activates plans for your users. Ask for \"May activate plans\" on your franchise, or send a payment link." }, { status: 403 });
-    if (cardYears !== undefined || (plan && !["free", "pro"].includes(plan)) || (months !== undefined && Number(months) > 12)) return Response.json({ error: "A franchise can set Free or Pro, for up to 12 months." }, { status: 403 });
+    if (cardYears !== undefined || (plan && !["free", "pro"].includes(plan)) || (months !== undefined && Number(months) > 12) || (body.packageMonths !== undefined && Number(body.packageMonths) > 12)) return Response.json({ error: "A franchise can set Free or Pro, for up to 12 months." }, { status: 403 });
     if (pkg === "custom") return Response.json({ error: "Custom Solutions is marked by Shubhora only." }, { status: 403 });
   }
   if (pkg !== undefined && !["", "site_standard", "site_premium", "custom"].includes(pkg)) return Response.json({ error: "unknown package" }, { status: 400 });
   if (!serviceConfigured()) return Response.json({ error: "service key missing" }, { status: 400 });
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
   if (!(await userInScope(g.me, id))) return Response.json({ error: "That user is outside your scope." }, { status: 403 });
-  const { password: _pw, ...logged } = body; void _pw;
-  await audit(g.me, pkg !== undefined ? "user.package" : plan ? "user.plan" : cardYears !== undefined ? "user.card_years" : typeof suspend === "boolean" ? (suspend ? "user.block" : "user.unblock") : mobile !== undefined ? "user.mobile" : typeof demo === "boolean" ? "user.demo" : password ? "user.password" : "user.edit", { type: "user", id, after: logged }, request);
+  if (email || password || mobile !== undefined || typeof suspend === "boolean") { const held = await holdsAdminLogin(g.me, id); if (held) return held; }
   if (plan && !["free", "pro", "team"].includes(plan)) return Response.json({ error: "unknown plan" }, { status: 400 });
+  // One line for each change in the body (a password with a plan was written down as a plan only); the password itself never.
+  for (const a of want.audits) await audit(g.me, a.action, { type: "user", id, after: a.after }, request);
 
   const h = serviceHeaders();
   // Change the login mobile (owner's call, 10 Oct 2026): a mobile account signs in as p91XXXXXXXXXX@phone.neuraledge.me,

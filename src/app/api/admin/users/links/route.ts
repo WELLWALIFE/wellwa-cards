@@ -5,7 +5,7 @@
 //   POST { op: "repair" }                         → every account's associate_id = the ID tied to it (or none)
 //   POST { op: "link", code, account }            → tie ID `code` to the app account (`account` = email or user id)
 //   POST { op: "unlink", code }                   → untie ID `code` from its app account
-import { adminAllowed, serviceConfigured, serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
+import { adminAllowed, auditFor, serviceConfigured, serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
 import { partnerCall } from "@/lib/partner-link";
 
 type AuthUser = { id: string; email?: string; user_metadata?: Record<string, unknown>; app_metadata?: { staff_owner?: string } };
@@ -69,6 +69,7 @@ export async function POST(request: Request) {
         await setAssociate(u, want);
         changes.push({ email: u.email ?? u.id, from: have, to: want });
       }
+      await auditFor(request, "partner_link.repair", { type: "partner", label: "all accounts", after: { changed: changes.length } });
       return Response.json({ ok: true, changes });
     }
 
@@ -82,6 +83,7 @@ export async function POST(request: Request) {
         const u = await getUser(uid);
         if (u && u.user_metadata?.associate_id === code) await setAssociate(u, "");
       }
+      await auditFor(request, "partner_link.unlink", { type: "partner", id: uid ?? "", label: code });
       return Response.json({ ok: true, code, unlinked: uid ?? null });
     }
 
@@ -94,6 +96,7 @@ export async function POST(request: Request) {
       const r = await partnerCall("link", { code, suiteUserId: u.id, email: u.email ?? "", by: await who(request) });
       if (!r.ok) return Response.json({ error: r.data.error ?? "partner panel not reachable" }, { status: r.status || 502 });
       await setAssociate(u, code);
+      await auditFor(request, "partner_link.link", { type: "partner", id: u.id, label: `${code} → ${u.email ?? u.id}` });
       return Response.json({ ok: true, code, account: u.email ?? u.id });
     }
 

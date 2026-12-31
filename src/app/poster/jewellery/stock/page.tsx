@@ -94,7 +94,7 @@ function StockList() {
         </ul>
       )}
       {d && d.items.length > 0 && (
-        <div className="sticky bottom-0 -mx-4 flex items-center justify-between gap-2 border-t border-border bg-surface/95 px-4 py-2 backdrop-blur">
+        <div className="app-bar-lift sticky bottom-20 z-[31] -mx-4 flex items-center justify-between gap-2 border-t border-border bg-surface/95 px-4 py-2 backdrop-blur lg:bottom-0">
           <button type="button" onClick={() => setPicked(picked.length === d.items.length ? [] : d.items.map((s) => s.id))} className="text-xs font-semibold text-brand-ink">{picked.length === d.items.length ? T("Pick none", "कोई नहीं") : T("Pick all", "सब चुनें")}</button>
           <Link href={picked.length ? `/poster/jewellery/stock/labels${amp}ids=${picked.join(",")}` : "#"} aria-disabled={!picked.length} className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold ${picked.length ? "grad-brand text-white" : "pointer-events-none border border-border text-muted"}`}><Printer className="h-4 w-4" /> {T(`Print labels (${picked.length})`, `लेबल छापें (${picked.length})`)}</Link>
         </div>

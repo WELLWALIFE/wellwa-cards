@@ -19,7 +19,7 @@ export default function AdminSite() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Site settings</h1>
-          <p className="text-muted mt-1">Edit the public website without touching code.</p>
+          <p className="mt-1 font-medium text-danger">Saved in this browser only; the public site does not change from here yet.</p>
         </div>
         <button
           onClick={() => { saveSettings(s); setSaved(true); }}

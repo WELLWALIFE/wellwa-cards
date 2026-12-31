@@ -1,6 +1,6 @@
 // Super Admin → Notifications: the on/off switches, delivery counts, a test send and a broadcast.
 import { NextResponse } from "next/server";
-import { adminAllowed, serviceConfigured, serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
+import { adminAllowed, auditFor, serviceConfigured, serviceHeaders, SUPA_URL } from "@/lib/admin-guard";
 import {
   companySender, saveCompanySender, defaultSettings, getNotificationSettings, isNotificationType, notify, NOTIFICATION_TYPES, saveNotificationSettings, vapidPublicKey,
   type NotificationSettings,
@@ -78,11 +78,16 @@ export async function POST(request: Request) {
   // The company's WhatsApp: the Shubhora account whose linked number sends every plan, payment and alert message.
   if (b.action === "sender") {
     const name = String(b.username ?? "").trim().replace(/^@/, "");
-    if (!name) return (await saveCompanySender(null)) ? NextResponse.json({ ok: true, sender: null }) : NextResponse.json({ error: "Could not save. Run migration 0127." }, { status: 500 });
+    if (!name) {
+      if (!(await saveCompanySender(null))) return NextResponse.json({ error: "Could not save. Run migration 0127." }, { status: 500 });
+      await auditFor(request, "notifications.sender", { type: "platform", label: "Company WhatsApp sender", after: { sender: null } });
+      return NextResponse.json({ ok: true, sender: null });
+    }
     if (!/^[A-Za-z0-9_.-]{2,40}$/.test(name)) return NextResponse.json({ error: "Write the account's username." }, { status: 400 });
     const hit = ((await (await rest(`profiles?username=ilike.${encodeURIComponent(name.replace(/_/g, "\\_"))}&select=id,full_name,username&limit=2`)).json().catch(() => [])) as { id: string; full_name: string | null; username: string }[]);
     if (!Array.isArray(hit) || hit.length !== 1) return NextResponse.json({ error: "No account with this username." }, { status: 404 });
     if (!(await saveCompanySender(hit[0].id))) return NextResponse.json({ error: "Could not save. Run migration 0127." }, { status: 500 });
+    await auditFor(request, "notifications.sender", { type: "user", id: hit[0].id, label: `@${hit[0].username}`, after: { sender: hit[0].username } });
     return NextResponse.json({ ok: true, sender: { name: hit[0].full_name ?? "", username: hit[0].username } });
   }
 
@@ -97,6 +102,7 @@ export async function POST(request: Request) {
       const res = await notify(id, "announcement", { title, body, path: String(b.path || "/dashboard"), ref, channels: ["push"] });
       if (res.push?.ok) sent++;
     }
+    await auditFor(request, "notifications.announce", { type: "platform", label: title, after: { title, body, users: ids.length, sent } });
     return NextResponse.json({ ok: true, users: ids.length, sent });
   }
 

@@ -239,8 +239,8 @@ function BillBuilder() {
         return (
           <section key={i} className="space-y-2 rounded-2xl border border-border bg-surface p-3 shadow-card">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-bold">{T("Item", "Item")} {i + 1}{l.tag && <span className="ml-2 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand-ink">{T("Tag", "टैग")} {l.tag} <button type="button" onClick={() => setL(i, { tag: "" })} aria-label="Remove tag" className="ml-0.5">×</button></span>}</p>
-              {lines.length > 1 && <button type="button" onClick={() => setLines(lines.filter((_, k) => k !== i))} className="text-danger" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>}
+              <p className="text-sm font-bold">{T("Item", "Item")} {i + 1}{l.tag && <span className="ml-2 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand-ink">{T("Tag", "टैग")} {l.tag} <button type="button" onClick={() => setL(i, { tag: "" })} aria-label="Remove tag" className="-my-3 -ml-3.5 -mr-2 inline-grid h-9 w-8 place-items-center align-middle">×</button></span>}</p>
+              {lines.length > 1 && <button type="button" onClick={() => setLines(lines.filter((_, k) => k !== i))} className="-my-2.5 -mr-3 grid h-10 w-10 shrink-0 place-items-center text-danger" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>}
             </div>
             <div className="flex flex-wrap gap-1.5">
               {setup.items.map((it) => (
@@ -298,7 +298,7 @@ function BillBuilder() {
               <label><span className={lab}>{T("Touch %", "टच %")}<JwTip k="Touch %" /></span><input className={inp} inputMode="decimal" value={o.touch} onChange={(e) => setO(i, { touch: e.target.value })} /></label>
               <label className="col-span-2"><span className={lab}>{T("Fine rate ₹ / 10 g", "शुद्ध रेट ₹ / 10 g")}<JwTip k="Fine rate ₹ / 10 g" /></span><input className={inp} inputMode="decimal" value={o.rate} onChange={(e) => setO(i, { rate: e.target.value })} /></label>
             </div>
-            <div className="flex items-center justify-between text-xs tabular-nums"><span>{grams(t.old[i]?.fineMg ?? 0)} {T("fine", "शुद्ध")} = <b>{inr(t.old[i]?.value ?? 0)}</b></span><button type="button" onClick={() => setOlds(olds.filter((_, k) => k !== i))} className="text-danger"><Trash2 className="h-4 w-4" /></button></div>
+            <div className="flex items-center justify-between text-xs tabular-nums"><span>{grams(t.old[i]?.fineMg ?? 0)} {T("fine", "शुद्ध")} = <b>{inr(t.old[i]?.value ?? 0)}</b></span><button type="button" onClick={() => setOlds(olds.filter((_, k) => k !== i))} aria-label="Remove" className="-my-3 -mr-3 grid h-10 w-10 shrink-0 place-items-center text-danger"><Trash2 className="h-4 w-4" /></button></div>
           </div>
         ))}
       </section>
@@ -323,7 +323,7 @@ function BillBuilder() {
                 </select>
                 <input className={inp} inputMode="decimal" placeholder="₹" value={p.amount} onChange={(e) => setPays(pays.map((x, k) => (k === i ? { ...x, amount: e.target.value } : x)))} />
                 <input className={inp} placeholder={T("Ref / UTR", "Ref / UTR")} value={p.ref} onChange={(e) => setPays(pays.map((x, k) => (k === i ? { ...x, ref: e.target.value } : x)))} />
-                <button type="button" onClick={() => setPays(pays.length > 1 ? pays.filter((_, k) => k !== i) : [{ mode: "cash", amount: "", ref: "" }])} className="text-danger"><Trash2 className="h-4 w-4" /></button>
+                <button type="button" onClick={() => setPays(pays.length > 1 ? pays.filter((_, k) => k !== i) : [{ mode: "cash", amount: "", ref: "" }])} aria-label="Remove" className="-mx-2.5 grid h-9 w-9 place-items-center self-center text-danger"><Trash2 className="h-4 w-4" /></button>
               </div>
             ))}
             <div className="flex gap-3 text-xs font-semibold">
@@ -336,15 +336,15 @@ function BillBuilder() {
       </section>
 
       {/* Totals, always in view */}
-      <div className="sticky bottom-0 z-40 -mx-4 border-t border-border bg-surface/95 px-4 py-3 shadow-[0_-6px_20px_-12px_rgba(0,0,0,.3)] backdrop-blur pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="app-bar-lift-2 sticky bottom-20 z-[31] -mx-4 border-t border-border bg-surface/95 px-4 py-3 shadow-[0_-6px_20px_-12px_rgba(0,0,0,.3)] backdrop-blur pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:bottom-0">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3">
-          <div className="min-w-0 flex-1 text-xs tabular-nums">
+          <div className="min-w-0 basis-full text-xs tabular-nums sm:basis-0 sm:flex-1">
             <p>{T("Taxable", "टैक्स योग्य")} {inr(t.taxable)} · GST {inr(t.gst)}{t.discount ? ` · ${T("disc", "छूट")} ${inr(t.discount)}` : ""}{t.oldValue ? ` · ${T("old gold", "पुराना सोना")} −${inr(t.oldValue)}` : ""}</p>
             <p className="text-lg font-bold">{inr(t.total)} {kind === "sale" && <span className={`text-sm font-semibold ${t.balance > 0 ? "text-danger" : "text-good"}`}>· {t.balance > 0 ? `${T("due", "बाकी")} ${inr(t.balance)}` : t.balance < 0 ? `${T("give back", "वापस दें")} ${inr(-t.balance)}` : T("paid", "पूरा")}</span>}</p>
             {err && <p className="font-semibold text-danger">{err}</p>}
           </div>
-          <button type="button" disabled={busy} onClick={() => void save(false)} className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold disabled:opacity-50">{T("Save", "Save")}</button>
-          <button type="button" disabled={busy || !cust.phone} onClick={() => void save(true)} title={cust.phone ? "" : T("Add the customer's mobile to send", "भेजने के लिए मोबाइल डालें")} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} {T("Save & WhatsApp", "Save और WhatsApp")}</button>
+          <button type="button" disabled={busy} onClick={() => void save(false)} className="flex-1 rounded-xl border border-border px-4 py-2.5 text-sm font-semibold disabled:opacity-50 sm:flex-none">{T("Save", "Save")}</button>
+          <button type="button" disabled={busy || !cust.phone} onClick={() => void save(true)} title={cust.phone ? "" : T("Add the customer's mobile to send", "भेजने के लिए मोबाइल डालें")} className="inline-flex flex-[2] items-center justify-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 sm:flex-none">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} {T("Save & WhatsApp", "Save और WhatsApp")}</button>
         </div>
       </div>
     </div>

@@ -65,7 +65,7 @@ export default async function Page({ params, searchParams }: P) {
                       // eslint-disable-next-line @next/next/no-img-element
                       ? <img src={it.photo} alt={it.name} loading="lazy" className="h-full w-full object-cover" />
                       : <span aria-hidden className="flex h-full w-full items-center justify-center text-4xl font-bold" style={{ color: `${theme}66` }}>{it.name.slice(0, 1).toUpperCase()}</span>}
-                    {it.badge && <span className="absolute left-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: theme }}>{it.badge}</span>}
+                    {it.badge && <span className="absolute left-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: theme, WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>{it.badge}</span>}
                   </a>
                   <div className="flex flex-1 flex-col p-3">
                     <h3 className="text-[15px] font-semibold leading-snug"><a href={`${linkBase}/${it.slug}`}>{it.name}</a></h3>

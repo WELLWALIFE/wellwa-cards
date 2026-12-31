@@ -417,7 +417,7 @@ export default function AdsPage() {
           <div className="space-y-3">
             {mine.liveError && <p className="text-xs text-muted flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5" /> {hi ? "Facebook से अभी के आँकड़े नहीं मिले — पिछली बार के दिख रहे हैं।" : "Could not get the latest numbers from Facebook — showing the last known ones."}</p>}
             {/* All ads together (Ads v2) */}
-            <div className="grid grid-cols-4 gap-2 text-center">
+            <div className="grid grid-cols-2 gap-2 text-center min-[420px]:grid-cols-4">
               {[[hi ? "चल रही" : "Running", String(adTot.running)], [hi ? "कुल खर्च" : "Spent in all", inr(adTot.spend)], [hi ? "लोगों तक" : "People reached", adTot.reach.toLocaleString("en-IN")], [adTot.chats ? (hi ? "WhatsApp chats" : "WhatsApp chats") : (hi ? "Link clicks" : "Link clicks"), (adTot.chats || adTot.clicks).toLocaleString("en-IN")]].map(([k, v]) => <div key={k} className="rounded-xl border border-border bg-surface px-1 py-2"><p className="text-base font-extrabold">{v}</p><p className="text-[10px] text-muted">{k}</p></div>)}
             </div>
             <div className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0">
@@ -747,7 +747,7 @@ export default function AdsPage() {
       </div>
 
       {/* footer buttons */}
-      <div className="app-bar app-bar-up fixed bottom-[64px] left-1/2 z-20 w-full max-w-md -translate-x-1/2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+      <div className="app-bar app-bar-up fixed bottom-[64px] left-1/2 z-[31] w-full max-w-md -translate-x-1/2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
         <div className="lg:max-w-[calc(100%-364px)]">{/* under the left column on a computer; the summary sits to the right */}
         {whyNot && <p className="mb-2 text-xs font-semibold text-danger">{whyNot}</p>}
         {step < 4 ? (
