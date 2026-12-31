@@ -35,6 +35,7 @@ function Ledger() {
               <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {([[T("On the first day", "पहले दिन"), drCr(l.open)], [T("Debit", "Debit"), money(l.dr)], [T("Credit", "Credit"), money(l.cr)], [T("On the last day", "आख़िरी दिन"), drCr(l.close)]] as const).map(([k, v]) => <div key={k} className={tile}><dt className="text-[12px] text-muted">{k}</dt><dd className="break-words text-sm font-bold tabular-nums">{v}</dd></div>)}
               </dl>
+              {l.acc === "customers" && !d.ca && <Link href={`/poster/mobile/ledger${ui.q}`} className="inline-flex min-h-10 items-center text-sm font-semibold text-brand-ink underline">{T("To remind them and take the money: Udhaar", "याद दिलाने और पैसे लेने के लिए: उधार")} →</Link>}
               {l.acc === "suspense" && l.close !== 0 && d.write && <Link href={`${BOOKS}/entry?new=journal&what=suspense&paise=${l.close}${amp}`} className={mainBtn}>{T("Say where this money belongs", "बताएँ कि यह पैसा कहाँ का है")}</Link>}
               {l.people && (l.people.length === 0 ? <Nothing ui={ui} /> : (
                 <>

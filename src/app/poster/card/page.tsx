@@ -16,7 +16,6 @@ import type { Card } from "@/lib/types";
 import type { FactsResponse } from "@/lib/card-facts";
 import { useT } from "@/lib/poster-i18n";
 import { Guide } from "@/components/poster/guide";
-import { DomainConnect } from "@/components/domain-connect";
 import { isThinCard, loadOwnDetails } from "@/lib/card-personalize";
 import { SHUBHORA_PAGE_SLUG, hasShubhoraPage, withShubhoraPage, withoutShubhoraPage, toBothFromShubhora } from "@/lib/shubhora-page";
 import { isShubhoraCard } from "../../../../bridge/shubhora-kb.mjs";
@@ -63,12 +62,10 @@ export default function CardTab() {
   const [shBusy, setShBusy] = useState("");
   const [shCopied, setShCopied] = useState(false);
   const [copyFail, setCopyFail] = useState<"" | "card" | "sh">("");
-  // Connections → "Own domain" opens this page at #domain: the domain box opens by itself and scrolls into view.
-  const [domainOpen, setDomainOpen] = useState(false);
+  // Connections → "Own domain" opens this page at #domain. The own-domain screen is "Your web address" now (/poster/site/link): go there.
   useEffect(() => {
-    if (!card) return;
-    try { if (window.location.hash === "#domain") { setDomainOpen(true); setTimeout(() => document.getElementById("domain")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150); } } catch { /* ignore */ }
-  }, [card]);
+    try { if (window.location.hash === "#domain") router.replace("/poster/site/link?open=domain"); } catch { /* ignore */ }
+  }, [router]);
 
   // Fills the empty parts of the existing card (longer about, promise, how it works, FAQ, services, designed
   // banner) — never replaces a word the owner wrote. Same AI build as "Make my V-Card", merged in.
@@ -232,7 +229,7 @@ export default function CardTab() {
               {lang === "hi" ? "और options" : "More options"} <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
             </summary>
             <div className="space-y-2 border-t border-border p-2">
-              <Link href="/poster/card/looks" className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2.5 text-sm font-semibold text-brand-ink"><Palette className="h-4 w-4" /> {lang === "hi" ? "12 अलग look में देखें" : "See your card in 12 looks"}</Link>
+              <Link href="/poster/card/edit?part=look" className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2.5 text-sm font-semibold text-brand-ink"><Palette className="h-4 w-4" /> {lang === "hi" ? "12 अलग look में देखें" : "See your card in 12 looks"}</Link>
               <button type="button" onClick={refreshContent} disabled={refreshing} className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-border px-3 py-2.5 text-sm font-medium disabled:opacity-60">
                 {refreshing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4 text-brand" />} {refreshing ? (lang === "hi" ? "AI लिख रहा है… (30 second)" : "Writing new sections… (about 30 seconds)") : (lang === "hi" ? "AI से और text और हिस्से जोड़ें" : "Add more text & sections with AI")}
               </button>
@@ -316,11 +313,8 @@ export default function CardTab() {
       )}
       {/* Already has a website and wants only the package (owner, 28 Oct 2026): their site on the card and in the AI's replies. */}
       <BotSiteBox card={card} siteOnly onChanged={(c) => setCard(c)} />
-      {/* Own domain — free for the card too (yourbusiness.com opens this card). */}
-      <details className="rounded-2xl border border-border p-4" open={domainOpen} onToggle={(e) => setDomainOpen((e.target as HTMLDetailsElement).open)}>
-        <summary className="cursor-pointer text-sm font-semibold inline-flex items-center gap-1.5"><Globe className="h-4 w-4 text-brand" /> {domain ? (lang === "hi" ? `आपका web address: ${domain}` : `Your web address: ${domain}`) : (lang === "hi" ? "अपना web address जोड़ें (yourbusiness.com)" : "Use your own web address (yourbusiness.com)")}</summary>
-        <div id="domain" className="pt-3 scroll-mt-20"><DomainConnect cardId={card.id} username={card.username} initialDomain={domain || undefined} onChange={setDomain} /></div>
-      </details>
+      {/* Own domain: ONE screen for it now, "Your web address" (/poster/site/link); this line only opens it. */}
+      <Link href="/poster/site/link?open=domain" className="flex items-center gap-1.5 rounded-2xl border border-border p-4 text-sm font-semibold"><Globe className="h-4 w-4 shrink-0 text-brand" /> <span className="min-w-0 flex-1">{domain ? (lang === "hi" ? `आपका web address: ${domain}` : `Your web address: ${domain}`) : (lang === "hi" ? "अपना web address जोड़ें (yourbusiness.com)" : "Use your own web address (yourbusiness.com)")}</span><span className="shrink-0 text-xs text-brand-ink">{lang === "hi" ? "बदलें →" : "Change →"}</span></Link>
     </div>
   );
 }

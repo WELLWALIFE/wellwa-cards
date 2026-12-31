@@ -2,12 +2,13 @@
 // Your web address — one page for both ways to change it (owner, 15 Oct 2026: after "Congratulations", "Change the end of this
 // link" and "Use my own domain" must show only those two options, not the website again):
 //   1 · the end of the Shubhora link (shubhora.com/c/…) — checked free, then put live at once;
-//   2 · your own domain (www.yourshop.com) — the Growth plan's, set up step by step by <DomainConnect>.
+//   2 · your own domain (www.yourshop.com), set up step by step by <DomainConnect>. This is the ONE own-domain screen: the card page
+//       (/poster/card#domain) and the website editor's Settings open it at ?open=domain.
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft, Copy, ExternalLink, Globe, Link2, LoaderCircle } from "lucide-react";
-import { api, isLoggedIn } from "@/lib/poster-client";
+import { Check, ChevronLeft, Copy, ExternalLink, Globe, LoaderCircle } from "lucide-react";
+import { isLoggedIn } from "@/lib/poster-client";
 import { checkUsername, cleanUsername, fetchCardDomain, fetchMyCardsStrict, publishCard, type UsernameCheck } from "@/lib/cloud";
 import { linkOptions, setLinkPref } from "@/lib/link-pref";
 import { useT } from "@/lib/poster-i18n";
@@ -26,7 +27,6 @@ export default function WebAddressPage() {
   const [card, setCard] = useState<Card | null>(null);
   const [none, setNone] = useState(false);
   const [domain, setDomain] = useState("");
-  const [tier, setTier] = useState<string | null>(null);
   const [opts, setOpts] = useState<{ name: string | null; business: string | null }>({ name: null, business: null });
   const [val, setVal] = useState("");
   const [check, setCheck] = useState<UsernameCheck>({ state: "idle" });
@@ -50,7 +50,6 @@ export default function WebAddressPage() {
         linkOptions(mine.name || "", mine.company || "", mine.id).then(setOpts).catch(() => undefined);
       } catch { setErr(T("No internet — please try again.", "Internet नहीं है — दोबारा try करें।")); }
     })();
-    api<{ tier?: string | null }>("/api/poster/plan").then((r) => { if (r.ok) setTier(r.data.tier ?? null); }).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
@@ -79,7 +78,6 @@ export default function WebAddressPage() {
   const typed = cleanUsername(val);
   const changed = !!card && typed !== card.username;
   const canSave = changed && check.state === "ok" && !busy;
-  const growth = tier === "growth" || tier === "pro";
   const liveAddress = domain ? domain : card ? `${SITE_HOST}/c/${card.username}` : "";
 
   async function save() {
@@ -170,14 +168,10 @@ export default function WebAddressPage() {
                 <p className="text-xs text-muted">{T("Use www.yourshop.com instead of the Shubhora link.", "Shubhora link की जगह www.yourshop.com इस्तेमाल करें।")}</p>
               </div>
             </div>
-            {growth || domain ? (
-              <DomainConnect cardId={card.id} username={card.username} initialDomain={domain || undefined} onChange={(d) => setDomain(d)} />
-            ) : (
-              <div className="space-y-2 rounded-xl bg-brand-soft/50 p-3">
-                <p className="flex items-start gap-2 text-sm"><Link2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" /> {T("Your own domain comes with the Growth Plan.", "अपना domain Growth Plan के साथ आता है।")}</p>
-                <Link href="/poster/plan" className="inline-flex w-full items-center justify-center rounded-xl border border-brand py-2.5 text-sm font-semibold text-brand-ink">{T("See plans", "Plans देखें")}</Link>
-              </div>
-            )}
+            {/* ONE own-domain screen (31 Dec 2026; the card page and the editor's Settings open this one). It has no plan rule of its own:
+                <DomainConnect> locks a free or lapsed account and the server (/api/domains) decides, as on the old card page. Which plan
+                gets an own domain is the owner's open decision: change it there, in one place. */}
+            <DomainConnect cardId={card.id} username={card.username} initialDomain={domain || undefined} onChange={(d) => setDomain(d)} />
           </section>
         </>
       )}

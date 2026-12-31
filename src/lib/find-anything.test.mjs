@@ -10,7 +10,7 @@ const S = await jiti.import("./setup-all.ts");
 const top = (q, n = 3, o) => F.findAnything(q, o).slice(0, n).map((x) => x.href);
 
 test("the word a person knows finds the screen, in English, Hindi or Hindi in English letters", () => {
-  for (const [q, href] of [["password", "/poster/account/password"], ["logo", "/poster/brand/setup"], ["udhaar", "/poster/mobile/bills"], ["उधार", "/poster/mobile/bills"], ["domain", "/poster/site/link"],
+  for (const [q, href] of [["password", "/poster/account/password"], ["logo", "/poster/brand/setup"], ["udhaar", "/poster/mobile/ledger"], ["उधार", "/poster/mobile/ledger"], ["domain", "/poster/site/link"],
     ["upi", "/poster/mobile/settings"], ["set up", "/poster/setup/all"], ["setup", "/poster/setup/all"], ["Set-up", "/poster/setup/all"], ["भाषा", "/poster/setup/all?go=language"], ["language", "/poster/setup/all?go=language"], ["log out", "/poster/more"],
     ["logout", "/poster/more"], ["wallet", "/poster/business/wallet"], ["booking", "/poster/leads?tab=bookings"], ["gst", "/poster/mobile/reports"], ["whatsapp jodna", "/poster/leads?tab=wa"], ["staff", "/poster/staff"], ["repair", "/poster/mobile/repairs"],
     ["delete account", "/poster/account/delete"], ["credits", "/poster/plan?go=credits"], ["credit history", "/poster/credits"], ["bill", "/poster/mobile/bill"], ["karmchari", "/poster/staff"], ["review", "/poster/testimonials"], ["kharcha", "/poster/mobile/expenses"]])

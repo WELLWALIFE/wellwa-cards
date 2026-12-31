@@ -675,6 +675,8 @@ function VideoTabInner() {
 
       {step === 5 && (
         <div className="space-y-3">
+          {/* The finished videos of every kind have ONE list (final review C4): /poster/videos/mine. */}
+          <button type="button" onClick={() => router.push("/poster/videos/mine")} className="block w-full text-center text-sm font-semibold text-brand-ink">{hi ? "मेरी सारी videos, एक जगह →" : "All my videos, in one place →"}</button>
           {jobs.length === 0 && <p className="text-sm text-muted">{hi ? "अभी कोई video नहीं।" : "No videos yet."}</p>}
           {jobs.map((j, jobIdx) => (
             <div key={j.id} className="rounded-xl border border-border p-3 space-y-2">

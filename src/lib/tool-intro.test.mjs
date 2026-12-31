@@ -74,6 +74,6 @@ test("a filled sample belongs to a real tool, says the same in both languages, a
     assert.equal(c.sample.title, sh.title[1]); assert.equal(c.sample.rows.length, sh.rows.length);
   }
   const n = (v) => Number(v.replace(/[^0-9]/g, ""));
-  for (const href of ["/poster/mobile/expenses", "/poster/mobile/collect"]) { const sh = I.SAMPLES[href]; assert.equal(sh.rows.reduce((a, r) => a + n(r[1][0]), 0), n(sh.total[1][0]), href); }
+  for (const href of ["/poster/mobile/expenses", "/poster/mobile/ledger"]) { const sh = I.SAMPLES[href]; assert.equal(sh.rows.reduce((a, r) => a + n(r[1][0]), 0), n(sh.total[1][0]), href); }
   assert.equal(I.introFor("/poster/tools", "", true)?.sample ?? null, null);
 });

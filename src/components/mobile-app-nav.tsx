@@ -11,7 +11,7 @@ const TABS = [
   { href: "/poster", label: "Home", icon: Home },
   { href: "/poster/create", label: "Create", icon: PlusCircle },
   { href: "/poster/crm", label: "CRM", icon: Users },
-  { href: "/poster/business", label: "Business", icon: Handshake },
+  { href: "/poster/business", label: "Earn", icon: Handshake },
   { href: "/poster/more", label: "Me", icon: UserCircle },
 ];
 

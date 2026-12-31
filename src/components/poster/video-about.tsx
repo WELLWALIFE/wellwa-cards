@@ -41,7 +41,7 @@ export const VIDEO_ABOUT: Record<VideoKind, About> = {
     forEn: "Reels, ringtone and caller tune.", forHi: "Reels, ringtone और caller tune के लिए।",
     factsEn: "10–20 seconds", factsHi: "10–20 सेकंड" },
 };
-export const VIDEO_ORDER: VideoKind[] = ["reel", "product", "pro", "words", "long", "jingle"];
+export const VIDEO_ORDER: VideoKind[] = ["reel", "product", "pro", "long", "jingle"];   // "words" left the lists on 31 Dec 2026: the Reel does that job
 
 export function VideoAbout({ kind, hi = false }: { kind: VideoKind; hi?: boolean }) {
   const [open, setOpen] = useState(false);

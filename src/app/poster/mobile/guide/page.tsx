@@ -30,11 +30,11 @@ const GUIDE: Sec[] = [
     ["Pick Cash / UPI / Card. Then Save, or Save & WhatsApp to send the bill to the customer.", "Cash / UPI / Card चुनें। फिर Save, या Save & WhatsApp से बिल ग्राहक को भेजें।"],
     ["On the next screen: Print, or start the Next bill.", "अगली screen पर: Print, या अगला बिल शुरू करें।"],
   ] },
-  { icon: "📒", en: "Udhaar (money left)", hi: "उधार (बाकी पैसे)", href: "/poster/mobile/bills?view=due", openEn: "See udhaar", openHi: "उधार देखें", steps: [
+  { icon: "📒", en: "Udhaar (money left)", hi: "उधार (बाकी पैसे)", href: "/poster/mobile/ledger", openEn: "See udhaar", openHi: "उधार देखें", steps: [
     ["On the bill pick “Part / udhaar” and type what the customer paid now. The customer's mobile is needed.", "बिल पर “कुछ / उधार” चुनें और ग्राहक ने अभी जो दिया वो लिखें। ग्राहक का मोबाइल ज़रूरी है।"],
-    ["The home screen shows the total udhaar. Tap it to see every udhaar bill.", "Home पर कुल उधार दिखता है। उसे दबाकर हर उधार वाला बिल देखें।"],
+    ["The home screen shows the total udhaar. Tap it: the Udhaar page shows whom to ask today, everyone who owes, and each customer's account.", "Home पर कुल उधार दिखता है। उसे दबाएँ: उधार वाले page पर आज किससे लेना है, सबका उधार, और हर ग्राहक का खाता दिखता है।"],
     ["When the money comes: open the bill → type the amount → Take payment.", "पैसा आने पर: बिल खोलें → रक़म लिखें → Take payment।"],
-    ["Remind on WhatsApp: on the bill, or Bills → Udhaar → “Remind everyone”. Each customer gets one message with all their bills and a UPI QR link.", "WhatsApp पर याद दिलाएँ: बिल पर, या बिल → उधार → “सबको याद दिलाएँ”। हर ग्राहक को एक message जाता है जिसमें सारे बिल और UPI QR का लिंक होता है।"],
+    ["Remind on WhatsApp: on the bill, on the Udhaar page beside the name, or Udhaar → Bill by bill → “Remind everyone”. Each customer gets one message with all their bills and a UPI QR link.", "WhatsApp पर याद दिलाएँ: बिल पर, उधार वाले page पर नाम के पास, या उधार → बिल-दर-बिल → “सबको याद दिलाएँ”। हर ग्राहक को एक message जाता है जिसमें सारे बिल और UPI QR का लिंक होता है।"],
     ["To remind by itself every few days: Settings → Udhaar reminders.", "हर कुछ दिन में अपने-आप याद दिलाने के लिए: Settings → उधार की याद-दिलाई।"],
   ] },
   { icon: "💳", en: "UPI QR for the exact amount", hi: "सही रक़म का UPI QR", href: "/poster/mobile/settings", openEn: "Open Settings", openHi: "Settings खोलें", steps: [
@@ -96,8 +96,8 @@ const GUIDE: Sec[] = [
   { icon: "📊", en: "Day close, reports, Excel and Tally", hi: "दिन का हिसाब, रिपोर्ट, Excel और Tally", href: "/poster/mobile/reports", openEn: "Open Reports", openHi: "रिपोर्ट खोलें", steps: [
     ["Home shows today: sale, cash and UPI apart, profit, udhaar, low stock.", "Home पर आज का: बिक्री, cash और UPI अलग, मुनाफ़ा, उधार, कम स्टॉक।"],
     ["Reports: pick today, this month or your own dates. Send the summary on WhatsApp.", "रिपोर्ट: आज, ये महीना या अपनी तारीख़ें चुनें। सार WhatsApp पर भेजें।"],
-    ["Download for Excel: sales register, HSN summary, item-wise sale, stock list — give them to your CA.", "Excel के लिए डाउनलोड: बिक्री रजिस्टर, HSN सार, item-वार बिक्री, स्टॉक list — अपने CA को दें।"],
-    ["Tally: two files — ledgers (once), then the period's vouchers. Have your accountant try it on a test company first.", "Tally: दो फ़ाइल — ledgers (एक बार), फिर उस अवधि के vouchers। पहले अकाउंटेंट से test company में आज़मवाएँ।"],
+    ["Download for Excel: sales register, HSN summary, item-wise sale, stock list.", "Excel के लिए डाउनलोड: बिक्री रजिस्टर, HSN सार, item-वार बिक्री, स्टॉक list।"],
+    ["For your CA and for Tally: Reports → “Books and CA files”. Profit and loss, balance sheet and the two Tally files are there. Have your accountant try the Tally files on a test company first.", "CA और Tally के लिए: रिपोर्ट → “बही-खाता और CA की files”। मुनाफ़ा-नुक़सान, balance sheet और Tally की दोनों files वहीं हैं। Tally की files पहले अकाउंटेंट से test company में आज़मवाएँ।"],
   ] },
   { icon: "📴", en: "No internet", hi: "इंटरनेट नहीं है", steps: [
     ["Open New bill once with internet on this phone. After that it opens without internet too.", "इस फ़ोन पर एक बार इंटरनेट के साथ नया बिल खोलें। उसके बाद ये बिना इंटरनेट भी खुलता है।"],

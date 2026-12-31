@@ -107,7 +107,7 @@ export default function Connections() {
         off: { ask: en ? `Disconnect Google Business Profile${google.name ? ` "${google.name}"` : ""}? You will not be able to post to Google or see your reviews here. Your shop on Google stays as it is.` : `Google Business Profile${google.name ? ` "${google.name}"` : ""} हटाएँ? यहाँ से Google पर post करना और reviews देखना बंद हो जाएगा। Google पर आपकी दुकान वैसी ही रहेगी।`, run: async () => { await must(api("/api/google/status", { method: "DELETE" })); } } },
     ] },
     { group: en ? "Your address" : "आपका address", items: [
-      { key: "domain", icon: <Link2 className="h-6 w-6 text-brand" />, title: en ? "Your own web address" : "अपना web address", what: en ? "Your card and website open on your own address, like yourshop.com." : "आपका card और website आपके अपने address पर खुलेंगे, जैसे yourshop.com।", href: "/poster/card#domain", state: domain.state, detail: domain.name || undefined,
+      { key: "domain", icon: <Link2 className="h-6 w-6 text-brand" />, title: en ? "Your own web address" : "अपना web address", what: en ? "Your card and website open on your own address, like yourshop.com." : "आपका card और website आपके अपने address पर खुलेंगे, जैसे yourshop.com।", href: "/poster/site/link?open=domain", state: domain.state, detail: domain.name || undefined,
         off: { ask: en ? `Remove ${domain.name} from your card and website? They will open on shubhora.com again. You can add it back any time.` : `${domain.name} को card और website से हटाएँ? वे फिर shubhora.com पर खुलेंगे। इसे कभी भी दोबारा जोड़ सकते हैं।`, run: async () => { await must(api(`/api/domains?domain=${encodeURIComponent(domain.name)}`, { method: "DELETE" })); } } },
     ] },
   ];

@@ -15,7 +15,7 @@ test("the list of all tools: every tool once, with a name and a line in both lan
 });
 test("search finds a tool by a word of its name or its line, in English or Hindi", () => {
   assert.ok(C.findTools("khaata").some((g) => g.tools.some((x) => x.href === "/poster/mobile/ledger")));
-  assert.ok(C.findTools("उधार").some((g) => g.tools.some((x) => x.href === "/poster/mobile/bills")));
+  assert.ok(C.findTools("उधार").some((g) => g.tools.some((x) => x.href === "/poster/mobile/ledger")));
   assert.equal(C.findTools("zzzz").length, 0);
   assert.equal(C.findTools("  ").length, C.TOOL_GROUPS.length);
 });
@@ -32,7 +32,9 @@ test("twelve headings in the order of a shop's day, and every tool under its own
   assert.deepEqual(C.TOOL_GROUPS.map((g) => g.key), ["make", "video", "marketing", "customers", "ai", "bills", "stock", "accounts", "site", "trade", "team", "office"]);
   const of = (href) => C.TOOL_GROUPS.find((g) => g.tools.some((x) => x.href === href))?.key;
   assert.equal(of("/poster/leads?tab=wa"), "ai"); assert.equal(of("/poster/leads"), undefined);   // bare /poster/leads goes to Customers
-  const want = { "/poster/brand": "make", "/poster/explainer": "video", "/poster/jingle": "video", "/poster/ads": "marketing", "/poster/biz/refer": "marketing",
+  // The logo maker is not in All tools (final review C10, owner 31 Dec 2026): it was left out of Create as not good enough.
+  assert.equal(C.ALL_TOOLS.some((x) => x.href === "/poster/brand"), false);
+  const want = { "/poster/brand/setup": "make", "/poster/explainer": "video", "/poster/jingle": "video", "/poster/ads": "marketing", "/poster/biz/refer": "marketing",
     "/poster/testimonials": "marketing", "/poster/crm": "customers", "/poster/biz/ticket": "customers", "/poster/manager": "ai", "/poster/crm/phone-ai": "ai",
     "/poster/mobile/bill": "bills", "/poster/mobile/items": "stock", "/poster/mobile/purchase": "stock", "/poster/mobile/gst": "accounts", "/poster/mobile/expenses": "accounts",
     "/poster/biz/blog": "site", "/poster/crm?tag=order": "site", "/poster/mobile/repairs": "trade", "/poster/biz/table": "trade", "/poster/biz/course": "trade",

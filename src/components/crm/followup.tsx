@@ -66,6 +66,8 @@ export function FollowupCard({ onChanged }: { onChanged: () => void }) {
   return (
     <Fold I={Repeat} title={T("Auto follow-up", "अपने-आप follow-up")} note={on ? T("on", "चालू") : T("off", "बंद")}>
       <p className="text-xs text-muted">{T("Messages that go to a new lead by themselves, on the days you set.", "नए lead को आपके चुने दिनों पर अपने-आप जाने वाले messages।")}<AppHelp e={HELP_CRM.followupCard} /></p>
+      {/* The other follow-up is not this one: the WhatsApp AI's own later messages (card.botFollow), set in AI Training, step 4. */}
+      <a href="/poster/ai" className="block text-xs font-semibold text-brand-ink">{T("The WhatsApp AI's own second, third and fourth message are not here. Change them in AI Training, step 4 →", "WhatsApp AI के अपने दूसरे, तीसरे और चौथे message यहाँ नहीं हैं। उन्हें AI Training के step 4 में बदलें →")}</a>
       {!meta.ready && <p className="rounded-xl bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">{T("Run migration 0116 first — until then nothing is sent.", "पहले migration 0116 चलाएँ — तब तक कुछ नहीं जाएगा।")}</p>}
       <label className="flex items-center justify-between gap-3 text-xs font-semibold text-ink">{T("Send these messages by themselves", "ये messages अपने-आप भेजें")}<input type="checkbox" checked={on} disabled={busy} onChange={(e) => void save(e.target.checked)} /></label>
       <ul className="list-disc space-y-0.5 pl-4 text-xs text-muted">{rules.map((r) => <li key={r}>{r}</li>)}</ul>

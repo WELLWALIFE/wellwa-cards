@@ -541,7 +541,8 @@ export default function TextToVideo() {
 
       {jobs.length > 0 && (
         <div className="space-y-2">
-          <p className="text-sm font-semibold">Your videos</p>
+          {/* The finished videos of every kind have ONE list (final review C4): /poster/videos/mine. */}
+          <p className="flex items-center justify-between gap-2 text-sm font-semibold">Your videos <Link href="/poster/videos/mine" className="text-xs text-brand-ink">All my videos →</Link></p>
           {jobs.map((j, jobIdx) => (
             <div key={j.id} className="space-y-2 rounded-xl border border-border p-3">
               <div className="flex items-center gap-2">

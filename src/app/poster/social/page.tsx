@@ -40,7 +40,6 @@ function SocialTabInner() {
   const [msgOk, setMsgOk] = useState(false);
   const say = (at: string, text: string, ok = false) => { setMsgAt(at); setMsg(text); setMsgOk(ok); };
   const [busy, setBusy] = useState("");
-  const [boost, setBoost] = useState<{ open: boolean; daily: number; days: number; msg: string; url?: string }>({ open: false, daily: 200, days: 3, msg: "" });
   const [posts, setPosts] = useState<{ id: string; provider: string; status: string; error: string | null; created_at: string }[]>([]);
 
   const load = useCallback(async () => {
@@ -227,28 +226,8 @@ function SocialTabInner() {
               {/* Apni video (owner, 21 Oct 2026): a video from the phone to this Page / Instagram, Facebook + Instagram in one go. */}
               <VideoPost en={en} current={active.id} onPosted={load}
                 accounts={(list ?? []).filter((a): a is Acct & { provider: "facebook" | "instagram" } => a.is_active && (a.provider === "facebook" || a.provider === "instagram")).map((a): VideoAccount => ({ id: a.id, provider: a.provider, name: a.name, status: a.status }))} />
-              {active.provider === "facebook" && (
-                <div className="rounded-lg border border-border p-3 space-y-2">
-                  <button type="button" onClick={() => setBoost({ ...boost, open: !boost.open })} className="w-full text-left text-sm font-semibold">🚀 {!en ? "Boost — Facebook / Instagram पर ad चलवाएँ (पहले बनेगी पर चलेगी नहीं, आप Start दबाएँ)" : "Boost — pay to show this on Facebook / Instagram (it is made but does not run until you press Start)"}</button>
-                  {boost.open && (
-                    <div className="space-y-2 text-sm">
-                      <label className="flex items-center justify-between">₹/{!en ? "दिन" : "day"}<input type="number" min={100} max={5000} value={boost.daily} onChange={(e) => setBoost({ ...boost, daily: Number(e.target.value) })} className="w-24 rounded-lg border border-border px-2 py-1 text-right" /></label>
-                      <label className="flex items-center justify-between">{!en ? "दिन" : "Days"}<input type="number" min={1} max={30} value={boost.days} onChange={(e) => setBoost({ ...boost, days: Number(e.target.value) })} className="w-24 rounded-lg border border-border px-2 py-1 text-right" /></label>
-                      <button type="button" disabled={busy === "boost"} onClick={async () => {
-                        setBusy("boost"); setBoost({ ...boost, msg: "" });
-                        try {
-                        const pr = await api<{ profiles: Profile[] }>("/api/poster/profiles"); const plist = pr.data.profiles ?? []; const p = plist.find((x) => x.id === currentProfileId()) ?? plist.find((x) => x.is_default) ?? plist[0];
-                        const td = p ? await api<{ poster?: Poster }>(`/api/poster/today?profile=${p.id}`) : null;
-                        if (!td?.data.poster) { setBoost({ ...boost, msg: t.error }); return; }
-                        const r = await api<{ ok?: boolean; managerUrl?: string; error?: string }>("/api/social/boost", { method: "POST", json: { poster_id: td.data.poster.id, daily_rupees: boost.daily, days: boost.days } });
-                        setBoost({ ...boost, msg: r.ok ? (!en ? "✅ Ad बन गई, अभी चल नहीं रही — Ads Manager में Start दबाएँ" : "✅ Ad made, but not running yet. Press Start in Ads Manager.") : (r.data.error ?? t.error), url: r.data.managerUrl });
-                        } catch { setBoost({ ...boost, msg: t.error }); } finally { setBusy(""); }
-                      }} className="w-full rounded-lg bg-[#1877F2] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy === "boost" ? "…" : (!en ? "Ad बनाओ — अभी शुरू नहीं होगी (₹0 अभी)" : "Make the ad (it will not start yet, ₹0 now)")}</button>
-                      {boost.msg && <p className="text-xs">{boost.msg} {boost.url && <a href={boost.url} target="_blank" rel="noreferrer" className="text-brand-ink underline">Ads Manager →</a>}</p>}
-                    </div>
-                  )}
-                </div>
-              )}
+              {/* Ads live in one place, the Ads tool (final review C10): this was a second, smaller ad maker. */}
+              {active.provider === "facebook" && <Link href="/poster/ads" className="flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold">🚀 {!en ? "Ad चलवाना है? Ads Boost खोलें →" : "Want to run an ad? Open Ads Boost →"}</Link>}
             </Sec>
           )}
         </>

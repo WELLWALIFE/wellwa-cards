@@ -34,7 +34,6 @@ export const MAKE_GROUPS: MakeGroup[] = [
   { key: "video", en: "Video", hi: "Video", items: [
     m("reel", "/poster/reel", "Reel / Status", "Reel / Status", "Words, voice and music ready in one tap", "एक tap में शब्द, आवाज़, music तैयार", n(reelCredits(REEL_SECONDS))),
     m("product", "/poster/video", "Product video", "Product video", "From one photo of your product", "आपके product की एक photo से", from(adCredits(10))),
-    m("words", "/poster/text-video", "Video from my words", "अपने शब्दों से video", "You write it, the AI speaks it", "आप लिखें, AI बोलेगा", from(adCredits(10))),
     m("pro", "/poster/video/real", "Pro video", "Pro video", "The AI films every scene", "AI हर scene film करता है", from(proCredits(10))),
     m("long", "/poster/explainer", "Long video", "लंबा video", "5–10 minutes that explain your work", "5–10 मिनट, काम समझाने वाला", [`${EXPLAINER_CREDITS_PER_MIN} credits/min`, `${EXPLAINER_CREDITS_PER_MIN} credits/मिनट`]),
     m("jingle", "/poster/jingle", "Brand jingle", "Brand jingle", "Your tune for reels and ringtone", "Reels और ringtone के लिए धुन", n(JINGLE_CREDITS)),

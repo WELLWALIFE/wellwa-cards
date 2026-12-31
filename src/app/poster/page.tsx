@@ -342,7 +342,7 @@ export default function TodayPage() {
         {today?.poster && <PremiumLine plan={quota?.plan} used={quota?.used} limit={quota?.limit ?? null} />}
         {/* What was made before (owner, 27 Dec 2026: these two stood on the Me page, which is only about the person). */}
         <div className="grid grid-cols-2 gap-2">
-          <Link href="/poster/history" className="flex min-h-11 items-center justify-center rounded-xl border border-border bg-surface px-2 text-center text-[13px] font-semibold">{hi ? "पुराने poster" : "Past posters"}</Link>
+          <Link href="/poster/videos/mine" className="flex min-h-11 items-center justify-center rounded-xl border border-border bg-surface px-2 text-center text-[13px] font-semibold">{hi ? "मेरी videos" : "My videos"}</Link>
           <Link href="/poster/library" className="flex min-h-11 items-center justify-center rounded-xl border border-border bg-surface px-2 text-center text-[13px] font-semibold">{hi ? "मेरा सारा काम" : "All my work"}</Link>
         </div>
       </section>

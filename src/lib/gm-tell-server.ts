@@ -704,7 +704,7 @@ async function planFor(ctx: Ctx, w: Want): Promise<Out> {
         if (gaps.needDesc && words.description) set.seoDescription = words.description;
       }
       const lines = seoLines(set, hi), left = seoLeftLines(gaps.left, hi);
-      if (!lines.length) return { no: [T(hi, "Google के लिए जो मैं भर सकता हूँ, वह सब आपकी वेबसाइट पर पहले से भरा है।", "Everything I can fill in for Google is already filled in on your website."), ...left].join(" "), link: gaps.left.includes("items") ? screenLink("products", hi) : { href: "/poster/seo", label: T(hi, "Google की सूची देखें", "See the Google checklist") } };
+      if (!lines.length) return { no: [T(hi, "Google के लिए जो मैं भर सकता हूँ, वह सब आपकी वेबसाइट पर पहले से भरा है।", "Everything I can fill in for Google is already filled in on your website."), ...left].join(" "), link: gaps.left.includes("items") ? screenLink("products", hi) : { href: "/poster/site/seo", label: T(hi, "Google की सूची देखें", "See the Google checklist") } };
       return { plan: { do: "seo_fix", cardId: row.id, username: row.username, set }, card: { title: T(hi, "Google के लिए वेबसाइट में यह भरा जाएगा", "This will be filled in on your website, for Google"), undo: true, lines: [...lines, T(hi, "जो पहले से भरा है, उसे मैं नहीं बदलूँगा।", "What is already filled in, I leave as it is.")], ...(left.length ? { warn: left } : {}) } };
     }
     case "catalogue": {

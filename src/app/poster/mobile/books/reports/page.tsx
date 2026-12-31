@@ -1,6 +1,8 @@
 "use client";
 // The statements of the books (docs/ca-books.md). Without ?r= the list of what there is. ?r=pl | bs one year with last year beside it, every
 // line opens into its accounts; stock | assets | owed | owing as tables; tally the two files for Tally. &y= the year, &to= up to which day.
+// The list is one of the four pages behind the Reports door (lib/reports-door.ts), and the one place of the files for the CA and Tally;
+// the CA's own login does not get the door: it opens nothing but the books.
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
@@ -8,6 +10,7 @@ import { ArrowLeft } from "lucide-react";
 import { FileButtons } from "@/components/mobile/books-files";
 import { BOOKS, BooksShell, LineLink, listBox, useBooks, type BooksBase, type Ui } from "@/components/mobile/books-parts";
 import { ReportTable, StockCount, TallyFiles, YearBar } from "@/components/mobile/books-reports";
+import { ReportsDoor } from "@/components/mobile/reports-door";
 import { LastYear, Statement, WhyProfit, type FinalView } from "@/components/mobile/books-statement";
 import { useYear, type YearBase } from "@/components/mobile/books-year";
 import type { Report } from "@/lib/books-report";
@@ -21,7 +24,7 @@ type D = BooksBase & YearBase & Partial<FinalView> & { report?: Report; count?: 
 function Reports() {
   const sp = useSearchParams(), r = sp.get("r") ?? "", known = r in NAMES, pick = useYear(sp), x = useBooks<D>("/reports", known ? `r=${r}${pick.query}` : ""), { d, last, ui, save } = x, { q } = ui, base = d ?? last;
   const back = <Link href={`${BOOKS}/reports${q}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted print:hidden"><ArrowLeft className="h-4 w-4" aria-hidden /> {ui.T("All reports", "सारी reports")}</Link>;
-  if (!known) return <BooksShell at="reports" title={{ en: "Reports", hi: "Reports" }} help="booksReports" x={x}>{d && <List d={d} ui={ui} />}</BooksShell>;
+  if (!known) return <BooksShell at="reports" title={{ en: "Reports", hi: "Reports" }} help="booksReports" x={x}>{d && !d.ca && <ReportsDoor at="books" hi={ui.hi} as={x.ws.as} />}{d && <List d={d} ui={ui} />}</BooksShell>;
   return (
     <BooksShell at="reports" title={NAMES[r]} help="booksReports" x={{ ...x, d: d ?? (x.err ? null : last) }}>
       {base && (

@@ -20,7 +20,7 @@ test("Me is about the person only: none of the app's own screens come back to it
 test("what left Me is still one tap from Home or its own menu", () => {
   const home = fs.readFileSync(new URL("../app/poster/page.tsx", import.meta.url), "utf8"), box = fs.readFileSync(new URL("../components/poster/home-connections.tsx", import.meta.url), "utf8");
   const help = fs.readFileSync(new URL("../app/poster/guide/page.tsx", import.meta.url), "utf8"), menu = fs.readFileSync(new URL("../components/poster/top-menu.tsx", import.meta.url), "utf8");
-  for (const h of ["/poster/history", "/poster/library"]) assert.ok(home.includes(h), h);
+  for (const h of ["/poster/videos/mine", "/poster/library"]) assert.ok(home.includes(h), h);   // past posters are inside All my work since 31 Dec 2026
   for (const h of ["SetupRow", "/poster/connect", "/poster/automations", "/poster/guide"]) assert.ok(box.includes(h), h);
   assert.ok(help.includes("SupportLine") && help.includes("InstallAppButton")); assert.ok(menu.includes("/poster/share"));
 });

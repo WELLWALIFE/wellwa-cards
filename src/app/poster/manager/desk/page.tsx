@@ -230,7 +230,7 @@ export default function ManagerDeskPage() {
       {tab === "work" && <>
       {/* Give work */}
       <Card title={T("Give work", "काम दें")} sub={T("Goes to them on WhatsApp at once. The AI reminds them if it is late and tells you after the second reminder.", "उसी समय WhatsApp पर चला जाएगा। देर हुई तो AI याद दिलाएगा, दूसरी बार के बाद आपको बताएगा।")}>
-        {d.people.length === 0 ? <p className="text-sm text-muted">{T("Add a person first (below).", "पहले नीचे एक आदमी जोड़ें।")}</p> : (
+        {d.people.length === 0 ? <p className="text-sm text-muted">{T("Add a person first, in People.", "पहले “लोग” में एक आदमी जोड़ें।")}</p> : (
           <form onSubmit={(e) => { e.preventDefault(); if (!task.person_ids.length && !task.dept_ids.length) { setErr(T("Pick who will do it: a person or a department.", "चुनें कौन करेगा: आदमी या department।")); return; } void act("task_add", task).then((ok) => ok && setTask({ ...task, title: "", details: "", due_at: "" })); }} className="grid gap-2.5">
             <div>
               <p className="mb-1.5 text-xs font-semibold text-muted">{T("People (pick one or many)", "लोग (एक या कई चुनें)")}</p>
@@ -366,14 +366,22 @@ export default function ManagerDeskPage() {
                   {deptsOfPerson(p.id).length > 0 && <p className="mt-0.5 flex flex-wrap gap-1">{deptsOfPerson(p.id).map((x) => <span key={x.id} className="rounded-full bg-surface2 px-2 py-0.5 text-[10px] font-semibold">{deptLabel(x)}{x.head_id === p.id ? " ★" : ""}</span>)}</p>}
                   {p.duties && <p className="text-[11px] text-muted">{p.duties}</p>}
                 </div>
-                <button onClick={() => { setPerson({ id: p.id, name: p.name, phone: p.phone.replace(/^\+91/, ""), role: p.role, duties: p.duties, unit_id: p.unit_id ?? "", salary: p.salary ? String(p.salary) : "", week_off: p.week_off ?? 0, lang: p.lang ?? "", ot_rate: p.ot_rate ? String(p.ot_rate) : "", cities: p.cities ?? "", jobs_only: p.jobs_only === true, dept_ids: deptsOfPerson(p.id).map((x) => x.id) }); document.getElementById("mgr-person-form")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} aria-label={T("Edit", "बदलें")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Pencil className="h-3.5 w-3.5" /></button>
+                <button onClick={() => { setPerson({ id: p.id, name: p.name, phone: p.phone.replace(/^\+91/, ""), role: p.role, duties: p.duties, unit_id: p.unit_id ?? "", salary: p.salary ? String(p.salary) : "", week_off: p.week_off ?? 0, lang: p.lang ?? "", ot_rate: p.ot_rate ? String(p.ot_rate) : "", cities: p.cities ?? "", jobs_only: p.jobs_only === true, dept_ids: deptsOfPerson(p.id).map((x) => x.id) }); setTimeout(() => document.getElementById("mgr-person-form")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60); }} aria-label={T("Edit", "बदलें")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Pencil className="h-3.5 w-3.5" /></button>
                 <button onClick={() => void act("person_edit", { ...p, active: !p.active })} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-muted hover:bg-surface2">{p.active ? T("Pause", "रोकें") : T("Resume", "चालू")}</button>
                 <button onClick={() => { if (confirm(T(`Remove ${p.name}? Their work is removed too.`, `${p.name} को हटाएँ? उनके काम भी हट जाएँगे।`))) void act("person_del", { id: p.id }); }} aria-label={T("Remove", "हटाएँ")} className="rounded-lg p-1.5 text-muted hover:bg-surface2"><Trash2 className="h-4 w-4" /></button>
               </li>
             ))}
           </ul>
         )}
-        <form id="mgr-person-form" onSubmit={(e) => { e.preventDefault(); const was = d.people.find((p) => p.id === person.id); void act(person.id ? "person_edit" : "person_add", { ...person, ...(d.round8 ? {} : { cities: undefined, jobs_only: undefined }), active: was ? was.active : true, checkin: was && !was.jobs_only ? was.checkin : true }, person.id ? T("Saved.", "Save हो गया।") : T("Added.", "जोड़ दिया।")).then((ok) => ok && setPerson(NO_PERSON)); }} className="grid gap-2 sm:grid-cols-2">
+        {/* One Staff page (final review C2): a person is added there, with the tick "Work from the AI Manager" (it writes this list
+            too, lib/staff-biz.ts syncWork). Here the pencil sets what only the AI Manager keeps: salary, day off, departments, cities. */}
+        {!person.id && (
+          <Link href="/poster/staff?add=work" className={`${go} border-brand/30 bg-brand-soft/60`}>
+            <Plus className="h-5 w-5 shrink-0 text-brand" aria-hidden />
+            <span className="min-w-0 flex-1"><b className="block">{T("Add a person", "आदमी जोड़ें")}</b><span className="text-xs text-muted">{T("On the Staff page, once: name, mobile and the tick “Work from the AI Manager”. Then set salary, day off and departments here with the pencil.", "Staff page पर, एक बार: नाम, mobile और “AI Manager से काम” का tick। फिर salary, छुट्टी का दिन और department यहाँ पेंसिल से भरें।")}</span></span>
+          </Link>
+        )}
+        <form id="mgr-person-form" onSubmit={(e) => { e.preventDefault(); const was = d.people.find((p) => p.id === person.id); void act(person.id ? "person_edit" : "person_add", { ...person, ...(d.round8 ? {} : { cities: undefined, jobs_only: undefined }), active: was ? was.active : true, checkin: was && !was.jobs_only ? was.checkin : true }, person.id ? T("Saved.", "Save हो गया।") : T("Added.", "जोड़ दिया।")).then((ok) => ok && setPerson(NO_PERSON)); }} className={person.id ? "grid gap-2 sm:grid-cols-2" : "hidden"}>
           {person.id && <p className="flex items-center justify-between rounded-xl bg-surface2 px-3 py-2 text-xs font-semibold sm:col-span-2">{T(`Changing: ${person.name}`, `बदल रहे हैं: ${person.name}`)}<button type="button" onClick={() => setPerson(NO_PERSON)} aria-label={T("Cancel", "रहने दें")} className="rounded-lg p-1 text-muted hover:bg-surface"><X className="h-3.5 w-3.5" /></button></p>}
           <input value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} required minLength={2} placeholder={T("Name", "नाम")} className={box} />
           <input value={person.phone} onChange={(e) => setPerson({ ...person, phone: e.target.value })} required inputMode="tel" placeholder={T("WhatsApp number", "WhatsApp नंबर")} className={box} />

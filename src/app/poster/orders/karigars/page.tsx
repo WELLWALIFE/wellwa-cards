@@ -84,7 +84,7 @@ export default function KarigarsPage() {
         </div>
         {err && <p className="text-xs font-semibold text-danger">{err}</p>}
         <button type="button" onClick={() => void add()} disabled={busy || !f.name.trim()} className="inline-flex items-center gap-1 rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><Plus className="h-4 w-4" /> {T("Add", "जोड़ें")}</button>
-        <p className="text-[11px] text-muted">{T("Tailors and masters who use the app themselves are added in Orders → Staff & logins.", "जो tailor / master खुद app चलाएँगे, उन्हें Orders → Staff · login में जोड़ें।")}</p>
+        <p className="text-[11px] text-muted">{T("This list is only for cloth and piece wages. Tailors and masters who use the app themselves, and all other staff, are added on the ", "ये list सिर्फ़ कपड़े और piece की मज़दूरी के लिए है। जो tailor / master खुद app चलाएँगे, और बाक़ी सारा staff, यहाँ जोड़ें: ")}<Link href="/poster/staff" className="font-semibold text-brand-ink">{T("Staff page", "Staff page")}</Link>.</p>
       </section>
       {more && wages && (
         <section className="space-y-2 rounded-2xl border border-border bg-surface p-4 shadow-card">

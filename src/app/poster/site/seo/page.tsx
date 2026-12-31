@@ -14,6 +14,7 @@ import { usePlan } from "@/lib/plan";
 import { usePlanStatus } from "@/lib/plan-status-client";
 import { UnlockDialog } from "@/lib/ai-access";
 import { SeoPanel } from "@/components/editor/seo-panel";
+import { SeoChecklist } from "@/components/poster/seo-checklist";
 import { cardHomeShown } from "@/lib/site-url";
 import { goBack } from "@/lib/nav-back";
 import type { Card } from "@/lib/types";
@@ -96,6 +97,8 @@ export default function SiteSeoPage() {
         </>
       )}
       {card && <FinishNext hi={hi} when={!!msg} />}
+      {/* What is ready for Google and what is left: the checklist that was the page /poster/seo. */}
+      {card && <SeoChecklist />}
     </div>
   );
 }

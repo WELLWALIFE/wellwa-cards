@@ -8,6 +8,7 @@ import { goBack } from "@/lib/nav-back";
 import { Guide } from "@/components/poster/guide";
 import Link from "next/link";
 import { didLines, notInUse, type Did } from "@/lib/report-did";
+import { ReportsDoor } from "@/components/mobile/reports-door";
 
 type R = { leadsWon?: number; staff?: { name: string; leads: number; bills: number }[]; sale?: number; received?: number; days: number; posters: number; posts: { facebook: number; instagram: number; whatsapp: number; google?: number }; reach: number | null; leads: number; leadsHot: number; videos: number; learned: number; calendarPlanned: number; aiReplies?: number; aiRepliesMore?: boolean; bills?: number; fbOn?: boolean; googleOn?: boolean };
 const didOf = (r: R): Did => ({ aiReplies: r.aiReplies ?? 0, aiRepliesMore: r.aiRepliesMore, bills: r.bills ?? 0, fbOn: r.fbOn ?? true, googleOn: r.googleOn ?? true, posts: r.posts.facebook + r.posts.instagram + r.posts.whatsapp + (r.posts.google ?? 0), posters: r.posters, calendarPlanned: r.calendarPlanned });
@@ -33,6 +34,7 @@ export default function ReportPage() {
     <div className="space-y-4">
       {/* One way in (the Report button on Social): Back = the screen the owner was just on; opened fresh by address, Social. */}
       <div className="flex items-center gap-2"><button type="button" onClick={() => goBack(router, "/poster/social")} className="text-muted" aria-label={hi ? "पीछे" : "Back"}><ChevronLeft className="h-5 w-5" /></button><h1 className="text-lg font-bold flex-1 flex items-center gap-1.5"><BarChart3 className="h-5 w-5 text-brand" /> {hi ? "Marketing report" : "Marketing report"}</h1></div>
+      <ReportsDoor at="marketing" hi={hi} />
       <Guide hi="आपकी marketing का हिसाब — कितने poster, post, reach, leads। हर महीने की 1 तारीख को WhatsApp पर भी आता है।" en="Your marketing scorecard — posters, posts, reach, leads. Also sent to WhatsApp on the 1st of every month." />
       <div className="flex gap-2">{[7, 30, 90].map((n) => <button key={n} type="button" onClick={() => setDays(n)} className={`rounded-full border px-3 py-1.5 text-sm ${days === n ? "border-brand bg-brand-soft text-brand-ink font-semibold" : "border-border"}`}>{n} {hi ? "दिन" : "days"}</button>)}</div>
       {!d ? (err

@@ -19,7 +19,7 @@ test("the owner's words, Hindi or Hinglish, find the tool", () => {
   assert.equal(G.findTool("ye Phone AI kya hai").tool.href, "/poster/crm/phone-ai");
   assert.equal(G.findTool("staff ki salary kaise nikale").tool.href, "/poster/biz/salary");
   assert.equal(G.findTool("Books for your CA").tool.href, "/poster/mobile/books");
-  assert.ok(["/poster/mobile/collect", "/poster/mobile/bills"].includes(G.findTool("udhaar kaise wasool karu").tool.href));   // both screens collect udhaar
+  assert.ok(["/poster/mobile/ledger", "/poster/mobile/bills"].includes(G.findTool("udhaar kaise wasool karu").tool.href));   // both screens collect udhaar
   assert.equal(G.findTool("website me product kaise jode").tool.href, "/poster/products");
   assert.equal(G.findTool("reel banani hai").tool.href, "/poster/reel");
   assert.equal(G.findTool("xyzzy plugh"), null);
@@ -40,7 +40,7 @@ test("the names list for the AI holds every tool once; a group can be told whole
   const names = G.toolNames();
   for (const g of C.TOOL_GROUPS) for (const t of g.tools) assert.ok(names.includes(t.en), t.en);
   const grp = G.groupText("bills", true);
-  assert.match(grp.text, /बिल और payment — 9 tools/); assert.equal(grp.href, "/poster/mobile");
+  assert.match(grp.text, /बिल और payment — 8 tools/); assert.equal(grp.href, "/poster/mobile");
   assert.equal(G.groupText("nothing", true), null);
 });
 /* ---------------- the set-up, one step at a time ---------------- */

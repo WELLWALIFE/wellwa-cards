@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, LoaderCircle, Trophy } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { ReportsDoor } from "@/components/mobile/reports-door";
 
 type By = "day" | "week" | "month";
 type Cell = { who: string; period: string; calls: number; connected: number; seconds: number; converted: number; bills: number; billed_paise: number };
@@ -53,6 +54,7 @@ export default function LeaderboardPage() {
         <h1 className="flex items-center gap-2 text-lg font-bold text-ink"><Trophy className="h-5 w-5 text-brand" />{T("Staff leaderboard", "Staff leaderboard")}</h1>
       </div>
       <p className="mt-1 text-xs text-muted">{T("Calls, minutes on the phone, customers won and bills — per person. From the CRM's calls and the bills already made; nothing to fill in.", "Calls, phone पर मिनट, जीते ग्राहक और बिल — हर व्यक्ति के। CRM की calls और बने हुए बिलों से; कुछ भरना नहीं।")}</p>
+      <div className="mt-3"><ReportsDoor at="staff" hi={hi} /></div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {(["day", "week", "month"] as const).map((k) => <button key={k} type="button" onClick={() => pick(k)} className={chip(by === k)}>{k === "day" ? T("Day", "दिन") : k === "week" ? T("Week", "हफ़्ता") : T("Month", "महीना")}</button>)}
         <span className="mx-1 h-6 w-px bg-border" />

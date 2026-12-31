@@ -11,6 +11,7 @@ import { api, authHeaders, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
 import { slaCounts, slaOf } from "@/lib/biz-sla";
+import { onePlaceNote } from "@/lib/people-parts";
 import { BIZ, asks, copyWeek, formOf, leaveSummary, opens, questionsOf, surveySummary, listCsv, listTotals, salaryNet, slipsToMake, timesheetWorth, waWords, type BizApp, type BizField, type BizRecord } from "@/lib/biz";
 
 type Ans = { records: BizRecord[]; counts: Record<string, number>; username: string; ready?: boolean; error?: string; code?: string };
@@ -206,9 +207,11 @@ export default function BizKind() {
   return (
     <div className="space-y-3">
       <style>{`@media print { body * { visibility: hidden !important; } .biz-slip, .biz-slip * { visibility: visible !important; } .biz-slip { position: absolute; left: 0; top: 0; width: 100%; } }`}</style>
-      <Link href="/poster/biz" className="inline-flex items-center gap-1 text-sm font-semibold text-muted print:hidden"><ArrowLeft className="h-4 w-4" /> {T("More tools", "और tools")}</Link>
+      <Link href="/poster/tools" className="inline-flex items-center gap-1 text-sm font-semibold text-muted print:hidden"><ArrowLeft className="h-4 w-4" /> {T("More tools", "और tools")}</Link>
       <h1 className="text-lg font-bold print:hidden">{app.emoji} {hi ? app.hi : app.en}</h1>
       <p className="text-[13px] text-muted print:hidden">{hi ? app.noteHi : app.noteEn}</p>
+      {/* One place for people, attendance, leave and salary (final review C2 and C3, lib/people-parts.ts): this list's own records stay. */}
+      {(() => { const one = onePlaceNote(kind); return one && <p className="rounded-xl border border-brand/30 bg-brand-soft/60 px-3 py-2 text-[13px] print:hidden">{hi ? one.hi : one.en} <Link href={one.href} className="font-semibold text-brand-ink">{hi ? one.linkHi : one.linkEn} →</Link></p>; })()}
       {d.ready === false && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">{T("This tool is being set up. Please open it again in a little while.", "ये tool तैयार हो रहा है। थोड़ी देर में दोबारा खोलें।")}</p>}
 
       {kind === "blog" && d.username && <a href={`/blog/${d.username}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-3 py-2 text-sm font-semibold text-brand-ink print:hidden"><Link2 className="h-4 w-4" /> {T("See my blog", "मेरा blog देखें")}</a>}

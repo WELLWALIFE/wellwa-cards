@@ -53,7 +53,7 @@ const nav: { section: string; items: NavItem[] }[] = [
       { href: "/ads", label: "Ads", icon: Megaphone, feature: "analytics" },
       // The video engines live in the phone app; without this row a desktop owner never finds them — including
       // the 10-minute one, which people go looking for by name.
-      { href: "/poster/text-video", label: "Videos", icon: Clapperboard, badge: "New" },
+      { href: "/poster/videos", label: "Videos", icon: Clapperboard, badge: "New" },
       { href: "/whatsapp", label: "WhatsApp", icon: MessageCircle, badge: "New", feature: "whatsapp" },
       { href: "/analytics", label: "Analytics", icon: BarChart3, feature: "analytics" },
     ],

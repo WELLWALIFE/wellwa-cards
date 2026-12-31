@@ -14,6 +14,7 @@ import { api, isLoggedIn } from "@/lib/poster-client";
 import { fetchMyCardsStrict } from "@/lib/cloud";
 import { useT } from "@/lib/poster-i18n";
 import { BotSiteBox } from "@/components/poster/bot-site-box";
+import { BotLearn } from "@/components/poster/bot-learn";
 import { AiMessages } from "@/components/poster/ai-messages";
 import { AiAway, AiReport, AiWho } from "@/components/poster/ai-guard";
 import { AiMoreSettings, AiNight, AiQuickSetup, AiSwitch } from "@/components/poster/ai-setup";
@@ -50,6 +51,13 @@ export default function AiTrainingPage() {
   }, []);
   // replace, not push: Back from the login screen must not land here and bounce straight back to it.
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace("/login?next=/poster/ai"); return; } void load(); })(); }, [router, load]);
+
+  // An old link to "Teach the bot" (/poster/learn, /poster/leads?tab=learn) lands on #ai-learn: that part is drawn only once the card has loaded.
+  const hasCard = !!card;
+  useEffect(() => {
+    if (!hasCard) return;
+    try { if (window.location.hash === "#ai-learn") setTimeout(() => document.getElementById("ai-learn")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150); } catch { /* ignore */ }
+  }, [hasCard]);
 
   if (!status) return err
     ? <div className="py-16 text-center space-y-3"><p className="font-semibold">{err}</p><button type="button" onClick={() => void load()} className="rounded-xl grad-brand px-5 py-3 text-sm font-semibold text-white">{T("Try again", "दोबारा try करें")}</button></div>
@@ -156,7 +164,11 @@ export default function AiTrainingPage() {
       </>)}
 
       {step(4, T("The later messages", "बाद के messages"), T("Second, third and fourth message on the days you choose, if the customer goes quiet.", "Customer चुप हो जाए तो दूसरा, तीसरा और चौथा message — आपके चुने दिनों पर।"),
-        <AiMessages card={card} onSaved={setCard} part="later" />)}
+        <>
+        <AiMessages card={card} onSaved={setCard} part="later" />
+        {/* The other follow-up is not this one: the CRM's own sequence for a customer in the list (owner_prefs.crm.followup). */}
+        <p className="text-[11px] text-muted">{T("These are the AI's own messages on WhatsApp. The follow-up for customers in your CRM (after a call, or when the AI is off) is set in ", "ये WhatsApp पर AI के अपने messages हैं। CRM के ग्राहकों का follow-up (call के बाद, या AI बंद हो तब) यहाँ set होता है: ")}<Link href="/poster/crm?s=settings" className="font-semibold text-brand-ink underline">{T("CRM → Settings → Auto follow-up", "CRM → Settings → Auto follow-up")}</Link>.</p>
+        </>)}
 
       {step(5, T("How your AI talks", "AI कैसे बात करे"), partner
         ? T("Language, manner, its name, and what it must never say.", "भाषा, अंदाज़, उसका नाम, और क्या कभी न कहे।")
@@ -193,6 +205,12 @@ export default function AiTrainingPage() {
           <span className="min-w-0 flex-1"><b className="block text-sm">{T("Open my website and chat with the AI", "मेरी website खोलकर AI से बात करें")}</b><span className="block text-xs text-muted">{T("The same AI answers on WhatsApp.", "WhatsApp पर भी यही AI जवाब देता है।")}</span></span>
           <ChevronRight className="h-5 w-5 text-muted" />
         </a>}
+      </section>
+
+      {/* The answers the owner typed by hand on WhatsApp, waiting for a yes (was /poster/learn and a tab in /poster/leads). */}
+      <section id="ai-learn" className="scroll-mt-20 space-y-2">
+        <h2 className="text-base font-bold">{T("Answers to approve", "मंज़ूर करने वाले जवाब")}</h2>
+        <BotLearn />
       </section>
 
       <section className="space-y-2">

@@ -252,6 +252,7 @@ export default function PurchasePage() {
         <section className="rounded-2xl border border-amber-300 bg-amber-50/60 p-3">
           <p className="text-sm font-bold text-amber-900">{T("To pay suppliers", "सप्लायर को देना बाकी")}: {inr([...owed.values()].reduce((a, b) => a + b, 0))}<FieldTip lang={lang} en="Purchases you have not fully paid for. When you pay, tap 'Note a payment to the supplier' on that purchase below." hi="जिन ख़रीद का पूरा पैसा नहीं दिया। पैसा दें तो नीचे उसी ख़रीद पर 'सप्लायर को दिया पैसा दर्ज करें' दबाएँ।" /></p>
           <ul className="mt-1 text-[13px]">{[...owed.entries()].sort((a, b) => b[1] - a[1]).map(([n, v]) => <li key={n} className="flex justify-between"><span>{n === "—" ? T("No name", "बिना नाम") : n}</span><b className="tabular-nums">{inr(v)}</b></li>)}</ul>
+          {(d.access.owner || can("reports")) && <Link href={`/poster/mobile/books/dues${asQ}`} className="mt-1 inline-flex min-h-10 items-center text-[13px] font-semibold text-brand-ink">{T("Pay a supplier for many bills at once, with the date, the bank and the cheque or UTR number: Still to pay →", "एक सप्लायर के कई बिल एक साथ चुकाएँ, तारीख़, bank और cheque / UTR नंबर के साथ: देना बाक़ी →")}</Link>}
         </section>
       )}
       {done.length > 0 && (

@@ -37,7 +37,7 @@ function Dues() {
               {d.write && <Link href={`${BOOKS}/setup?tab=loan${amp}`} className={plainBtn}>{T("Add a loan", "Loan जोड़ें")}</Link>}
             </>
           )}
-          <div className={listBox}><LineLink href={`/poster/mobile/bills?view=due${amp}`} label={T("Customers who owe you", "जिन ग्राहकों से लेना है")} sub={T("With one-tap reminders", "एक tap में याद दिलाएँ")} /></div>
+          <div className={listBox}><LineLink href={`/poster/mobile/ledger${q}`} label={T("Customers who owe you", "जिन ग्राहकों से लेना है")} sub={T("Udhaar: whom to ask today, reminders, each customer's account", "उधार: आज किससे लेना है, याद दिलाना, हर ग्राहक का खाता")} /></div>
         </>
       )}
     </BooksShell>

@@ -11,6 +11,8 @@ import { useT } from "@/lib/poster-i18n";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { SITE_URL } from "@/lib/site-url";
 import { DESIGNATIONS, STAFF_TASKS, loginMessage, needsLogin, type StaffTask } from "@/lib/staff";
+import { addStart, onlyOnRegister, peopleParts } from "@/lib/people-parts";
+import type { Member } from "@/lib/gm-team-calc";
 
 type Staff = { id: string; name: string; phone: string; designation: string; email: string; tasks: StaffTask[]; active: boolean; login: boolean; mustChange: boolean; lastLogin: string | null; limits?: { discount_bp?: number; see_cost?: boolean } | null };
 type Known = { name: string; phone: string; designation: string };
@@ -34,6 +36,8 @@ export default function StaffPage() {
   const [ready, setReady] = useState<{ s: Staff; password: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [added, setAdded] = useState("");    // the name of the person just added: the next step (their first work) shows until closed
+  // The one list out of the app's other lists (api/manager/crew, read only): who is only on the staff register. Not read = not shown.
+  const [crew, setCrew] = useState<Member[]>([]);
 
   const say = useCallback((k?: string) => {
     const t = (en: string, h: string) => (hi ? h : en);
@@ -49,13 +53,16 @@ export default function StaffPage() {
   const load = useCallback(async () => {
     const r = await api<Data & { error?: string }>("/api/staff", { fresh: true }).catch(() => null);
     if (r?.ok) { setD(r.data); setErr(""); } else setErr(say(r?.data.error));
+    void api<{ team?: { members?: Member[] } }>("/api/manager/crew", { fresh: true }).then((c) => { if (c.ok && Array.isArray(c.data.team?.members)) setCrew(c.data.team.members); }).catch(() => {});
+    return r?.ok ? r.data : null;
   }, [say]);
-  // ?add=ca (from the books, docs/ca-books.md) opens the form with that work ticked, once.
+  // ?add=ca (from the books, docs/ca-books.md) opens the form with that work ticked, once. Also ?add=work (from the AI Manager's
+  // People), ?add=orders (from Orders) and ?add=crm: the places that used to have an add form of their own (lib/people-parts.ts).
   const asked = useRef(false);
   useEffect(() => { void (async () => {
     if (!(await isLoggedIn())) { router.replace("/login?next=/poster/staff"); return; }
-    await load(); const want = asked.current ? undefined : DESIGNATIONS.find((x) => x.en.toLowerCase() === new URLSearchParams(location.search).get("add")); asked.current = true;
-    if (want) setForm({ ...EMPTY, designation: want.en, tasks: want.tasks });
+    const got = await load(); const want = asked.current || !got ? null : addStart(new URLSearchParams(location.search).get("add"), got.modules); asked.current = true;
+    if (want) setForm({ ...EMPTY, designation: want.designation, tasks: want.tasks });
   })(); }, [router, load]);
 
   const send = async (key: string, method: string, json: Record<string, unknown> | undefined, path = "/api/staff") => {
@@ -80,6 +87,7 @@ export default function StaffPage() {
   const shown = STAFF_TASKS.filter((t) => !t.module || d?.modules[t.module]);
   const pickDesignation = (en: string) => { const p = DESIGNATIONS.find((x) => x.en === en); if (p && form) setForm({ ...form, designation: hi ? p.hi : p.en, tasks: p.tasks }); };
   const toggle = (k: StaffTask) => { if (!form) return; const on = form.tasks.includes(k); setForm({ ...form, tasks: on ? form.tasks.filter((x) => x !== k && !(k === "crm" && x === "crm_all")) : [...form.tasks, k] }); };
+  const elsewhere = d ? onlyOnRegister(crew, [...d.staff, ...d.known, ...d.joined].map((x) => x.phone)) : [];
   const message = ready ? loginMessage({ name: ready.s.name, business: d?.business || "Shubhora", phone: ready.s.phone, password: ready.password, url: `${SITE_URL}/login?staff=1`, hi }) : "";
 
   if (!d) return err ? <div className="space-y-3 py-16 text-center"><p className="text-sm text-danger">{err}</p><button type="button" className={ghost} onClick={() => void load()}><RefreshCw className="h-4 w-4" /> {T("Try again", "फिर से")}</button></div> : <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
@@ -167,6 +175,24 @@ export default function StaffPage() {
         <section className="space-y-1 rounded-2xl border border-border bg-surface p-4"><h2 className="text-sm font-bold">{T("Joined with a code (the old way)", "Code से जुड़े (पुराना तरीका)")}</h2>
           {d.joined.map((j) => <p key={j.phone + j.name} className="text-sm">{j.name} <span className="text-muted">· {nice(j.phone)}{!j.active && ` · ${T("off", "बंद")}`}</span></p>)}
           <p className="text-xs text-muted">{T("They keep working as before. Change them in ", "ये पहले की तरह चलते रहेंगे। इन्हें यहाँ बदलें: ")}<Link href="/poster/crm?s=settings" className="font-semibold text-brand-ink">{T("CRM → Settings", "CRM → सेटिंग")}</Link></p>
+        </section>
+      )}
+      {!form && elsewhere.length > 0 && (
+        <section className="space-y-2 rounded-2xl border border-border bg-surface p-4"><h2 className="text-sm font-bold">{T("Only in Staff records, no login or work yet", "सिर्फ़ Staff के record में हैं, login या काम नहीं है")}</h2>
+          {elsewhere.map((k) => <div key={k.key} className="flex items-center justify-between gap-3"><p className="min-w-0 truncate text-sm">{k.name || T("No name", "नाम नहीं")} <span className="text-muted">{k.post && `· ${k.post} `}{k.phone ? `· ${k.phone.slice(0, 5)} ${k.phone.slice(5)}` : `· ${T("no mobile number", "mobile number नहीं है")}`}</span></p>{k.phone && k.name.length >= 2 && <button type="button" className={`${ghost} shrink-0`} onClick={() => open({ name: k.name, phone: k.phone, designation: k.post.slice(0, 40) })}>{T("Give a login or work", "Login या काम दें")}</button>}</div>)}
+        </section>
+      )}
+      {!form && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-bold">{T("More about your people", "आपके लोगों के बारे में और")}</h2>
+          <p className="text-xs text-muted">{T("People are added here, once. These open the rest of their record.", "लोग यहीं जोड़े जाते हैं, एक बार। बाक़ी record यहाँ से खुलता है।")}</p>
+          <div className="grid gap-2 sm:grid-cols-2">{peopleParts(d.modules).map((p) => (
+            <Link key={p.key} href={p.href} className="flex min-h-12 items-center gap-3 rounded-2xl border border-border bg-surface p-3 text-sm">
+              <span aria-hidden className="text-xl">{p.emoji}</span>
+              <span className="min-w-0 flex-1"><b className="block">{hi ? p.hi : p.en}</b><span className="block text-xs text-muted">{hi ? p.noteHi : p.noteEn}</span></span>
+              <ArrowRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+            </Link>
+          ))}</div>
         </section>
       )}
     </div>

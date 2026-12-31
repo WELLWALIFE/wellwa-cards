@@ -323,6 +323,8 @@ export function VideoMaker({ tier = "template" }: { tier?: "template" | "realist
         <button type="button" onClick={() => setTab("mine")} className={`rounded-lg py-2 ${tab === "mine" ? "bg-surface shadow-sm" : "text-muted"}`}>{hi ? "मेरी videos" : "My videos"}{made ? ` (${made})` : ""}{making && <span className="ml-1 inline-block h-2 w-2 animate-pulse rounded-full bg-brand align-middle" />}</button>
       </div>
 
+      {/* The finished videos of every kind have ONE list (final review C4): this tab keeps the videos being made or changed. */}
+      {tab === "mine" && <Link href="/poster/videos/mine" className="block text-center text-sm font-semibold text-brand-ink">{hi ? "मेरी सारी videos, एक जगह →" : "All my videos, in one place →"}</Link>}
       {tab === "mine" && (jobs.length ? <div className="space-y-3">{jobs.map((j) => videoCard(j))}</div>
         : <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted">{hi ? "अभी कोई video नहीं।" : "No videos yet."} <button type="button" onClick={() => setTab("make")} className="font-semibold text-brand-ink">{hi ? "पहली बनाएँ →" : "Make the first →"}</button></div>)}
 

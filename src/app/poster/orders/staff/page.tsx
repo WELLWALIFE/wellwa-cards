@@ -94,11 +94,16 @@ export default function StaffPage() {
       <div className="flex items-center gap-2">
         <Link href="/poster/orders" className="text-muted" aria-label={T("Back", "पीछे")}><ChevronLeft className="h-5 w-5" /></Link>
         <div className="flex-1"><h1 className="text-lg font-bold">{T("Staff & logins", "Staff · login")}</h1><p className="text-xs text-muted">{T("Each person logs in with their own mobile and sees only what you allow", "हर व्यक्ति अपने mobile से login करेगा और उतना ही देखेगा जितना आप दें")}</p></div>
-        {!adding && <button type="button" onClick={() => setAdding(true)} className="inline-flex items-center gap-1 rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white"><UserPlus className="h-4 w-4" /> {T("Add", "जोड़ें")}</button>}
+        {/* One Staff page (final review C2): the owner adds a person there, with the tick "Orders and job cards"; the person then stands
+            in this list (the same team rows) and their rights are set here. Someone working for the shop (?as=) cannot open the owner's
+            Staff page, so they keep the form with the invite link. */}
+        {!ws.as ? <Link href="/poster/staff?add=orders" className="inline-flex items-center gap-1 rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white"><UserPlus className="h-4 w-4" /> {T("Add", "जोड़ें")}</Link>
+          : !adding && <button type="button" onClick={() => setAdding(true)} className="inline-flex items-center gap-1 rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white"><UserPlus className="h-4 w-4" /> {T("Add", "जोड़ें")}</button>}
       </div>
 
       <div className="rounded-2xl border border-border bg-surface p-3 text-xs text-muted shadow-card">
         <p className="flex items-center gap-1.5 font-semibold text-ink"><ShieldCheck className="h-4 w-4 text-brand" /> {T("You (owner) — full rights", "आप (owner) — पूरे rights")}</p>
+        {!ws.as && <p className="mt-1">{T("People are added on the Staff page, once: tick “Orders and job cards” there and send them their login. They then stand in this list; here you set what each one may do in Orders.", "लोग Staff page पर जोड़े जाते हैं, एक बार: वहाँ “Orders और job card” पर tick करें और login भेज दें। फिर वे इस list में आ जाते हैं; यहाँ तय करें कि Orders में कौन क्या कर सकता है।")} <Link href="/poster/staff" className="font-semibold text-brand-ink">{T("Open the Staff page", "Staff page खोलें")}</Link></p>}
         <p className="mt-1">{T("How it works: add the person → send the invite on WhatsApp → they open the link and log in with their mobile → their work shows up in their app. Put them on a step in Setup · Flow so new work reaches them by itself.", "कैसे चलता है: व्यक्ति जोड़ें → WhatsApp पर invite भेजें → वे link खोलकर अपने mobile से login करें → उनका काम उनके app में दिखेगा। Setup · Flow में उन्हें किसी step पर लगाएँ, तो नया काम अपने-आप उन तक पहुँचेगा।")}</p>
       </div>
       {!inCard && problem}

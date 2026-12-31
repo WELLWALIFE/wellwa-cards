@@ -16,7 +16,7 @@ export const EXAMPLES: Record<string, { lines: Say[]; out: Say }> = {
   "/poster/mobile/items": {
     lines: [["Mixer grinder: sell ₹2,400, bought ₹1,900, 12 in the shop", "Mixer grinder: बेचना ₹2,400, ख़रीद ₹1,900, दुकान में 12"], ["Call it low at 3", "3 बचें तो 'कम' बताओ"]],
     out: ["It comes up in the bill by its name, and you are told when only 3 are left.", "बिल में नाम लिखते ही आ जाता है, और 3 बचते ही आपको ख़बर मिलती है।"] },
-  "/poster/mobile/collect": {
+  "/poster/mobile/ledger": {
     lines: [["Ramesh ji: ₹1,800 for 12 days", "रमेश जी: ₹1,800, 12 दिन से"], ["Sunita Traders: ₹6,500 for 31 days", "सुनीता Traders: ₹6,500, 31 दिन से"]],
     out: ["One tap sends each of them a polite reminder with a link to pay.", "एक tap में हर एक को विनम्र याद चली जाती है, साथ में पैसे भेजने का link।"] },
   "/poster/mobile/expenses": {
@@ -72,7 +72,7 @@ export const SAMPLES: Record<string, Sheet> = {
     rows: [[["Shop rent", "दुकान का किराया"], ["₹15,000", "₹15,000"]], [["Electricity", "बिजली"], ["₹2,300", "₹2,300"]], [["Helper's salary", "Helper की तनख़्वाह"], ["₹9,000", "₹9,000"]]],
     total: [["Spent", "कुल ख़र्च"], ["₹26,300", "₹26,300"]],
     after: [["The month's profit is shown after these", "महीने का मुनाफ़ा इन्हें घटाकर दिखता है"], ["Your CA gets them in the books, sorted", "CA को बही में छँटे हुए मिलते हैं"]] },
-  "/poster/mobile/collect": {
+  "/poster/mobile/ledger": {
     title: ["Money to collect", "लेना बाकी"],
     rows: [[["Ramesh ji · 12 days", "रमेश जी · 12 दिन"], ["₹1,800", "₹1,800"]], [["Sunita Traders · 31 days", "सुनीता Traders · 31 दिन"], ["₹6,500", "₹6,500"]]],
     total: [["To come", "आना है"], ["₹8,300", "₹8,300"]],

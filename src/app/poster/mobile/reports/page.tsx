@@ -1,6 +1,7 @@
 "use client";
 // Mobile shop reports: pick a period — sale and returns, GST by HSN, profit, money in by mode, best sellers, repair work — with
-// the day close for WhatsApp and CSV files for Excel / the CA.
+// the day close for WhatsApp and CSV files for Excel. One of the four report pages behind the Reports door (lib/reports-door.ts); the
+// files for the CA and for Tally are not here any more: they stand in the books (and the GST ones on the GST page), in one place.
 import { noLoad, noNet } from "@/lib/say";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { useCallback, useEffect, useState } from "react";
@@ -14,7 +15,9 @@ import { useWorkspace } from "@/components/orders/orders-common";
 import { inr } from "@/lib/jewellery";
 import { toCsv } from "@/lib/jewellery-reports";
 import { expenseCat, itemTitle, slowStock, storeName, type ItemRow, type MsStore, type StaffLine } from "@/lib/mobile";
-import { msCloseText, msCustomers, msCustomersCsv, msModes, msModesCsv, msDaysCsv, msGstr1Csv, msHsnCsv, msPnlCsv, msItemsCsv, msSalesCsv, msTallyMastersXml, msTallyVouchers, msTallyVouchersXml, type MsReport } from "@/lib/mobile-reports";
+import { msCloseText, msCustomers, msCustomersCsv, msModes, msModesCsv, msDaysCsv, msHsnCsv, msItemsCsv, msSalesCsv, type MsReport } from "@/lib/mobile-reports";
+import { CA_FILES, doorHref } from "@/lib/reports-door";
+import { ReportsDoor } from "@/components/mobile/reports-door";
 import { MsHelp } from "@/components/mobile/page-help";
 import { FieldTip } from "@/components/field-tip";
 
@@ -90,6 +93,7 @@ export default function MobileReports() {
     <div className="space-y-3">
       <Link href={`/poster/mobile${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted"><ArrowLeft className="h-4 w-4" /> {shopLabel(g, hi)}</Link>
       <h1 className="text-lg font-bold">{T("Reports", "रिपोर्ट")}</h1>
+      <ReportsDoor at="shop" hi={hi} as={ws.as} />
       <MsHelp k="reports" />
       <div className="flex flex-wrap gap-2">{chip("today", T("Today", "आज"))}{chip("yesterday", T("Yesterday", "कल"))}{chip("month", T("This month", "ये महीना"))}{chip("last", T("Last month", "पिछला महीना"))}{chip("fy", T("This fin. year", "ये वित्त वर्ष"))}{chip("custom", T("Dates", "तारीख़ें"))}</div>
       {(d?.stores ?? []).length > 0 && <select className="rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold" value={place === null ? "*" : place} onChange={(e) => setPlace(e.target.value === "*" ? null : e.target.value)}>
@@ -141,26 +145,21 @@ export default function MobileReports() {
           <h2 className="text-sm font-bold">{T("Share and download", "भेजें और डाउनलोड")}</h2>
           <a href={`https://wa.me/?text=${encodeURIComponent(msCloseText(r, d.shop, d.dueTotal, d.cost))}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-[#25D366] px-3 py-2 text-sm font-semibold text-[#128C7E]"><MessageCircle className="h-4 w-4" /> {T("Send this summary on WhatsApp", "ये सार WhatsApp पर भेजें")}</a>
           <div className="flex flex-wrap gap-2">
-            {([["sales", T("Sales register", "बिक्री रजिस्टर"), () => msSalesCsv(r)], ...(d.gstOn ? [["hsn", T("HSN summary", "HSN सार"), () => msHsnCsv(r)] as [string, string, () => string], ["gstr1", T("GSTR-1 data (for CA)", "GSTR-1 data (CA के लिए)"), () => msGstr1Csv(r)] as [string, string, () => string]] : []), ["items", T("Item-wise sale", "item-वार बिक्री"), () => msItemsCsv(r, d.cost)], ["customers", T("Customer-wise sale", "ग्राहक-वार बिक्री"), () => msCustomersCsv(r)], ["payment_modes", T("Money by payment mode", "तरीक़े-वार पैसा"), () => msModesCsv(r)], ["days", T("Day by day", "रोज़ का"), () => msDaysCsv(r)], ...(d.cost && d.expenses ? [["profit_loss", T("Profit & loss (for CA)", "Profit & loss (CA के लिए)"), () => msPnlCsv(r, d.expenses!, (k) => expenseCat(k))] as [string, string, () => string]] : [])] as [string, string, () => string][]).map(([k, l, f]) => (
+            {([["sales", T("Sales register", "बिक्री रजिस्टर"), () => msSalesCsv(r)], ...(d.gstOn ? [["hsn", T("HSN summary", "HSN सार"), () => msHsnCsv(r)] as [string, string, () => string]] : []), ["items", T("Item-wise sale", "item-वार बिक्री"), () => msItemsCsv(r, d.cost)], ["customers", T("Customer-wise sale", "ग्राहक-वार बिक्री"), () => msCustomersCsv(r)], ["payment_modes", T("Money by payment mode", "तरीक़े-वार पैसा"), () => msModesCsv(r)], ["days", T("Day by day", "रोज़ का"), () => msDaysCsv(r)]] as [string, string, () => string][]).map(([k, l, f]) => (
               <button key={k} type="button" onClick={() => save(`${k}_${tag}.csv`, f())} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><Download className="h-3.5 w-3.5" /> {l}</button>))}
             <button type="button" onClick={() => void stockCsv()} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><Download className="h-3.5 w-3.5" /> {T("Stock list (today)", "स्टॉक list (आज की)")}</button>
             <button type="button" onClick={() => void slowCsv()} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><Download className="h-3.5 w-3.5" /> {T("Slow stock (not sold in these days)", "रुका माल (इन दिनों में नहीं बिका)")}</button>
           </div>
-          <p className="text-[12px] text-muted">{T("CSV files open in Excel and Google Sheets — give them to your CA.", "CSV फ़ाइलें Excel और Google Sheets में खुलती हैं — अपने CA को दें।")}</p>
+          <p className="text-[12px] text-muted">{T("CSV files open in Excel and Google Sheets.", "CSV फ़ाइलें Excel और Google Sheets में खुलती हैं।")}</p>
         </section>
-        <section className={card}>
-          <h2 className="text-sm font-bold">Tally <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-bold text-amber-800">{T("NEW — check once with your accountant", "नया — एक बार अकाउंटेंट से जँचवाएँ")}</span></h2>
+        {d.cost && <section className={card}>
+          <h2 className="text-sm font-bold">{T("For your CA and for Tally", "CA और Tally के लिए")}</h2>
+          <p className="text-[12px] text-muted">{T("These files stand in one place now: profit and loss, balance sheet and the two Tally files in the books; the GST files on the GST page.", "ये files अब एक ही जगह हैं: मुनाफ़ा-नुक़सान, balance sheet और Tally की दोनों files बही-खाते में; GST की files GST वाले page पर।")}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => save("tally_ledgers_shubhora.xml", msTallyMastersXml())} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><Download className="h-3.5 w-3.5" /> {T("1. Ledgers (only the first time)", "1. Ledgers (सिर्फ़ पहली बार)")}</button>
-            <button type="button" disabled={msTallyVouchers(r).length === 0} onClick={() => save(`tally_vouchers_${tag}.xml`, msTallyVouchersXml(r))} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold disabled:opacity-50"><Download className="h-3.5 w-3.5" /> {T(`2. Vouchers of this period (${msTallyVouchers(r).length})`, `2. इस अवधि के vouchers (${msTallyVouchers(r).length})`)}</button>
+            <Link href={doorHref({ href: CA_FILES }, ws.as)} className="inline-flex min-h-10 items-center rounded-xl border border-border px-3 text-sm font-semibold text-brand-ink">{T("Books: files for the CA and Tally →", "बही-खाता: CA और Tally की files →")}</Link>
+            {d.gstOn && <Link href={`/poster/mobile/gst${asQ}`} className="inline-flex min-h-10 items-center rounded-xl border border-border px-3 text-sm font-semibold text-brand-ink">{T("GST: GSTR-1 data and the month for the CA →", "GST: GSTR-1 का data और महीने का हिसाब →")}</Link>}
           </div>
-          <ol className="list-decimal space-y-0.5 pl-4 text-[12px] text-muted">
-            <li>{T("In TallyPrime: Import → Masters → pick the ledgers file (once). Then Import → Transactions → pick the vouchers file.", "TallyPrime में: Import → Masters → ledgers वाली फ़ाइल (एक बार)। फिर Import → Transactions → vouchers वाली फ़ाइल।")}</li>
-            <li>{T("Every bill goes to the ledger “Shubhora Counter Sales”; money received (cash, UPI, card, EMI) comes off it day by day. Its balance in Tally = udhaar still to come.", "हर बिल “Shubhora Counter Sales” ledger में जाता है; मिला पैसा (cash, UPI, card, EMI) रोज़ उसमें से घटता है। Tally में उसका balance = आना बाकी उधार।")}</li>
-            <li>{T("Do not import the same period twice — the bills would come twice. Returns need the “Credit Note” voucher type switched on in Tally.", "एक ही अवधि दो बार import न करें — बिल दो बार चढ़ जाएँगे। वापसी के लिए Tally में “Credit Note” voucher चालू होना चाहिए।")}</li>
-            <li>{T("These are accounts only (no stock items). We made the file to Tally's published format, but have not been able to test it inside Tally ourselves — try it first on a copy / test company.", "इसमें सिर्फ़ हिसाब है (stock items नहीं)। फ़ाइल Tally के छपे format के हिसाब से बनी है, पर हम इसे खुद Tally में नहीं परख पाए — पहले copy / test company में आज़माएँ।")}</li>
-          </ol>
-        </section>
+        </section>}
       </>}
     </div>
   );

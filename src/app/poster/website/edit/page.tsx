@@ -36,7 +36,6 @@ import { SitePhotos } from "@/components/poster/site-photos";
 import { SiteMakingNote, useSiteMaking } from "@/components/poster/site-making";
 import { SiteStatusStrip } from "@/components/poster/site-status";
 import { NoticeBox } from "@/components/poster/notice-box";
-import { DomainConnect } from "@/components/domain-connect";
 import { usePlan } from "@/lib/plan";
 import { usePlanStatus } from "@/lib/plan-status-client";
 import { EmbedPane } from "@/components/poster/embed-pane";
@@ -406,8 +405,6 @@ export default function WebsiteEditPage() {
   const { plan, loading: planLoading } = usePlan();
   const siteYear = usePlanStatus()?.site;
   const paid = planLoading || plan !== "free" || (!!siteYear && siteYear.state !== "ended");
-  const [tier, setTier] = useState<string | null>(null);
-  useEffect(() => { api<{ tier?: string | null }>("/api/poster/plan").then((r) => { if (r.ok) setTier(r.data.tier ?? null); }).catch(() => undefined); }, []);
   const [busy, setBusy] = useState("");
   // ONE message at a time, tagged with the control it belongs to and shown right under that control (never a line at the top of the
   // page): "save" = in the Save bar, "ref" = under Copy look, "hero" / "logo" = under that picture row, "ai" = under the AI-photo button.
@@ -1777,7 +1774,6 @@ export default function WebsiteEditPage() {
           onError={(t) => { ownAfter.current = false; say("save", t); }}
           onDone={(saved) => { setEmbedView(null); if (saved) { setSavedTab(tab); void refresh(); setTimeout(() => setSavedTab(""), 4000); } }} />
   ) : null;
-  const domainOk = tier === "growth" || tier === "pro";
   const siteOn = !!(s.site?.enabled ?? card.site?.enabled);
   async function setEnabled(on: boolean) {
     if (!s?.hasCard) return;
@@ -2471,9 +2467,9 @@ export default function WebsiteEditPage() {
       )}
       {tab === "domain" && (
         <section className="rounded-2xl border border-border bg-surface p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]">
-          {domainOk || customDomain
-            ? <DomainConnect cardId={s.cardId} username={s.username} initialDomain={customDomain || undefined} />
-            : <p className="text-sm text-muted">{hi ? "अपना web address (www.yourshop.com) Growth plan के साथ आता है।" : "Your own web address (www.yourshop.com) comes with the Growth plan."}</p>}
+          {/* ONE own-domain screen now: "Your web address" (/poster/site/link). This part only says what is set and opens it. */}
+          <p className="text-sm text-muted">{customDomain ? (hi ? `आपका web address: ${customDomain}` : `Your web address: ${customDomain}`) : (hi ? "अपना web address (www.yourshop.com) जोड़ना या बदलना एक ही जगह है।" : "Adding or changing your own web address (www.yourshop.com) has one place.")}</p>
+          <Link href="/poster/site/link?open=domain" className="mt-2 inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-brand px-4 text-sm font-semibold text-brand-ink">{hi ? "“आपका web address” में बदलें →" : "Change this in “Your web address” →"}</Link>
         </section>
       )}
 

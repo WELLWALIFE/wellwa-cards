@@ -238,3 +238,26 @@ Built together, one deploy. Not built is listed at the end.
 - **Not built, on purpose:** GST invoice of the plan (16: numbering is the CA's and owner's call), password reset by mobile (19: needs OTP sending),
   own-domain line (21: owner's rule awaited), posting or scheduling offer and festival posters (22), delete in library and history (24), one-tap backup,
   "rate + GST", old-gold purchase voucher, scheme by weight, GST bill from a tailor job, day report and wages for repair, bulk send above 200.
+
+## Part C, merge and remove (31 Dec 2026): the owner said yes to all eleven. No table, API route or stored file was removed; old addresses redirect.
+- **C1 Udhaar:** one page `/poster/mobile/ledger` ("Udhaar"), menu on top: Ask today (the Collect screen), Everyone who owes, Bill by bill.
+  `/poster/mobile/collect` redirects there. Books ledger stays (double entry, a different thing), with a link.
+- **C2 Staff:** `/poster/staff` is the one place to add a person (`?add=work|orders|crm`). The other lists are different tables (login, AI Manager
+  person, HR record, karigar): none merged; their add-forms became a link where nothing is lost. The old CRM join code is still used: kept.
+- **C3 Attendance, leave, salary:** the AI Manager desk is the one place. More tools leave / salary / roster stay (leave link, PF slip, roster) with a pointer line.
+- **C4 Videos and posters:** new `/poster/videos/mine` (My videos: play, share, save; no delete, no posting). `/poster/history` redirects to
+  `/poster/library?tab=poster` (a staff login still gets the old list). The makers keep their own working lists, each with a link.
+- **C5 Video door:** `/poster/videos` asks six plain questions. `/poster/text-video` and `/poster/video/pro` left the door and the menus; their URLs work.
+  Gap: own words of 30 to 60 seconds are only on the old URL.
+- **C6 Reports:** one short menu on top of the four report pages; the CA and Tally files are only in Books now (a login with "reports" but not "cost" lost them).
+- **C7:** bot teaching in `/poster/ai` (`/poster/learn` redirects). Follow-up settings are two engines: not merged, each points to the other.
+  PO was already one. Expenses and supplier payment: kept (each form has what the others lack), one link added.
+- **C8:** SEO in `/poster/site/seo` (`/poster/seo` redirects); own domain in `/poster/site/link`. That page's own "Growth only" line went: the server
+  rule (any paid plan) decides as before. The owner's plan rule is still open.
+- **C9:** `/poster/card/looks`, ten old `/poster/d/*` screens, `/poster/biz` index, the old inbox and dead tab of `/poster/leads` now redirect.
+  `/poster/card` hub KEPT: still linked and holds three things found nowhere else.
+- **C10:** logo maker out of All tools; the small Boost inside Auto-post is a link to Ads; Left / Right words on Share only for a partner;
+  the IMEI line on labels only in a phone shop. Loan readiness and Phone AI were already moved.
+- **C11:** the phone app's tab says "Earn" like everywhere else.
+- **Left for later:** second copies inside `components/editor/card-editor.tsx` (bot, own address, Google panel), `TeamSheet` add-agent box in the CRM,
+  `CrmInbox` without a caller, trade reports behind the Reports door, raising the 60-video limit of the library route.
