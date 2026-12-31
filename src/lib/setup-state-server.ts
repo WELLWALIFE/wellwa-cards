@@ -10,7 +10,7 @@ import { partnerOwner } from "@/lib/partner-server";
 import { addonOn } from "@/lib/addons-server";
 import { isThinCard } from "@/lib/card-facts";
 import { loadCardInputs } from "@/lib/card-inputs";
-import { NO_FACTS, NO_SERVER_FACTS, cleanSkip, type Conn, type ServerFacts, type SetupFacts } from "@/lib/setup-all";
+import { NO_FACTS, NO_SERVER_FACTS, cleanNeed, cleanSkip, type Conn, type ServerFacts, type SetupFacts } from "@/lib/setup-all";
 import { ownApi } from "@/lib/gm-tell-server";
 import { planState } from "@/lib/gm-plan-server";
 import { posterQuota } from "@/lib/poster-server";
@@ -110,6 +110,7 @@ export async function setupFacts(me: { id: string; token?: string }, details = l
         bizplan: await safe(planState(id)).then((x) => (x ? !!x.plan : null)),
       },
       skip: crm ? cleanSkip(crm.setupSkip) : null,
+      need: crm && Array.isArray(crm.setupNeed) ? cleanNeed(crm.setupNeed) : null,
       since: who?.[0]?.created_at ?? "",
     };
   } catch { /* whatever was not read stays "could not check" */ }

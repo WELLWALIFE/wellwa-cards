@@ -9,7 +9,7 @@ import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { usePlan } from "@/lib/plan";
 import { useIsStaff } from "@/lib/staff-client";
 import { usePush } from "@/components/push-toggle";
-import { NO_FACTS, NO_SERVER_FACTS, setupView, withSkip, type ServerFacts, type SetupFacts, type SetupKey, type Who } from "@/lib/setup-all";
+import { NO_FACTS, NO_SERVER_FACTS, setupView, withSkip, type GroupKey, type ServerFacts, type SetupFacts, type SetupKey, type Who } from "@/lib/setup-all";
 import { websiteFollows } from "@/lib/setup-fill-client";
 import type { BizField } from "@/lib/gm-tell-calc";
 
@@ -113,6 +113,13 @@ export function useSetup({ skip = false, fresh = false, later = 0, watch = false
     setServer((s) => (s ? { ...s, skip: ok ? r!.data.skip! : had } : s));
     return ok;
   }, []);
-  return { staff, push, server, setServer, failed, isNew, ready: !!server && !!phone, view, load, fill, putAside };
+  /** "What do you need?": the picked parts stay, the others are put aside. false = not kept, nothing changed. */
+  const pickNeed = useCallback(async (need: GroupKey[]): Promise<boolean> => {
+    const r = await api<{ skip?: SetupKey[]; need?: GroupKey[] }>("/api/setup/fill", { method: "POST", json: { need } }).catch(() => null);
+    const ok = !!r?.ok && Array.isArray(r.data.skip) && Array.isArray(r.data.need);
+    if (ok) setServer((s) => (s ? { ...s, skip: r!.data.skip!, need: r!.data.need! } : s));
+    return ok;
+  }, []);
+  return { staff, push, server, setServer, failed, isNew, ready: !!server && !!phone, view, load, fill, putAside, pickNeed };
 }
 export type SetupData = ReturnType<typeof useSetup>;

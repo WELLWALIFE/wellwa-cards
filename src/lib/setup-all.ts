@@ -56,6 +56,8 @@ export type ServerFacts = {
     /** the business plan is made (lib/gm-plan.ts); may be absent in an older answer = could not be read */ bizplan?: boolean | null } | null;
   /** The lines the owner put aside ("Not now"). null = could not be read: then nothing is called skipped. */
   skip: SetupKey[] | null;
+  /** The parts the owner said they need ("What do you need?"). null or absent = never asked, or not read. */
+  need?: GroupKey[] | null;
   /** When the account was made (ISO); "" = not known. */
   since: string;
 };
@@ -478,6 +480,14 @@ export function setupView(f: SetupFacts, opts: { staff?: boolean } = {}): SetupV
 
 /** What the owner puts aside or takes up again: only lines that exist and can be left out. */
 export const cleanSkip = (v: unknown): SetupKey[] => (Array.isArray(v) ? SETUP_KEYS.filter((k) => GROUP_OF[k] !== "you" && v.includes(k)) : []);
+/** "What do you need?" (owner, 31 Dec 2026): the parts a person may leave out whole. "You and your business" is always needed; the settings are not set-up. */
+export const NEED_GROUPS: GroupKey[] = SETUP_GROUPS.map((g) => g.key).filter((k) => k !== "identity" && k !== "you");
+export const cleanNeed = (v: unknown): GroupKey[] => (Array.isArray(v) ? NEED_GROUPS.filter((k) => v.includes(k)) : []);
+/** The put-aside list after the choice: every line of a part not picked is put aside, every line of a picked part is taken up again; the rest stays. */
+export function skipForNeed(had: SetupKey[], picked: GroupKey[]): SetupKey[] {
+  const pick = cleanNeed(picked), inNeed = (k: SetupKey) => NEED_GROUPS.includes(GROUP_OF[k] as GroupKey);
+  return cleanSkip([...had.filter((k) => !inNeed(k)), ...SETUP_KEYS.filter((k) => inNeed(k) && !pick.includes(GROUP_OF[k] as GroupKey))]);
+}
 export const withSkip = (had: SetupKey[], keys: SetupKey[], on: boolean): SetupKey[] => cleanSkip(on ? [...had, ...keys] : had.filter((k) => !keys.includes(k)));
 /** "12 of 31", with what was put aside said apart: never a plain "complete" while something was left out. */
 export const setupSay = (v: Pick<SetupView, "done" | "skipped" | "total" | "allDone">, hi: boolean): string => {

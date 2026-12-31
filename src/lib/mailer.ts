@@ -89,8 +89,8 @@ export function welcomeMail(name: string, credits: number) {
   return {
     subject: `Welcome to ${BRAND} — your account is ready`,
     html: layout("Your account is ready", `<p>${hi}</p><p>Thank you for joining ${esc(BRAND)}.${credits > 0 ? ` We have added <b>${credits} free AI credits</b> so you can try the AI tools.` : ""}</p><p><b>Next steps (about 10 minutes):</b></p>${list(steps)}<p>Want the daily poster and status video, the website, WhatsApp AI and auto-posting? Upgrade any time from the app.</p>`,
-      { label: "Open my account", url: `${SITE_URL}/poster/setup/all` }),
-    text: `${hi}\n\nThank you for joining ${BRAND}.${credits > 0 ? ` We have added ${credits} free AI credits.` : ""}\n\nNext steps:\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}\n\nOpen your account: ${SITE_URL}/poster/setup/all\n\nHelp: ${SUPPORT_PHONE} · ${SUPPORT_EMAIL}`,
+      { label: "Open my account", url: `${SITE_URL}/poster` }),
+    text: `${hi}\n\nThank you for joining ${BRAND}.${credits > 0 ? ` We have added ${credits} free AI credits.` : ""}\n\nNext steps:\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}\n\nOpen your account: ${SITE_URL}/poster\n\nHelp: ${SUPPORT_PHONE} · ${SUPPORT_EMAIL}`,
   };
 }
 

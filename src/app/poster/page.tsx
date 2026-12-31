@@ -24,6 +24,7 @@ import { useChannels } from "@/components/poster/automations";
 import { HomeSetup } from "@/components/poster/home-connections";
 import { HomeShortcuts } from "@/components/poster/home-shortcuts";
 import { SetupNow, showsNow } from "@/components/poster/setup-row";
+import { NeedPicker } from "@/components/poster/need-picker";
 import { useTellReady } from "@/components/poster/manager-tell";
 import { HomeEmpty } from "@/components/poster/home-empty";
 import { homeMode } from "@/lib/home-mode";
@@ -218,6 +219,9 @@ export default function TodayPage() {
   const ch = useChannels({ prefs: false, skip: !full }), tell = useTellReady(full) === true;
   // The set-up count is the last thing Home needs: read after the poster and the lists have asked for theirs.
   const setup = useSetup({ skip: !full, later: 1200, watch: true });
+  // After payment (owner, 31 Dec 2026): "What do you need?" comes in front by itself, once, until it is answered; "Later" closes it for this visit.
+  const [needLater, setNeedLater] = useState(false);
+  const askNeed = full && !needLater && kind !== "free" && kind !== "loading" && setup.ready && !setup.staff && !!setup.server && setup.server.skip !== null && setup.server.need === null && !setup.view.allDone;
 
   if (phase === "loading" || ((phase === "noprofile" || phase === "welcome") && kind === "loading")) return <div className="py-24 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
   if (phase === "offline") return (
@@ -268,6 +272,7 @@ export default function TodayPage() {
       <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
         {/* The V-Card's year: shows only in its last 30 days, the 7-day grace and while paused. */}
         <div className={`order-1 ${at}`}><CardRenewBanner /></div>
+        {askNeed && <NeedPicker hi={hi} had={null} show={setup.view.groups.map((g) => g.key)} save={setup.pickNeed} onClose={(done) => { setNeedLater(true); if (done) router.push("/poster/setup/all"); }} />}
         <div className={`order-2 ${at}`}><HomeHeader name={profile?.name ?? ""} hi={hi} noCard={!!order && !order.hasCard && order.stage === "none"}><BusinessStrip /></HomeHeader></div>
         {/* Today's work right under the website and card (owner, 26 Dec 2026), with what is broken or due under it. */}
         <div className={`order-3 ${at}`}><TodayWork hi={hi}><HealthRow hi={hi} /><PlanLine hi={hi} /><HomeReminders hi={hi} ch={ch} logo={profile ? profile.logo_url : undefined} inSetup={!setup.ready || showsNow(setup)} /></TodayWork></div>

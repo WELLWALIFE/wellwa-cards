@@ -30,7 +30,7 @@ function StartPlan() {
         <p className="mt-2 text-xs text-muted">{T("GST included. Paid by autopay every month: you approve it once in your UPI app or with your card.", "GST शामिल। हर महीने autopay से: एक बार अपने UPI app या card से मंज़ूरी देनी होती है।")}</p>
         <p className="mt-1 text-xs text-muted">{hi ? NO_LOCK_IN.shortHi : NO_LOCK_IN.short}.</p>
       </div>
-      <SubscribeButton tier="growth" onDone={() => router.replace("/poster/onboard")} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand py-4 text-base font-semibold text-white disabled:opacity-60">
+      <SubscribeButton tier="growth" onDone={() => router.replace("/poster/setup/all")} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand py-4 text-base font-semibold text-white disabled:opacity-60">
         {T(`Pay ${month}`, `${month} का payment करें`)}
       </SubscribeButton>
       <p className="text-xs text-muted">{T("Nothing is charged until you tap Pay and approve it.", "Pay दबाकर मंज़ूरी देने तक कोई पैसा नहीं कटता।")}</p>

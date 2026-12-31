@@ -19,6 +19,7 @@ import { SPEAK_KEYS, setupSay, speakWord, type GroupView, type SetupKey, type Se
 import { rememberFrom } from "@/components/poster/setup-next-bar";
 import { SetupStep } from "@/components/poster/setup-step";
 import { useTellReady } from "@/components/poster/manager-tell";
+import { NeedPicker } from "@/components/poster/need-picker";
 
 const TONE = { good: "bg-good/10 text-good", grey: "bg-surface2 text-muted", amber: "bg-amber-soft text-amber" } as const;
 const BTN = "inline-flex min-h-10 shrink-0 items-center justify-center gap-1 rounded-xl border border-border bg-surface px-3 text-sm font-semibold";
@@ -39,7 +40,9 @@ export default function SetupAllPage() {
   const T = (en: string, h: string) => (hi ? h : en);
   const [signedIn, setSignedIn] = useState(false);
   const s = useSetup({ skip: !signedIn, fresh: true, watch: true });
-  const { staff, server, setServer, failed, ready, view, load, putAside } = s;
+  const { staff, server, setServer, failed, ready, view, load, putAside, pickNeed } = s;
+  /** "What do you need?": null = as the page decides (open until the owner has answered once); true / false = the owner's own tap. */
+  const [needOpen, setNeedOpen] = useState<boolean | null>(null);
   const tell = useTellReady(signedIn) === true && !staff;
   /** Which headings are open and which line in them; null = as the page decides (the heading of the next step). */
   const [open, setOpen] = useState<string | null>(null);
@@ -126,6 +129,15 @@ export default function SetupAllPage() {
         <h1 className="text-lg font-bold">Set-up</h1>
         <p className="text-sm text-muted">{T("Do the steps in order. When all are done, everything works by itself.", "क्रम से करते जाएँ। सब हो जाने पर सब कुछ अपने-आप चलेगा।")}</p>
       </div>
+
+      {ready && (
+        <button type="button" onClick={() => setNeedOpen(true)} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 border-brand/50 bg-brand-soft/40 px-3.5 py-2 text-left">
+          <span className="text-xl" aria-hidden>✅</span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{T("What do you need?", "आपको क्या-क्या चाहिए?")}</span><span className="block text-xs text-muted">{server?.need ? T(`${server.need.length + 1} parts picked. Tap to change.`, `${server.need.length + 1} हिस्से चुने हैं। बदलने के लिए दबाएँ।`) : T("Pick what you want to use; only that is set up.", "जो इस्तेमाल करना है वह चुनें; सिर्फ़ वही set-up होगा।")}</span></span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
+        </button>
+      )}
+      {ready && (needOpen ?? (server?.need === null && server.skip !== null && !view.allDone)) && <NeedPicker hi={hi} had={server?.need ?? null} show={view.groups.map((g) => g.key)} save={pickNeed} onClose={() => setNeedOpen(false)} />}
 
       <section className="rounded-2xl grad-brand p-4 text-white" aria-live="polite">
         {!ready ? (

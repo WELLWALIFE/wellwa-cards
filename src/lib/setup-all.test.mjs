@@ -190,3 +190,14 @@ test("the trade's own settings are there only where the add-on is; with items mi
   for (const k of ["items", "pay", "repeat", "links", "booking"]) assert.equal(line(blind, k).state, "unknown", k);
   assert.match(line(S.setupView({ ...NEW, products: 3 }), "items").note.en, /one tap/);
 });
+
+test("What do you need: the parts not picked are put aside, the picked ones are taken up again", () => {
+  assert.ok(!S.NEED_GROUPS.includes("identity") && !S.NEED_GROUPS.includes("you") && S.NEED_GROUPS.includes("gst"));
+  assert.deepEqual(S.cleanNeed(["gst", "identity", "nonsense", "bills"]), ["bills", "gst"]);
+  const skip = S.skipForNeed(["gst", "business"], ["bills"]);
+  for (const k of ["bills", "upi", "items"]) assert.ok(!skip.includes(k), k);
+  for (const k of ["gst", "ca", "website", "whatsapp", "staff"]) assert.ok(skip.includes(k), k);
+  assert.ok(skip.includes("business"), "a line of the always-needed part that was put aside by hand stays put aside");
+  assert.ok(!S.skipForNeed([], S.NEED_GROUPS).length, "everything picked: nothing is put aside");
+  assert.ok(!S.skipForNeed(skip, S.NEED_GROUPS).some((k) => k !== "business"));
+});

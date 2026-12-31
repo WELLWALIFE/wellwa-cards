@@ -53,7 +53,7 @@ export default function PayPage() {
                 <CheckCircle2 className="mx-auto h-10 w-10 text-good" />
                 <p className="text-lg font-bold">{T("Paid. Thank you!", "Payment हो गया। धन्यवाद!")}</p>
                 <p className="text-sm text-muted">{a.request.effect}</p>
-                <Link href="/poster/plan" className="inline-block rounded-xl grad-brand px-5 py-3 text-sm font-semibold text-white">{T("Open my account →", "मेरा account खोलें →")}</Link>
+                <Link href="/poster/setup/all" className="inline-block rounded-xl grad-brand px-5 py-3 text-sm font-semibold text-white">{T("Open my account →", "मेरा account खोलें →")}</Link>
               </section>
             ) : a.request.status !== "open" ? (
               <section className={`${box} text-sm text-muted`}>{a.request.status === "cancelled" ? T("This payment link was cancelled.", "ये payment link cancel हो गया।") : T("This payment link has expired. Ask Shubhora for a new one.", "ये payment link expire हो गया। Shubhora से नया माँगें।")}</section>

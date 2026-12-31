@@ -4,7 +4,7 @@ import "server-only";
 import { patchBusinessMeta } from "@/lib/card-inputs";
 import { BIZ_FIELDS, bizValue, type BizField } from "@/lib/gm-tell-calc";
 import { BIZ_ASK, bizNow, bizWrite, ownApi } from "@/lib/gm-tell-server";
-import { cleanSkip, withSkip, type SetupKey } from "@/lib/setup-all";
+import { cleanNeed, cleanSkip, skipForNeed, withSkip, type GroupKey, type SetupKey } from "@/lib/setup-all";
 import { changeCrm } from "@/lib/shop-settings";
 
 type Say = { en: string; hi: string };
@@ -27,6 +27,13 @@ export async function fillField(me: { id: string; token: string }, field: BizFie
     return ms && typeof ms === "object" && !String(ms[field] ?? "").trim() ? { ...crm, mobileSetup: { ...ms, [field]: value } } : crm;
   }).catch(() => null);
   return { ok: true, value, was: now.was };
+}
+
+/** "What do you need?": the picked parts are kept, and the lines of every other part are put aside in the same write. null = not saved. */
+export async function setNeed(ownerId: string, picked: GroupKey[]): Promise<{ skip: SetupKey[]; need: GroupKey[] } | null> {
+  const need = cleanNeed(picked);
+  const kept = await changeCrm(ownerId, (crm) => ({ ...crm, setupNeed: need, setupSkip: skipForNeed(cleanSkip(crm.setupSkip), need) })).catch(() => null);
+  return kept ? { skip: cleanSkip(kept.setupSkip), need: cleanNeed(kept.setupNeed) } : null;
 }
 
 /** "Not now" and "take it up again", kept with the account so every phone and the AI Manager agree. null = not saved. */
