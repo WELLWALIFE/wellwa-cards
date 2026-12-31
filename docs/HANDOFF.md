@@ -6,7 +6,7 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
 
 
 ## 30 Dec 2026: final review before launch: two batches of repairs and four of additions. LIVE 31 Dec 2026 (6d92e955)
-Part D (easier, all eleven) is built 31 Dec 2026: list and what was left in docs/FINAL-REVIEW.md, last section. No migration.
+Part D (easier, all eleven) is LIVE 31 Dec 2026 (ac58d6ad): list and what was left in docs/FINAL-REVIEW.md, last section. No migration.
 Part C (merge and remove, all eleven, owner said yes 31 Dec 2026) is LIVE (9928c506): list and what was kept in docs/FINAL-REVIEW.md, last section. No migration.
 The rest of part B was built as ONE batch on 31 Dec 2026 (migrations 0160 shop + 0161 job cards; list and what was left out: docs/FINAL-REVIEW.md, last section). Every new part probes its columns, so the code is safe before the migrations.
 Day close (the cash drawer) is LIVE since 31 Dec 2026 09:05 IST (b546d84c; migration 0159 run before the deploy): page `/poster/mobile/close`, 84 tools.
