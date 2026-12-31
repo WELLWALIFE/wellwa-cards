@@ -96,6 +96,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
   ] },
   { key: "accounts", emoji: "📚", en: "Accounts, GST & CA", hi: "हिसाब, GST और CA", tools: [
     t("/poster/mobile/expenses", "💸", "Expenses", "ख़र्चे", "Rent, electricity, salary, tea — written in seconds", "किराया, बिजली, तनख़्वाह, चाय — सेकंडों में लिखें"),
+    t("/poster/mobile/close", "🔒", "Day close", "दिन का हिसाब", "Count the cash at night and see what is short", "रात को cash गिनें और देखें क्या कम है"),
     t("/poster/mobile/reports", "📈", "Reports, GST & profit", "Reports, GST और मुनाफ़ा", "Sale, profit, GST and files for your CA and Tally", "बिक्री, मुनाफ़ा, GST और CA / Tally के लिए files"),
     t("/poster/mobile/gst", "🏛️", "GST", "GST", "What to pay, credit on purchases, GSTR-2B match, returns and files for your CA", "कितना भरना है, ख़रीद का credit, GSTR-2B मिलान, return और CA की files"),
     t("/poster/mobile/gst/gsp", "🔏", "E-invoice & e-way bill", "E-invoice और e-way bill", "IRN, QR and e-way bill from any bill in one tap, through your own GSP", "किसी भी बिल से एक tap में IRN, QR और e-way bill, आपके अपने GSP से"),

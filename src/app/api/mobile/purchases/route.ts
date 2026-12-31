@@ -9,6 +9,8 @@ import { cleanPhone } from "@/lib/jobs";
 import { billTotalOf, cleanPurchaseGst } from "@/lib/gst";
 import { cleanPurchaseLine, qtyFor, validImei, type PurchaseLine } from "@/lib/mobile";
 import { poMoved, purchasePaper } from "@/lib/papers-server";
+import { cleanPays, payMode } from "@/lib/day-close";
+import { closeReady } from "@/lib/day-close-server";
 import { batchIn, batchQtyAdd, itemsByIds, msCtx, msDenied, msHas, qtyAdd } from "@/lib/mobile-server";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
@@ -68,14 +70,16 @@ export async function PATCH(request: Request) {
     }
     return NextResponse.json({ ok: true });
   }
-  const row = id ? list(await restAsService<{ id: string; total_paise: number; paid_paise: number; notes: string }[]>(`ms_purchases?id=eq.${id}&owner_id=eq.${o}&select=id,total_paise,paid_paise,notes&limit=1`))[0] : null;
+  // How it was paid (cash, UPI, bank) is kept once migration 0159 has run: a cash payment then leaves the day's drawer.
+  const modes = await closeReady();
+  const row = id ? list(await restAsService<{ id: string; total_paise: number; paid_paise: number; notes: string; pays?: unknown }[]>(`ms_purchases?id=eq.${id}&owner_id=eq.${o}&select=id,total_paise,paid_paise,notes${modes ? ",pays" : ""}&limit=1`))[0] : null;
   if (!row) return NextResponse.json({ error: "Purchase not found." }, { status: 404 });
   const paise = Math.round(Number(b.paise) || 0);
   const due = row.total_paise - row.paid_paise;
   if (typeof b.had === "number" && b.had !== row.paid_paise) { const p = `₹${Math.round(row.paid_paise / 100).toLocaleString("en-IN")}`; return NextResponse.json({ error: `${p} is noted as paid on this purchase by now. Look at the list again.`, hi: `इस खरीद पर अब तक ${p} दिया हुआ लिखा है। सूची दोबारा देखें।` }, { status: 409 }); }
   if (paise <= 0 || paise > due) return NextResponse.json({ error: `Type an amount up to ₹${Math.round(due / 100).toLocaleString("en-IN")}.` }, { status: 400 });
   const day = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-  const r = await restAsService(`ms_purchases?id=eq.${row.id}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ paid_paise: row.paid_paise + paise, notes: `${row.notes ? `${row.notes} · ` : ""}Paid ₹${Math.round(paise / 100)} on ${day} (${c.access.name})`.slice(-2000) }) });
+  const r = await restAsService(`ms_purchases?id=eq.${row.id}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ paid_paise: row.paid_paise + paise, notes: `${row.notes ? `${row.notes} · ` : ""}Paid ₹${Math.round(paise / 100)} on ${day} (${c.access.name})`.slice(-2000), ...(modes ? { pays: [...cleanPays(row.pays), { day, paise, mode: payMode(b.mode) }] } : {}) }) });
   return r.ok ? NextResponse.json({ ok: true, paid_paise: row.paid_paise + paise }) : NextResponse.json({ error: "Could not save." }, { status: 500 });
 }
 
@@ -125,10 +129,12 @@ export async function POST(request: Request) {
   const po = poId ? list(await restAsService<{ id: string }[]>(`ms_purchases?id=eq.${poId}&owner_id=eq.${o}&status=eq.ordered&select=id&limit=1`))[0] : undefined;
   // The order row is about to become the purchase: its paper keeps what was ordered, for the goods received note.
   if (po) await purchasePaper(scope, setup, access, po.id, "po").catch(() => undefined);
+  const paidNow = order ? 0 : Math.max(0, Math.min(total, Math.round(Number(b.paid_paise) || 0)));
+  const pays = paidNow > 0 && (await closeReady()) ? { pays: [{ day: new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10), paise: paidNow, mode: payMode(b.paid_mode) }] } : {};
   const r = await restAsService<{ id: string }[]>(po ? `ms_purchases?id=eq.${po.id}&owner_id=eq.${o}&select=id` : "ms_purchases?select=id", { method: po ? "PATCH" : "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({
     owner_id: o, supplier_name: txt(b.supplier_name, 80), supplier_phone: cleanPhone(b.supplier_phone), supplier_gstin: txt(b.supplier_gstin, 15).toUpperCase(),
     bill_no: txt(b.bill_no, 40), bill_date: typeof b.bill_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.bill_date) ? b.bill_date : null,
-    lines, total_paise: total, paid_paise: order ? 0 : Math.max(0, Math.min(total, Math.round(Number(b.paid_paise) || 0))), notes: [txt(b.notes, 300), po ? `Ordered earlier, goods received (${access.name})` : ""].filter(Boolean).join(" · "),
+    lines, total_paise: total, paid_paise: paidNow, ...pays, notes: [txt(b.notes, 300), po ? `Ordered earlier, goods received (${access.name})` : ""].filter(Boolean).join(" · "),
     status: order ? "ordered" : "received", store,
     created_by: scope.userId, created_by_name: access.name, ...(po ? { created_at: new Date().toISOString() } : {}),
   }) });

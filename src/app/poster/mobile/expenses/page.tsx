@@ -104,6 +104,8 @@ export default function ExpensesPage() {
         </section>
       )}
 
+      {close && can("reports") && <Link href={`/poster/mobile/close${asQ}`} className="block text-sm font-semibold text-brand-ink">{T("Count the cash and close the day →", "cash गिनें और दिन बंद करें →")}</Link>}
+
       {can("expense") && (
         <section className="space-y-3 rounded-2xl border border-border bg-surface p-3">
           <div className="flex flex-wrap gap-1.5">{EXPENSE_CATS.map((c) => <button key={c.key} type="button" onClick={() => setF({ ...f, category: c.key })} className={chip(f.category === c.key)}>{hi ? c.hi : c.en}</button>)}</div>

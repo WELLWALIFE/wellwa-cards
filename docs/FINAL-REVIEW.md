@@ -203,3 +203,18 @@ stock correction with a reason (needs a new column).
 - Not done: an item that keeps batches cannot be sold in parts; a free-typed line is whole; repair parts, website orders and the
   AI Manager's bills are whole; the CSV import of items has no unit column. Nothing of it was seen live.
 - Tests: `lib/mobile-units.test.mjs`.
+
+## Day close, the cash drawer (A9 / B7), built 31 Dec 2026, not deployed, migration 0159 not run
+
+- `supabase/migrations/0159_day_close.sql`: table `ms_day_close` (one row for a shop's day) and `ms_purchases.pays`
+  ([{ day, paise, mode }]: how a supplier was paid).
+- `lib/day-close.ts` (maths, tested in `day-close.test.mjs`), `lib/day-close-server.ts` (`closeReady`, `dayFacts`),
+  `app/api/mobile/close/route.ts`, screen `/poster/mobile/close` ("Day close", in All tools under Accounts, 84 tools).
+- Should be in the drawer = morning cash + cash in - cash expenses - cash to suppliers - cash put in the bank. The morning cash
+  comes from the last closed day. A day can be closed or corrected up to 7 days back. Needs the "reports" right.
+- Purchase screen: "Paid by" (cash, UPI, bank, card) when a supplier is paid, at the purchase and later. A payment voucher
+  to a supplier already had its mode and is counted too.
+- Without the migration: the page says it is being switched on, and purchases save as before (no mode kept).
+- Not done: one drawer for the whole shop (a login tied to a branch cannot close); cash put in the bank is not written in
+  the CA books as an entry; supplier payments noted before the migration have no mode and count for nothing; the old
+  "Should be in drawer" tile on Expenses is unchanged (it links to Day close). Nothing of it was seen live.
