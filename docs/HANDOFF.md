@@ -6,6 +6,9 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
 
 
 ## 30 Dec 2026: final review before launch: two batches of repairs and four of additions. LIVE 31 Dec 2026 (6d92e955)
+Day close (the cash drawer) is LIVE since 31 Dec 2026 09:05 IST (b546d84c; migration 0159 run before the deploy): page `/poster/mobile/close`, 84 tools.
+Seen live in @Next_Level: cash in Rs 56 from the test bill, morning Rs 100, counted Rs 150, "Rs 6 is short", the day saved (note "TEST day close"). Not seen live: "Paid by" on a purchase and a cash payment to a supplier leaving the drawer.
+With b546d84c the two wording repairs of the new-bill screen (63663502) went live too.
 Units and part quantities (kg, metre, litre) are LIVE since 31 Dec 2026 05:30 IST (a2efed59; migration 0158 run before the deploy).
 Seen live in @Next_Level: item "TEST Sugar loose" sold by kg, a bill of 1.25 kg (MB/2026-27/9, Rs 56), stock 10.5 kg to 9.25 kg, the tax invoice prints "1.25 kg".
 Not seen live: purchase, return, stock-take and transfer of a part. Committed after that deploy, not live: the unit beside the stock in the bill search and "1 item" in place of "1.25 pcs" on the new-bill total.
