@@ -37,6 +37,24 @@ export function SetupStep({ l, s, hi, tell, walk = false }: { l: SetupLine; s: S
     setMsg(""); setGood(false);
     if (!(await s.putAside([l.key], on))) setMsg(T("This was not kept. Check your internet.", "यह save नहीं हुआ। Internet देखें।"));
   }
+  /** The map line: the phone's own place becomes the pin, so nobody has to find and copy a link (owner, 31 Dec 2026). Kept only on Save's own check. */
+  const [pinning, setPinning] = useState(false);
+  function pinHere() {
+    setMsg(""); setGood(false);
+    if (typeof navigator === "undefined" || !navigator.geolocation) { setMsg(T("This phone did not give its place. Paste the Google Maps link instead.", "इस phone ने जगह नहीं बताई। Google Maps का link चिपका दें।")); return; }
+    setPinning(true);
+    navigator.geolocation.getCurrentPosition(
+      async (p) => {
+        const pin = `https://maps.google.com/?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`;
+        setText(pin);
+        const r = await s.fill("map", pin);
+        setPinning(false); setGood(!r.error);
+        setMsg(r.error ? (hi ? r.error.hi : r.error.en) : T("Pinned where you are standing now. Saved.", "जहाँ आप अभी खड़े हैं वही जगह लग गई। Save हो गया।"));
+      },
+      (e) => { setPinning(false); setMsg(e.code === 1 ? T("Location is not allowed for this app. Allow it in the phone's settings, or paste the link.", "इस app को location की इजाज़त नहीं है। Phone की settings में चालू करें, या link चिपका दें।") : T("Could not find your place. Go near a window and try again, or paste the link.", "जगह नहीं मिली। खिड़की के पास जाकर दोबारा कोशिश करें, या link चिपका दें।")); },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+    );
+  }
   const place = l.field ? LIKE[l.field]?.[hi ? 1 : 0] : undefined, box = "w-full rounded-xl border border-border bg-bg px-3.5 py-3 text-base";
   return (
     <div className="space-y-3">
@@ -55,6 +73,13 @@ export function SetupStep({ l, s, hi, tell, walk = false }: { l: SetupLine; s: S
           : null
       ) : l.field ? (
         <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="space-y-2">
+          {l.field === "map" && (
+            <>
+              <button type="button" disabled={pinning || busy} onClick={pinHere} className={MAIN}>{pinning ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <>📍 {T("Pin where I am now", "जहाँ मैं अभी हूँ वही जगह लगाएँ")}</>}</button>
+              <p className="text-xs text-muted">{T("Stand at your shop or office and tap. Or paste a Google Maps link below.", "अपनी दुकान या दफ़्तर पर खड़े होकर दबाएँ। या नीचे Google Maps का link चिपकाएँ।")}</p>
+              {text.trim() && <a href={text.trim()} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center text-sm font-semibold text-brand-ink underline underline-offset-2">{T("See this place on the map", "यह जगह map पर देखें")}</a>}
+            </>
+          )}
           {LONG.includes(l.field)
             ? <textarea value={text} onChange={(e) => setText(e.target.value)} rows={l.field === "about" ? 4 : 2} maxLength={l.field === "about" ? 1200 : 240} placeholder={place} aria-label={T(l.en, l.hi)} className={box} />
             : <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder={place} aria-label={T(l.en, l.hi)} autoCapitalize="none" autoCorrect="off" className={box} />}

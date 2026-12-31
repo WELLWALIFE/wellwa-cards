@@ -62,7 +62,7 @@ export function NeedPicker({ hi, had, show, save, onClose }: {
         <div className="border-t border-border px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
           {err && <p role="alert" className="mb-2 text-xs font-semibold text-danger">{T("This was not kept. Check your internet and try again.", "यह save नहीं हुआ। Internet देखकर दोबारा कोशिश करें।")}</p>}
           <button type="button" disabled={busy} onClick={() => void go()} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl grad-brand text-base font-semibold text-white disabled:opacity-60">
-            {busy && <LoaderCircle className="h-4 w-4 animate-spin" />}{T(`Show my set-up (${pick.length + 1} parts)`, `मेरा set-up दिखाएँ (${pick.length + 1} हिस्से)`)}
+            {busy && <LoaderCircle className="h-4 w-4 animate-spin" />}{T(`Show my set-up (${pick.length + 1} ${pick.length ? "parts" : "part"})`, `मेरा set-up दिखाएँ (${pick.length + 1} ${pick.length ? "हिस्से" : "हिस्सा"})`)}
           </button>
           <button type="button" onClick={() => onClose(false)} className="mt-1 min-h-11 w-full text-sm font-semibold text-muted">{T("Later", "बाद में")}</button>
         </div>

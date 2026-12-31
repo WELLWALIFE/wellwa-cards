@@ -219,7 +219,7 @@ test("the set-up step by step: the page's own sentences ask no AI, \"not now\" i
   assert.equal(kept.length, n); assert.match(on.text, /Google Maps/);
   // it could not be kept: said so, and nothing is called put aside
   w.hands.setupSkip = async () => null;
-  assert.match((await w.say("Not now: Google Maps link")).text, /was not kept/);
+  assert.match((await w.say("Not now: Location on Google Maps")).text, /was not kept/);
   // the set-up could not be read at all: the page is pointed to
   w.hands.setup = async () => { throw new Error("down"); };
   assert.equal((await w.say("Tell me the next step")).link.href, "/poster/setup/all");

@@ -11,7 +11,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, ChevronRight, LoaderCircle } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { useSetup } from "@/lib/use-setup";
@@ -43,6 +43,8 @@ export default function SetupAllPage() {
   const { staff, server, setServer, failed, ready, view, load, putAside, pickNeed } = s;
   /** "What do you need?": null = as the page decides (open until the owner has answered once); true / false = the owner's own tap. */
   const [needOpen, setNeedOpen] = useState<boolean | null>(null);
+  /** Previous / Next in the box on top (owner, 31 Dec 2026: "the Set-up page needs a Previous"): the step looked at; "" = the one that is due. */
+  const [at, setAt] = useState<SetupKey | "">("");
   const tell = useTellReady(signedIn) === true && !staff;
   /** Which headings are open and which line in them; null = as the page decides (the heading of the next step). */
   const [open, setOpen] = useState<string | null>(null);
@@ -122,6 +124,9 @@ export default function SetupAllPage() {
   );
 
   const next = view.next, group = next ? view.groups.find((g) => g.key === next.group) : undefined, steps = view.groups.filter((g) => g.no > 0), rest = view.groups.find((g) => g.no === 0);
+  // Every step in its order that is not put aside: the one that is due is among them; a finished one can be opened again to change it.
+  const walkList = view.lines.filter((l) => l.counted && !l.skipped), cur = (at && walkList.find((l) => l.key === at)) || next, ci = cur ? walkList.findIndex((l) => l.key === cur.key) : -1;
+  const before = ci > 0 ? walkList[ci - 1] : null, after = ci >= 0 && ci < walkList.length - 1 ? walkList[ci + 1] : null;
   const shown = open ?? "", over = view.done + view.skipped, runs = view.lines.flatMap((l) => (RUNS[l.key] && l.state === "on" ? [{ key: l.key, say: RUNS[l.key]! }] : []));
   return (
     <div className="space-y-4 py-2">
@@ -161,11 +166,19 @@ export default function SetupAllPage() {
         </div>
       )}
 
-      {ready && next && (
+      {ready && cur && (
         <section aria-label={T("Do this now", "अभी यह करें")} className="rounded-2xl border-2 border-brand bg-surface p-4 shadow-card">
-          <p className="text-xs font-bold uppercase tracking-wide text-brand-ink">{T("Do this now", "अभी यह करें")}</p>
-          <h2 className="mb-2 mt-1 flex items-center gap-2 text-lg font-bold leading-snug"><span aria-hidden>{next.emoji}</span> {T(next.en, next.hi)}</h2>
-          <SetupStep key={`${next.key}:${next.value}`} l={next} s={s} hi={hi} tell={tell} walk />
+          <p className="flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wide text-brand-ink">
+            <span>{cur.key === next?.key ? T("Do this now", "अभी यह करें") : cur.done ? T("Done. Change it if you like.", "हो चुका। चाहें तो बदलें।") : T("A step ahead", "आगे का कदम")}</span>
+            <span className="text-muted">{T(`Step ${ci + 1} of ${walkList.length}`, `कदम ${ci + 1} / ${walkList.length}`)}</span>
+          </p>
+          <h2 className="mb-2 mt-1 flex items-center gap-2 text-lg font-bold leading-snug"><span aria-hidden>{cur.emoji}</span> {T(cur.en, cur.hi)}</h2>
+          <SetupStep key={`${cur.key}:${cur.value}`} l={cur} s={s} hi={hi} tell={tell} walk={cur.key === next?.key} />
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
+            <button type="button" disabled={!before} onClick={() => before && setAt(before.key)} className={`${BTN} disabled:opacity-40`}><ChevronLeft className="h-4 w-4" /> {T("Previous", "पिछला")}</button>
+            {at && next && cur.key !== next.key && <button type="button" onClick={() => setAt("")} className="min-h-10 text-xs font-semibold text-brand-ink underline underline-offset-2">{T("Back to what is due", "जो बाक़ी है उस पर")}</button>}
+            <button type="button" disabled={!after} onClick={() => after && setAt(after.key)} className={`${BTN} disabled:opacity-40`}>{T("Next", "अगला")} <ChevronRight className="h-4 w-4" /></button>
+          </div>
         </section>
       )}
       {ready && view.allDone && runs.length > 0 && (
