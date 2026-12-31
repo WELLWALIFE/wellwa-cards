@@ -16,7 +16,7 @@ import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf, type Payment } from "@/lib/jewellery";
-import { isLoose, q3, unitWord, buyerState, holdBill, overLimit, readHeld, stateAfterGstin, type HeldBill, billTotals, cleanCode, comboOff, expiryWord, fefoOrder, itemMatches, itemTitle, storeName, validUpi, type BatchRow, type BillLine, type BillRow, type ItemRow, type MsSetup, type UnitRow, autoPoints } from "@/lib/mobile";
+import { isLoose, q3, qtyText, unitWord, buyerState, holdBill, overLimit, readHeld, stateAfterGstin, type HeldBill, billTotals, cleanCode, comboOff, expiryWord, fefoOrder, itemMatches, itemTitle, storeName, validUpi, type BatchRow, type BillLine, type BillRow, type ItemRow, type MsSetup, type UnitRow, autoPoints } from "@/lib/mobile";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
@@ -293,7 +293,7 @@ function NewBill() {
           {found.map((i) => (
             <button key={i.id} type="button" onClick={() => add(i)} className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-bg">
               <span className="min-w-0"><span className="block truncate text-sm font-semibold">{itemTitle(i)}</span><span className="block truncate text-[12px] text-muted">{i.serial ? "IMEI" : ""}{i.fits?.length ? ` ${T("Fits", "फ़िट")}: ${i.fits.slice(0, 4).join(", ")}` : ""}</span></span>
-              <span className="shrink-0 text-right"><span className="block text-sm font-bold tabular-nums">{inr(i.price_paise)}</span><span className={`text-[12px] ${i.kind !== "service" && i.stock <= 0 ? "font-semibold text-danger" : "text-muted"}`}>{i.kind === "service" ? "" : `${T("Stock", "स्टॉक")} ${i.stock}`}</span></span>
+              <span className="shrink-0 text-right"><span className="block text-sm font-bold tabular-nums">{inr(i.price_paise)}</span><span className={`text-[12px] ${i.kind !== "service" && i.stock <= 0 ? "font-semibold text-danger" : "text-muted"}`}>{i.kind === "service" ? "" : `${T("Stock", "स्टॉक")} ${qtyText(i.stock, i.unit, lang !== "en")}`}</span></span>
             </button>
           ))}
           {!found.length && <p className="px-2 py-2 text-sm text-muted">{(g ? T("Not in your items. Add it as a custom line below, or add it once in Items.", "आपके items में नहीं है। नीचे custom line से जोड़ें, या Items में एक बार जोड़ लें।") : T("Not in your items. Press Enter if it is a barcode / IMEI, or add it as a custom line below.", "आपके items में नहीं है। barcode / IMEI हो तो Enter दबाएँ, या नीचे custom line से जोड़ें।"))}</p>}
@@ -421,7 +421,7 @@ function NewBill() {
             {combo.off > 0 && <p className="flex justify-between text-sm font-semibold text-good"><span>🎁 {T("Combo offer", "Combo offer")}: {combo.names.join(", ")}</span><span>− {inr(combo.off)}</span></p>}
             {(totals.lineDiscount + totals.billDiscount > 0) && <p className="flex justify-between text-sm text-muted"><span>{T("Discount", "छूट")}{combo.off > 0 ? ` (${T("with combo", "combo मिलाकर")})` : ""}</span><span>− {inr(totals.lineDiscount + totals.billDiscount)}</span></p>}
             {setup.gstOn && <p className="flex justify-between text-[12px] text-muted"><span>{T("GST inside the price", "दाम में शामिल GST")}{totals.igst > 0 ? " (IGST)" : ""}</span><span>{inr(totals.gst, true)}</span></p>}
-            <p className="flex items-baseline justify-between"><span className="text-sm font-semibold">{T("Total", "कुल")} · {totals.qty} {T("pcs", "पीस")}</span><span className="text-2xl font-bold tabular-nums">{inr(totals.total)}</span></p>
+            <p className="flex items-baseline justify-between"><span className="text-sm font-semibold">{T("Total", "कुल")} · {cart.some((c) => c.unit) ? `${cart.length} ${T(cart.length === 1 ? "item" : "items", "item")}` : `${totals.qty} ${T("pcs", "पीस")}`}</span><span className="text-2xl font-bold tabular-nums">{inr(totals.total)}</span></p>
             {kind === "sale" && ((ex.open && paiseOf(ex.value) > 0) || pts > 0) && <p className="flex justify-between text-sm"><span>{ex.open && paiseOf(ex.value) > 0 ? `${T("Old phone", "पुराना फ़ोन")} − ${inr(paiseOf(ex.value))} ` : ""}{pts > 0 ? `· Points − ${inr(ptsPaise)}` : ""}</span><span className="font-bold">{T("Customer pays", "ग्राहक देगा")} {inr(Math.max(0, totals.total - (ex.open ? paiseOf(ex.value) : 0) - ptsPaise))}</span></p>}
             {note && <p className="text-sm font-semibold text-danger">{note}</p>}
             <p className="text-[12px] text-muted">{T("Save or Save & WhatsApp?", "Save या Save & WhatsApp?")}<FieldTip lang={lang} en="Save = the bill is made; print it on the next screen. Save & WhatsApp = it is also sent to the customer's mobile (type the mobile above). The stock reduces either way." hi="Save = बिल बन जाता है; अगली screen पर print करें। Save & WhatsApp = साथ में ग्राहक के मोबाइल पर भी जाता है (ऊपर मोबाइल लिखें)। दोनों में स्टॉक घटता है।" /></p>

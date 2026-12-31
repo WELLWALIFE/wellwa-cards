@@ -6,6 +6,9 @@ Read this first. It is the state of the project on 12 Oct 2026, written for a se
 
 
 ## 30 Dec 2026: final review before launch: two batches of repairs and four of additions. LIVE 31 Dec 2026 (6d92e955)
+Units and part quantities (kg, metre, litre) are LIVE since 31 Dec 2026 05:30 IST (a2efed59; migration 0158 run before the deploy).
+Seen live in @Next_Level: item "TEST Sugar loose" sold by kg, a bill of 1.25 kg (MB/2026-27/9, Rs 56), stock 10.5 kg to 9.25 kg, the tax invoice prints "1.25 kg".
+Not seen live: purchase, return, stock-take and transfer of a part. Committed after that deploy, not live: the unit beside the stock in the bill search and "1 item" in place of "1.25 pcs" on the new-bill total.
 The whole list is `docs/FINAL-REVIEW.md` (A broken 18, B missing 27, C merge or remove 11, D easier 11). The owner said "broken first".
 First batch built (the end of that file has the numbers): GST rate on a hand-typed bill line, delete a customer from the CRM
 (`DELETE /api/crm/lead`, `DeleteLeadButton` in `components/crm/call.tsx`), a confirm sheet before every message to many, Idea page
