@@ -6,8 +6,8 @@
 // { action: "batch_out", batch_id, qty, reason } to take pieces of a batch out (expired, thrown away) without a paper.
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
-import { ITEM_COLS, UNIT_COLS, qtyFor, cleanBatchFields, cleanCode, cleanItemFields, expiryBuckets, itemTitle, validImei, type BatchRow, type ItemRow, type UnitRow } from "@/lib/mobile";
-import { batchById, batchIn, batchQtyAdd, batchReady, batchesOf, branchQtys, hideCost, itemById, itemFieldsFor, itemsByIds, itemsOf, msCtx, msDenied, msHas, qtyAdd, qtyAt, unitByImei, unitCounts, unitsOf } from "@/lib/mobile-server";
+import { ITEM_COLS, UNIT_COLS, qtyFor, stockReason, cleanBatchFields, cleanCode, cleanItemFields, expiryBuckets, itemTitle, validImei, type BatchRow, type ItemRow, type UnitRow } from "@/lib/mobile";
+import { batchById, batchIn, batchQtyAdd, batchReady, batchesOf, branchQtys, hideCost, itemById, itemFieldsFor, itemsByIds, itemsOf, moreReady, msCtx, msDenied, msHas, qtyAdd, qtyAt, unitByImei, unitCounts, unitsOf } from "@/lib/mobile-server";
 import { stopKind } from "@/lib/books-lock-server";
 import { istDay, isUuid } from "@/lib/jewellery-server";
 import { productAsItem } from "@/lib/biz";
@@ -153,18 +153,28 @@ export async function POST(request: Request) {
     await restAsService(`ms_batches?id=eq.${bt.id}&owner_id=eq.${o}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ note: `${bt.note ? `${bt.note} · ` : ""}${n} out on ${day}: ${reason} (${access.name})`.slice(-400) }) }).catch(() => undefined);
     return NextResponse.json({ ok: true, qty: bt.qty - n });
   }
+  if (b.action === "log") {
+    // The last corrected counts of one item.
+    if (!isUuid(b.id) || !(await moreReady())) return NextResponse.json({ log: [] });
+    const r = await restAsService<{ qty_was: number; qty_now: number; reason: string; by_name: string; store: string; created_at: string }[]>(`ms_stock_log?owner_id=eq.${o}&item_id=eq.${b.id}&select=qty_was,qty_now,reason,by_name,store,created_at&order=created_at.desc&limit=10`);
+    return NextResponse.json({ log: list(r) });
+  }
   if (b.action === "adjust") {
     const it = isUuid(b.id) ? await one(b.id) : null;
     if (!it || it.serial) return NextResponse.json({ error: "Pick a counted item." }, { status: 400 });
     const qty = qtyFor(it.unit, Number(b.qty));
     if (!Number.isFinite(qty) || qty < 0 || qty > 1e6) return NextResponse.json({ error: "Type the count." }, { status: 400 });
+    // Every corrected count is noted with its reason (migration 0160): who changed it, from what to what.
+    const noteIt = async (was: number) => { if (was !== qty && (await moreReady())) await restAsService("ms_stock_log", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ owner_id: o, item_id: it.id, store: place, qty_was: was, qty_now: qty, reason: stockReason(b.reason), by_name: access.name }) }).catch((e) => console.error("[mobile] stock log", e)); };
     if (multi) {
+      await noteIt(qtyAt(it, place, await branchQtys(o)));
       await setCount(it, qty, await branchQtys(o));
       const after = (await one(it.id)) ?? it;
       return NextResponse.json({ item: { ...hideCost(after, access), stock: qtyAt(after, place, await branchQtys(o)) } });
     }
     const r = await restAsService<ItemRow[]>(`ms_items?id=eq.${it.id}&owner_id=eq.${o}&select=${ITEM_COLS}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ qty, updated_at: now }) });
     const next = list(r)[0];
+    if (next) await noteIt(Number(it.qty));
     return next ? NextResponse.json({ item: { ...hideCost(next, access), stock: next.qty } }) : NextResponse.json({ error: "Could not save." }, { status: 500 });
   }
   if (b.action === "stocktake") {
@@ -240,4 +250,29 @@ export async function POST(request: Request) {
   // Opening stock typed in a branch belongs to that branch.
   if (made && multi && place && open) await restAsService("rpc/ms_store_qty_add", { method: "POST", body: JSON.stringify({ p_owner: o, p_item: made.id, p_store: place, p_delta: open }) });
   return made ? NextResponse.json({ item: { ...hideCost(made, access), stock: made.qty } }) : NextResponse.json({ error: "Could not save. Please try again." }, { status: 500 });
+}
+
+// DELETE ?id= removes an item that was never used: typed by mistake, or a double. An item that is on a bill, a purchase, a paper
+// or a transfer, or has IMEIs, stays (its history would lose its name): switch it off instead. The owner, or a login with Settings.
+export async function DELETE(request: Request) {
+  const sp = new URL(request.url).searchParams;
+  const c = await msCtx(request, sp.get("as"));
+  if (!c.ok) return c.res;
+  if (!c.access.owner && !msHas(c.access, "setup")) return msDenied("delete an item");
+  const o = c.scope.ownerId, id = sp.get("id");
+  const it = isUuid(id) ? await itemById(o, id) : null;
+  if (!it) return NextResponse.json({ error: "Not found.", hi: "नहीं मिला।" }, { status: 404 });
+  const on = encodeURIComponent(JSON.stringify([{ itemId: it.id }]));
+  const used = await Promise.all([
+    restAsService<{ id: string }[]>(`ms_bills?owner_id=eq.${o}&lines=cs.${on}&select=id&limit=1`),
+    restAsService<{ id: string }[]>(`ms_purchases?owner_id=eq.${o}&lines=cs.${on}&select=id&limit=1`),
+    restAsService<{ id: string }[]>(`ms_papers?owner_id=eq.${o}&lines=cs.${on}&select=id&limit=1`),
+    restAsService<{ id: string }[]>(`ms_transfers?owner_id=eq.${o}&lines=cs.${on}&select=id&limit=1`),
+    restAsService<{ id: string }[]>(`ms_units?owner_id=eq.${o}&item_id=eq.${it.id}&select=id&limit=1`),
+  ]).catch(() => null);
+  // A look that failed is not "never used": the item stays.
+  if (!used || used.some((r) => !r.ok)) return NextResponse.json({ error: "Could not check this item just now. Please try again.", hi: "अभी यह item जाँच नहीं पाए। दोबारा कोशिश करें।" }, { status: 503 });
+  if (used.some((r) => list(r).length) || Number(it.qty) !== 0) return NextResponse.json({ error: Number(it.qty) !== 0 && !used.some((r) => list(r).length) ? "This item has stock. Make its count 0 first, then delete it." : "This item is on a bill, a purchase or another paper, so it stays. Switch it off instead: it leaves the lists and the old papers keep its name.", hi: Number(it.qty) !== 0 && !used.some((r) => list(r).length) ? "इस item का stock है। पहले गिनती 0 करें, फिर हटाएँ।" : "यह item किसी बिल, ख़रीद या काग़ज़ पर है, इसलिए रहेगा। इसे बंद कर दें: सूची से हट जाएगा और पुराने काग़ज़ों पर नाम बना रहेगा।" }, { status: 409 });
+  const r = await restAsService(`ms_items?id=eq.${it.id}&owner_id=eq.${o}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+  return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Could not delete.", hi: "हट नहीं पाया।" }, { status: 500 });
 }

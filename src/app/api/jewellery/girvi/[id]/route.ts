@@ -1,11 +1,13 @@
 // One girvi loan: GET with what is due today; PATCH to take a payment (interest first, then principal), release the pieces
 // ("close", only when nothing is due), send a reminder, send / record a notice (only after the due date), extend the due date, or
-// record an auction (only after a notice at least 14 days old, with a note of the sale and the settlement).
+// record an auction (only after a notice at least 14 days old, with a note of the sale and the settlement), or take back the
+// last payment when it was typed wrong ("undo": the owner only, on the day it was written, with a reason kept in the note).
 import { NextResponse } from "next/server";
 import { cleanPayment } from "@/lib/jewellery";
 import { istDay } from "@/lib/jewellery-server";
 import { financeCtx, girviById, girviLink, patchGirvi, sendLine, shopOf } from "@/lib/jewellery-finance-server";
 import { addDays, girviMessage, girviState, splitPayment } from "@/lib/jewellery-finance";
+import { addUndo, cleanReason, keepUndo, undoLast, undoLine } from "@/lib/jewellery-undo";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -46,7 +48,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
     }
     case "close": {
       if (st.due > 0) return NextResponse.json({ error: `₹${(st.due / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })} is still due. Take it first, then release.` }, { status: 400 });
-      return done({ status: "closed", closed_at: new Date().toISOString(), close_note: `Pieces returned to the customer — ${access.name}` });
+      return done({ status: "closed", closed_at: new Date().toISOString(), close_note: keepUndo(g.close_note, `Pieces returned to the customer — ${access.name}`) });
     }
     case "extend": {
       const d = typeof b.due_day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.due_day) ? b.due_day : "";
@@ -67,7 +69,16 @@ export async function PATCH(request: Request, { params }: Ctx) {
       if (!st.overdue || !first || first > addDays(today, -14)) return NextResponse.json({ error: "An auction can be recorded only 14 days after a notice was sent, on an overdue loan. Follow your state's law and licence conditions." }, { status: 400 });
       const note = String(b.note ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
       if (note.length < 10) return NextResponse.json({ error: "Write the sale amount and how the balance was settled with the customer." }, { status: 400 });
-      return done({ status: "auctioned", closed_at: new Date().toISOString(), close_note: `${note} — ${access.name}` });
+      return done({ status: "auctioned", closed_at: new Date().toISOString(), close_note: keepUndo(g.close_note, `${note} — ${access.name}`) });
+    }
+    case "undo": {
+      // A payment typed wrong: only the newest one, only today, only the owner. The loan is worked out again without it.
+      if (!access.owner) return NextResponse.json({ error: "Only the owner can take back a payment." }, { status: 403 });
+      const reason = cleanReason(b.reason);
+      if (reason.length < 3) return NextResponse.json({ error: "Write why this payment is being removed." }, { status: 400 });
+      const u = undoLast(g.payments, today, typeof b.at === "string" ? b.at : "");
+      if (!u.ok) return NextResponse.json({ error: u.why === "day" ? "A payment can be taken back only on the day it was written." : u.why === "none" ? "There is no payment to take back." : "The payments changed. Open this page again and look.", code: u.why }, { status: 400 });
+      return done({ payments: u.payments, close_note: addUndo(g.close_note, undoLine(u.removed, reason, access.name, today)) }, { undone: u.removed.paise });
     }
     default:
       return NextResponse.json({ error: "Unknown action." }, { status: 400 });

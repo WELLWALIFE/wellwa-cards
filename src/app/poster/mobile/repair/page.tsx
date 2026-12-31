@@ -23,6 +23,8 @@ export default function NewJob() {
   const ws = useWorkspace();
   const asQ = ws.q ? `?${ws.q}` : "";
   const [staff, setStaff] = useState<Staff[]>([]);
+  const [more, setMore] = useState(false);   // the "Urgent" mark exists (migration 0161)
+  const [urgent, setUrgent] = useState(false);
   const [f, setF] = useState({ name: "", phone: "", device: "", imei: "", problems: [] as string[], problem_note: "", condition: [] as string[], accessories: "", lock_code: "", est: "", adv: "", advMode: "cash" as Payment["mode"], due: "", tech: "", notes: "" });
   const [busy, setBusy] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
@@ -33,6 +35,8 @@ export default function NewJob() {
   const load = useCallback(async () => {
     const r = await api<{ staff?: Staff[] }>(`/api/mobile/setup${asQ}`).catch(() => null);
     if (r?.ok) setStaff(r.data.staff ?? []);
+    const m = await api<{ more?: boolean }>(`/api/mobile/jobs${asQ ? `${asQ}&` : "?"}view=probe`).catch(() => null);
+    if (m?.ok) setMore(m.data.more === true);
   }, [asQ]);
   useEffect(() => { (async () => { if (!(await isLoggedIn())) { router.replace(`/login?next=${encodeURIComponent(location.pathname)}`); return; } void load(); })(); }, [router, load]);
 
@@ -52,7 +56,7 @@ export default function NewJob() {
       const r = await api<{ job?: JobRow; sent?: { sent?: boolean } | null; error?: string }>("/api/mobile/jobs", { method: "POST", json: {
         as: ws.as || undefined, customer_name: f.name, customer_phone: phone, device: f.device, imei: f.imei, problems: f.problems, problem_note: f.problem_note, condition: f.condition,
         accessories: f.accessories, lock_code: f.lock_code, est_paise: paiseOf(f.est), advance: paiseOf(f.adv) ? { mode: f.advMode, paise: paiseOf(f.adv), ref: "" } : undefined,
-        due_date: f.due || undefined, tech_id: f.tech || undefined, notes: f.notes, send, photos, signature, store } });
+        due_date: f.due || undefined, tech_id: f.tech || undefined, notes: f.notes, send, photos, signature, store, urgent: more && urgent ? true : undefined } });
       setBusy("");
       if (!r.ok || !r.data.job) { setNote(r.data?.error || T("Could not save.", "Save नहीं हुआ।")); return; }
       router.push(`/poster/mobile/repair/${r.data.job.id}${asQ ? `${asQ}&` : "?"}new=${send ? (r.data.sent?.sent ? "sent" : "notsent") : "1"}`);
@@ -93,8 +97,9 @@ export default function NewJob() {
         <label className={lab}>{T("Estimate ₹", "अंदाज़न ख़र्च ₹")} <span className="font-normal">(optional)</span>{tip("Your rough guess for the customer. The real charge is set when the work is done.", "ग्राहक को बताने के लिए मोटा अंदाज़। असली charge काम होने पर तय होता है।")}<input className={inp} inputMode="decimal" value={f.est} onChange={(e) => setF({ ...f, est: e.target.value })} /></label>
         <label className={lab}>{T("Ready by", "कब तक तैयार")} <span className="font-normal">(optional)</span><input type="date" className={inp} value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></label>
         <label className={lab}>{T("Advance ₹", "Advance ₹")} <span className="font-normal">(optional)</span>{tip("Money taken now. It comes off the bill when the phone is given back.", "अभी लिया पैसा। फ़ोन देते समय बिल से घट जाता है।")}
-          <span className="mt-1 flex gap-2"><input className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm" inputMode="decimal" value={f.adv} onChange={(e) => setF({ ...f, adv: e.target.value })} /><select className="rounded-xl border border-border bg-surface px-2 text-sm" value={f.advMode} onChange={(e) => setF({ ...f, advMode: e.target.value as Payment["mode"] })}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select></span></label>
+          <span className="mt-1 flex gap-2"><input className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm" inputMode="decimal" value={f.adv} onChange={(e) => setF({ ...f, adv: e.target.value })} /><select className="rounded-xl border border-border bg-surface px-2 text-sm" value={f.advMode} onChange={(e) => setF({ ...f, advMode: e.target.value as Payment["mode"] })}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank">Bank</option></select></span></label>
         {staff.length > 0 && <label className={lab}>{T("Technician", "Technician")} <span className="font-normal">(optional)</span><select className={inp} value={f.tech} onChange={(e) => setF({ ...f, tech: e.target.value })}><option value="">—</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+        {more && <label className="flex items-center gap-2 self-end rounded-xl border border-border bg-surface px-3 py-2.5 text-sm font-semibold"><input type="checkbox" className="h-4 w-4" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} />{T("Urgent: keep it on top of the list", "जल्दी का काम: list में सबसे ऊपर रखें")}</label>}
         <label className={`${lab} sm:col-span-2`}>{T("Note for the shop", "दुकान के लिए नोट")} <span className="font-normal">(optional)</span>{tip("Only your staff see this.", "ये सिर्फ़ आपके staff को दिखता है।")}<input className={inp} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></label>
       </section>
 

@@ -8,6 +8,7 @@ import { api, isLoggedIn, currentProfileId, uploadImage, shareFile, downloadPost
 import { compressToFile } from "@/lib/image-utils";
 import { useT } from "@/lib/poster-i18n";
 import { AddCredits } from "@/components/poster/add-credits";
+import { CreditsShort } from "@/components/poster/credits-short";
 import { confirmSpend } from "@/components/poster/confirm-spend";
 import { goBack } from "@/lib/nav-back";
 
@@ -105,6 +106,7 @@ export default function IdeaPostPage() {
         </div>
 
         {err && <p className="text-sm text-danger">{err}</p>}
+        {needCredits === null && <CreditsShort cost={price} have={credits} hi={hi} onAdd={() => setNeedCredits(price)} />}
         <button type="button" onClick={() => void make()} disabled={busy || photoBusy} className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-semibold text-white disabled:opacity-60">
           {busy ? <><LoaderCircle className="h-4 w-4 animate-spin" />{hi ? "बन रहा है… (लगभग 1 मिनट)" : "Making… (about a minute)"}</> : <><Sparkles className="h-4 w-4" />{hi ? `Post बनाओ · ${price} credits` : `Make the post · ${price} credits`}{credits !== null ? (hi ? ` (आपके पास ${credits})` : ` (you have ${credits})`) : ""}</>}
         </button>

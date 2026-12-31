@@ -13,7 +13,7 @@ import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { inr } from "@/lib/jewellery";
 import { MsHelp } from "@/components/mobile/page-help";
-import { estimateAnswer, jobLate, jobOpen, jobStatus, jobTotals, problemText, type JobRow } from "@/lib/mobile-repair";
+import { estimateAnswer, jobDueToday, jobLate, jobOpen, jobStatus, jobTotals, jobUrgent, problemText, type JobRow } from "@/lib/mobile-repair";
 
 type View = "open" | "ready" | "late" | "done";
 
@@ -56,9 +56,10 @@ function Jobs() {
       <div className="space-y-2">
         {(d?.jobs ?? []).map((j) => { const st = jobStatus(j.status); const t = jobTotals(j); return (
           <Link key={j.id} href={`/poster/mobile/repair/${j.id}${asQ}`} className="flex items-center justify-between gap-2 rounded-2xl border border-border bg-surface px-3 py-2.5">
-            <span className="min-w-0"><span className="block truncate text-sm font-semibold">{j.device} <span className="font-normal text-muted">· {j.code}</span>{jobOpen(j.status) && estimateAnswer(j) === "yes" && <span className="ml-1 rounded-full bg-green-100 px-1.5 py-0.5 text-[12px] font-bold text-green-800" title="The customer approved the estimate on the link">✅ OK</span>}{jobOpen(j.status) && estimateAnswer(j) === "no" && <span className="ml-1 rounded-full bg-red-100 px-1.5 py-0.5 text-[12px] font-bold text-red-700" title="The customer said no to the estimate on the link">❌ No</span>}</span>
+            <span className="min-w-0"><span className="block truncate text-sm font-semibold">{j.device} <span className="font-normal text-muted">· {j.code}</span>{jobUrgent(j) && <span className="ml-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[12px] font-bold text-white">{T("Urgent", "जल्दी")}</span>}{jobOpen(j.status) && estimateAnswer(j) === "yes" && <span className="ml-1 rounded-full bg-green-100 px-1.5 py-0.5 text-[12px] font-bold text-green-800" title="The customer approved the estimate on the link">✅ OK</span>}{jobOpen(j.status) && estimateAnswer(j) === "no" && <span className="ml-1 rounded-full bg-red-100 px-1.5 py-0.5 text-[12px] font-bold text-red-700" title="The customer said no to the estimate on the link">❌ No</span>}</span>
               <span className="block truncate text-[12px] text-muted">{j.customer_name || j.customer_phone} · {problemText(j, hi)}{j.tech_name ? ` · ${j.tech_name}` : ""}</span>
-              {jobLate(j, d!.today) && <span className="text-[12px] font-semibold text-danger">{T("Late — promised", "देर — वादा था")} {j.due_date}</span>}</span>
+              {jobLate(j, d!.today) && <span className="text-[12px] font-semibold text-danger">{T("Late — promised", "देर — वादा था")} {j.due_date}</span>}
+              {jobDueToday(j, d!.today) && <span className="text-[12px] font-semibold text-amber-700">{T("Promised for today", "आज देने का वादा है")}</span>}</span>
             <span className="shrink-0 text-right"><span className={`inline-block rounded-full px-2 py-0.5 text-[12px] font-bold ${st.tone}`}>{hi ? st.hi : st.en}</span>
               {t.total > 0 && <span className="block text-[12px] font-semibold tabular-nums">{inr(t.total)}</span>}</span>
           </Link>); })}

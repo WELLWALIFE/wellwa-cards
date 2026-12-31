@@ -1,5 +1,7 @@
-// POST (bearer) { name, phone, city?, tags?, note? } → create a lead by hand (owner/manager).
-// POST { leads: [{name, phone, city, tags, note}] } → bulk import (owner), skips numbers already present.
+// POST (bearer) { name, phone, city?, tags?, note?, source? } → create a lead by hand (owner/manager); source = where they came from
+//   (walk-in, phone call, …: any short text, lib/crm-many.ts cleanSource), "form" when none is given.
+// POST { leads: [{name, phone, city, tags, note}] } → bulk import (owner), skips numbers already present; answers { added, skipped, ids }
+//   (ids = the leads this call made: what "Undo this import" hands to /api/crm/lead/delete).
 // DELETE ?id=&as= → remove one lead (owner or manager); the number is not blocked.
 // PATCH { id, as?, status?, tags?, rating? (0-5 stars), notes?, next_follow_up?, value_paise?, lost_reason?, name?, city?, note?, assigned_to? }
 import { runStageRule } from "@/lib/crm-stage-rules";
@@ -12,6 +14,7 @@ import { tellVisitFixed } from "@/lib/crm-visit";
 import { isLangCode } from "@/lib/langs";
 import { AI_OFF_TAG } from "@/lib/ai-off-tag";
 import { askCsat } from "@/lib/wa-csat";
+import { cleanSource } from "@/lib/crm-many";
 
 const S = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : undefined);
 const cleanPhone = (v: unknown) => { let d = String(v ?? "").replace(/[^0-9]/g, ""); if (d.length === 11 && d.startsWith("0")) d = d.slice(1); if (d.length < 10 || d.length > 15) return ""; return "+" + (d.length === 10 ? "91" + d : d); };
@@ -33,20 +36,20 @@ export async function POST(request: Request) {
     const seen = new Set<string>();
     const fresh = rows.filter((r: { phone: string }) => { if (existing.has(r.phone) || seen.has(r.phone)) return false; seen.add(r.phone); return true; })
       .map((r: Record<string, unknown>) => ({ ...r, owner_id: scope.ownerId, card_id: card, source: "form", status: "new" }));
-    let added = 0;
+    let added = 0; const ids: string[] = [];
     for (let i = 0; i < fresh.length; i += 200) {
       const r = await restAsService<{ id: string }[]>("leads?select=id", { method: "POST", body: JSON.stringify(fresh.slice(i, i + 200)), headers: { Prefer: "return=representation" } });
-      if (!r.ok) return NextResponse.json({ error: friendly(r.text), added }, { status: 502 });
-      added += Array.isArray(r.data) ? r.data.length : 0;
+      if (!r.ok) return NextResponse.json({ error: friendly(r.text), added, ids }, { status: 502 });
+      if (Array.isArray(r.data)) { added += r.data.length; for (const x of r.data) ids.push(x.id); }
     }
-    return NextResponse.json({ ok: true, added, skipped: rows.length - fresh.length });
+    return NextResponse.json({ ok: true, added, skipped: rows.length - fresh.length, ids });
   }
 
   const phone = cleanPhone(b.phone);
   if (!phone) return NextResponse.json({ error: "Enter a valid mobile number." }, { status: 400 });
   const dup = (await restAsService<{ id: string }[]>(`leads?owner_id=eq.${scope.ownerId}&phone=eq.${encodeURIComponent(phone)}&select=id&limit=1`)).data;
   if (Array.isArray(dup) && dup[0]) return NextResponse.json({ error: "This number is already in your leads.", id: dup[0].id }, { status: 409 });
-  const row = { owner_id: scope.ownerId, card_id: card, phone, name: S(b.name, 80) ?? "", city: S(b.city, 60) ?? "", tags: cleanTags(b.tags) ?? [], source: "form", status: "new", message: S(b.note, 500) ?? "" };
+  const row = { owner_id: scope.ownerId, card_id: card, phone, name: S(b.name, 80) ?? "", city: S(b.city, 60) ?? "", tags: cleanTags(b.tags) ?? [], source: cleanSource(b.source) || "form", status: "new", message: S(b.note, 500) ?? "" };
   const r = await restAsService<LeadRow[]>(`leads?select=${LEAD_COLS}`, { method: "POST", body: JSON.stringify(row), headers: { Prefer: "return=representation" } });
   const lead = Array.isArray(r.data) ? r.data[0] : null;
   if (!lead) return NextResponse.json({ error: /card_id/.test(r.text) ? "Make your digital card first (Card tab), then add leads." : friendly(r.text) }, { status: 502 });

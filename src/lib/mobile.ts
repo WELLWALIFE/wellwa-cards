@@ -288,6 +288,7 @@ export const storeName = (setup: Pick<MsSetup, "shopName" | "stores">, id: strin
 export type ItemRow = {
   id: string; owner_id: string; kind: ItemKind; name: string; brand: string; model: string; variant: string; category: string;
   hsn: string; gst_bp: number; price_paise: number; mrp_paise: number; cost_paise: number; barcode: string;
+  /** the wholesale price (migration 0160); 0 or missing = none */ price2_paise?: number;
   qty: number; low_qty: number; fits: string[]; serial: boolean; warranty_months: number; active: boolean; created_at: string; updated_at: string;
   /** counted item kept batch by batch, each with its expiry (migration 0147; medicines, food, cosmetics). `qty` stays the whole stock. */
   track_batch: boolean;
@@ -299,6 +300,14 @@ export const ITEM_COLS = "id,owner_id,kind,name,brand,model,variant,category,hsn
 export const ITEM_COLS_BATCH = `${ITEM_COLS},track_batch`;
 /** And with the unit, where migration 0158 has run. */
 export const ITEM_COLS_UNIT = `${ITEM_COLS_BATCH},unit`;
+/** With the wholesale price (migration 0160). */
+export const ITEM_COLS_MORE = `${ITEM_COLS_UNIT},price2_paise`;
+/** Why a count was corrected: [key, English, Hindi]. */
+export const STOCK_REASONS: [string, string, string][] = [["count", "Counted again", "दोबारा गिना"], ["damage", "Damaged / broken", "टूटा / ख़राब"], ["lost", "Lost / stolen", "खो गया / चोरी"], ["own", "Used in the shop / at home", "दुकान / घर में लगा"], ["expired", "Expired", "Expiry निकल गई"], ["other", "Other", "और कुछ"]];
+export const stockReason = (v: unknown): string => STOCK_REASONS.find(([k]) => k === v)?.[0] ?? "";
+export const stockReasonWord = (k: string, hi = false): string => { const r = STOCK_REASONS.find(([x]) => x === k); return r ? (hi ? r[2] : r[1]) : ""; };
+/** The price a line starts with: the wholesale one when that is asked for and the item has one. */
+export const priceFor = (i: { price_paise: number; price2_paise?: number }, wholesale: boolean): number => (wholesale && (i.price2_paise ?? 0) > 0 ? (i.price2_paise as number) : i.price_paise);
 export type UnitStatus = "in_stock" | "sold" | "returned" | "demo";
 export type UnitRow = { id: string; owner_id: string; item_id: string; imei1: string; imei2: string; serial_no: string; status: UnitStatus; cost_paise: number; purchase_id: string | null; bill_id: string | null; sold_at: string | null; created_at: string; store: string };
 export const UNIT_COLS = "id,owner_id,item_id,imei1,imei2,serial_no,status,cost_paise,purchase_id,bill_id,sold_at,created_at,store";
@@ -329,7 +338,7 @@ export function cleanItemFields(b: Record<string, unknown>) {
   return {
     kind, name: txt(b.name, 100), brand: txt(b.brand, 40), model: txt(b.model, 60), variant: txt(b.variant, 60), category: cat?.key ?? "other",
     hsn: txt(b.hsn, 8).replace(/\D/g, "") || cat?.hsn || "", gst_bp: int(b.gst_bp, 0, 2800, 1800),
-    price_paise: int(b.price_paise, 0, 1e11, 0), mrp_paise: int(b.mrp_paise, 0, 1e11, 0), cost_paise: int(b.cost_paise, 0, 1e11, 0),
+    price_paise: int(b.price_paise, 0, 1e11, 0), price2_paise: int(b.price2_paise, 0, 1e11, 0), mrp_paise: int(b.mrp_paise, 0, 1e11, 0), cost_paise: int(b.cost_paise, 0, 1e11, 0),
     barcode: cleanCode(b.barcode), low_qty: isLoose(unit) ? Math.min(100000, Math.max(0, q3(Number(b.low_qty)))) : int(b.low_qty, 0, 100000, 0), fits: cleanFits(b.fits), serial, unit,
     warranty_months: int(b.warranty_months, 0, 120, 0),
     // Only a counted thing has batches: a phone is one IMEI at a time, a service has no stock.

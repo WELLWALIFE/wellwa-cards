@@ -6,6 +6,7 @@ import { restAsService } from "@/lib/poster-server";
 import { BILL_COLS, cleanPayment, type BillRow } from "@/lib/jewellery";
 import { billById, billLink, createBill, jwCtx, jwDenied, jwHas, sendBill, withTotals } from "@/lib/jewellery-server";
 import { shopName } from "@/lib/jobs-server";
+import { keepUndo } from "@/lib/jewellery-undo";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -57,7 +58,12 @@ export async function PATCH(request: Request, { params }: Ctx) {
       // Its tagged pieces go back to the showcase.
       if (next && bill.kind === "sale") await returnToStock(scope.ownerId, bill.id).catch(() => undefined);
       // A gold scheme used on it is open again (its deposits were not spent).
-      if (next && bill.kind === "sale") await restAsService(`jw_schemes?owner_id=eq.${scope.ownerId}&bill_id=eq.${bill.id}&status=eq.redeemed`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "active", bill_id: null, close_note: `Bill ${bill.code} cancelled — open again`, updated_at: new Date().toISOString() }) }).catch(() => undefined);
+      if (next && bill.kind === "sale") {
+        // (The lines of instalments taken back earlier stay in its note.)
+        const had = await restAsService<{ close_note: string | null }[]>(`jw_schemes?owner_id=eq.${scope.ownerId}&bill_id=eq.${bill.id}&status=eq.redeemed&select=close_note&limit=1`).catch(() => null);
+        const note = keepUndo(Array.isArray(had?.data) ? had.data[0]?.close_note : "", `Bill ${bill.code} cancelled — open again`);
+        await restAsService(`jw_schemes?owner_id=eq.${scope.ownerId}&bill_id=eq.${bill.id}&status=eq.redeemed`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "active", bill_id: null, close_note: note, updated_at: new Date().toISOString() }) }).catch(() => undefined);
+      }
       return next ? NextResponse.json({ bill: next }) : NextResponse.json({ error: "Could not save." }, { status: 500 });
     }
     case "send": {

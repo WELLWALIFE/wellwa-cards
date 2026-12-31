@@ -11,6 +11,7 @@ import { orderById, patchOrder } from "@/lib/jewellery-orders-server";
 import { askForReview } from "@/lib/customer-send";
 import { patchScheme, schemeById } from "@/lib/jewellery-finance-server";
 import { schemeState } from "@/lib/jewellery-finance";
+import { keepUndo } from "@/lib/jewellery-undo";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
 const txt = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -96,7 +97,7 @@ export async function POST(request: Request) {
   }
   if (scheme) {
     await restAsService(`jw_bills?id=eq.${bill.id}&owner_id=eq.${scope.ownerId}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ scheme_id: scheme.id }) });
-    await patchScheme(scope.ownerId, scheme.id, { status: "redeemed", bill_id: bill.id, close_note: `Used on bill ${bill.code} — ${access.name}` });
+    await patchScheme(scope.ownerId, scheme.id, { status: "redeemed", bill_id: bill.id, close_note: keepUndo(scheme.close_note, `Used on bill ${bill.code} — ${access.name}`) });
   }
   const sent = b.send === true && bill.customer_phone ? await sendBill(scope, bill) : null;
   return NextResponse.json({ bill, sent });

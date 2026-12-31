@@ -1,5 +1,6 @@
 // One repair job: GET it; PATCH to change its details, move its status, put parts on it (they leave the stock at once), take an
 // advance, give the phone back (this makes the bill), or return / cancel it (its parts go back on the shelf). Never deleted.
+// "update" also takes { urgent } once migration 0161 has run; "deliver" takes { customer_gstin } for a business customer's GST bill.
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { locksFor, notSavedNow } from "@/lib/books-lock-server";
@@ -7,10 +8,10 @@ import { isShut } from "@/lib/books-locks";
 import { cleanPayment, paidAlready, paidBefore, type Payment } from "@/lib/jewellery";
 import { istDate } from "@/lib/jewellery-reports";
 import { istDay, isUuid } from "@/lib/jewellery-server";
-import { billTotals } from "@/lib/mobile";
+import { billTotals, buyerState } from "@/lib/mobile";
 import { cleanJobFields, jobBillLines, jobOpen, jobStatus, jobTotals, type JobPart, type JobRow, type JobStatus } from "@/lib/mobile-repair";
 import { createBill, itemsByIds, msCtx, msDenied, msHas, qtyAdd, shopOf, trueLines } from "@/lib/mobile-server";
-import { hideJobCost, jobById, jobEvent, jobLink, partsBack, saveJob, sendJob } from "@/lib/mobile-repair-server";
+import { hideJobCost, jobById, jobEvent, jobLink, partsBack, repairMoreReady, saveJob, sendJob } from "@/lib/mobile-repair-server";
 import { askForReview } from "@/lib/customer-send";
 import { notePayment } from "@/lib/payment-note";
 import { cleanPhotoUrl } from "@/lib/jewellery-stock";
@@ -29,7 +30,7 @@ export async function GET(request: Request, { params }: Ctx) {
   const job = await jobById(c.scope.ownerId, id);
   if (!job) return NextResponse.json({ error: "Job not found." }, { status: 404 });
   const staff = list(await restAsService<{ id: string; name: string }[]>(`crm_agents?owner_id=eq.${c.scope.ownerId}&active=is.true&select=id,name&order=created_at`));
-  return NextResponse.json({ job: hideJobCost(job, c.access), setup: c.setup, access: c.access, shop: await shopOf(c.scope.ownerId, c.setup), link: jobLink(job), staff, today: istDay() });
+  return NextResponse.json({ job: hideJobCost(job, c.access), setup: c.setup, access: c.access, shop: await shopOf(c.scope.ownerId, c.setup), link: jobLink(job), staff, today: istDay(), more: await repairMoreReady() });
 }
 
 export async function PATCH(request: Request, { params }: Ctx) {
@@ -63,6 +64,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
         const t = isUuid(b.tech_id) ? list(await restAsService<{ id: string; name: string }[]>(`crm_agents?id=eq.${b.tech_id}&owner_id=eq.${o}&select=id,name&limit=1`))[0] : null;
         patch.tech_id = t?.id ?? null; patch.tech_name = t?.name ?? "";
       }
+      if (b.urgent !== undefined && (await repairMoreReady())) { patch.urgent = b.urgent === true; if (patch.urgent !== (job.urgent === true)) patch.events = ev(patch.urgent ? "Marked urgent" : "Urgent mark removed"); }
       return out(await saveJob(o, job.id, patch));
     }
     case "status": {
@@ -144,18 +146,22 @@ export async function PATCH(request: Request, { params }: Ctx) {
       if ("error" in tl) return NextResponse.json({ error: tl.error }, { status: 400 });
       // The repair line keeps its service HSN; a part keeps the cost it had when it went on the job.
       const lines = tl.lines.map((l, i) => (l.itemId ? { ...l, cost: job.parts[i]?.cost ?? l.cost } : { ...l, hsn: "9987" }));
+      // A business customer: its GSTIN goes on the bill, and its state decides IGST or CGST + SGST, as on a bill made at the counter.
+      const gstin = String(b.customer_gstin ?? "").replace(/\s+/g, "").toUpperCase().slice(0, 15);
+      if (gstin && !/^\d{2}[0-9A-Z]{13}$/.test(gstin)) return NextResponse.json({ error: "That GSTIN does not look right (15 letters and digits).", hi: "GSTIN सही नहीं लग रहा (15 अक्षर और अंक)।" }, { status: 400 });
+      const buyer = buyerState(gstin, "");
       const now = new Date().toISOString();
       const fresh = (Array.isArray(b.payments) ? b.payments : []).slice(0, 5).map(cleanPayment).filter((x): x is Payment => !!x).map((p) => ({ ...p, at: now }));
       // An advance bigger than the final bill: the bill takes only what it needs; the rest goes back to the customer.
-      let room = billTotals({ lines, payments: [], discountPaise: 0, customerState: "" }, setup).total;
+      let room = billTotals({ lines, payments: [], discountPaise: 0, customerState: buyer }, setup).total;
       const kept: Payment[] = [];
       for (const p of job.payments ?? []) { const take = Math.min(p.paise, room); if (take > 0) kept.push({ ...p, paise: take }); room -= take; }
       const excess = jobTotals(job).paid - kept.reduce((a, p) => a + p.paise, 0);
       const payments = [...kept, ...fresh];
-      const t = billTotals({ lines, payments, discountPaise: 0, customerState: "" }, setup);
+      const t = billTotals({ lines, payments, discountPaise: 0, customerState: buyer }, setup);
       if (t.paid > t.total) return NextResponse.json({ error: `The money received is more than the bill (${rs(t.total)}, advance ${rs(jobTotals(job).paid)}).` }, { status: 400 });
       const notes = [`Repair job ${job.code}`, job.device, job.imei && `IMEI ${job.imei}`, job.warranty_days > 0 && `Repair warranty ${job.warranty_days} days`].filter(Boolean).join(" · ");
-      const bill = await createBill(scope, setup, "sale", { customer_name: job.customer_name, customer_phone: job.customer_phone, customer_gstin: "", customer_state: "", lines, payments, discount_paise: 0, notes: notes.slice(0, 300), due_date: null, client_id: `job-${job.id}-${(job.events ?? []).length}`, store: job.store || "", created_by: scope.userId, created_by_name: access.name }, true);
+      const bill = await createBill(scope, setup, "sale", { customer_name: job.customer_name, customer_phone: job.customer_phone, customer_gstin: gstin, customer_state: buyer, lines, payments, discount_paise: 0, notes: notes.slice(0, 300), due_date: null, client_id: `job-${job.id}-${(job.events ?? []).length}`, store: job.store || "", created_by: scope.userId, created_by_name: access.name }, true);
       if (!bill) return NextResponse.json({ error: "Could not make the bill. Please try again." }, { status: 500 });
       const next = await saveJob(o, job.id, { status: "delivered", labour_paise: labour, bill_id: bill.id, delivered_at: now, events: ev(`Given back · bill ${bill.code} ${rs(bill.total_paise)}${excess > 0 ? ` · ${rs(excess)} of the advance returned` : ""}`) });
       // Given back: thank-you + review link (owner, 26 Nov 2026; the owner's switch decides).

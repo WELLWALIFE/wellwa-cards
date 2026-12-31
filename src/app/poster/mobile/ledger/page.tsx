@@ -58,11 +58,14 @@ function LedgerScreen() {
   }
   // Everyone who owes, by name: so a khaata opens without knowing the number by heart.
   const [owe, setOwe] = useState<{ phone: string; name: string; paise: number; bills: number }[] | null>(null);
+  // Udhaar written with a name and no mobile: no khaata to open, so each bill is listed and opens by itself.
+  const [noPhone, setNoPhone] = useState<{ id: string; name: string; code: string; paise: number }[]>([]);
   const [who, setWho] = useState("");
-  useEffect(() => { let on = true; api<{ bills?: { customer_phone: string; customer_name: string; balance_paise: number }[] }>(`/api/mobile/bills?view=due&limit=200${ws.q ? `&${ws.q}` : ""}`, { fresh: true }).then((r) => {
+  useEffect(() => { let on = true; api<{ bills?: { id: string; code: string; customer_phone: string; customer_name: string; balance_paise: number }[] }>(`/api/mobile/bills?view=due&limit=200${ws.q ? `&${ws.q}` : ""}`, { fresh: true }).then((r) => {
     if (!on || !r.ok) return; const by = new Map<string, { phone: string; name: string; paise: number; bills: number }>();
     for (const b of r.data.bills ?? []) { const ph = (b.customer_phone ?? "").replace(/\D/g, "").slice(-10); if (ph.length !== 10 || !(b.balance_paise > 0)) continue; const x = by.get(ph) ?? { phone: ph, name: "", paise: 0, bills: 0 }; x.paise += b.balance_paise; x.bills += 1; if (!x.name && b.customer_name) x.name = b.customer_name; by.set(ph, x); }
     setOwe([...by.values()].sort((a, b) => b.paise - a.paise));
+    setNoPhone((r.data.bills ?? []).filter((b) => (b.customer_phone ?? "").replace(/\D/g, "").length < 10 && b.balance_paise > 0).map((b) => ({ id: b.id, name: b.customer_name || "", code: b.code, paise: b.balance_paise })).sort((a, b) => a.name.localeCompare(b.name)));
   }).catch(() => null); return () => { on = false; }; }, [ws.q]);
   // One tap: the statement as a PDF file on the customer's WhatsApp (lib/ledger-server.ts); a wa.me link when the shop's WhatsApp cannot send.
   async function sendPdf() {
@@ -99,6 +102,14 @@ function LedgerScreen() {
         <button type="submit" disabled={busy} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} {T("See", "देखें")}</button>
       </form>
       {err && (errWords(err, hi).to ? <ErrNote err={err} tight /> : <p className="text-sm font-semibold text-danger print:hidden">{errWords(err, hi).text}</p>)}
+      {!d && noPhone.length > 0 && (
+        <section className="space-y-1 rounded-2xl border border-border bg-surface p-3 print:hidden">
+          <p className="text-sm font-bold">{T("Udhaar without a mobile number", "बिना मोबाइल नंबर का उधार")} <span className="font-normal text-muted">· {noPhone.length} · {inr(noPhone.reduce((a, x) => a + x.paise, 0))}</span></p>
+          <p className="text-[12px] text-muted">{T("Open the bill to take the money.", "पैसे लेने के लिए बिल खोलें।")}</p>
+          <div className="divide-y divide-border">{noPhone.slice(0, 60).map((x) => (
+            <Link key={x.id} href={`/poster/mobile/bill/${x.id}${ws.q ? `?${ws.q}` : ""}`} className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm"><span className="min-w-0 truncate"><b>{x.name || T("Customer", "ग्राहक")}</b> <span className="text-muted">· {x.code}</span></span><b className="shrink-0 tabular-nums text-danger">{inr(x.paise)}</b></Link>))}</div>
+        </section>
+      )}
       {!d && owe && owe.length > 0 && (
         <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 print:hidden">
           <p className="text-sm font-bold">{T("Customers who owe you", "जिनका उधार बाक़ी है")} <span className="font-normal text-muted">· {owe.length} · {inr(owe.reduce((a, x) => a + x.paise, 0))}</span></p>

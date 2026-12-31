@@ -16,7 +16,7 @@ import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf, type Payment } from "@/lib/jewellery";
-import { isLoose, q3, qtyText, unitWord, buyerState, holdBill, overLimit, readHeld, stateAfterGstin, type HeldBill, billTotals, cleanCode, comboOff, expiryWord, fefoOrder, itemMatches, itemTitle, storeName, validUpi, type BatchRow, type BillLine, type BillRow, type ItemRow, type MsSetup, type UnitRow, autoPoints } from "@/lib/mobile";
+import { isLoose, priceFor, q3, qtyText, unitWord, buyerState, holdBill, overLimit, readHeld, stateAfterGstin, type HeldBill, billTotals, cleanCode, comboOff, expiryWord, fefoOrder, itemMatches, itemTitle, storeName, validUpi, type BatchRow, type BillLine, type BillRow, type ItemRow, type MsSetup, type UnitRow, autoPoints } from "@/lib/mobile";
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
@@ -76,6 +76,8 @@ function NewBill() {
   const [emi, setEmi] = useState("");
   const [ex, setEx] = useState({ open: false, model: "", imei: "", value: "" });
   const [notes, setNotes] = useState("");
+  // Wholesale rates: every line takes the item's second price, where it has one.
+  const [whole, setWhole] = useState(false);
   // A bill that is being made again after "Change": its customer and lines are filled in, once.
   const [again, setAgain] = useState(false);
   useEffect(() => { try { const raw = sessionStorage.getItem(AGAIN); if (!raw) return; sessionStorage.removeItem(AGAIN); const k = JSON.parse(raw) as Kept; if (!Array.isArray(k.cart) || !k.cart.length) return; setCart(k.cart); setCust(k.cust); setMore({ ...NO_MORE, ...k.more }); setNotes(k.notes ?? ""); setAgain(true); } catch { /* storage off or a broken note: an empty bill */ } }, []);
@@ -154,7 +156,7 @@ function NewBill() {
         const at = c.findIndex((x) => x.itemId === i.id);
         if (at >= 0) return c.map((x, n) => (n === at ? { ...x, qty: q3(x.qty + 1), qs: undefined } : x));
       } else if (imei && c.some((x) => x.imei === imei)) return c;
-      return [...c, { key: `l${++seq}`, itemId: i.id, name: itemTitle(i), qty: 1, price: String(i.price_paise / 100), disc: "", imei, serial: i.serial, gstBp: i.gst_bp, stock: i.serial ? null : i.stock, batch: !i.serial && i.kind !== "service" && i.track_batch === true, ...(i.unit && !i.serial ? { unit: i.unit } : {}) }];
+      return [...c, { key: `l${++seq}`, itemId: i.id, name: itemTitle(i), qty: 1, price: String(priceFor(i, whole) / 100), disc: "", imei, serial: i.serial, gstBp: i.gst_bp, stock: i.serial ? null : i.stock, batch: !i.serial && i.kind !== "service" && i.track_batch === true, ...(i.unit && !i.serial ? { unit: i.unit } : {}) }];
     });
     setQ(""); box.current?.focus();
   }
@@ -198,7 +200,8 @@ function NewBill() {
     const payments = kind === "estimate" ? [] : mode === "part" ? [...(paiseOf(part.amount) ? [{ mode: part.mode, paise: paiseOf(part.amount), ref: "" }] : []), ...(part.two && paiseOf(part.amount2) ? [{ mode: part.mode2, paise: paiseOf(part.amount2), ref: "" }] : [])] : mode === "emi" ? (toPay ? [{ mode: "other" as const, paise: toPay, ref: `EMI ${emi.trim()}`.trim().slice(0, 40) }] : []) : toPay ? [{ mode, paise: toPay, ref: "" }] : [];
     const paid = payments.reduce((a, p) => a + p.paise, 0);
     if (paid > toPay) { setNote(T("The money received is more than the bill.", "मिले पैसे बिल से ज़्यादा हैं।")); return; }
-    if (kind === "sale" && paid < toPay && phone.length !== 10) { setNote(T("For udhaar (money left), type the customer's mobile.", "उधार (बाकी पैसे) के लिए ग्राहक का मोबाइल लिखें।")); return; }
+    // Udhaar needs somebody to ask: a mobile, or at least a name (the khaata page lists udhaar without a number by name).
+    if (kind === "sale" && paid < toPay && phone.length !== 10 && !cust.name.trim()) { setNote(T("For udhaar (money left), type the customer's name or mobile.", "उधार (बाकी पैसे) के लिए ग्राहक का नाम या मोबाइल लिखें।")); return; }
     if (send && phone.length !== 10) { setNote(T("To send on WhatsApp, type the customer's mobile.", "WhatsApp पर भेजने के लिए ग्राहक का मोबाइल लिखें।")); return; }
     const body = { as: ws.as || undefined, kind, client_id: clientId.current, lines, payments, customer_name: cust.name.trim(), customer_phone: phone, customer_gstin: more.gstin.trim().toUpperCase() || undefined, customer_state: toState || undefined, due_date: more.due || undefined, bill_day: more.day || undefined, discount_paise: discPaise, notes: notes.trim(), send, store: setup.stores.length ? (d.access.store || store) : undefined, points: pts || undefined, exchange: exPaise ? { model: ex.model.trim(), imei: ex.imei.trim(), paise: exPaise } : undefined };
     setBusy(send ? "send" : "save");
@@ -287,6 +290,9 @@ function NewBill() {
           placeholder={(g ? T("Search item, or scan its barcode", "item खोजें, या उसका barcode scan करें") : T("Search item / phone model, or scan barcode / IMEI", "item / फ़ोन model खोजें, या barcode / IMEI scan करें"))} />
         <span className="absolute right-3 top-2.5 text-muted">{busy === "scan" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <ScanLine className="h-5 w-5" />}</span>
       </div>
+      {d && kind !== "estimate" && d.items.some((i) => (i.price2_paise ?? 0) > 0) && <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={whole} onChange={(e) => { const on = e.target.checked; setWhole(on);
+        // Lines already on the bill move to the other rate, unless their price was changed by hand.
+        setCart((c) => c.map((x) => { const it = d.items.find((i) => i.id === x.itemId); return it && paiseOf(x.price) === priceFor(it, !on) ? { ...x, price: String(priceFor(it, on) / 100) } : x; })); }} /> {T("Wholesale rates", "थोक के दाम")}</label>}
       <p className="text-[12px] text-muted">{T("How to search", "कैसे खोजें")}<FieldTip lang={lang} en={g ? "Type part of the item's name or its brand. With a barcode scanner: click this box and scan; the item is added by itself." : "Type part of the name, the brand, or the phone it fits — like 'cover redmi 13'. With a scanner: click this box and scan; the item is added by itself. For a phone, scan its IMEI."} hi={g ? "item के नाम का हिस्सा या brand लिखें। Barcode scanner हो तो: इस box पर click करके scan करें; item अपने-आप जुड़ जाता है।" : "नाम का हिस्सा, brand, या किस फ़ोन का है लिखें — जैसे 'cover redmi 13'। Scanner हो तो: इस box पर click करके scan करें; item अपने-आप जुड़ जाता है। फ़ोन के लिए उसका IMEI scan करें।"} /></p>
       {q.trim() && (
         <div className="max-h-72 space-y-1 overflow-y-auto rounded-2xl border border-border bg-surface p-1.5">

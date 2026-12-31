@@ -5,7 +5,7 @@ import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, LoaderCircle, Plus, Printer, Search } from "lucide-react";
+import { ArrowLeft, ClipboardCheck, LoaderCircle, Plus, Printer, Search } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { useWorkspace } from "@/components/orders/orders-common";
@@ -55,6 +55,7 @@ function StockList() {
         <Link href={`/poster/jewellery/stock/new${asQ}`} className="inline-flex items-center gap-1.5 rounded-xl grad-brand px-4 py-2 text-sm font-bold text-white"><Plus className="h-4 w-4" /> {T("Add stock", "स्टॉक चढ़ाएँ")}</Link>
       </div>
       <PageHelp k="stock" />
+      <Link href={`/poster/jewellery/stock/take${asQ}`} className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold"><ClipboardCheck className="h-4 w-4 text-brand" /> {T("Stock-take: check the stock by tag", "स्टॉक मिलान: टैग से स्टॉक जाँचें")}</Link>
       {d && d.summary.length > 0 && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {d.summary.map((s) => (

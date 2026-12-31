@@ -96,3 +96,28 @@ test("sale customer by customer: one line per mobile, returns taken off, no-mobi
   assert.equal(c[0].total, 2 * c[1].total); assert.equal(c[1].name, "Walk in");
   assert.match(R.msCustomersCsv(r), /Ramesh,9000000001,2,/);
 });
+
+test("money by payment mode: what came in, what was given back on returns, and the rest adds up to Money in", () => {
+  const at = "2026-11-23T06:00:00.000Z", pay = (mode, paise, o = {}) => ({ mode, paise, ref: "", at, ...o });
+  const bills = [
+    B({ code: "MB/1", created_at: at, payments: [pay("cash", 10000), pay("upi", 13600)] }),
+    B({ code: "MB/2", created_at: at, payments: [pay("card", 23600)] }),
+    B({ code: "MB/3", created_at: "2026-11-20T06:00:00.000Z", payments: [pay("cheque", 5000), pay("bank", 4000, { at: "2026-11-20T06:00:00.000Z" })] }),   // old udhaar paid today by cheque; the bank part was another day
+    B({ code: "MB/4", created_at: at, status: "cancelled", payments: [pay("cash", 99900)] }),
+    B({ code: "MR/1", kind: "return", created_at: at, lines: [L({ qty: 1 })], total_paise: 11800, payments: [pay("cash", 4000)] }),
+  ];
+  const r = R.buildMsReport(bills, [], "08", day), m = R.msModes(r), by = Object.fromEntries(m.map((x) => [x.mode, x]));
+  assert.deepEqual(by.cash, { mode: "cash", in: 10000, back: 4000, net: 6000 });
+  assert.deepEqual(by.upi, { mode: "upi", in: 13600, back: 0, net: 13600 });
+  assert.equal(by.card.net, 23600); assert.equal(by.cheque.net, 5000);
+  assert.equal(by.bank, undefined); assert.equal(by.other, undefined);
+  assert.equal(m.reduce((a, x) => a + x.net, 0), r.moneyTotal);
+  // The same day counted by dayClose gives the same money, mode by mode.
+  const dc = M.dayClose(bills, "2026-11-23");
+  for (const x of m) assert.equal(x.net, dc.money[x.mode]);
+  assert.equal(dc.moneyTotal, r.moneyTotal);
+  const csv = R.msModesCsv(r);
+  assert.match(csv, /Cash,100\.00,40\.00,60\.00/); assert.match(csv, /Total,522\.00,40\.00,482\.00/);
+  // Nothing in the period: cash and UPI still show, as zero.
+  assert.deepEqual(R.msModes(R.buildMsReport([], [], "08", day)).map((x) => x.mode), ["cash", "upi"]);
+});

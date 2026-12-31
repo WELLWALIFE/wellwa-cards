@@ -10,7 +10,7 @@ import { bridge, ownerPlanExpiry, resolveScope, type Scope } from "@/lib/crm-ser
 import { businessContext } from "@/lib/reviews-server";
 import { cloudAccount, sendCloud } from "@/lib/wa-cloud";
 import { wayFor } from "@/lib/wa-way";
-import { ALL_RIGHTS, DEFAULT_SETUP, JOB_COLS, cleanSetup, readyMessage, stepLabel, type JobAccess, type JobRow, type JobSetup, type Right } from "@/lib/jobs";
+import { ALL_RIGHTS, DEFAULT_SETUP, JOB_COLS, JOB_COLS_MORE, cleanSetup, readyMessage, stepLabel, type JobAccess, type JobRow, type JobSetup, type Right } from "@/lib/jobs";
 import { notify } from "@/lib/notify";
 import { SITE_URL } from "@/lib/site-url";
 
@@ -29,6 +29,23 @@ async function remember<T>(key: string, ttlMs: number, get: () => Promise<T>): P
   if (memo.size > 5000) for (const [k, x] of memo) { if (x.until <= Date.now()) memo.delete(k); if (memo.size <= 4000) break; }
   return v;
 }
+/* Urgent, trial date and piece-rate (migration 0161): probed once; until the columns exist the app neither asks for them nor
+ * sends them, and every job card works as before. A "no" is asked again after five minutes, a "yes" is kept. */
+let moreMemo: { ok: boolean; until: number } | null = null;
+export async function jobsMoreReady(): Promise<boolean> {
+  if (moreMemo && (moreMemo.ok || moreMemo.until > Date.now())) return moreMemo.ok;
+  const [a, b] = await Promise.all([
+    restAsService("job_orders?select=urgent,trial_date,karigar_rate_paise&limit=1").catch(() => ({ ok: false })),
+    restAsService("job_karigars?select=rate_paise&limit=1").catch(() => ({ ok: false })),
+  ]);
+  moreMemo = { ok: a.ok && b.ok, until: Date.now() + 5 * 60_000 };
+  return moreMemo.ok;
+}
+/** The columns of a job as the table has them today. */
+export const jobCols = async () => ((await jobsMoreReady()) ? JOB_COLS_MORE : JOB_COLS);
+/** The columns of a karigar the same way. */
+export const karigarCols = async () => ((await jobsMoreReady()) ? "id,name,phone,skill,active,rate_paise" : "id,name,phone,skill,active");
+
 /** The person's own name for the history ("Ramesh (tailor)"). */
 export async function personName(userId: string): Promise<string> {
   return remember(`name:${userId}`, 5 * 60_000, async () => {
@@ -64,12 +81,12 @@ export function ownFilter(scope: Scope, setup: JobSetup): string {
 }
 /** Without "money" the charges are not shown. */
 export function forView<T extends Partial<JobRow>>(access: JobAccess, j: T): T {
-  return has(access, "money") ? j : { ...j, amount_paise: 0, advance_paise: 0 };
+  return has(access, "money") ? j : { ...j, amount_paise: 0, advance_paise: 0, ...(j.karigar_rate_paise !== undefined ? { karigar_rate_paise: 0 } : {}) };
 }
 
 export async function jobById(scope: Scope, access: JobAccess, id: string, setup?: JobSetup): Promise<JobRow | null> {
   if (!isUuid(id)) return null;
-  const j = list(await restAsService<JobRow[]>(`job_orders?id=eq.${id}&owner_id=eq.${scope.ownerId}&select=${JOB_COLS}&limit=1`))[0];
+  const j = list(await restAsService<JobRow[]>(`job_orders?id=eq.${id}&owner_id=eq.${scope.ownerId}&select=${await jobCols()}&limit=1`))[0];
   return j && canSee(scope, access, j, setup) ? j : null;
 }
 
@@ -138,7 +155,7 @@ export async function moveTo(scope: Scope, setup: JobSetup, job: JobRow, status:
   if (p?.kind === "a") patch.assigned_to = p.userId;
   if (p?.kind === "k") { patch.karigar_id = p.id; patch.assigned_to = null; }
   if (step && !step.who && o.assign !== false) patch.assigned_to = null;
-  const r = await restAsService<JobRow[]>(`job_orders?id=eq.${job.id}&owner_id=eq.${scope.ownerId}&select=${JOB_COLS}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(patch) });
+  const r = await restAsService<JobRow[]>(`job_orders?id=eq.${job.id}&owner_id=eq.${scope.ownerId}&select=${await jobCols()}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(patch) });
   const next = list(r)[0] ?? null;
   if (!next) return { job: null, notice: null, told: "" };
   // The person who now has it: the step's person, else whoever the job was already given to (a staff login or a karigar).

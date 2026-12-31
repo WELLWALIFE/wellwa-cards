@@ -141,6 +141,22 @@ export function msCustomers(r: MsReport): MsCustomerRow[] {
   return [...by.values()].sort((a, b) => b.total - a.total);
 }
 export const msCustomersCsv = (r: MsReport) => toCsv([["Customer", "Mobile", "Bills", "Sale (after returns)", "Still to come"], ...msCustomers(r).map((c) => [c.name || "No name", c.phone, c.bills, rupees(c.total), rupees(c.balance)])]);
+/** Money of the period mode by mode, counted the way `dayClose` counts one day: what came in on bills (and advances), what was
+ *  given back on returns, and what is left. The "left" column adds up to Money in. EMI / other and empty modes show only when used. */
+export type MsModeRow = { mode: Payment["mode"]; in: number; back: number; net: number };
+export const MS_MODES: Payment["mode"][] = ["cash", "upi", "card", "bank", "cheque", "other"];
+export function msModes(r: MsReport): MsModeRow[] {
+  const back: Record<string, number> = {};
+  for (const c of r.cash) if (c.kind === "refund") back[c.mode] = (back[c.mode] ?? 0) + c.paise;
+  return MS_MODES.map((mode) => { const net = r.money[mode] ?? 0, b = back[mode] ?? 0; return { mode, in: net + b, back: b, net }; })
+    .filter((x) => x.mode === "cash" || x.mode === "upi" || x.in !== 0 || x.back !== 0);
+}
+const MODE_NAME: Record<Payment["mode"], string> = { cash: "Cash", upi: "UPI", card: "Card", bank: "Bank", cheque: "Cheque", other: "EMI / other" };
+export function msModesCsv(r: MsReport): string {
+  const m = msModes(r), sum = (k: "in" | "back" | "net") => m.reduce((a, x) => a + x[k], 0);
+  return toCsv([[`Money by payment mode ${r.range.from} to ${r.range.to}`], ["Mode", "Money in", "Given back on returns", "Left"],
+    ...m.map((x) => [MODE_NAME[x.mode], rupees(x.in), rupees(x.back), rupees(x.net)]), ["Total", rupees(sum("in")), rupees(sum("back")), rupees(sum("net"))]]);
+}
 export const msDaysCsv = (r: MsReport) => toCsv([["Date", "Sale", "Money in"], ...r.days.map((d) => [d.day, rupees(d.sale), rupees(d.money)])]);
 
 export function msCloseText(r: MsReport, shop: string, dueTotal: number, withProfit: boolean): string {

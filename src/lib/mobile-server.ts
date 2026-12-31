@@ -16,7 +16,7 @@ import { finYear } from "@/lib/jewellery";
 import { istDay, isUuid, linkCustomerPhone } from "@/lib/jewellery-server";
 import { notePayment } from "@/lib/payment-note";
 import {
-  BATCH_COLS, BILL_COLS, DEFAULT_MS_SETUP, cardLogo, type AccountFacts, ITEM_COLS, ITEM_COLS_BATCH, ITEM_COLS_UNIT, isLoose, qtyFor, MS_ALL_RIGHTS, MS_MANAGER_RIGHTS, UNIT_COLS, billInputOf, billMessage, billTotals, cleanCode, cleanMsSetup, pickBatches, pointsBalance, pointsEarned, remindMessage, splitByBatches, validUpi,
+  BATCH_COLS, BILL_COLS, DEFAULT_MS_SETUP, cardLogo, type AccountFacts, ITEM_COLS, ITEM_COLS_BATCH, ITEM_COLS_UNIT, ITEM_COLS_MORE, isLoose, qtyFor, MS_ALL_RIGHTS, MS_MANAGER_RIGHTS, UNIT_COLS, billInputOf, billMessage, billTotals, cleanCode, cleanMsSetup, pickBatches, pointsBalance, pointsEarned, remindMessage, splitByBatches, validUpi,
   type BatchRow, type BillKind, type BillLine, type BillRow, type ItemRow, type MsRight, type MsSetup, type UnitRow,
 } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
@@ -120,6 +120,14 @@ export async function batchReady(): Promise<boolean> {
 }
 /* Units and part quantities (migration 0158), the same way: probed once; without the column every item is in pieces, as it was. */
 let unitMemo: { ok: boolean; until: number } | null = null;
+/** Has migration 0160 run (wholesale price, the note of corrected counts)? Asked once in five minutes until it has. */
+let moreMemo: { ok: boolean; until: number } | null = null;
+export async function moreReady(): Promise<boolean> {
+  if (moreMemo && (moreMemo.ok || moreMemo.until > Date.now())) return moreMemo.ok;
+  const r = await restAsService("ms_items?select=price2_paise&limit=1").catch(() => ({ ok: false }));
+  moreMemo = { ok: r.ok, until: Date.now() + 5 * 60_000 };
+  return moreMemo.ok;
+}
 export async function unitReady(): Promise<boolean> {
   if (unitMemo && (unitMemo.ok || unitMemo.until > Date.now())) return unitMemo.ok;
   const r = await restAsService("ms_items?select=unit&limit=1").catch(() => ({ ok: false }));
@@ -134,8 +142,9 @@ export async function unitsOf(ownerId: string, ids: string[]): Promise<Record<st
   return Object.fromEntries(list(r).filter((x) => x.unit).map((x) => [x.id, x.unit as string]));
 }
 /** The fields of an item as the table can take them today: the batch switch only once migration 0147 has run, the unit once 0158 has. */
-export async function itemFieldsFor<T extends { track_batch?: boolean; unit?: string }>(f: T): Promise<T> {
+export async function itemFieldsFor<T extends { track_batch?: boolean; unit?: string; price2_paise?: number }>(f: T): Promise<T> {
   let out: T = f;
+  if (!(await moreReady())) { const { price2_paise, ...rest } = out; void price2_paise; out = rest as T; }
   if (!(await unitReady())) { const { unit, ...rest } = out; void unit; out = rest as T; }
   if (await batchReady()) return out;
   const { track_batch, ...rest } = out; void track_batch;
@@ -143,6 +152,7 @@ export async function itemFieldsFor<T extends { track_batch?: boolean; unit?: st
 }
 /** Items, with the batch switch where the table has it. */
 async function readItems(q: string): Promise<ItemRow[]> {
+  if ((await batchReady()) && (await unitReady()) && (await moreReady())) { const r = await restAsService<ItemRow[]>(`ms_items?${q}&select=${ITEM_COLS_MORE}`); if (r.ok) return list(r).map((i) => ({ ...i, unit: i.unit || "" })); }
   if ((await batchReady()) && (await unitReady())) { const r = await restAsService<ItemRow[]>(`ms_items?${q}&select=${ITEM_COLS_UNIT}`); if (r.ok) return list(r).map((i) => ({ ...i, unit: i.unit || "" })); }
   if (await batchReady()) { const r = await restAsService<ItemRow[]>(`ms_items?${q}&select=${ITEM_COLS_BATCH}`); if (r.ok) return list(r); }
   return list(await restAsService<ItemRow[]>(`ms_items?${q}&select=${ITEM_COLS}`)).map((i) => ({ ...i, track_batch: false }));

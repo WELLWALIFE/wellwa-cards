@@ -22,6 +22,9 @@ import { waNum, waClick, openWhatsAppChat } from "@/lib/wa-open";
 import { LeadSourcesSheet } from "@/components/crm/lead-sources";
 import { AppHelp } from "@/components/poster/field-help";
 import { HELP_CRM } from "@/lib/help-texts";
+import { splitTable, guessColumns, rowsFrom, columnNames, withChoice, type ColMap } from "@/lib/crm-import";
+import { pieces, MANY_MAX } from "@/lib/crm-many";
+import { HAND_SOURCES, sourceLabel } from "@/components/crm/i18n";
 
 /* ---------------- types ---------------- */
 export type Lead = {
@@ -726,6 +729,8 @@ export function AddLead({ ctx, onClose, onAdded }: { ctx: Ctx; onClose: () => vo
   // When to call them back, asked in the same sheet (final review, Dec 2026): saved as the customer's follow-up.
   const [when, setWhen] = useState("");
   const [giveTo, setGiveTo] = useState("");
+  // Where they came from (final review B13): kept in the customer's own "source", as the website form and WhatsApp keep theirs.
+  const [source, setSource] = useState("");
   const [hi, setHi] = useState(false);
   useEffect(() => { try { setHi(localStorage.getItem("akp-ui-lang") === "hi"); } catch { /* private mode */ } }, []);
   const T = (en: string, h: string) => (hi ? h : en);
@@ -744,7 +749,7 @@ export function AddLead({ ctx, onClose, onAdded }: { ctx: Ctx; onClose: () => vo
   }
   async function add() {
     setBusy(true); setErr("");
-    const r = await api<{ lead: Lead; error?: string; id?: string }>("/api/crm/lead", { method: "POST", json: { ...f, as: ctx.as ?? undefined } });
+    const r = await api<{ lead: Lead; error?: string; id?: string }>("/api/crm/lead", { method: "POST", json: { ...f, ...(source ? { source } : {}), as: ctx.as ?? undefined } });
     if (!r.ok) { setBusy(false); setErr(r.data.error || T("Could not add.", "जुड़ नहीं पाया।")); return; }
     // The follow-up day, at 10 in the morning India time. The customer is saved already, so a failure here does not lose them.
     let lead = r.data.lead;
@@ -760,6 +765,7 @@ export function AddLead({ ctx, onClose, onAdded }: { ctx: Ctx; onClose: () => vo
         <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={T("Name", "नाम")} className={inputCls} />
         <input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder={T("City", "शहर")} className={inputCls} />
         <input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={T("What do they want?", "उन्हें क्या चाहिए?")} className={inputCls} />
+        <label className="block text-xs font-semibold text-muted">{T("Where did they come from", "कहाँ से आए")} <span className="font-normal">({T("optional", "ज़रूरी नहीं")})</span><select value={source} onChange={(e) => setSource(e.target.value)} className={`${inputCls} mt-1`}><option value="">{T("Not said", "नहीं बताया")}</option>{HAND_SOURCES.map((k) => <option key={k} value={k}>{sourceLabel(k, hi)}</option>)}</select></label>
         <label className="block text-xs font-semibold text-muted">{T("Call back on", "दोबारा कब बात करनी है")} <span className="font-normal">({T("optional", "ज़रूरी नहीं")})</span><input type="date" value={when} onChange={(e) => setWhen(e.target.value)} className={`${inputCls} mt-1`} /></label>
         {ctx.role !== "agent" && ctx.agents.length > 0 && <label className="block text-xs font-semibold text-muted">{T("Give to", "किसे दें")} <span className="font-normal">({T("optional", "ज़रूरी नहीं")})</span><select value={giveTo} onChange={(e) => setGiveTo(e.target.value)} className={`${inputCls} mt-1`}><option value="">{T("Nobody yet", "अभी किसी को नहीं")}</option>{ctx.agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
         {err && <p className="text-xs text-danger">{err}</p>}
@@ -1005,64 +1011,110 @@ export function TeamSheet({ ctx, onClose, onChanged }: { ctx: Ctx; onClose: () =
 }
 
 /* ---------------- import ---------------- */
-function parseRows(text: string): { name: string; phone: string; city: string; tags: string[]; note: string }[] {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  if (!lines.length) return [];
-  const sep = lines[0].includes("\t") ? "\t" : ",";
-  const split = (l: string) => (sep === "," ? (l.match(/("([^"]|"")*"|[^,]*)(,|$)/g) ?? []).map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"').trim()).filter((_, i, a) => i < a.length - 1 || _ !== "") : l.split("\t").map((c) => c.trim()));
-  const first = split(lines[0]).map((c) => c.toLowerCase());
-  const hasHeader = first.some((c) => /name|phone|mobile|number|city|tag|note/.test(c));
-  const idx = (re: RegExp, fallback: number) => { const i = first.findIndex((c) => re.test(c)); return hasHeader && i >= 0 ? i : fallback; };
-  const iName = idx(/name/, 0), iPhone = idx(/phone|mobile|number|whatsapp/, 1), iCity = idx(/city|area|location/, 2), iTags = idx(/tag|product|interest/, 3), iNote = idx(/note|message|remark|comment/, 4);
-  const out: ReturnType<typeof parseRows> = [];
-  for (const l of hasHeader ? lines.slice(1) : lines) {
-    const c = split(l); if (!c.length) continue;
-    let phone = c[iPhone] ?? "", name = c[iName] ?? "";
-    if (!/\d{10}/.test(phone.replace(/\D/g, ""))) { const alt = c.find((x) => /\d{10}/.test(x.replace(/\D/g, ""))); if (!alt) continue; phone = alt; if (name === alt) name = ""; }
-    out.push({ name, phone, city: c[iCity] ?? "", tags: (c[iTags] ?? "").split(/[;|/]/).map((t) => t.trim()).filter(Boolean), note: c[iNote] ?? "" });
-  }
-  return out;
-}
+// Which column is the name, the mobile, the note: guessed in lib/crm-import.ts, asked here when the guess is not sure.
+// After an import the sheet stays open with "Undo this import": it removes exactly the customers that import made.
+type ColPick = Partial<Pick<ColMap, "name" | "phone" | "note">>;
 export function ImportSheet({ ctx, onClose, onDone }: { ctx: Ctx; onClose: () => void; onDone: () => void }) {
   const [text, setText] = useState("");
+  const [pick, setPick] = useState<ColPick>({});
+  const [choose, setChoose] = useState(false);   // the column chooser opened by hand
   const [busy, setBusy] = useState(false);
-  const [res, setRes] = useState("");
-  const rows = useMemo(() => parseRows(text), [text]);
+  const [res, setRes] = useState<{ ok?: boolean; text: string } | null>(null);
+  /** The customers the import of this sheet just made, and whether anything was saved at all (then closing reads the list again). */
+  const [made, setMade] = useState<string[]>([]);
+  const [imported, setImported] = useState(false);
+  const [changed, setChanged] = useState(false);
+  const [hi, setHi] = useState(false);
+  useEffect(() => { try { setHi(localStorage.getItem("akp-ui-lang") === "hi"); } catch { /* private mode */ } }, []);
+  const T = (en: string, h: string) => (hi ? h : en);
+  const table = useMemo(() => splitTable(text), [text]);
+  const guess = useMemo(() => guessColumns(table), [table]);
+  const map = useMemo(() => withChoice(guess.map, pick), [guess, pick]);
+  const rows = useMemo(() => rowsFrom(table, map, guess.hasHeader), [table, map, guess.hasHeader]);
+  const names = columnNames(table, guess.cols);
+  // New text with another number of columns: the choices made for the old one do not fit any more.
+  const put = (t: string) => { if (guessColumns(splitTable(t)).cols !== guess.cols) setPick({}); setText(t); setRes(null); };
+  const close = () => (changed ? onDone() : onClose());
   async function importRows() {
-    setBusy(true); setRes("");
-    const r = await api<{ added: number; skipped: number; error?: string }>("/api/crm/lead", { method: "POST", json: { as: ctx.as ?? undefined, leads: rows } });
+    if (busy || !rows.length) return;
+    setBusy(true); setRes(null);
+    const r = await api<{ added?: number; skipped?: number; ids?: string[]; error?: string }>("/api/crm/lead", { method: "POST", json: { as: ctx.as ?? undefined, leads: rows } }).catch(() => null);
     setBusy(false);
-    if (!r.ok) { setRes(r.data.error || "Import failed."); return; }
-    setRes(`Added ${r.data.added} lead${r.data.added === 1 ? "" : "s"}${r.data.skipped ? `, skipped ${r.data.skipped} already present` : ""}.`);
-    setTimeout(onDone, 1200);
+    const ids = r?.data?.ids ?? [];
+    if (ids.length) { setMade(ids); setChanged(true); }
+    if (!r?.ok) { setRes({ text: `${r?.data?.error || T("Import failed.", "Import नहीं हो पाया।")}${ids.length ? ` ${T(`${ids.length} were added before it stopped.`, `रुकने से पहले ${ids.length} जुड़ गए।`)}` : ""}` }); setImported(ids.length > 0); return; }
+    const n = r.data.added ?? 0, s = r.data.skipped ?? 0;
+    setImported(true);
+    setRes({ ok: true, text: T(`Added ${n} ${n === 1 ? "customer" : "customers"}${s ? `, ${s} left out: already in your list` : ""}.`, `${n} ग्राहक जुड़ गए${s ? `, ${s} छोड़े गए: पहले से list में हैं` : ""}।`) });
   }
+  async function undo() {
+    if (busy || !made.length) return;
+    if (!(await confirmSheet({ title: T(`Take back these ${made.length} ${made.length === 1 ? "customer" : "customers"}?`, `ये ${made.length} ग्राहक वापस हटाएँ?`), body: T("Only the customers this import just added are removed. Nobody who was in your list before is touched.", "सिर्फ़ वही ग्राहक हटेंगे जो इस import से अभी जुड़े। जो पहले से list में थे, उन्हें कुछ नहीं होगा।"), ok: T("Yes, undo", "हाँ, वापस लें"), danger: true }))) return;
+    setBusy(true); setRes(null);
+    let gone = 0, err = ""; const left: string[] = [];
+    for (const part of pieces(made, MANY_MAX)) {
+      if (err) { left.push(...part); continue; }
+      const r = await api<{ deleted?: number; error?: string }>("/api/crm/lead/delete", { method: "POST", json: { ids: part, undo: true, as: ctx.as ?? undefined } }).catch(() => null);
+      if (!r?.ok) { err = r?.data?.error || T("Could not undo. Please try again.", "वापस नहीं हो पाया। फिर कोशिश करें।"); left.push(...part); continue; }
+      gone += r.data.deleted ?? 0;
+    }
+    setBusy(false); setMade(left);
+    if (err) { setRes({ text: `${gone ? T(`${gone} removed. `, `${gone} हट गए। `) : ""}${err}` }); return; }
+    setImported(false);
+    setRes({ ok: true, text: T(`Import undone: ${gone} ${gone === 1 ? "customer" : "customers"} removed.`, `Import वापस हो गया: ${gone} ग्राहक हटे।`) });
+  }
+  const colLabel: Record<"name" | "phone" | "note", string> = { name: T("Name", "नाम"), phone: T("Mobile", "मोबाइल"), note: T("Note", "नोट") };
   return (
-    <Sheet title="Import leads" onClose={onClose}>
+    <Sheet title={T("Import customers", "ग्राहक import करें")} onClose={close}>
       <div className="space-y-2 text-sm">
-        <p className="text-xs text-muted">Choose an Excel (.xlsx) or CSV file, or paste from Excel / Google Sheets (select cells → copy → paste here). Columns: <b>Name, Phone, City, Tags, Note</b> — a header row is optional; the phone column is found automatically.</p>
-        <input type="file" accept=".xlsx,.xls,.csv,text/csv,text/plain" className="text-xs" onChange={async (e) => {
-          const f = e.target.files?.[0]; if (!f) return; setRes("");
-          if (!/\.xlsx?$/i.test(f.name)) { setText(await f.text()); return; }
-          // An Excel file is read on the server (lib/sheet-read.ts) and comes back as rows for this box: nothing is saved yet.
-          setBusy(true);
-          try {
-            const h = await authHeaders(); delete h["content-type"];
-            const form = new FormData(); form.set("file", f); if (ctx.as) form.set("as", ctx.as);
-            const r = await fetch("/api/crm/lead/file", { method: "POST", headers: h, body: form }), j = (await r.json().catch(() => ({}))) as { text?: string; error?: string };
-            if (r.ok && j.text) setText(j.text); else setRes(j.error || "Could not read the file.");
-          } catch { setRes("No internet."); }
-          setBusy(false);
-        }} />
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={7} placeholder={"Rajesh Kumar\t9876543210\tDelhi\tAura Plus\tWants demo"} className={inputCls + " font-mono text-xs"} />
-        {rows.length > 0 && (
-          <div className="rounded-xl border border-border p-2 text-xs">
-            <div className="mb-1 font-semibold text-ink">{rows.length} lead{rows.length === 1 ? "" : "s"} found</div>
-            {rows.slice(0, 5).map((r, i) => <div key={i} className="truncate text-muted">{r.name || "—"} · {r.phone}{r.city ? ` · ${r.city}` : ""}{r.tags.length ? ` · #${r.tags.join(" #")}` : ""}</div>)}
-            {rows.length > 5 && <div className="text-faint">…and {rows.length - 5} more</div>}
+        {!imported && <>
+          <p className="text-xs text-muted">{T("Choose an Excel (.xlsx) or CSV file, or paste from Excel / Google Sheets (select the cells, copy, paste here). A heading row is not needed: the mobile column is found by itself.", "Excel (.xlsx) या CSV file चुनें, या Excel / Google Sheets से paste करें (cells चुनें, copy करें, यहाँ paste करें)। ऊपर heading वाली line ज़रूरी नहीं: mobile वाला column अपने आप मिल जाता है।")}</p>
+          <input type="file" accept=".xlsx,.xls,.csv,text/csv,text/plain" className="text-xs" onChange={async (e) => {
+            const f = e.target.files?.[0]; if (!f) return; setRes(null);
+            if (!/\.xlsx?$/i.test(f.name)) { put(await f.text()); return; }
+            // An Excel file is read on the server (lib/sheet-read.ts) and comes back as rows for this box: nothing is saved yet.
+            setBusy(true);
+            try {
+              const h = await authHeaders(); delete h["content-type"];
+              const form = new FormData(); form.set("file", f); if (ctx.as) form.set("as", ctx.as);
+              const r = await fetch("/api/crm/lead/file", { method: "POST", headers: h, body: form }), j = (await r.json().catch(() => ({}))) as { text?: string; error?: string; hi?: string };
+              if (r.ok && j.text) put(j.text); else setRes({ text: (hi ? j.hi : j.error) || j.error || T("Could not read the file.", "File पढ़ी नहीं जा सकी।") });
+            } catch { setRes({ text: T("No internet right now.", "अभी internet नहीं है।") }); }
+            setBusy(false);
+          }} />
+          <textarea value={text} onChange={(e) => put(e.target.value)} rows={7} placeholder={"Rajesh Kumar\t9876543210\tDelhi\tAura Plus\tWants demo"} className={inputCls + " font-mono text-xs"} />
+          {table.length > 0 && guess.cols > 0 && (!guess.sure || choose) && (
+            <div className="space-y-1.5 rounded-xl border border-amber/40 bg-amber/10 p-2 text-xs">
+              <p className="font-semibold text-ink">{T("Which column is what? Check and change if needed.", "कौन सा column क्या है? देख लें, ज़रूरत हो तो बदलें।")}</p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(["name", "phone", "note"] as const).map((k) => (
+                  <label key={k} className="block min-w-0 font-semibold text-muted">{colLabel[k]}
+                    <select value={map[k]} onChange={(e) => setPick({ ...pick, [k]: Number(e.target.value) })} className={`${inputCls} mt-1 px-1.5`}>
+                      {k !== "phone" && <option value={-1}>{T("None", "कोई नहीं")}</option>}
+                      {names.map((n, i) => <option key={i} value={i}>{String.fromCharCode(65 + i)}{n ? `: ${n}` : ""}</option>)}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+          {table.length > 0 && guess.sure && !choose && guess.cols > 1 && <button type="button" onClick={() => setChoose(true)} className="text-xs font-semibold text-brand-ink">{T("Wrong columns? Choose them yourself", "Column ग़लत हैं? ख़ुद चुनें")}</button>}
+          {rows.length > 0 && (
+            <div className="rounded-xl border border-border p-2 text-xs">
+              <div className="mb-1 font-semibold text-ink">{T(`${rows.length} ${rows.length === 1 ? "customer" : "customers"} found`, `${rows.length} ग्राहक मिले`)}</div>
+              {rows.slice(0, 5).map((r, i) => <div key={i} className="truncate text-muted">{r.name || "—"} · {r.phone}{r.city ? ` · ${r.city}` : ""}{r.tags.length ? ` · #${r.tags.join(" #")}` : ""}{r.note ? ` · ${r.note}` : ""}</div>)}
+              {rows.length > 5 && <div className="text-faint">{T(`…and ${rows.length - 5} more`, `…और ${rows.length - 5}`)}</div>}
+            </div>
+          )}
+          {table.length > 0 && rows.length === 0 && <p className="text-xs text-danger">{T("No mobile number found in these rows.", "इन lines में कोई mobile number नहीं मिला।")}</p>}
+        </>}
+        {res && <p role={res.ok ? undefined : "alert"} className={`text-xs font-semibold ${res.ok ? "text-good" : "text-danger"}`}>{res.text}</p>}
+        {imported ? (
+          <div className="grid gap-2">
+            <button type="button" disabled={busy} onClick={onDone} className="grad-brand w-full rounded-xl py-2.5 font-semibold text-white disabled:opacity-50">{T("Done", "हो गया")}</button>
+            {made.length > 0 && <button type="button" disabled={busy} onClick={() => void undo()} className="w-full rounded-xl border border-danger/50 py-2.5 text-sm font-semibold text-danger disabled:opacity-50">{busy ? "…" : T(`Undo this import (${made.length})`, `यह import वापस लें (${made.length})`)}</button>}
           </div>
-        )}
-        {res && <p className={`text-xs ${/Added/.test(res) ? "text-good" : "text-danger"}`}>{res}</p>}
-        <button type="button" disabled={busy || !rows.length} onClick={importRows} className="grad-brand w-full rounded-xl py-2.5 font-semibold text-white disabled:opacity-50">{busy ? "Importing…" : `Import ${rows.length || ""} leads`}</button>
+        ) : <button type="button" disabled={busy || !rows.length} onClick={() => void importRows()} className="grad-brand w-full rounded-xl py-2.5 font-semibold text-white disabled:opacity-50">{busy ? T("Working…", "हो रहा है…") : T(`Import ${rows.length || ""} ${rows.length === 1 ? "customer" : "customers"}`, `${rows.length || ""} ग्राहक import करें`)}</button>}
       </div>
     </Sheet>
   );

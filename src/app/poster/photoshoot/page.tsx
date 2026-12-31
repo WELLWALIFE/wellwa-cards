@@ -11,6 +11,7 @@ import { compressToFile } from "@/lib/image-utils";
 import { useT } from "@/lib/poster-i18n";
 import { Guide } from "@/components/poster/guide";
 import { AddCredits } from "@/components/poster/add-credits";
+import { CreditsShort } from "@/components/poster/credits-short";
 import { confirmSpend } from "@/components/poster/confirm-spend";
 import { goBack } from "@/lib/nav-back";
 
@@ -284,6 +285,7 @@ function PhotoshootPageInner() {
         </div>
         {err && <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger">{err}</p>}
         {needCredits !== null && <AddCredits need={needCredits} have={credits ?? 0} onDone={() => { setNeedCredits(null); setErr(""); fetch("/api/media/jobs", { cache: "no-store" }).then((x) => x.json()).then((j) => typeof j.credits === "number" && setCredits(j.credits)).catch(() => {}); }} />}
+        {needCredits === null && <CreditsShort cost={total * PER_PHOTO} have={credits} hi={hi} onAdd={() => setNeedCredits(total * PER_PHOTO)} />}
         <button type="button" onClick={generate} disabled={busy} className="w-full inline-flex items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3.5 text-base font-semibold text-white disabled:opacity-50">
           {busy ? <span className="inline-flex items-center gap-2"><LoaderCircle className="h-5 w-5 animate-spin" /> {progress || (hi ? "बन रहा है… (लगभग 30 सेकंड)" : "Making… (about 30 seconds)")}</span> : <><Sparkles className="h-5 w-5" /> {hi ? `${total} photo बनाएँ · ${total * PER_PHOTO} credits${credits !== null ? ` (आपके पास ${credits})` : ""}` : `Make ${total} photo${total === 1 ? "" : "s"} · ${total * PER_PHOTO} credits${credits !== null ? ` (you have ${credits})` : ""}`}</>}
         </button>

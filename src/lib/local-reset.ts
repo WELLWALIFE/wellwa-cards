@@ -28,7 +28,7 @@
 export const PER_ACCOUNT_KEYS = ["akp-draft", "akp-video-draft", "akp-jingle-draft", "akp-profile", "akp-crm-ws", "vcard-preview", "site-edit",
   "vcard-adv-preview", "site-choose", "site-taste-pick", "ms_general"];
 /** The same with something after the name: the preview of each design, each shop's item list for a day without internet. */
-export const PER_ACCOUNT_PREFIXES = ["vcard-adv-preview-", "site-choose-", "ms.items."];
+export const PER_ACCOUNT_PREFIXES = ["vcard-adv-preview-", "site-choose-", "ms.items.", "jw-stock-take:"];
 /** Half-made work with its time in it (`at`). */
 const DRAFTS = ["shubhora.adDraft.v1", "reel.draft", "explainer.draft", "textvideo.draft", "video.draft.template", "video.draft.realistic"];
 /** What would be a loss is kept for each login, under `<name>:<login>`: the drafts, a name, logo or link given once for good, calls still to be

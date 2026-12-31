@@ -62,7 +62,7 @@ export default function Girvi() {
             <li key={g.id}><Link href={`/poster/jewellery/girvi/${g.id}${asQ}`} className="flex items-center justify-between gap-2 px-3 py-2.5">
               <span className="min-w-0"><span className="block text-sm font-bold">{g.customer_name} <span className="font-normal text-muted">· {g.code}</span></span>
                 <span className="block text-[11px] text-muted">{grams(g.items.reduce((a, i) => a + i.fineMg, 0))} fine · {T("due", "तारीख़")} {g.due_day}{g.state.overdue ? <b className="text-danger"> · {T("overdue", "निकल गई")}</b> : ""}</span></span>
-              <span className="shrink-0 text-right"><span className="block text-sm font-semibold tabular-nums">{inr(g.status === "open" ? g.state.due : g.loan_paise)}</span><span className="text-[11px] text-muted">{g.status === "open" ? T("to release", "छुड़ाने के लिए") : T("loan", "लोन")}</span></span>
+              <span className="shrink-0 text-right"><span className="block text-sm font-semibold tabular-nums">{inr(g.status === "open" ? g.state.due : g.loan_paise)}</span><span className="block text-[11px] text-muted">{g.status === "open" ? T("to release", "छुड़ाने के लिए") : T("loan", "लोन")}</span>{g.status === "open" && <span className="block text-[11px] tabular-nums text-muted">{T("interest so far", "अब तक ब्याज")} {inr(g.state.interest)} · {(g.rate_bp / 100).toFixed(2)}%</span>}</span>
             </Link></li>
           ))}
         </ul>

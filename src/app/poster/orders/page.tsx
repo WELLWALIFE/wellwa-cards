@@ -4,15 +4,16 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Check, ChevronRight, LoaderCircle, MessageCircle, Pencil, Plus, Printer, Ruler, Search, Settings2, Shirt, Trash2, UserCog, UserRound, Users, X } from "lucide-react";
+import { BarChart3, CalendarDays, Check, ChevronRight, LoaderCircle, MessageCircle, Pencil, Plus, Printer, Ruler, Search, Settings2, Shirt, Trash2, UserCog, UserRound, Users, X } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
-import { balanceOf, can, cleanPhone, daysFor, fieldsFor, flowFor, fmtDay, isDueToday, isLate, isoPlus, nextStep, receiptMessage, rupees, stepLabel, toPaise, workFor, type JobRow, type JobSetup, type Karigar, type Measurement } from "@/lib/jobs";
+import { balanceOf, can, cleanPhone, daysFor, fieldsFor, flowFor, fmtDay, isDueToday, isLate, isoPlus, nextStep, receiptMessage, rupees, stepLabel, toPaise, todayIso, workFor, type JobRow, type JobSetup, type Karigar, type Measurement } from "@/lib/jobs";
 import { StartList } from "@/components/orders/start-list";
 import { Fold, JobPhotos, MeasureEditor, MeasurementView, PickChips, StatusBadge, WorkspaceSwitch, blankDraft, draftFilled, draftFrom, useJobSetup, useWorkspace, type MeasureDraft, type Me, type Member } from "@/components/orders/orders-common";
 import { SilaiTip } from "@/components/orders/silai-tip";
+import { PAY_MODES, isTrialToday, isUrgent, type PayMode } from "@/lib/jobs-more";
 
-type ListAnswer = { jobs: JobRow[]; role: "owner" | "manager" | "agent"; me: Me; karigars: Karigar[]; team: Member[]; counts: Record<string, number>; setup: JobSetup; error?: string };
+type ListAnswer = { jobs: JobRow[]; role: "owner" | "manager" | "agent"; me: Me; karigars: Karigar[]; team: Member[]; counts: Record<string, number>; setup: JobSetup; /** urgent, trial date and piece-rate exist (migration 0161) */ more?: boolean; error?: string };
 type Customer = { name: string; orders: number; last: string; lastAt: string; pendingPaise: number } | null;
 
 export default function OrdersPage() {
@@ -61,12 +62,13 @@ export default function OrdersPage() {
   const counts = data?.counts ?? {};
   const setup = data?.setup;
   const me = data?.me;
-  const openCount = Object.entries(counts).filter(([s]) => !["delivered", "cancelled", "mine", "pool", "today", "late", "pending", "pendingPaise"].includes(s)).reduce((a, [, n]) => a + n, 0);
-  const allCount = Object.entries(counts).filter(([s]) => !["mine", "pool", "today", "late", "pending", "pendingPaise"].includes(s)).reduce((a, [, n]) => a + n, 0);
+  const openCount = Object.entries(counts).filter(([s]) => !["delivered", "cancelled", "mine", "pool", "today", "late", "pending", "pendingPaise", "trial"].includes(s)).reduce((a, [, n]) => a + n, 0);
+  const allCount = Object.entries(counts).filter(([s]) => !["mine", "pool", "today", "late", "pending", "pendingPaise", "trial"].includes(s)).reduce((a, [, n]) => a + n, 0);
   const kName = (id: string | null) => data?.karigars.find((k) => k.id === id)?.name ?? "";
   const tName = (id: string | null) => data?.team.find((m) => m.id === id)?.name ?? "";
   const seeAll = can(me, "all_jobs"), money = can(me, "money");
-  const attention = (counts.today ?? 0) + (counts.late ?? 0);
+  const attention = (counts.today ?? 0) + (counts.late ?? 0) + (counts.trial ?? 0);
+  const today = todayIso();
   // Five tabs (owner, 1 Nov 2026: "aur easy"): Today · In work · Ready · Payment due · Delivered — the steps are chips under "In work".
   const steps = setup?.steps.map((x) => x.key) ?? [];
   const inWork = filter === "open" || filter === "received" || steps.includes(filter);
@@ -92,12 +94,13 @@ export default function OrdersPage() {
         <WorkspaceSwitch as={ws.as} setAs={ws.setAs} teams={ws.teams} hi={hi} />
         {can(me, "book") && <button type="button" onClick={() => { setCreating(true); setBooked(null); }} className="inline-flex items-center gap-1 rounded-xl grad-brand px-4 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> {T("New order", "नया order")}</button>}
       </div>
-      {!(can(me, "assign") || can(me, "staff") || can(me, "setup")) && <Link href="/help/orders" className="inline-block text-xs font-semibold text-brand-ink underline">📖 {T("How to use Orders", "Orders कैसे चलाएँ")}</Link>}
-      {(can(me, "assign") || can(me, "staff") || can(me, "setup")) && (
+      {!(can(me, "assign") || can(me, "staff") || can(me, "setup") || can(me, "all_jobs")) && <Link href="/help/orders" className="inline-block text-xs font-semibold text-brand-ink underline">📖 {T("How to use Orders", "Orders कैसे चलाएँ")}</Link>}
+      {(can(me, "assign") || can(me, "staff") || can(me, "setup") || can(me, "all_jobs")) && (
         <div className="flex flex-wrap gap-2">
           {can(me, "staff") && <Link href="/poster/orders/staff" className={btn}><UserCog className="h-4 w-4" /> {T("Staff & logins", "Staff · login")}</Link>}
           {can(me, "assign") && <Link href="/poster/orders/karigars" className={btn}><Users className="h-4 w-4" /> {T("Karigars", "कारीगर")}</Link>}
           {can(me, "setup") && <Link href="/poster/orders/setup" className={btn}><Settings2 className="h-4 w-4" /> {T("Setup & flow", "Setup · Flow")}</Link>}
+          {can(me, "all_jobs") && <Link href="/poster/orders/report" className={btn}><BarChart3 className="h-4 w-4" /> {T("Day report", "दिन की रिपोर्ट")}</Link>}
           <Link href="/help/orders" className={btn}>📖 {T("How it works", "कैसे चलाएँ")}</Link>
         </div>
       )}
@@ -153,14 +156,16 @@ export default function OrdersPage() {
           const mine = j.assigned_to === me?.userId && nx;
           const pick = !j.assigned_to && setup?.steps.some((x) => x.key === j.status && !x.who) && !me?.owner;
           const bal = balanceOf(j);
+          const urgent = isUrgent(j), trial = isTrialToday(j, today);
           return (
             <li key={j.id} className={`rounded-2xl border bg-surface shadow-card ${late ? "border-danger/40" : "border-border"}`}>
               <Link href={`/poster/orders/${j.id}`} className="flex items-center gap-3 p-3">
                 <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-sm font-black ${late ? "bg-danger/10 text-danger" : "bg-brand-soft text-brand-ink"}`}>#{j.number}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2"><b className="truncate text-sm">{j.customer_name}</b><StatusBadge status={j.status} hi={hi} setup={setup} /></span>
+                  <span className="flex items-center gap-2"><b className="truncate text-sm">{j.customer_name}</b><StatusBadge status={j.status} hi={hi} setup={setup} />{urgent && <span className="shrink-0 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">{T("Urgent", "जल्दी")}</span>}</span>
                   <span className="block truncate text-xs text-muted">{[j.item, j.work].filter(Boolean).join(" · ")}{j.qty > 1 ? ` × ${j.qty}` : ""}{kName(j.karigar_id) ? ` · ${kName(j.karigar_id)}` : ""}{tName(j.assigned_to) ? ` · ${tName(j.assigned_to)}` : ""}{j.photos?.length ? " · 📷" : ""}</span>
                   {j.due_date && <span className={`block text-[11px] ${late ? "font-bold text-danger" : dueToday ? "font-bold text-amber-700" : "text-muted"}`}>{late ? T("Late — was due ", "देर — देना था ") : dueToday ? T("Due today", "आज देना है") : T("Due ", "देना है ")}{dueToday ? "" : fmtDay(j.due_date)}</span>}
+                  {j.trial_date && j.status !== "delivered" && j.status !== "cancelled" && <span className={`block text-[11px] ${trial ? "font-bold text-violet-700" : "text-muted"}`}>{trial ? T("Trial today", "आज trial है") : `${T("Trial", "Trial")} ${fmtDay(j.trial_date)}`}</span>}
                 </span>
                 {j.amount_paise > 0 && <span className="shrink-0 text-right text-xs"><b>{rupees(j.amount_paise)}</b>{bal > 0 && <span className="block text-[11px] font-semibold text-amber-700">{T("due", "बाकी")} {rupees(bal)}</span>}{bal === 0 && j.status !== "cancelled" && <span className="block text-[11px] text-emerald-700">{T("paid", "पूरा मिला")}</span>}</span>}
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
@@ -229,6 +234,10 @@ function NewOrder({ hi, q, data, onClose, onSaved }: { hi: boolean; q: string; d
   const [due, setDue] = useState(() => (data.setup?.dueDays ? isoPlus(data.setup.dueDays) : ""));
   const [dueByHand, setDueByHand] = useState(false);
   const [advance, setAdvance] = useState("");
+  const [advMode, setAdvMode] = useState<PayMode>("cash");
+  const [urgent, setUrgent] = useState(false);
+  const [trial, setTrial] = useState("");
+  const more = data.more === true;
   const [items, setItems] = useState<Item[]>(() => [blank(data.setup?.unit ?? "inch")]);
   const [past, setPast] = useState<Measurement[]>([]);
   const [customer, setCustomer] = useState<Customer>(null);
@@ -293,7 +302,8 @@ function NewOrder({ hi, q, data, onClose, onSaved }: { hi: boolean; q: string; d
   async function save() {
     setErr(""); setBusy(true);
     const r = await api<{ jobs?: JobRow[]; shop?: string; told?: string[]; error?: string }>("/api/jobs", { method: "POST", json: {
-      as: new URLSearchParams(q).get("as") || undefined, customer_name: name, customer_phone: phone, due_date: due || undefined, advance,
+      as: new URLSearchParams(q).get("as") || undefined, customer_name: name, customer_phone: phone, due_date: due || undefined, advance, advance_mode: toPaise(advance) ? advMode : undefined,
+      ...(more ? { urgent, trial_date: trial || undefined } : {}),
       items: items.map((x) => ({
         item: x.item, work: x.work, details: x.details, amount: x.amount, qty: x.qty,
         karigar_id: x.karigar_id || undefined, assigned_to: x.assigned_to || undefined,
@@ -416,14 +426,24 @@ function NewOrder({ hi, q, data, onClose, onSaved }: { hi: boolean; q: string; d
 
       {/* Delivery and money */}
       <Fold hi={hi} icon={icon(CalendarDays)} title={T(`${items.length + 2} · Delivery & payment`, `${items.length + 2} · Delivery और पैसे`)} open={open.money} onToggle={() => setOpen({ ...open, money: !open.money })}
-        summary={[due ? fmtDay(due) : "", total ? `${T("Total", "कुल")} ${rupees(total)}` : "", adv ? `${T("Advance", "Advance")} ${rupees(adv)}` : ""].filter(Boolean).join(" · ") || T("Date and advance", "तारीख और advance")}>
+        summary={[urgent ? T("Urgent", "जल्दी") : "", due ? fmtDay(due) : "", trial ? `${T("Trial", "Trial")} ${fmtDay(trial)}` : "", total ? `${T("Total", "कुल")} ${rupees(total)}` : "", adv ? `${T("Advance", "Advance")} ${rupees(adv)}` : ""].filter(Boolean).join(" · ") || T("Date and advance", "तारीख और advance")}>
         <div className="grid gap-2 sm:grid-cols-2">
           <label className={label}>{T("Delivery date", "देने की तारीख")}<SilaiTip k="Delivery date" />
             <input type="date" className={field} value={due} min={isoPlus(0)} onChange={(e) => { setDue(e.target.value); setDueByHand(true); }} />
             <span className="mt-1.5 flex flex-wrap gap-1.5">{[...new Set([2, 3, 5, 7, 10, 15, setup.setup.dueDays || 0].filter(Boolean))].sort((a, b) => a - b).map((d) => <button key={d} type="button" onClick={() => { setDue(isoPlus(d)); setDueByHand(true); }} className={`rounded-full border px-2.5 py-1 text-[11px] ${due === isoPlus(d) ? "border-brand bg-brand-soft font-semibold text-brand-ink" : "border-border bg-surface"}`}>{d} {T("days", "दिन")}</button>)}</span>
             {due && !dueByHand && <span className="mt-1 block text-[11px] text-muted">{T("Your usual time (Setup) — change if needed.", "आपका आम समय (Setup) — ज़रूरत हो तो बदलें।")}</span>}
           </label>
-          {money && <label className={label}>{T("Advance received ₹", "Advance मिला ₹")}<SilaiTip k="Advance received ₹" /><input inputMode="decimal" className={field} value={advance} onChange={(e) => setAdvance(e.target.value)} /></label>}
+          {money && <label className={label}>{T("Advance received ₹", "Advance मिला ₹")}<SilaiTip k="Advance received ₹" />
+            <span className="flex gap-2"><input inputMode="decimal" className={field} value={advance} onChange={(e) => setAdvance(e.target.value)} />
+              <select aria-label={T("How it was paid", "कैसे मिला")} className="rounded-xl border border-border bg-bg px-2 text-sm" value={advMode} onChange={(e) => setAdvMode(e.target.value as PayMode)}>{PAY_MODES.map((m) => <option key={m.key} value={m.key}>{hi ? m.hi : m.en}</option>)}</select></span>
+          </label>}
+          {more && <label className={label}>{T("Trial date (optional)", "Trial की तारीख (optional)")}
+            <input type="date" className={field} value={trial} min={isoPlus(0)} max={due || undefined} onChange={(e) => setTrial(e.target.value)} />
+            <span className="mt-1 block text-[11px] text-muted">{T("The day the customer comes to try it on, before the delivery date.", "जिस दिन ग्राहक पहनकर देखने आएगा, देने की तारीख से पहले।")}</span>
+          </label>}
+          {more && <label className="flex items-center gap-2 self-start rounded-xl border border-border bg-bg px-3 py-2.5 text-sm font-semibold">
+            <input type="checkbox" className="h-4 w-4" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} />{T("Urgent: keep it on top of the list", "जल्दी का काम: list में सबसे ऊपर रखें")}
+          </label>}
         </div>
         {total > 0 && (
           <div className="grid grid-cols-3 gap-2 rounded-xl bg-bg p-3 text-center text-sm">
@@ -451,7 +471,7 @@ function NewOrder({ hi, q, data, onClose, onSaved }: { hi: boolean; q: string; d
             <div className="flex-1 space-y-3 overflow-y-auto p-4 text-sm">
               <div className="flex items-center justify-between rounded-xl bg-bg p-3">
                 <span><b className="block">{name}</b><span className="text-xs text-muted">{ten.length === 10 ? `+91 ${ten}` : T("No mobile — no WhatsApp updates", "मोबाइल नहीं — WhatsApp update नहीं जाएगा")}</span></span>
-                <span className="text-right text-xs text-muted">{T("Delivery", "देना है")}<b className="block text-sm text-ink">{fmtDay(due, true)}</b></span>
+                <span className="text-right text-xs text-muted">{T("Delivery", "देना है")}<b className="block text-sm text-ink">{fmtDay(due, true)}</b>{trial && <span className="block">{T("Trial", "Trial")} {fmtDay(trial)}</span>}{urgent && <b className="block text-danger">{T("Urgent", "जल्दी")}</b>}</span>
               </div>
               {items.map((x, n) => {
                 const ps = pastOf(x.item); const sv = ps.find((m) => m.id === x.savedId);

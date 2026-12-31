@@ -59,8 +59,12 @@ export type JobRow = {
   created_by: string | null; created_by_name: string; cancel_reason: string; delivered_at: string | null; created_at: string; updated_at: string;
   /** photos of the phone when it came in, the customer's signature (links to the app's storage), and the branch ("" = main shop) */
   photos: string[]; signature: string; store: string;
+  /** "Urgent": on top of the list while the phone is in the shop (migration 0161; missing until it has run) */
+  urgent?: boolean;
 };
 export const JOB_COLS = "id,owner_id,number,fin_year,code,status,customer_name,customer_phone,device,imei,problems,problem_note,condition,accessories,lock_code,est_paise,labour_paise,parts,payments,due_date,tech_id,tech_name,notes,events,bill_id,warranty_days,token,created_by,created_by_name,cancel_reason,delivered_at,created_at,updated_at,photos,signature,store";
+/** With the column of migration 0161: asked for only once it exists (jobColsNow() in lib/mobile-repair-server.ts). */
+export const JOB_COLS_MORE = `${JOB_COLS},urgent`;
 /** At most this many photos on a job. */
 export const JOB_PHOTOS = 6;
 
@@ -140,3 +144,11 @@ export function jobMessage(j: Pick<JobRow, "code" | "customer_name" | "device" |
 
 /** Open jobs past their promised day (India date "YYYY-MM-DD"). */
 export const jobLate = (j: Pick<JobRow, "status" | "due_date">, today: string) => jobOpen(j.status) && j.status !== "ready" && !!j.due_date && j.due_date < today;
+/** Urgent counts only while the phone is still in the shop. */
+export const jobUrgent = (j: Pick<JobRow, "status" | "urgent">) => j.urgent === true && jobOpen(j.status);
+/** Promised for today and not ready yet. */
+export const jobDueToday = (j: Pick<JobRow, "status" | "due_date">, today: string) => jobOpen(j.status) && j.status !== "ready" && !!j.due_date && j.due_date === today;
+/** Urgent jobs on top; the rest keeps the order it came in. */
+export function urgentJobsFirst<T extends Pick<JobRow, "status" | "urgent">>(jobs: T[]): T[] {
+  return jobs.map((j, i) => ({ j, i })).sort((a, b) => Number(jobUrgent(b.j)) - Number(jobUrgent(a.j)) || a.i - b.i).map((x) => x.j);
+}

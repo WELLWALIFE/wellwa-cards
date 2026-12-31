@@ -9,10 +9,11 @@ import { ArrowDownLeft, ArrowUpRight, Check, ChevronLeft, History, IndianRupee, 
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
-import { balanceOf, can, fmtDay, isLate, nextStep, receiptMessage, rupees, stepLabel, type JobEvent, type JobRow, type JobSetup, type Karigar, type Measurement } from "@/lib/jobs";
+import { balanceOf, can, fmtDay, isLate, nextStep, todayIso, receiptMessage, rupees, stepLabel, type JobEvent, type JobRow, type JobSetup, type Karigar, type Measurement } from "@/lib/jobs";
+import { PAY_MODES, isTrialToday, isUrgent, modeLabel, modeOf, pieceRate } from "@/lib/jobs-more";
 import { Fold, JobPhotos, MeasureForm, MeasurementView, PickChips, StatusBadge, useJobSetup, useWorkspace, type Me, type Member } from "@/components/orders/orders-common";
 
-type Detail = { job: JobRow; events: JobEvent[]; measurement: Measurement | null; measurements: Measurement[]; karigars: Karigar[]; team: Member[]; role: "owner" | "manager" | "agent"; me: Me; setup: JobSetup; shop: string; flow: string[]; error?: string };
+type Detail = { job: JobRow; events: JobEvent[]; measurement: Measurement | null; measurements: Measurement[]; karigars: Karigar[]; team: Member[]; role: "owner" | "manager" | "agent"; me: Me; setup: JobSetup; shop: string; flow: string[]; /** urgent, trial date and piece-rate exist (migration 0161) */ more?: boolean; error?: string };
 type Notice = { sent: boolean; link: string; error?: string } | null;
 type Panel = "" | "cloth_out" | "cloth_in" | "payment" | "note" | "measure" | "change" | "edit" | "deliver";
 
@@ -29,7 +30,9 @@ export default function JobPage() {
   const [told, setTold] = useState("");
   const [panel, setPanel] = useState<Panel>("");
   const [form, setForm] = useState({ karigar_id: "", pieces: "", meters: "", amount: "", note: "" });
-  const [edit, setEdit] = useState({ customer_name: "", customer_phone: "", item: "", work: "", qty: "1", amount: "", due_date: "", details: "" });
+  const [edit, setEdit] = useState({ customer_name: "", customer_phone: "", item: "", work: "", qty: "1", amount: "", due_date: "", details: "", trial_date: "", urgent: false });
+  const [payMode, setPayMode] = useState("cash");
+  const [kRate, setKRate] = useState<string | null>(null);   // null = not being typed: the saved rate shows
   const [fold, setFold] = useState({ measure: true, older: false, history: true });
   const [collect, setCollect] = useState("");
   const setup = useJobSetup(ws.q, d?.setup ?? null);
@@ -86,6 +89,9 @@ export default function JobPage() {
   const tailor = d.team.find((m) => m.id === job.assigned_to);
   const due = balanceOf(job);
   const late = isLate(job);
+  const more = d.more === true;
+  const urgent = isUrgent(job), trialToday = isTrialToday(job, todayIso());
+  const usualRate = karigar ? pieceRate({}, karigar) : 0;
   const canPhotos = can(me, "edit") || job.created_by === me.userId;
   /** The next step. Hand-over with money still due asks for it first (owner, 1 Nov 2026) — one tap: "Collected ₹X, delivered". */
   function goNext(to: string) {
@@ -103,6 +109,7 @@ export default function JobPage() {
       <div className="flex items-center gap-2">
         <Link href="/poster/orders" className="text-muted" aria-label={T("Back", "पीछे")}><ChevronLeft className="h-5 w-5" /></Link>
         <h1 className="flex-1 text-lg font-bold">#{job.number} · {job.customer_name}</h1>
+        {urgent && <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">{T("Urgent", "जल्दी")}</span>}
         <StatusBadge status={job.status} hi={hi} setup={d.setup} />
       </div>
 
@@ -111,12 +118,13 @@ export default function JobPage() {
         {job.details && <p className="whitespace-pre-wrap text-sm text-muted">{job.details}</p>}
         <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
           <p><span className="block text-[11px] text-muted">{T("Due", "देना है")}</span><b className={late ? "text-danger" : ""}>{fmtDay(job.due_date)}{late ? ` · ${T("late", "देर")}` : ""}</b></p>
+          {job.trial_date && <p><span className="block text-[11px] text-muted">{T("Trial", "Trial")}</span><b className={trialToday ? "text-violet-700" : ""}>{fmtDay(job.trial_date)}{trialToday ? ` · ${T("today", "आज")}` : ""}</b></p>}
           {boss && <p><span className="block text-[11px] text-muted">{T("Charge", "Charge")}</span><b>{rupees(job.amount_paise)}</b></p>}
           {boss && <p><span className="block text-[11px] text-muted">{T("Paid", "मिला")}</span><b>{rupees(job.advance_paise)}</b></p>}
           {boss && <p><span className="block text-[11px] text-muted">{T("Balance", "बाकी")}</span><b className={due > 0 ? "text-amber-700" : ""}>{rupees(due)}</b></p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          {can(me, "edit") && <button type="button" onClick={() => { if (panel === "edit") { setPanel(""); return; } setEdit({ customer_name: job.customer_name, customer_phone: job.customer_phone.replace(/^\+91/, ""), item: job.item, work: job.work, qty: String(job.qty || 1), amount: job.amount_paise ? String(job.amount_paise / 100) : "", due_date: job.due_date ?? "", details: job.details }); setPanel("edit"); }} className="inline-flex items-center gap-1 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><Pencil className="h-3.5 w-3.5" /> {T("Edit order", "Order बदलें")}</button>}
+          {can(me, "edit") && <button type="button" onClick={() => { if (panel === "edit") { setPanel(""); return; } setEdit({ customer_name: job.customer_name, customer_phone: job.customer_phone.replace(/^\+91/, ""), item: job.item, work: job.work, qty: String(job.qty || 1), amount: job.amount_paise ? String(job.amount_paise / 100) : "", due_date: job.due_date ?? "", details: job.details, trial_date: job.trial_date ?? "", urgent: job.urgent === true }); setPanel("edit"); }} className="inline-flex items-center gap-1 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><Pencil className="h-3.5 w-3.5" /> {T("Edit order", "Order बदलें")}</button>}
           {job.customer_phone && <a href={`https://wa.me/${job.customer_phone.replace(/\D/g, "")}?text=${encodeURIComponent(receiptMessage([job], d.shop))}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><MessageCircle className="h-3.5 w-3.5 text-[#25D366]" /> {T("Send slip", "Slip भेजें")}</a>}
           <Link href={`/poster/orders/slip?ids=${job.id}`} className="inline-flex items-center gap-1 rounded-xl border border-border px-3 py-2 text-xs font-semibold"><Printer className="h-3.5 w-3.5" /> {T("Print tag", "Tag print")}</Link>
         </div>
@@ -141,9 +149,13 @@ export default function JobPage() {
               {boss && <label className={lab}>{T("Charge ₹", "Charge ₹")}<input className={field} inputMode="decimal" value={edit.amount} onChange={(e) => setEdit({ ...edit, amount: e.target.value })} /></label>}
               <label className={lab}>{T("Due", "देना है")}<input type="date" className={field} value={edit.due_date} onChange={(e) => setEdit({ ...edit, due_date: e.target.value })} /></label>
             </div>
+            {more && <div className="grid grid-cols-2 gap-2">
+              <label className={lab}>{T("Trial date", "Trial की तारीख")}<input type="date" className={field} value={edit.trial_date} onChange={(e) => setEdit({ ...edit, trial_date: e.target.value })} /></label>
+              <label className="flex items-center gap-2 self-end rounded-xl border border-border bg-surface px-3 py-2.5 text-sm font-semibold"><input type="checkbox" className="h-4 w-4" checked={edit.urgent} onChange={(e) => setEdit({ ...edit, urgent: e.target.checked })} />{T("Urgent", "जल्दी का काम")}</label>
+            </div>}
             <textarea className={field} rows={2} value={edit.details} onChange={(e) => setEdit({ ...edit, details: e.target.value })} placeholder={T("Details", "Detail")} />
             <div className="flex gap-2">
-              <button type="button" disabled={!!busy} onClick={async () => { const { amount, ...rest } = edit; if (await act("edit", boss ? { ...rest, amount } : rest)) setPanel(""); }} className="rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{T("Save changes", "बदलाव सेव करें")}</button>
+              <button type="button" disabled={!!busy} onClick={async () => { const { amount, trial_date, urgent: urg, ...rest } = edit; const body = more ? { ...rest, trial_date, urgent: urg } : rest; if (await act("edit", boss ? { ...body, amount } : body)) setPanel(""); }} className="rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{T("Save changes", "बदलाव सेव करें")}</button>
               <button type="button" onClick={() => setPanel("")} className="rounded-xl border border-border px-4 py-2.5 text-sm">{T("Cancel", "रहने दें")}</button>
             </div>
             <p className="text-[11px] text-muted">{T("Payments are added with “Payment” below; every change is written in the history.", "पैसे नीचे “पैसे मिले” से जोड़ें; हर बदलाव history में लिखा जाता है।")}</p>
@@ -177,10 +189,10 @@ export default function JobPage() {
             <p className="text-sm font-bold text-amber-900">{T("Balance to take", "बाकी पैसे लेने हैं")}: {rupees(due)}</p>
             <div className="grid grid-cols-[1fr_auto] gap-2">
               <label className="text-[11px] font-semibold text-amber-900">{T("Received now ₹", "अभी मिले ₹")}<input className={field} inputMode="decimal" value={collect} onChange={(e) => setCollect(e.target.value)} /></label>
-              <label className="text-[11px] font-semibold text-amber-900">{T("How", "कैसे")}<select className={field} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}><option value="">—</option><option>Cash</option><option>UPI</option><option>Card</option></select></label>
+              <label className="text-[11px] font-semibold text-amber-900">{T("How", "कैसे")}<select className={field} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}><option value="">—</option><option>Cash</option><option>UPI</option><option>Card</option><option>Bank</option></select></label>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={!!busy} onClick={async () => { if (await act("status", { status: "delivered", collect, collect_note: form.note })) { setPanel(""); setCollect(""); setForm({ ...form, note: "" }); } }} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><Check className="h-4 w-4" /> {T(`Received ${collect ? `₹${collect}` : ""} · delivered`, `₹${collect || "0"} मिले · दे दिया`)}</button>
+              <button type="button" disabled={!!busy} onClick={async () => { if (await act("status", { status: "delivered", collect, collect_note: form.note, collect_mode: form.note })) { setPanel(""); setCollect(""); setForm({ ...form, note: "" }); } }} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><Check className="h-4 w-4" /> {T(`Received ${collect ? `₹${collect}` : ""} · delivered`, `₹${collect || "0"} मिले · दे दिया`)}</button>
               <button type="button" disabled={!!busy} onClick={async () => { if (confirm(T(`Hand over with ${rupees(due)} still due?`, `${rupees(due)} बाकी रखकर दे दें?`)) && (await act("status", { status: "delivered" }))) setPanel(""); }} className="rounded-xl border border-amber-300 bg-white px-4 py-2.5 text-sm font-semibold text-amber-900">{T("Deliver, take later", "दे दो, पैसे बाद में")}</button>
               <button type="button" onClick={() => setPanel("")} className="px-2 text-sm text-muted">{T("Cancel", "रहने दें")}</button>
             </div>
@@ -222,6 +234,15 @@ export default function JobPage() {
                 {d.team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
             </label>
+            {more && boss && can(me, "edit") && karigar && (
+              <label className="text-[11px] font-semibold text-muted sm:col-span-2">{T("Karigar's wage for one piece ₹", "कारीगर की मज़दूरी, एक piece की ₹")}
+                <span className="flex gap-2">
+                  <input className={field} inputMode="decimal" value={kRate ?? (job.karigar_rate_paise ? String(job.karigar_rate_paise / 100) : "")} placeholder={usualRate ? `${T("Usual rate", "आम rate")} ${rupees(usualRate)}` : T("Not written yet", "अभी लिखा नहीं")} onChange={(e) => setKRate(e.target.value)} />
+                  {kRate !== null && <button type="button" disabled={!!busy} onClick={async () => { if (await act("edit", { karigar_rate: kRate })) setKRate(null); }} className="shrink-0 rounded-xl grad-brand px-4 text-sm font-semibold text-white disabled:opacity-50">{T("Save", "सेव")}</button>}
+                </span>
+                <span className="mt-1 block font-normal">{T(`${job.qty || 1} piece(s). Leave empty to use the karigar's usual rate. It counts in the month this job becomes ready.`, `${job.qty || 1} piece। खाली छोड़ें तो कारीगर का आम rate लगेगा। जिस महीने job तैयार होगा उसी महीने में गिना जाएगा।`)}</span>
+              </label>
+            )}
             {d.karigars.length === 0 && <Link href="/poster/orders/karigars" className="text-xs font-semibold text-brand-ink underline">+ {T("Add your karigars", "अपने कारीगर जोड़ें")}</Link>}
           </div>
         ) : <p className="text-sm">{[karigar?.name, tailor?.name].filter(Boolean).join(" · ") || "—"}</p>}
@@ -248,8 +269,9 @@ export default function JobPage() {
         {panel === "payment" && (
           <div className="grid gap-2 rounded-xl bg-bg p-3 sm:grid-cols-2">
             <input className={field} inputMode="decimal" placeholder={T("Amount ₹", "रकम ₹")} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
-            <input className={field} placeholder={T("Note (cash / UPI)", "Note (cash / UPI)")} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-            <button type="button" disabled={!!busy} onClick={async () => { if (await act("payment", { amount: form.amount, note: form.note })) { setPanel(""); setForm({ karigar_id: "", pieces: "", meters: "", amount: "", note: "" }); } }} className="rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 sm:col-span-2">{T("Save payment", "Payment सेव करें")}</button>
+            <select aria-label={T("How it was paid", "कैसे मिला")} className={field} value={payMode} onChange={(e) => setPayMode(e.target.value)}>{PAY_MODES.map((m) => <option key={m.key} value={m.key}>{hi ? m.hi : m.en}</option>)}</select>
+            <input className={`${field} sm:col-span-2`} placeholder={T("Note (optional)", "Note (optional)")} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+            <button type="button" disabled={!!busy} onClick={async () => { if (await act("payment", { amount: form.amount, note: form.note, mode: payMode })) { setPanel(""); setForm({ karigar_id: "", pieces: "", meters: "", amount: "", note: "" }); } }} className="rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 sm:col-span-2">{T("Save payment", "Payment सेव करें")}</button>
           </div>
         )}
         {panel === "note" && (
@@ -284,7 +306,7 @@ export default function JobPage() {
           {[...d.events].reverse().map((e) => (
             <li key={e.id} className="flex gap-3 border-l-2 border-border pl-3 text-sm">
               <span className="min-w-0 flex-1">
-                <b>{e.kind === "status" ? L(e.status) : e.kind === "cloth_out" ? T("Cloth given", "कपड़ा दिया") : e.kind === "cloth_in" ? T("Cloth taken back", "कपड़ा वापस") : e.kind === "payment" ? ((e.amount_paise ?? 0) < 0 ? `${T("Payment undone", "Payment वापस")} −${rupees(-(e.amount_paise ?? 0))}` : `${T("Payment", "पैसे मिले")} ${rupees(e.amount_paise ?? 0)}`) : e.kind === "assign" ? T("Assigned", "सौंपा") : e.kind === "notify" ? T("WhatsApp sent", "WhatsApp भेजा") : e.kind === "created" ? T("Order booked", "Order बना") : T("Note", "Note")}</b>
+                <b>{e.kind === "status" ? L(e.status) : e.kind === "cloth_out" ? T("Cloth given", "कपड़ा दिया") : e.kind === "cloth_in" ? T("Cloth taken back", "कपड़ा वापस") : e.kind === "payment" ? ((e.amount_paise ?? 0) < 0 ? `${T("Payment undone", "Payment वापस")} −${rupees(-(e.amount_paise ?? 0))}` : `${T("Payment", "पैसे मिले")} ${rupees(e.amount_paise ?? 0)}${modeOf(e) ? ` · ${modeLabel(modeOf(e), hi)}` : ""}`) : e.kind === "assign" ? T("Assigned", "सौंपा") : e.kind === "notify" ? T("WhatsApp sent", "WhatsApp भेजा") : e.kind === "created" ? T("Order booked", "Order बना") : T("Note", "Note")}</b>
                 {(e.karigar || e.pieces || e.meters) && <span className="text-muted"> · {[e.karigar, e.pieces ? `${e.pieces} pcs` : "", e.meters ? `${e.meters} m` : ""].filter(Boolean).join(" · ")}</span>}
                 {e.note && e.kind !== "notify" && <span className="block whitespace-pre-wrap text-xs text-muted">{e.note}</span>}
               </span>

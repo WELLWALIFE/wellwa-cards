@@ -110,6 +110,12 @@ export default function DeleteAccountPage() {
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink">{gone.map((g) => <li key={g}>{g}</li>)}</ul>
           </div>
 
+          <div className="space-y-2 rounded-2xl border border-border p-4 text-sm">
+            <p className="font-bold text-ink">{T("First, download your data", "पहले अपना data download कर लें")}</p>
+            <p className="text-muted">{T("Each file opens in Excel. After deleting, these cannot be made any more.", "हर file Excel में खुलती है। Delete के बाद ये नहीं बन सकतीं।")}</p>
+            <div className="flex flex-wrap gap-2">{([["customers", T("Customers", "ग्राहक")], ["bills", T("Bills", "बिल")], ["items", T("Items and stock", "Item और stock")], ["expenses", T("Expenses", "ख़र्चे")]] as const).map(([k, t]) => <a key={k} href={`/api/account/export?what=${k}`} download className="rounded-full border border-border px-3 py-1.5 text-[13px] font-semibold text-ink">{t}</a>)}</div>
+          </div>
+
           <div className="space-y-2 rounded-2xl border border-border p-4 text-sm text-muted">
             <p><b className="text-ink">{T("A paid plan is not refunded by deleting.", "Account delete करने से लिए हुए plan का पैसा वापस नहीं होता।")}</b> {T("To see when a refund is given, read the", "Refund कब मिलता है, यह देखने के लिए पढ़ें")} <Link href="/refund" className="text-brand-ink underline">{T("refund page", "refund page")}</Link>.</p>
             {look.autopay && <p>{T("Your automatic monthly payment will be stopped first, so no money is taken after this.", "सबसे पहले आपका हर महीने का automatic payment बंद किया जाएगा, ताकि इसके बाद कोई पैसा न कटे।")}</p>}

@@ -1,7 +1,8 @@
 "use client";
 // New order (?kind=repair for a repair). Built for the counter: the customer, what is to be made (type, purity, approx. weight, size,
 // design) or what came in for repair (its weight now — proof for both sides — and the work), the date, the estimate / charge, the
-// advance, and — for an order — "lock today's rate". Saves, and can send the receipt on WhatsApp.
+// advance, and — for an order — "lock today's rate" and the customer's own gold given for it (written on the receipt; the
+// delivery bill offers it as old gold). Saves, and can send the receipt on WhatsApp.
 import { noLoad } from "@/lib/say";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -11,13 +12,18 @@ import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
-import { inr, mgOf, paiseOf, sellRate, type JwSetup, type Payment, type RateBook } from "@/lib/jewellery";
+import { grams, inr, mgOf, paiseOf, sellRate, type JwSetup, type Metal, type Payment, type RateBook } from "@/lib/jewellery";
+import { OWN_GOLD_MAX, cleanOwnGold, noteWithOwnGold, ownFineMg, type OwnGold } from "@/lib/jewellery-own-gold";
 import type { Karigar, OrderRow } from "@/lib/jewellery-orders";
 import { JwTip } from "@/components/jewellery/jw-tip";
+import { CustomerLookup } from "@/components/jewellery/customer-lookup";
+import { lookupPhone } from "@/lib/jewellery-customer";
 import { PageHelp } from "@/components/jewellery/page-help";
 
 type Home = { setup: JwSetup; rate: RateBook | null; today: string; error?: string };
 type ItemDraft = { itemType: string; desc: string; purity: string; weight: string; size: string; work: string; pieces: string };
+type OwnDraft = { metal: Metal; gross: string; less: string; touch: string };
+const ownOf = (o: OwnDraft): OwnGold | null => cleanOwnGold({ metal: o.metal, grossMg: mgOf(o.gross), lessMg: mgOf(o.less), touchBp: Math.round((Number(o.touch) || 0) * 100) });
 
 function OrderForm() {
   const router = useRouter();
@@ -38,6 +44,7 @@ function OrderForm() {
   const [pay, setPay] = useState({ mode: "cash" as Payment["mode"], amount: "", ref: "" });
   const [lock, setLock] = useState(false);
   const [notes, setNotes] = useState("");
+  const [own, setOwn] = useState<OwnDraft[]>([]);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -72,7 +79,9 @@ function OrderForm() {
       json: {
         as: ws.as || undefined, kind, send, customer_name: cust.name, customer_phone: cust.phone,
         items: items.map((i) => ({ itemType: i.itemType, desc: i.desc || typeName(i.itemType), purity: i.purity, weightMg: mgOf(i.weight), size: i.size, work: i.work, pieces: Number(i.pieces) || 1 })),
-        est_paise: paiseOf(est), due_date: due || undefined, karigar_id: karigar || undefined, notes,
+        est_paise: paiseOf(est), due_date: due || undefined, karigar_id: karigar || undefined,
+        // The customer's own gold is written at the start of the note: it prints on the receipt.
+        notes: repair ? notes : noteWithOwnGold(own.map(ownOf).filter((x): x is OwnGold => !!x), notes),
         payments: paiseOf(pay.amount) > 0 ? [{ mode: pay.mode, paise: paiseOf(pay.amount), ref: pay.ref, at: new Date().toISOString() }] : [],
         lock_rate: !repair && lock,
       },
@@ -91,6 +100,8 @@ function OrderForm() {
       <section className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-surface p-3 shadow-card">
         <label><span className={lab}>{T("Customer name", "ग्राहक का नाम")}<JwTip k="Customer name" /></span><input className={inp} value={cust.name} onChange={(e) => setCust({ ...cust, name: e.target.value })} /></label>
         <label><span className={lab}>{T("Mobile (WhatsApp)", "मोबाइल (WhatsApp)")}<JwTip k="Mobile (WhatsApp)" /></span><input className={inp} inputMode="tel" value={cust.phone} onChange={(e) => setCust({ ...cust, phone: e.target.value })} placeholder="98765 43210" /></label>
+        {/* A mobile the shop knows: the name fills when the box is empty; old udhaar and open orders show. */}
+        <div className="col-span-2 empty:hidden"><CustomerLookup phone={cust.phone} q={ws.q} hi={hi} onFound={(c) => setCust((x) => (lookupPhone(x.phone) !== c.phone ? x : { ...x, name: x.name || c.name }))} /></div>
       </section>
 
       {items.map((it, i) => (
@@ -133,6 +144,31 @@ function OrderForm() {
         )}
         <label className="block"><span className={lab}>{T("Note", "नोट")}<JwTip k="Note" /></span><input className={inp} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
       </section>
+
+      {!repair && (
+        <section className="space-y-2 rounded-2xl border border-border bg-surface p-3 shadow-card">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-bold">{T("Customer's own gold given for this order", "इस ऑर्डर के लिए ग्राहक का अपना सोना")}</p>
+            {own.length < OWN_GOLD_MAX && <button type="button" onClick={() => setOwn([...own, { metal: "gold", gross: "", less: "", touch: "91.6" }])} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-ink"><Plus className="h-3.5 w-3.5" /> {T("Add", "जोड़ें")}</button>}
+          </div>
+          {own.length === 0 && <p className="text-[11px] text-muted">{T("Did the customer give old gold to make this piece? Add its weight and touch: it is written on the receipt, and the delivery bill offers it as old gold.", "क्या ग्राहक ने यह पीस बनवाने के लिए पुराना सोना दिया? उसका वज़न और टच लिखें: यह रसीद पर लिखा जाएगा, और डिलीवरी के बिल में पुराने सोने की तरह जोड़ा जा सकेगा।")}</p>}
+          {own.map((x, i) => {
+            const piece = ownOf(x);
+            const setX = (p: Partial<OwnDraft>) => setOwn(own.map((y, k) => (k === i ? { ...y, ...p } : y)));
+            return (
+              <div key={i} className="space-y-1.5 rounded-xl bg-surface2/50 p-2">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <label><span className={lab}>{T("Metal", "धातु")}</span><select className={inp} value={x.metal} onChange={(e) => { const m = e.target.value as Metal; setX({ metal: m, touch: m === "silver" ? "80" : "91.6" }); }}><option value="gold">{T("Gold", "सोना")}</option><option value="silver">{T("Silver", "चाँदी")}</option><option value="platinum">{T("Platinum", "प्लैटिनम")}</option></select></label>
+                  <label><span className={lab}>{T("Gross (g)", "कुल (g)")}</span><input className={inp} inputMode="decimal" value={x.gross} onChange={(e) => setX({ gross: e.target.value })} placeholder="0.000" /></label>
+                  <label><span className={lab}>{T("Less: stones, dirt (g)", "कम: नग, मैल (g)")}</span><input className={inp} inputMode="decimal" value={x.less} onChange={(e) => setX({ less: e.target.value })} placeholder="0.000" /></label>
+                  <label><span className={lab}>{T("Touch %", "टच %")}</span><input className={inp} inputMode="decimal" value={x.touch} onChange={(e) => setX({ touch: e.target.value })} /></label>
+                </div>
+                <div className="flex items-center justify-between text-xs tabular-nums"><span>{piece ? <>{grams(ownFineMg(piece))} {T("fine", "शुद्ध")}</> : T("Type the weight.", "वज़न लिखें।")}</span><button type="button" onClick={() => setOwn(own.filter((_, k) => k !== i))} className="text-danger" aria-label="Remove"><Trash2 className="h-4 w-4" /></button></div>
+              </div>
+            );
+          })}
+        </section>
+      )}
 
       {err && <p className="text-sm font-semibold text-danger">{err}</p>}
       <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur">

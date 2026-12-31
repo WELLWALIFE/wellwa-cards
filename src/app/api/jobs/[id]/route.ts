@@ -1,23 +1,25 @@
 // One job card (bearer; ?as= / body.as for a team workspace).
 //   GET → { job, events, measurement, measurements, karigars, team, role }
 //   PATCH { action, … } →
-//     status   { status, note?, collect? }  (ready → { notify:true } also sends the customer's WhatsApp; delivered + collect: the balance taken at hand-over)
+//     status   { status, note?, collect?, collect_mode? }  (ready → { notify:true } also sends the customer's WhatsApp; delivered + collect: the balance taken at hand-over)
 //     photos   { photos: string[] }          (photos of the cloth / design — files this person uploaded; "edit" right, or the one who booked it)
 //     undo     { event_id }                  a wrong entry (owner, 1 Nov 2026): a payment is reversed by a minus line ("money"); a note /
 //                                            cloth given / cloth taken back line is removed ("edit", or the person who wrote it)
 //   DELETE → a CANCELLED job and its history, for good ("cancel" right)
 //     assign   { karigar_id?, assigned_to? } ("assign" right; the person is told)
 //     cloth_out / cloth_in { karigar_id?, pieces?, meters?, note? }  — cloth given to / taken back from a karigar
-//     payment  { amount, note? }   note { note }   notify {}   take {} (a staff login picks an open job)
-//     edit { customer_name?, customer_phone?, item?, work?, qty?, due_date?, amount?, details?, measurement_id? }
+//     payment  { amount, note?, mode? (cash|upi|card|bank) }   note { note }   notify {}   take {} (a staff login picks an open job)
+//     edit { customer_name?, customer_phone?, item?, work?, qty?, due_date?, amount?, details?, measurement_id?,
+//            urgent?, trial_date?, karigar_rate? (₹ for one piece; needs "money") }   (the last three only once migration 0161 has run)
 //   Rights (Orders → Staff): status = the next step for anyone who has the job, other moves need "edit"; cancel / assign / payment / edit need theirs.
 import { NextResponse } from "next/server";
 import { restAsService } from "@/lib/poster-server";
 import { agentsFor } from "@/lib/crm-server";
 import { isTeamMember } from "@/lib/crm-pro";
-import { denied, forView, has, isUuid, jobById, jobsCtx, logEvent, moveTo, notifyReady, personName, personOf, shopName, tellPerson } from "@/lib/jobs-server";
-import { JOB_COLS, cleanPhone, flowFor, isStatus, nextStep, rupees, toPaise, type JobEvent, type JobRow, type Karigar, type Measurement } from "@/lib/jobs";
+import { denied, forView, has, isUuid, jobById, jobCols, jobsCtx, jobsMoreReady, karigarCols, logEvent, moveTo, notifyReady, personName, personOf, shopName, tellPerson } from "@/lib/jobs-server";
+import { cleanPhone, flowFor, isStatus, nextStep, rupees, toPaise, type JobEvent, type JobRow, type Karigar, type Measurement } from "@/lib/jobs";
 import { isOwnMedia } from "@/lib/card-inputs";
+import { cleanMode, isDay, modeOf } from "@/lib/jobs-more";
 import { askForReview } from "@/lib/customer-send";
 
 const list = <T,>(r: { data: T[] | null }) => (Array.isArray(r.data) ? r.data : []);
@@ -30,9 +32,10 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   const { me, scope, setup, access } = c;
   const job = await jobById(scope, access, id, setup);
   if (!job) return NextResponse.json({ error: "Job not found (or it is not given to you)." }, { status: 404 });
+  const [more, kcols] = await Promise.all([jobsMoreReady(), karigarCols()]);
   const [events, karigars, team, ms, shop] = await Promise.all([
     restAsService<JobEvent[]>(`job_events?job_id=eq.${job.id}&owner_id=eq.${scope.ownerId}&select=id,job_id,kind,status,karigar_id,karigar,pieces,meters,amount_paise,note,by_name,by_user,at&order=at`),
-    restAsService<Karigar[]>(`job_karigars?owner_id=eq.${scope.ownerId}&select=id,name,phone,skill,active&order=name`),
+    restAsService<Karigar[]>(`job_karigars?owner_id=eq.${scope.ownerId}&select=${kcols}&order=name`),
     agentsFor(me.token, scope.ownerId, scope.role === "agent" ? "manager" : scope.role).catch(() => []),
     job.customer_phone
       ? restAsService<Measurement[]>(`job_measurements?owner_id=eq.${scope.ownerId}&customer_phone=eq.${encodeURIComponent(job.customer_phone)}&select=${MCOLS}&order=created_at.desc&limit=20`)
@@ -44,7 +47,8 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   if (!measurement && job.measurement_id) measurement = list(await restAsService<Measurement[]>(`job_measurements?id=eq.${job.measurement_id}&owner_id=eq.${scope.ownerId}&select=${MCOLS}`))[0] ?? null;
   const money = has(access, "money");
   return NextResponse.json({
-    job: forView(access, job), events: list(events).filter((e) => money || e.kind !== "payment"), measurement, measurements, karigars: list(karigars),
+    job: forView(access, job), events: list(events).filter((e) => money || e.kind !== "payment"), measurement, measurements, more,
+    karigars: list(karigars).map((k) => (money ? k : { ...k, ...(k.rate_paise !== undefined ? { rate_paise: 0 } : {}) })),
     role: scope.role, me: { ...access, userId: scope.userId }, setup, shop, flow: flowFor(setup, job.item, job.status),
     team: team.filter((a) => a.agent_user_id && a.active).map((a) => ({ id: a.agent_user_id as string, name: a.name || a.phone || "Team member", role: a.role })),
   });
@@ -59,7 +63,8 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   if (!job) return NextResponse.json({ error: "Job not found (or it is not given to you)." }, { status: 404 });
   const byName = (await personName(me.id)) || (scope.role === "owner" ? "Owner" : "Team");
   const boss = has(access, "money");
-  const update = async (patch: Record<string, unknown>) => list(await restAsService<JobRow[]>(`job_orders?id=eq.${job.id}&owner_id=eq.${scope.ownerId}&select=${JOB_COLS}`, {
+  const [more, cols] = await Promise.all([jobsMoreReady(), jobCols()]);
+  const update = async (patch: Record<string, unknown>) => list(await restAsService<JobRow[]>(`job_orders?id=eq.${job.id}&owner_id=eq.${scope.ownerId}&select=${cols}`, {
     method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }),
   }))[0] ?? null;
   const karigarOf = async (kid: unknown) => (isUuid(kid) ? list(await restAsService<Karigar[]>(`job_karigars?id=eq.${kid}&owner_id=eq.${scope.ownerId}&select=id,name,phone,skill,active`))[0] ?? null : null);
@@ -78,7 +83,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       const collect = status === "delivered" && boss ? toPaise(b.collect) : 0;
       if (collect) {
         cur = (await update({ advance_paise: (job.advance_paise || 0) + collect })) ?? job;
-        await logEvent(scope, job.id, { kind: "payment", amount_paise: collect, note: txt(b.collect_note, 120) || "Balance at delivery" }, byName);
+        await logEvent(scope, job.id, { kind: "payment", amount_paise: collect, note: txt(b.collect_note, 120) || "Balance at delivery", status: cleanMode(b.collect_mode) || modeOf({ note: txt(b.collect_note, 120) }) }, byName);
       }
       const r = await moveTo(scope, setup, cur, status, byName, { note: txt(b.note, 300), notifyCustomer: b.notify !== false });
       if (!r.job) return NextResponse.json({ error: "Could not save. Please try again." }, { status: 502 });
@@ -132,7 +137,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       const amount = toPaise(b.amount);
       if (!amount) return NextResponse.json({ error: "Write the amount received." }, { status: 400 });
       const next = await update({ advance_paise: (job.advance_paise || 0) + amount });
-      await logEvent(scope, job.id, { kind: "payment", amount_paise: amount, note: txt(b.note, 200) || "Payment" }, byName);
+      await logEvent(scope, job.id, { kind: "payment", amount_paise: amount, note: txt(b.note, 200) || "Payment", status: cleanMode(b.mode) }, byName);
       return out(next ?? job);
     }
     case "photos": {
@@ -145,14 +150,14 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     }
     case "undo": {
       if (!isUuid(b.event_id)) return NextResponse.json({ error: "Which entry?" }, { status: 400 });
-      const ev = list(await restAsService<(JobEvent & { by_user: string | null })[]>(`job_events?id=eq.${b.event_id}&job_id=eq.${job.id}&owner_id=eq.${scope.ownerId}&select=id,kind,amount_paise,note,by_user,karigar&limit=1`))[0];
+      const ev = list(await restAsService<(JobEvent & { by_user: string | null })[]>(`job_events?id=eq.${b.event_id}&job_id=eq.${job.id}&owner_id=eq.${scope.ownerId}&select=id,kind,status,amount_paise,note,by_user,karigar&limit=1`))[0];
       if (!ev) return NextResponse.json({ error: "Entry not found." }, { status: 404 });
       if (ev.kind === "payment") {
         if (!boss) return denied("change payments");
         const amt = ev.amount_paise ?? 0;
         if (!amt || /^Correction/.test(ev.note)) return NextResponse.json({ error: "This line cannot be undone." }, { status: 400 });
         const next = await update({ advance_paise: Math.max(0, (job.advance_paise || 0) - amt) });
-        await logEvent(scope, job.id, { kind: "payment", amount_paise: -amt, note: `Correction — ${rupees(amt)} entered by mistake (${ev.note || "payment"})` }, byName);
+        await logEvent(scope, job.id, { kind: "payment", amount_paise: -amt, status: modeOf(ev), note: `Correction — ${rupees(amt)} entered by mistake (${ev.note || "payment"})` }, byName);
         return out(next ?? job);
       }
       if (ev.kind === "note" || ev.kind === "cloth_out" || ev.kind === "cloth_in") {
@@ -191,6 +196,10 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
         patch.customer_phone = p; if (p !== job.customer_phone) said.push(`Mobile: ${p || "—"}`);
       }
       if ("measurement_id" in b) { patch.measurement_id = isUuid(b.measurement_id) ? b.measurement_id : null; if (patch.measurement_id !== job.measurement_id) said.push("Measurement attached"); }
+      // Urgent, the trial date and the karigar's rate for one piece (migration 0161; before it they are left alone).
+      if (more && "urgent" in b) { patch.urgent = b.urgent === true; if (patch.urgent !== (job.urgent === true)) said.push(patch.urgent ? "Marked urgent" : "Urgent mark removed"); }
+      if (more && "trial_date" in b) { patch.trial_date = isDay(b.trial_date) ? b.trial_date : null; if (patch.trial_date !== (job.trial_date ?? null)) said.push(`Trial ${fmtDate(job.trial_date)} → ${fmtDate(patch.trial_date)}`); }
+      if (more && "karigar_rate" in b && boss) { patch.karigar_rate_paise = toPaise(b.karigar_rate); if (patch.karigar_rate_paise !== (job.karigar_rate_paise ?? 0)) said.push(`Karigar rate: ${rupees(patch.karigar_rate_paise as number)} a piece`); }
       if ("amount" in b && boss) { patch.amount_paise = toPaise(b.amount); if (patch.amount_paise !== job.amount_paise) said.push(`Charge: ${rupees(patch.amount_paise as number)}`); }
       if (!Object.keys(patch).length) return out(job);
       const next = await update(patch);

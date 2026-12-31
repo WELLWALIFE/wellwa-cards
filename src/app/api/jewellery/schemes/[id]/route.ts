@@ -1,11 +1,13 @@
 // One scheme member: GET with where they stand; PATCH to take an instalment ("pay"), send the passbook ("send"), or close the
 // account early ("close": the deposits are given back or adjusted — the note says which; no bonus). Using it on a bill is done
-// by the bill (bill builder ?scheme=<id>), which marks it redeemed.
+// by the bill (bill builder ?scheme=<id>), which marks it redeemed. "undo" takes back the last instalment when it was typed wrong:
+// the owner only, on the day it was written, with a reason kept in the note.
 import { NextResponse } from "next/server";
 import { cleanPayment } from "@/lib/jewellery";
 import { istDay } from "@/lib/jewellery-server";
 import { financeCtx, patchScheme, schemeById, schemeLink, sendLine, shopOf } from "@/lib/jewellery-finance-server";
 import { schemeMessage, schemeState } from "@/lib/jewellery-finance";
+import { addUndo, cleanReason, keepUndo, undoLast, undoLine } from "@/lib/jewellery-undo";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -52,8 +54,20 @@ export async function PATCH(request: Request, { params }: Ctx) {
       if (s.status !== "active") return NextResponse.json({ error: "This scheme is already closed." }, { status: 400 });
       const note = String(b.note ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
       if (!note) return NextResponse.json({ error: "Write how the deposits were settled (returned in cash / adjusted…)." }, { status: 400 });
-      const next = await patchScheme(scope.ownerId, s.id, { status: "closed", close_note: `${note} — ${access.name}` });
+      const next = await patchScheme(scope.ownerId, s.id, { status: "closed", close_note: keepUndo(s.close_note, `${note} — ${access.name}`) });
       return next ? NextResponse.json({ scheme: next, state: schemeState(next, today) }) : NextResponse.json({ error: "Could not save." }, { status: 500 });
+    }
+    case "undo": {
+      // An instalment typed wrong: only the newest one, only today, only the owner, and only while the scheme is running
+      // (one used on a bill or closed is settled).
+      if (!access.owner) return NextResponse.json({ error: "Only the owner can take back an instalment." }, { status: 403 });
+      if (s.status !== "active") return NextResponse.json({ error: "This scheme is closed." }, { status: 400 });
+      const reason = cleanReason(b.reason);
+      if (reason.length < 3) return NextResponse.json({ error: "Write why this instalment is being removed." }, { status: 400 });
+      const u = undoLast(s.payments, today, typeof b.at === "string" ? b.at : "");
+      if (!u.ok) return NextResponse.json({ error: u.why === "day" ? "An instalment can be taken back only on the day it was written." : u.why === "none" ? "There is no instalment to take back." : "The instalments changed. Open this page again and look.", code: u.why }, { status: 400 });
+      const next = await patchScheme(scope.ownerId, s.id, { payments: u.payments, close_note: addUndo(s.close_note, undoLine(u.removed, reason, access.name, today)) });
+      return next ? NextResponse.json({ scheme: next, state: schemeState(next, today), undone: u.removed.paise }) : NextResponse.json({ error: "Could not save." }, { status: 500 });
     }
     default:
       return NextResponse.json({ error: "Unknown action." }, { status: 400 });

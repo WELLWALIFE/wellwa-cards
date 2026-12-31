@@ -12,6 +12,7 @@ import { Pipeline } from "@/components/crm/crm";
 import { useShell, inputCls, Chip, ago, CLOSED, type LeadPro, type CrmSegment, shownTags, previewOf, TEMP_LOOK } from "@/components/crm/shared";
 import { LeadLine, dueOf } from "@/components/crm/lead-line";
 import { STAGE_LABEL, OUTCOME_LABEL, SOURCE_LABEL } from "@/components/crm/i18n";
+import { pieces, MANY_MAX, type SendCount } from "@/lib/crm-many";
 
 type Q = { q: string; stage: string; kind: string; assigned: string; due: string; idle: number; sort: string; tag: string; stars: number };
 const EMPTY: Q = { q: "", stage: "", kind: "", assigned: "", due: "", idle: 0, sort: "", tag: "", stars: 0 };
@@ -190,16 +191,33 @@ function LineTags({ l, hi }: { l: LeadPro; hi: boolean }) {
 }
 
 /* ---------------- bulk actions (docs/crm-pro.md 3.2) ---------------- */
+type Check = SendCount & { stopAll?: boolean };
 function BulkBar({ ids, all, clear, onDone }: { ids: string[]; all: () => void; clear: () => void; onDone: () => void }) {
   const { L, ctx, as, ws } = useShell();
   const [mode, setMode] = useState<"" | "assign" | "stage" | "tag" | "send">("");
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState("");
+  const hi = L.hi, T = (en: string, h: string) => (hi ? h : en);
+  // Before a message to many (final review B15): how many get it, how many are left out and why, read again when the choice changes.
+  const [check, setCheck] = useState<{ key: string; c: Check } | null>(null);
+  const [test, setTest] = useState<{ busy?: boolean; ok?: string; err?: string }>({});
+  const key = ids.join(",");
+  useEffect(() => {
+    if (mode !== "send" || !key) return;
+    let live = true;
+    const t = setTimeout(() => {
+      api<Check & { error?: string }>("/api/crm/bulk", { method: "POST", json: { ids: key.split(","), action: "check", as: as ?? undefined } })
+        .then((r) => { if (live && r.ok) setCheck({ key, c: r.data }); }).catch(() => undefined);
+    }, 300);
+    return () => { live = false; clearTimeout(t); };
+  }, [mode, key, as]);
+  const c = check && check.key === key ? check.c : null;
+  const left = c ? [c.saidNo ? T(`${c.saidNo} asked for no messages`, `${c.saidNo} ने message मना किए हैं`) : "", c.noNumber ? T(`${c.noNumber} without a mobile number that works`, `${c.noNumber} का चालू mobile number नहीं है`) : "", c.notFound ? T(`${c.notFound} not found`, `${c.notFound} नहीं मिले`) : "", c.over ? T(`${c.over} more than ${MANY_MAX} at a time: send to them after this`, `${c.over} एक बार के ${MANY_MAX} से ज़्यादा: इन्हें इसके बाद भेजें`) : ""].filter(Boolean) : [];
   async function run(action: string, v: string | null) {
     if (!ids.length || busy) return;
-    const n = ids.length;
-    if (action === "send" && !(await confirmSheet({ title: L.hi ? `${n} ग्राहकों को WhatsApp भेजें?` : `Send WhatsApp to ${n} ${n === 1 ? "customer" : "customers"}?`, body: L.hi ? "यह message आपके नंबर से जाएगा। जिन्होंने मना किया है वे छोड़ दिए जाएँगे। भेजा हुआ वापस नहीं आता।" : "This message goes from your number. Customers who opted out are skipped. It cannot be taken back.", ok: L.hi ? "हाँ, भेजें" : "Yes, send" }))) return;
+    const n = action === "send" && c ? c.send : ids.length;
+    if (action === "send" && !(await confirmSheet({ title: L.hi ? `${n} ग्राहकों को WhatsApp भेजें?` : `Send WhatsApp to ${n} ${n === 1 ? "customer" : "customers"}?`, body: (L.hi ? "यह message आपके नंबर से जाएगा। जिन्होंने मना किया है वे छोड़ दिए जाएँगे। भेजा हुआ वापस नहीं आता।" : "This message goes from your number. Customers who opted out are skipped. It cannot be taken back.") + (left.length ? ` ${T("Left out", "छूटेंगे")}: ${left.join(", ")}.` : ""), ok: L.hi ? "हाँ, भेजें" : "Yes, send" }))) return;
     if (action === "stage" && (v === "lost" || v === "converted") && n > 1 && !(await confirmSheet({ title: L.hi ? `${n} ग्राहकों को "${STAGE_LABEL[v].hi}" में डालें?` : `Move ${n} customers to "${STAGE_LABEL[v].en}"?`, body: L.hi ? "सबका stage एक साथ बदलेगा।" : "The stage of all of them changes together.", ok: L.hi ? "हाँ, बदलें" : "Yes, move", danger: v === "lost" }))) return;
     setBusy(true); setRes("");
     const r = await api<{ done: number; failed: number; skipped: number; error?: string }>("/api/crm/bulk", { method: "POST", json: { ids, action, value: v, as: as ?? undefined } });
@@ -208,17 +226,41 @@ function BulkBar({ ids, all, clear, onDone }: { ids: string[]; all: () => void; 
     setRes(`✓ ${r.data.done}${r.data.failed ? ` · ✗ ${r.data.failed}` : ""}${r.data.skipped ? ` · – ${r.data.skipped}` : ""}`);
     setTimeout(onDone, 900);
   }
-  const hi = L.hi;
+  /** "Send a test to myself first": the same words, once, to the linked WhatsApp's own chat. Only on this tap. */
+  async function testSelf() {
+    if (test.busy || busy || value.trim().length < 10) return;
+    setTest({ busy: true });
+    const r = await api<{ ok?: boolean; firstName?: string; error?: string }>("/api/crm/bulk", { method: "POST", json: { ids, action: "test", value, as: as ?? undefined } }).catch(() => null);
+    if (!r?.ok) { setTest({ err: r?.data?.error || L.failed }); return; }
+    setTest({ ok: r.data.firstName ? T(`Test sent to your own WhatsApp (the chat with yourself), with the name ${r.data.firstName}. Nothing went to any customer.`, `Test आपके अपने WhatsApp पर गया (अपने आप से chat में), ${r.data.firstName} के नाम के साथ। किसी ग्राहक को कुछ नहीं गया।`) : T("Test sent to your own WhatsApp (the chat with yourself). Nothing went to any customer.", "Test आपके अपने WhatsApp पर गया (अपने आप से chat में)। किसी ग्राहक को कुछ नहीं गया।") });
+  }
+  /** Delete the chosen customers (final review B12): one question, then in pieces of 200. */
+  async function removeAll() {
+    if (!ids.length || busy) return;
+    const n = ids.length;
+    if (!(await confirmSheet({ title: T(`Delete ${n} ${n === 1 ? "customer" : "customers"}?`, `${n} ग्राहक हटाएँ?`), body: T("They go out of your CRM with their notes, follow-ups and calls. They cannot be brought back. The numbers are not blocked: whoever writes again comes back as new.", "ये आपके CRM से notes, follow-up और calls के साथ हट जाएँगे। वापस नहीं आएँगे। नंबर block नहीं होते: जो दोबारा लिखेगा वह नया बनकर आ जाएगा।"), ok: T(`Delete ${n}`, `${n} हटाएँ`), danger: true }))) return;
+    setBusy(true); setRes("");
+    let gone = 0, err = "";
+    for (const part of pieces(ids, MANY_MAX)) {
+      const r = await api<{ deleted?: number; error?: string }>("/api/crm/lead/delete", { method: "POST", json: { ids: part, as: as ?? undefined } }).catch(() => null);
+      if (!r?.ok) { err = r?.data?.error || L.failed; break; }
+      gone += r.data.deleted ?? 0;
+    }
+    setBusy(false);
+    setRes(err ? `${gone ? T(`${gone} deleted. `, `${gone} हट गए। `) : ""}${err}` : T(`✓ ${gone} deleted`, `✓ ${gone} हट गए`));
+    if (gone) setTimeout(onDone, err ? 2500 : 900);
+  }
   return (
     <div className="fixed inset-x-0 bottom-16 z-40 mx-auto max-w-lg px-3 md:bottom-4">
       <div className="rounded-2xl border border-border bg-surface p-2.5 shadow-xl">
         <div className="flex items-center gap-2 text-xs">
           <b className="text-ink">{ids.length}</b><button type="button" onClick={all} className="text-brand-ink">{L.all}</button>
-          <div className="ml-auto flex flex-wrap gap-1.5">
+          <div className="ml-auto flex flex-wrap justify-end gap-1.5">
             {ctx.agents.length > 0 && <Chip on={mode === "assign"} onClick={() => setMode(mode === "assign" ? "" : "assign")}>{L.assigned}</Chip>}
             <Chip on={mode === "stage"} onClick={() => setMode(mode === "stage" ? "" : "stage")}>{L.stage}</Chip>
             <Chip on={mode === "tag"} onClick={() => setMode(mode === "tag" ? "" : "tag")}>#tag</Chip>
-            <Chip on={mode === "send"} onClick={() => setMode(mode === "send" ? "" : "send")} tone="good">{L.whatsapp}</Chip>
+            <Chip on={mode === "send"} onClick={() => { setTest({}); setMode(mode === "send" ? "" : "send"); }} tone="good">{L.whatsapp}</Chip>
+            {ctx.role !== "agent" && ids.length > 0 && <Chip on onClick={() => void removeAll()} tone="danger">🗑 {T(`Delete ${ids.length}`, `${ids.length} हटाएँ`)}</Chip>}
             <button type="button" onClick={clear} className="grid h-10 w-10 shrink-0 place-items-center text-muted" aria-label={L.close}><X className="h-4 w-4" /></button>
           </div>
         </div>
@@ -227,8 +269,20 @@ function BulkBar({ ids, all, clear, onDone }: { ids: string[]; all: () => void; 
         {mode === "tag" && <div className="mt-2 flex gap-2"><input value={value} onChange={(e) => setValue(e.target.value)} placeholder="#tag" className={inputCls} /><button type="button" disabled={!value.trim() || busy} onClick={() => run("tag", value)} className="grad-brand rounded-xl px-3 text-xs font-semibold text-white disabled:opacity-50">{L.add}</button><button type="button" disabled={!value.trim() || busy} onClick={() => run("untag", value)} className="rounded-xl border border-border px-3 text-xs">−</button></div>}
         {mode === "send" && (
           <div className="mt-2 space-y-1.5">
-            <textarea value={value} onChange={(e) => setValue(e.target.value.slice(0, 900))} rows={3} placeholder={hi ? "नमस्ते {name} जी 🙏 …" : "Hi {name} 🙏 …"} className={inputCls} />
-            <div className="flex items-center justify-between gap-2 text-xs text-muted"><span>{ws.wa !== "connected" ? L.waNotLinked : hi ? "{name} की जगह ग्राहक का नाम · opt-out छोड़ दिए जाते हैं" : "{name} = first name · opted-out customers are skipped"}</span><button type="button" disabled={ws.wa !== "connected" || value.trim().length < 10 || busy} onClick={() => run("send", value)} className="grad-brand rounded-xl px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{busy ? "…" : `${L.whatsapp} → ${ids.length}`}</button></div>
+            <textarea value={value} onChange={(e) => { setValue(e.target.value.slice(0, 900)); if (test.ok || test.err) setTest({}); }} rows={3} placeholder={hi ? "नमस्ते {name} जी 🙏 …" : "Hi {name} 🙏 …"} className={inputCls} />
+            {c && (
+              <p className="text-xs text-ink" aria-live="polite">
+                <b>{T(`${c.send} will get it`, `${c.send} को जाएगा`)}</b>{left.length > 0 && <span className="text-muted"> · {T("left out", "छूटेंगे")}: {left.join(", ")}</span>}
+              </p>
+            )}
+            {c?.stopAll && <p role="alert" className="text-xs font-semibold text-danger">{T("\"Stop all automatic sending\" is switched on: nothing will go until you switch it off.", "\"सारे अपने-आप जाने वाले message रोकें\" चालू है: उसे बंद करने तक कुछ नहीं जाएगा।")}</p>}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+              <span className="min-w-0 flex-1">{ws.wa !== "connected" ? L.waNotLinked : hi ? "{name} की जगह ग्राहक का नाम" : "{name} = first name"}</span>
+              <button type="button" disabled={ws.wa !== "connected" || value.trim().length < 10 || busy || !!test.busy} onClick={() => void testSelf()} className="min-h-9 rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-brand-ink disabled:opacity-50">{test.busy ? "…" : T("Send a test to myself first", "पहले अपने आप को test भेजें")}</button>
+              <button type="button" disabled={ws.wa !== "connected" || value.trim().length < 10 || busy || (!!c && c.send === 0)} onClick={() => run("send", value)} className="grad-brand min-h-9 rounded-xl px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{busy ? "…" : `${L.whatsapp} → ${c ? c.send : ids.length}`}</button>
+            </div>
+            {test.ok && <p className="text-xs font-semibold text-good">{test.ok}</p>}
+            {test.err && <p role="alert" className="text-xs font-semibold text-danger">{test.err}</p>}
           </div>
         )}
         {res && <p className="mt-1.5 text-xs font-semibold text-brand-ink">{res}</p>}

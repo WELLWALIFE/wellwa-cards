@@ -194,15 +194,21 @@ export type JobRow = {
   karigar_id: string | null; assigned_to: string | null; due_date: string | null;
   amount_paise: number; advance_paise: number; photos: string[];
   created_by: string | null; notified_at: string | null; delivered_at: string | null; created_at: string; updated_at: string;
+  /** Migration 0161 (missing until it has run): the "Urgent" mark, the day the customer comes to try it on, and what the
+   *  karigar gets for one piece of this job (0 = the karigar's usual rate). See lib/jobs-more.ts. */
+  urgent?: boolean; trial_date?: string | null; karigar_rate_paise?: number;
 };
 export const JOB_COLS = "id,owner_id,number,order_ref,customer_name,customer_phone,item,work,details,measurement_id,qty,status,karigar_id,assigned_to,due_date,amount_paise,advance_paise,photos,created_by,notified_at,delivered_at,created_at,updated_at";
+/** With the columns of migration 0161: asked for only once they exist (jobCols() in lib/jobs-server.ts). */
+export const JOB_COLS_MORE = `${JOB_COLS},urgent,trial_date,karigar_rate_paise`;
 
 export type JobEvent = {
   id: string; job_id: string; kind: "created" | "status" | "assign" | "cloth_out" | "cloth_in" | "payment" | "note" | "notify";
   status: string; karigar_id: string | null; karigar: string; pieces: number | null; meters: number | null;
   amount_paise: number | null; note: string; by_name: string; by_user?: string | null; at: string;
 };
-export type Karigar = { id: string; name: string; phone: string; skill: string; active: boolean };
+/** rate_paise: the usual wage for one piece (migration 0161; missing until it has run). */
+export type Karigar = { id: string; name: string; phone: string; skill: string; active: boolean; rate_paise?: number };
 export type Measurement = { id: string; customer_phone: string; customer_name: string; garment: string; unit: "inch" | "cm"; values: Record<string, string>; notes: string; taken_by_name: string; created_at: string };
 
 /** +91XXXXXXXXXX from anything a person types; "" when it is not an Indian mobile. */
@@ -215,15 +221,17 @@ export const rupees = (paise: number) => `₹${Math.round((paise || 0) / 100).to
 export const toPaise = (v: unknown) => { const n = Number(String(v ?? "").replace(/[^\d.]/g, "")); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0; };
 
 /** The order slip the customer gets on WhatsApp when the order is booked (sent by the person from their phone). */
-export function receiptMessage(jobs: Pick<JobRow, "customer_name" | "item" | "work" | "number" | "qty" | "amount_paise" | "advance_paise" | "due_date">[], shop: string): string {
+export function receiptMessage(jobs: Pick<JobRow, "customer_name" | "item" | "work" | "number" | "qty" | "amount_paise" | "advance_paise" | "due_date" | "trial_date">[], shop: string): string {
   if (!jobs.length) return "";
   const lines = jobs.map((j) => `• #${j.number} ${[j.item, j.work].filter(Boolean).join(" · ")}${j.qty > 1 ? ` × ${j.qty}` : ""}${j.amount_paise ? ` — ${rupees(j.amount_paise)}` : ""}`);
   const total = jobs.reduce((a, j) => a + (j.amount_paise || 0), 0), adv = jobs.reduce((a, j) => a + (j.advance_paise || 0), 0);
   const due = jobs.map((j) => j.due_date).filter(Boolean).sort()[0];
+  const trial = jobs.map((j) => j.trial_date).filter(Boolean).sort()[0];
   return [
     `नमस्ते ${jobs[0].customer_name || "जी"} 🙏`, `${shop || "हमारी दुकान"} में आपका order बुक हो गया है:`, ...lines,
     total ? `कुल: ${rupees(total)}${adv ? ` · Advance: ${rupees(adv)} · बाकी: ${rupees(Math.max(0, total - adv))}` : ""}` : "",
     due ? `देने की तारीख: ${new Date(`${due}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : "",
+    trial ? `Trial की तारीख: ${new Date(`${trial}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : "",
     "तैयार होते ही हम आपको WhatsApp पर बताएँगे। धन्यवाद!",
   ].filter(Boolean).join("\n");
 }

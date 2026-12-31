@@ -15,6 +15,9 @@ import { orderPaid, type OrderRow } from "@/lib/jewellery-orders";
 import { lineFromStock, type StockRow } from "@/lib/jewellery-stock";
 import type { SchemeRow, SchemeState } from "@/lib/jewellery-finance";
 import { JwTip } from "@/components/jewellery/jw-tip";
+import { CustomerLookup } from "@/components/jewellery/customer-lookup";
+import { lookupPhone } from "@/lib/jewellery-customer";
+import { ownFineMg, ownGoldIn } from "@/lib/jewellery-own-gold";
 import { PageHelp } from "@/components/jewellery/page-help";
 import {
   billTotals, fineBuyRate, grams, inr, mgOf, paiseOf, sellRate,
@@ -121,6 +124,9 @@ function BillBuilder() {
     })();
   }, [schemeId, scheme, ws.q]);
   const bonus = scheme?.state.bonus ?? 0;
+  // The customer's own gold written on the order (its note): offered as old-gold lines, added only when the counter taps.
+  const ownGold = useMemo(() => (order ? ownGoldIn(order.notes) : []), [order]);
+  const [ownAdded, setOwnAdded] = useState(false);
   const blankOld = useCallback((): OldDraft => ({ desc: hi ? "पुराना सोना" : "Old gold", metal: "gold", gross: "", less: "", touch: "91.6", rate: setup ? String(Math.round((fineBuyRate(rate, setup, "gold") * 10) / 100)) : "" }), [setup, rate, hi]);
 
   const input = useMemo(() => setup ? {
@@ -186,6 +192,12 @@ function BillBuilder() {
       {!setup.gstin && (setup.gstBp > 0 || setup.gstMakingBp > 0) && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">{T("GST is added to bills but your GSTIN is not set. Add it, or set GST to 0 if your shop is not GST-registered. ", "बिल में GST जुड़ रहा है पर आपका GSTIN नहीं डला। GSTIN डालें, या दुकान GST में registered नहीं है तो GST 0 करें। ")}<Link href={`/poster/jewellery/settings${q}`} className="underline">{T("Settings", "सेटिंग")}</Link></p>}
       {scheme && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">{T(`Gold scheme ${scheme.row.code} (${scheme.row.customer_name}): deposits ${inr(scheme.state.paid)} are counted as paid${bonus ? `, and the shop's bonus ${inr(bonus)} comes off as a discount` : scheme.state.complete ? "" : " — not complete, so no bonus"}. Saving the bill uses the scheme.`, `गोल्ड स्कीम ${scheme.row.code} (${scheme.row.customer_name}): जमा ${inr(scheme.state.paid)} पहले से मिला गिना गया${bonus ? `, दुकान का बोनस ${inr(bonus)} छूट में` : scheme.state.complete ? "" : " — स्कीम पूरी नहीं, इसलिए बोनस नहीं"}। बिल Save होते ही स्कीम इस्तेमाल हो जाएगी।`)}</p>}
       {order && <p className="rounded-xl bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-800">{T(`Bill for order ${order.code}: type the actual weight. The advance ${inr(orderPaid(order))} is counted${order.rate_lock ? ", and the locked rate is filled in" : ""}; saving delivers the order.`, `ऑर्डर ${order.code} का बिल: असली वज़न डालें। एडवांस ${inr(orderPaid(order))} जुड़ गया${order.rate_lock ? ", lock किया रेट भरा है" : ""}; save करते ही ऑर्डर डिलीवर हो जाएगा।`)}</p>}
+      {order && ownGold.length > 0 && !ownAdded && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-800">
+          <span>{T(`The customer gave own gold with this order: ${ownGold.map((g) => `${grams(g.grossMg)} ${g.metal} (${grams(ownFineMg(g))} fine)`).join(", ")}.`, `ग्राहक ने इस ऑर्डर के साथ अपना सोना दिया था: ${ownGold.map((g) => `${grams(g.grossMg)} ${g.metal} (${grams(ownFineMg(g))} शुद्ध)`).join(", ")}।`)}</span>
+          <button type="button" onClick={() => { setOlds((ls) => [...ls, ...ownGold.map((g) => ({ desc: `${hi ? "ग्राहक का सोना" : "Customer's gold"} (${order.code})`, metal: g.metal, gross: String(g.grossMg / 1000), less: g.lessMg ? String(g.lessMg / 1000) : "", touch: String(g.touchBp / 100), rate: String(Math.round((fineBuyRate(rate, setup, g.metal) * 10) / 100)) }))]); setOwnAdded(true); }} className="rounded-lg border border-violet-300 bg-white px-3 py-1.5">{T("Add as old gold, then check the rate", "पुराने सोने में जोड़ें, फिर रेट जाँचें")}</button>
+        </div>
+      )}
       {noRate && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">{T("Today's rate is not set — the rate box of each item is filled from the last rate. ", "आज का रेट नहीं डला — हर item में पिछला रेट भरा है। ")}<Link href={`/poster/jewellery/rate${q}`} className="underline">{T("Set it", "डालें")}</Link></p>}
 
       {/* Customer */}
@@ -194,6 +206,8 @@ function BillBuilder() {
           <label><span className={lab}>{T("Customer name", "ग्राहक का नाम")}<JwTip k="Customer name" /></span><input className={inp} value={cust.name} onChange={(e) => setCust({ ...cust, name: e.target.value })} /></label>
           <label><span className={lab}>{T("Mobile (WhatsApp)", "मोबाइल (WhatsApp)")}<JwTip k="Mobile (WhatsApp)" /></span><input className={inp} inputMode="tel" value={cust.phone} onChange={(e) => setCust({ ...cust, phone: e.target.value })} placeholder="98765 43210" /></label>
         </div>
+        {/* A mobile the shop has billed before: the name, PAN and address fill the empty boxes; old udhaar shows. GSTIN and state are only shown (they change the tax split), never filled unasked. */}
+        <CustomerLookup phone={cust.phone} q={ws.q} hi={hi} onFound={(c) => setCust((x) => (lookupPhone(x.phone) !== c.phone ? x : { ...x, name: x.name || c.name, pan: x.pan || c.pan, address: x.address || c.address }))} />
         <button type="button" onClick={() => setMore(!more)} className="text-xs font-semibold text-brand-ink">{more ? "−" : "+"} {T("PAN, GSTIN, state, address", "PAN, GSTIN, state, पता")}</button>
         {more && (
           <div className="grid grid-cols-2 gap-2">

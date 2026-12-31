@@ -127,7 +127,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `This discount is more than you may give (${maxBp / 100}% of the bill). Ask the owner.`, code: "discount" }, { status: 403 });
   }
   if (t.paid > t.total) return NextResponse.json({ error: "The money received is more than the bill." }, { status: 400 });
-  if (kind === "sale" && t.balance > 0 && !fields.customer_phone) return NextResponse.json({ error: "For udhaar (money left), type the customer's mobile." }, { status: 400 });
+  if (kind === "sale" && t.balance > 0 && !fields.customer_phone && !fields.customer_name) return NextResponse.json({ error: "For udhaar (money left), type the customer's name or mobile." }, { status: 400 });
   const bill = await createBill(scope, setup, kind, fields);
   if (!bill) return NextResponse.json({ error: "Could not save the bill. Please try again." }, { status: 500 });
   if (ex) {

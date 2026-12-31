@@ -9,12 +9,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Hourglass, LoaderCircle, Pencil, Plus, Search, X } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
 import { useWorkspace } from "@/components/orders/orders-common";
 import { FieldTip } from "@/components/field-tip";
 import { inr, paiseOf } from "@/lib/jewellery";
-import { ITEM_UNITS, isLoose, qtyText, CATEGORIES, ITEM_KINDS, expiryWord, itemMatches, itemsFromCsv, itemTitle, storeName, type BatchRow, type ExpiryBuckets, type ItemKind, type ItemRow, type MsSetup, type UnitRow } from "@/lib/mobile";
+import { ITEM_UNITS, STOCK_REASONS, stockReasonWord, isLoose, qtyText, CATEGORIES, ITEM_KINDS, expiryWord, itemMatches, itemsFromCsv, itemTitle, storeName, type BatchRow, type ExpiryBuckets, type ItemKind, type ItemRow, type MsSetup, type UnitRow } from "@/lib/mobile";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
 
@@ -22,8 +23,8 @@ type Item = ItemRow & { stock: number; places?: Record<string, number> };
 /** With branches: the place this phone works at (picked on the bill screen; "" = main shop). */
 const here = () => { try { return localStorage.getItem("shubhora.ms-store") ?? ""; } catch { return ""; } };
 type Loaded = { items: Item[]; setup: MsSetup; access: MsAccess; error?: string };
-type Form = { id: string; kind: ItemKind; category: string; name: string; brand: string; model: string; variant: string; price: string; mrp: string; cost: string; barcode: string; low: string; fits: string; warranty: string; gst: string; hsn: string; qty: string; serial: boolean; active: boolean; trackBatch: boolean; unit: string };
-const BLANK: Form = { id: "", kind: "accessory", category: "cover", name: "", brand: "", model: "", variant: "", price: "", mrp: "", cost: "", barcode: "", low: "", fits: "", warranty: "", gst: "18", hsn: "", qty: "", serial: false, active: true, trackBatch: false, unit: "" };
+type Form = { id: string; kind: ItemKind; category: string; name: string; brand: string; model: string; variant: string; price: string; mrp: string; cost: string; barcode: string; low: string; fits: string; warranty: string; gst: string; hsn: string; qty: string; serial: boolean; active: boolean; trackBatch: boolean; unit: string; price2: string };
+const BLANK: Form = { id: "", kind: "accessory", category: "cover", name: "", brand: "", model: "", variant: "", price: "", mrp: "", cost: "", barcode: "", low: "", fits: "", warranty: "", gst: "18", hsn: "", qty: "", serial: false, active: true, trackBatch: false, unit: "", price2: "" };
 const rs = (p: number) => (p ? String(p / 100) : "");
 type ExpiryList = ExpiryBuckets<BatchRow & { item: string }> & { ready: boolean; today: string };
 type BatchForm = { batch_no: string; mfg_date: string; expiry_date: string; qty: string; cost: string; mrp: string };
@@ -48,6 +49,8 @@ export default function ItemsPage() {
   const [units, setUnits] = useState<UnitRow[] | null>(null);
   const [imeis, setImeis] = useState("");
   const [count, setCount] = useState("");
+  const [why, setWhy] = useState("count");
+  const [log, setLog] = useState<{ qty_was: number; qty_now: number; reason: string; by_name: string; created_at: string }[]>([]);
   const [batches, setBatches] = useState<{ ready: boolean; today: string; batches: BatchRow[] } | null>(null);
   const [bf, setBf] = useState<BatchForm>(BLANK_BATCH);
   const [exp, setExp] = useState<ExpiryList | null>(null);
@@ -81,9 +84,11 @@ export default function ItemsPage() {
   }
   function edit(i: Item) {
     setNote(""); setImeis(""); setCount(String(i.places ? i.places[here()] ?? 0 : i.stock)); setBf(BLANK_BATCH); setBatches(null);
-    setF({ id: i.id, kind: i.kind, category: i.category, name: i.name, brand: i.brand, model: i.model, variant: i.variant, price: rs(i.price_paise), mrp: rs(i.mrp_paise), cost: rs(i.cost_paise), barcode: i.barcode, low: i.low_qty ? String(i.low_qty) : "", fits: (i.fits ?? []).join(", "), warranty: i.warranty_months ? String(i.warranty_months) : "", gst: String(i.gst_bp / 100), hsn: i.hsn, qty: "", serial: i.serial, active: i.active, trackBatch: i.track_batch === true, unit: i.unit ?? "" });
+    setF({ id: i.id, kind: i.kind, category: i.category, name: i.name, brand: i.brand, model: i.model, variant: i.variant, price: rs(i.price_paise), mrp: rs(i.mrp_paise), cost: rs(i.cost_paise), barcode: i.barcode, low: i.low_qty ? String(i.low_qty) : "", fits: (i.fits ?? []).join(", "), warranty: i.warranty_months ? String(i.warranty_months) : "", gst: String(i.gst_bp / 100), hsn: i.hsn, qty: "", serial: i.serial, active: i.active, trackBatch: i.track_batch === true, unit: i.unit ?? "", price2: i.price2_paise ? rs(i.price2_paise) : "" });
     if (i.serial) void loadUnits(i.id);
     if (i.track_batch) void loadBatches(i.id);
+    setLog([]); setWhy("count");
+    if (!i.serial && i.kind !== "service") void api<{ log?: typeof log }>("/api/mobile/items", { method: "POST", json: { as: ws.as || undefined, action: "log", id: i.id } }).then((r) => { if (r.ok) setLog(r.data.log ?? []); }).catch(() => undefined);
   }
   async function post(json: Record<string, unknown>) {
     setBusy(true); setNote("");
@@ -94,11 +99,23 @@ export default function ItemsPage() {
       return r.data;
     } catch { setBusy(false); setNote(T("No internet.", "इंटरनेट नहीं है।")); return null; }
   }
+  /** An item typed by mistake goes; one that is on a bill or a purchase stays (the server says so). */
+  async function removeItem() {
+    if (!f?.id) return;
+    if (!(await confirmSheet({ title: T("Delete this item?", "यह item हटाएँ?"), body: T("Only an item that was never sold or bought can be deleted. It cannot be brought back.", "सिर्फ़ वही item हटता है जो कभी बिका या ख़रीदा नहीं गया। यह वापस नहीं आएगा।"), ok: T("Delete", "हटाएँ"), hi }))) return;
+    setBusy(true); setNote("");
+    try {
+      const r = await api<{ ok?: boolean; error?: string; hi?: string }>(`/api/mobile/items?id=${f.id}${ws.q ? `&${ws.q}` : ""}`, { method: "DELETE" });
+      setBusy(false);
+      if (!r.ok) { setNote((hi && r.data?.hi) || r.data?.error || T("Could not delete.", "हट नहीं पाया।")); return; }
+      setF(null); void load();
+    } catch { setBusy(false); setNote(T("No internet.", "इंटरनेट नहीं है।")); }
+  }
   async function save() {
     if (!f) return;
     if (!f.name.trim()) { setNote(T("Type the item's name.", "item का नाम लिखें।")); return; }
     if (f.kind !== "service" && !paiseOf(f.price)) { setNote(T("Type the selling price.", "बेचने का दाम लिखें।")); return; }
-    const r = await post({ id: f.id || undefined, kind: f.kind, category: g ? "other" : f.category, name: f.name, brand: f.brand, model: f.model, variant: f.variant, price_paise: paiseOf(f.price), mrp_paise: paiseOf(f.mrp), cost_paise: paiseOf(f.cost), barcode: f.barcode, low_qty: Number(f.low) || 0, fits: f.fits, warranty_months: Number(f.warranty) || 0, gst_bp: Math.round((Number(f.gst) || 0) * 100), hsn: f.hsn, serial: f.kind === "phone", qty: Number(f.qty) || 0, active: f.active, unit: f.kind !== "service" && f.kind !== "phone" ? f.unit : "", track_batch: f.kind !== "service" && f.kind !== "phone" && f.trackBatch });
+    const r = await post({ id: f.id || undefined, kind: f.kind, category: g ? "other" : f.category, name: f.name, brand: f.brand, model: f.model, variant: f.variant, price_paise: paiseOf(f.price), price2_paise: paiseOf(f.price2), mrp_paise: paiseOf(f.mrp), cost_paise: paiseOf(f.cost), barcode: f.barcode, low_qty: Number(f.low) || 0, fits: f.fits, warranty_months: Number(f.warranty) || 0, gst_bp: Math.round((Number(f.gst) || 0) * 100), hsn: f.hsn, serial: f.kind === "phone", qty: Number(f.qty) || 0, active: f.active, unit: f.kind !== "service" && f.kind !== "phone" ? f.unit : "", track_batch: f.kind !== "service" && f.kind !== "phone" && f.trackBatch });
     if (r) { setF(null); void load(); }
   }
   /** A CSV of items: from the button above, or a file opened with the installed app on a computer (manifest file_handlers → launchQueue). */
@@ -137,6 +154,7 @@ export default function ItemsPage() {
           <label className={lab}>Brand <span className="font-normal">(optional)</span>{tip("The company, like Samsung or boAt. It helps the search.", "कंपनी, जैसे Samsung या boAt। खोजने में मदद करता है।")}<input className={inp} value={f.brand} onChange={(e) => setF({ ...f, brand: e.target.value })} /></label>
           <label className={lab}>{T("Variant / colour", "Variant / रंग")} <span className="font-normal">(optional)</span>{tip("What makes this one different: colour, size, RAM/storage. Make a separate item for each variant you stock.", "जो इसे अलग बनाता है: रंग, साइज़, RAM/storage। हर variant का अलग item बनाएँ।")}<input className={inp} value={f.variant} onChange={(e) => setF({ ...f, variant: e.target.value })} placeholder={f.kind === "phone" ? "8/128 Blue" : "Black"} /></label>
           <label className={lab}>{T("Selling price ₹", "बेचने का दाम ₹")}{tip("What the customer pays for one. You can still change it on the bill.", "एक पीस का ग्राहक से लेने वाला दाम। बिल पर बदल भी सकते हैं।")}<input className={inp} inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></label>
+          {f.kind !== "service" && <label className={lab}>{T("Wholesale price ₹ (optional)", "थोक का दाम ₹ (ज़रूरी नहीं)")}{tip("A second price for shopkeepers who buy in bulk. On the bill, tick 'Wholesale rates' and this price comes instead.", "थोक में लेने वाले दुकानदारों के लिए दूसरा दाम। बिल पर 'थोक के दाम' चुनें तो यही दाम आता है।")}<input className={inp} inputMode="decimal" value={f.price2} onChange={(e) => setF({ ...f, price2: e.target.value })} /></label>}
           {can("cost") && f.kind !== "service" && <label className={lab}>{T("Cost ₹", "लागत ₹")}{tip("What one cost you. Only you (and staff you allow) see it. It is used to show profit.", "एक पीस आपको कितने में पड़ा। ये सिर्फ़ आपको (और जिसे आप हक़ दें) दिखता है। मुनाफ़ा इसी से निकलता है।")}<input className={inp} inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} /></label>}
           {f.kind !== "service" && f.kind !== "phone" && !g && <label className={`${lab} sm:col-span-2`}>{T("Fits which phones?", "किस-किस फ़ोन का है?")}{tip("Type phone models with commas: Redmi 13, Redmi Note 13 Pro. Then searching 'redmi 13' on the bill finds this item.", "फ़ोन model comma लगाकर लिखें: Redmi 13, Redmi Note 13 Pro। फिर बिल पर 'redmi 13' खोजने से ये item मिल जाएगा।")}<input className={inp} value={f.fits} onChange={(e) => setF({ ...f, fits: e.target.value })} placeholder="Redmi 13, Vivo Y28" /></label>}
           {f.kind !== "service" && f.kind !== "phone" && <label className={lab}>{T("Sold by", "किसमें बिकता है")}{tip("Pieces for most things. Pick kg, metre or litre for what you sell loose: then the bill takes 1.5 or 0.25, and the price is of one kg, metre or litre.", "ज़्यादातर चीज़ों के लिए पीस। जो खुला बिकता है उसके लिए किलो, मीटर या लीटर चुनें: तब बिल में 1.5 या 0.25 लिख सकते हैं, और दाम एक किलो, मीटर या लीटर का होता है।")}<select className={inp} value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value, ...(isLoose(e.target.value) ? { trackBatch: false } : {}) })}><option value="">{T("Pieces", "पीस")}</option>{ITEM_UNITS.map(([k, en, h]) => <option key={k} value={k}>{hi ? h : en}</option>)}</select></label>}
@@ -151,6 +169,7 @@ export default function ItemsPage() {
           </>}
           {f.kind !== "service" && f.kind !== "phone" && !isLoose(f.unit) && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={f.trackBatch} onChange={(e) => setF({ ...f, trackBatch: e.target.checked })} /> {T("Track batch and expiry", "Batch और expiry रखें")}{tip("For medicines, food, cosmetics: each purchase goes in as a batch with its number and expiry. The bill takes the batch that expires first, and the Expiry view on top warns you in time.", "दवा, खाने-पीने, cosmetics के लिए: हर ख़रीद batch number और expiry के साथ चढ़ती है। बिल पहले वो batch लेता है जो पहले expire होगा, और ऊपर Expiry view समय रहते बताता है।")}</label>}
           {f.id && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> {T("Show on the bill screen (untick to stop selling it)", "बिल screen पर दिखाएँ (बेचना बंद हो तो हटाएँ)")}</label>}
+          {f.id && <button type="button" disabled={busy} onClick={() => void removeItem()} className="justify-self-start text-[13px] font-semibold text-danger sm:col-span-2">{T("Typed by mistake? Delete this item", "ग़लती से बना? यह item हटाएँ")}</button>}
         </section>
         {f.kind === "phone" && !f.id && <p className="rounded-xl bg-bg px-3 py-2 text-[12px] text-muted">{T("Save the phone model first. Then add its IMEIs from Purchase (or here, for stock you already have).", "पहले फ़ोन model save करें। फिर IMEI ख़रीद से चढ़ाएँ (या जो माल पहले से है, उसके यहीं से)।")}</p>}
         {note && <p className="text-sm font-semibold text-danger">{note}</p>}
@@ -160,7 +179,9 @@ export default function ItemsPage() {
           <section className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface p-3 text-sm">
             <span className="font-semibold">{T("Correct the count", "गिनती ठीक करें")}{d.setup.stores.length > 0 ? ` (${storeName(d.setup, d.access.store || here(), hi)})` : ""}{tip("Counted the shelf and the number is different? Type the real count here. For new stock use Purchase.", "shelf गिनी और संख्या अलग निकली? असली गिनती यहाँ लिखें। नए माल के लिए ख़रीद इस्तेमाल करें।")}</span>
             <input className="w-24 rounded-lg border border-border bg-surface px-2 py-1.5" inputMode={isLoose(f.unit) ? "decimal" : "numeric"} value={count} onChange={(e) => setCount(e.target.value)} />
-            <button type="button" disabled={busy || count.trim() === ""} onClick={async () => { const r = await post({ action: "adjust", id: f.id, qty: Number(count), store: here() }); if (r) { setNote(T("✅ Count saved.", "✅ गिनती save हो गई।")); void load(); } }} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-3 py-1.5 font-semibold disabled:opacity-50">{T("Save count", "गिनती save")}</button>
+            <select aria-label={T("Why", "क्यों")} className="rounded-lg border border-border bg-surface px-2 py-1.5" value={why} onChange={(e) => setWhy(e.target.value)}>{STOCK_REASONS.map(([k, en, h]) => <option key={k} value={k}>{hi ? h : en}</option>)}</select>
+            <button type="button" disabled={busy || count.trim() === ""} onClick={async () => { const r = await post({ action: "adjust", id: f.id, qty: Number(count), reason: why, store: here() }); if (r) { setNote(T("✅ Count saved.", "✅ गिनती save हो गई।")); void load(); } }} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-3 py-1.5 font-semibold disabled:opacity-50">{T("Save count", "गिनती save")}</button>
+            {log.length > 0 && <ul className="w-full text-[12px] text-muted">{log.map((x) => <li key={x.created_at}>{new Date(x.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}: {Number(x.qty_was)} → {Number(x.qty_now)}{x.reason ? ` · ${stockReasonWord(x.reason, hi)}` : ""}{x.by_name ? ` · ${x.by_name}` : ""}</li>)}</ul>}
           </section>
         )}
         {f.id && f.trackBatch && !f.serial && f.kind !== "service" && (

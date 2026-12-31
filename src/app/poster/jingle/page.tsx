@@ -11,6 +11,7 @@ import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { Guide } from "@/components/poster/guide";
 import { AddCredits } from "@/components/poster/add-credits";
+import { CreditsShort } from "@/components/poster/credits-short";
 import { confirmSpend } from "@/components/poster/confirm-spend";
 import { goBack } from "@/lib/nav-back";
 
@@ -102,6 +103,7 @@ export default function JinglePage() {
 
           {err && <p className="text-sm font-semibold text-red-600">{err}</p>}
           {need !== null && <AddCredits need={need} have={d.have ?? undefined} onDone={() => { setNeed(null); api<Data>("/api/poster/jingle", { fresh: true }).then((r) => { if (r.ok) setD(r.data); }).catch(() => null); }} />}
+          {need === null && <CreditsShort cost={d.credits} have={d.have} hi={hi} onAdd={() => setNeed(d.credits)} />}
           <button type="button" disabled={!!busy || !ready} onClick={make} className="inline-flex w-full items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-bold text-white disabled:opacity-50">{busy === "make" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Music className="h-4 w-4" />} {hi ? `Jingle बनाएँ · ${d.credits} credits` : `Make the jingle · ${d.credits} credits`}</button>
           <p className="text-center text-[11px] text-muted">{hi ? `अभी आपके पास ${d.have ?? "—"} credits · न बने तो credits वापस` : `You have ${d.have ?? "—"} credits · returned if it cannot be made`}</p>
           {busy === "make" && <p className="text-center text-xs text-muted">{hi ? "आवाज़ record हो रही है, फिर music मिल रहा है… करीब एक मिनट" : "Recording the voice, then mixing the music… about a minute"}</p>}

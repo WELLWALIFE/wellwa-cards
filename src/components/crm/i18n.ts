@@ -86,7 +86,12 @@ export function applyStageNames(names: unknown) {
 /** Where a lead came from, by its source (lower case). Anything not here shows as it was saved. */
 export const SOURCE_LABEL: Record<string, { hi: string; en: string }> = {
   "facebook lead form": { hi: "Facebook lead form से", en: "Facebook lead form" },
+  "walk-in": { hi: "दुकान पर आए", en: "Walk-in" }, "phone call": { hi: "Phone call से", en: "Phone call" }, reference: { hi: "किसी के कहने से", en: "Reference" },
+  whatsapp: { hi: "WhatsApp से", en: "WhatsApp" }, facebook: { hi: "Facebook से", en: "Facebook" }, instagram: { hi: "Instagram से", en: "Instagram" },
+  google: { hi: "Google से", en: "Google" }, other: { hi: "कहीं और से", en: "Other" },
 };
+/** The sources offered when a customer is added by hand (Add customer), in this order; saved as written here. */
+export const HAND_SOURCES = ["walk-in", "phone call", "reference", "whatsapp", "facebook", "instagram", "google", "other"] as const;
 export const sourceLabel = (source: string | null | undefined, hi: boolean): string => {
   const l = SOURCE_LABEL[String(source ?? "").trim().toLowerCase()];
   return l ? (hi ? l.hi : l.en) : String(source ?? "");

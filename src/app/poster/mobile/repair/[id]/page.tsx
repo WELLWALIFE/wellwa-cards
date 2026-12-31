@@ -18,11 +18,11 @@ import { itemMatches, itemTitle, type ItemRow, type MsSetup } from "@/lib/mobile
 import { newClientId } from "@/lib/mobile-offline";
 import type { MsAccess } from "@/lib/mobile-types";
 import { PhotoPicker, SignPad, uploadSignature } from "@/components/mobile/job-proof";
-import { JOB_PHOTOS, JOB_STATUSES, conditionText, jobLate, jobOpen, jobStatus, jobTotals, problemText, type JobRow, type JobStatus } from "@/lib/mobile-repair";
+import { JOB_PHOTOS, JOB_STATUSES, conditionText, jobLate, jobOpen, jobStatus, jobTotals, jobUrgent, problemText, type JobRow, type JobStatus } from "@/lib/mobile-repair";
 import { estimateAnswer } from "@/lib/mobile-repair";
 
 type Item = ItemRow & { stock: number };
-type Ans = { job: JobRow; setup: MsSetup; access: MsAccess; shop: string; link: string; staff: { id: string; name: string }[]; today: string; error?: string };
+type Ans = { job: JobRow; setup: MsSetup; access: MsAccess; shop: string; link: string; staff: { id: string; name: string }[]; today: string; /** the "Urgent" mark exists (migration 0161) */ more?: boolean; error?: string };
 type Res = { job?: JobRow; sent?: boolean | { sent?: boolean; link?: string; error?: string } | null; link?: string; billId?: string; error?: string; hi?: string };
 
 function JobView() {
@@ -48,7 +48,7 @@ function JobView() {
   /** The name of this advance: tapped again when no answer came, it is written once. */
   const advKey = useRef(newClientId());
   const [tell, setTell] = useState(true);
-  const [give, setGive] = useState({ open: false, amount: "", mode: "cash" as Payment["mode"] });
+  const [give, setGive] = useState({ open: false, amount: "", mode: "cash" as Payment["mode"], gstin: "" });
   const [closing, setClosing] = useState<"" | "return" | "cancel">("");
   const [reason, setReason] = useState("");
   const [signed, setSigned] = useState(false);
@@ -102,7 +102,7 @@ function JobView() {
       <style>{`@media print { body * { visibility: hidden !important; } .ms-doc, .ms-doc * { visibility: visible !important; } .ms-doc { position: absolute; left: 0; top: 0; } @page { margin: ${slip ? "2mm" : "8mm"}; } }`}</style>
       <Link href={`/poster/mobile/repairs${asQ}`} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-muted print:hidden"><ArrowLeft className="h-4 w-4" /> {T("Repair jobs", "रिपेयर jobs")}</Link>
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <h1 className="text-lg font-bold">🔧 {job.code}</h1>
+        <h1 className="text-lg font-bold">🔧 {job.code}{jobUrgent(job) && <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 align-middle text-xs font-bold text-white">{T("Urgent", "जल्दी")}</span>}</h1>
         <span className={`rounded-full px-3 py-1 text-xs font-bold ${st.tone}`}>{hi ? st.hi : st.en}</span>
       </div>
       <MsHelp k="repairView" />
@@ -121,6 +121,7 @@ function JobView() {
         {row(T("Shop note", "दुकान का नोट"), job.notes)}
         {open && d.staff.length > 0 && <label className="flex items-center gap-2 text-[13px] text-muted">Technician: <select className={inp} value={job.tech_id ?? ""} onChange={(e) => void act("update", { tech_id: e.target.value || null })}><option value="">—</option>{d.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
         {!open && row("Technician", job.tech_name)}
+        {open && d.more && can("repair") && <label className="flex items-center gap-2 text-[13px] font-semibold print:hidden"><input type="checkbox" className="h-4 w-4" disabled={!!busy} checked={job.urgent === true} onChange={(e) => void act("update", { urgent: e.target.checked })} />{T("Urgent: keep it on top of the list", "जल्दी का काम: list में सबसे ऊपर रखें")}</label>}
         {job.cancel_reason && <p className="rounded-lg bg-red-50 px-2 py-1 text-[13px] text-red-700">{job.cancel_reason}</p>}
       </section>
 
@@ -179,7 +180,7 @@ function JobView() {
         {open && <div className="flex flex-wrap items-center gap-1.5 text-sm">
           <span className="text-muted">{T("More advance", "और advance")}<FieldTip lang={lang} en="If the customer gives more money before the phone is ready. All advances come off the final bill." hi="अगर ग्राहक फ़ोन तैयार होने से पहले और पैसा दे। सारे advance आख़िरी बिल से घट जाते हैं।" />:</span>
           <input className={`${inp} w-24`} inputMode="decimal" placeholder="₹" value={adv.amount} onChange={(e) => setAdv({ ...adv, amount: e.target.value })} />
-          <select className={inp} value={adv.mode} onChange={(e) => setAdv({ ...adv, mode: e.target.value as Payment["mode"] })}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select>
+          <select className={inp} value={adv.mode} onChange={(e) => setAdv({ ...adv, mode: e.target.value as Payment["mode"] })}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank">Bank</option></select>
           <button type="button" disabled={!paiseOf(adv.amount) || !!busy} onClick={async () => { if (await act("advance", { payment: { mode: adv.mode, paise: paiseOf(adv.amount), ref: "", key: advKey.current } })) { advKey.current = newClientId(); setAdv({ amount: "", mode: "cash" }); } }} className="rounded-lg border border-border px-2 py-2 text-xs font-semibold disabled:opacity-50">{T("Take", "लें")}</button>
         </div>}
         {!open && job.status !== "delivered" && t.paid > 0 && <div className="rounded-xl bg-amber-50 p-2 text-[13px] text-amber-900">{T(`An advance of ${inr(t.paid)} was taken. Give it back to the customer, then tap:`, `${inr(t.paid)} advance लिया था। ग्राहक को लौटाकर ये दबाएँ:`)} <button type="button" disabled={!!busy} onClick={() => void act("refund")} className="ml-1 rounded-lg border border-amber-400 bg-white px-2 py-1 text-xs font-semibold">{T("Advance returned", "Advance लौटा दिया")}</button></div>}
@@ -187,15 +188,17 @@ function JobView() {
 
       {open && can("bill") && (
         <section className="space-y-2 rounded-2xl border-2 border-brand/40 bg-surface p-3 print:hidden">
-          {!give.open ? <button type="button" onClick={() => setGive({ open: true, amount: String(Math.max(0, t.due) / 100), mode: "cash" })} className="inline-flex w-full items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-bold text-white"><Check className="h-4 w-4" /> {T("Give the phone back & make the bill", "फ़ोन दें और बिल बनाएँ")}</button> : <>
+          {!give.open ? <button type="button" onClick={() => setGive({ open: true, amount: String(Math.max(0, t.due) / 100), mode: "cash", gstin: "" })} className="inline-flex w-full items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-bold text-white"><Check className="h-4 w-4" /> {T("Give the phone back & make the bill", "फ़ोन दें और बिल बनाएँ")}</button> : <>
             <p className="text-sm font-bold">{T("Bill", "बिल")}: {inr(t.total)} · Advance {inr(t.paid)} · {t.due < 0 ? <span className="text-amber-700">{T("give back", "लौटाएँ")} {inr(-t.due)}</span> : <>{T("to take", "लेना")} <span className="text-danger">{inr(t.due)}</span></>}</p>
             <div className="flex flex-wrap items-center gap-1.5 text-sm">
               <span>{T("Received now ₹", "अभी मिला ₹")}</span><FieldTip lang={lang} en="What the customer pays now. Less than the amount to take = the rest becomes udhaar on the bill." hi="ग्राहक अभी जो दे रहा है। लेने वाली रक़म से कम = बाकी बिल पर उधार बन जाएगा।" />
               <input className={`${inp} w-28`} inputMode="decimal" value={give.amount} onChange={(e) => setGive({ ...give, amount: e.target.value })} />
-              <select className={inp} value={give.mode} onChange={(e) => setGive({ ...give, mode: e.target.value as Payment["mode"] })}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select>
+              <select className={inp} value={give.mode} onChange={(e) => setGive({ ...give, mode: e.target.value as Payment["mode"] })}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank">Bank</option></select>
             </div>
+            {setup.gstOn && <label className="flex flex-wrap items-center gap-1.5 text-sm"><span>{T("Customer's GSTIN", "ग्राहक का GSTIN")} <span className="text-muted">(optional)</span></span><FieldTip lang={lang} en="Only for a business customer who wants a GST bill in its name. It is printed on the bill; a GSTIN of another state makes the tax IGST." hi="सिर्फ़ उस business ग्राहक के लिए जिसे अपने नाम का GST बिल चाहिए। यह बिल पर छपता है; दूसरे राज्य का GSTIN हो तो tax IGST बनता है।" />
+              <input className={`${inp} w-48 font-mono uppercase`} maxLength={15} value={give.gstin} onChange={(e) => setGive({ ...give, gstin: e.target.value.toUpperCase() })} /></label>}
             <div className="flex gap-2">
-              <button type="button" disabled={!!busy} onClick={async () => { const r = await act("deliver", { labour_paise: paiseOf(labour), payments: paiseOf(give.amount) ? [{ mode: give.mode, paise: paiseOf(give.amount), ref: "" }] : [] }); if (r?.billId) router.push(`/poster/mobile/bill/${r.billId}${asQ ? `${asQ}&` : "?"}new=1`); }} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-bold text-white disabled:opacity-50">{busy === "deliver" && <LoaderCircle className="h-4 w-4 animate-spin" />} {T("Make the bill", "बिल बनाएँ")}</button>
+              <button type="button" disabled={!!busy} onClick={async () => { const r = await act("deliver", { labour_paise: paiseOf(labour), customer_gstin: give.gstin.trim() || undefined, payments: paiseOf(give.amount) ? [{ mode: give.mode, paise: paiseOf(give.amount), ref: "" }] : [] }); if (r?.billId) router.push(`/poster/mobile/bill/${r.billId}${asQ ? `${asQ}&` : "?"}new=1`); }} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-bold text-white disabled:opacity-50">{busy === "deliver" && <LoaderCircle className="h-4 w-4 animate-spin" />} {T("Make the bill", "बिल बनाएँ")}</button>
               <button type="button" onClick={() => setGive({ ...give, open: false })} className={btn}>{T("Back", "वापस")}</button>
             </div>
           </>}

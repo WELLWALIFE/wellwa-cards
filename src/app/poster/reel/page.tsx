@@ -16,6 +16,7 @@ import { LoaderCircle, ChevronLeft, Download, Share2, Clapperboard, Trash2, Chec
 import { api, isLoggedIn, shareFile, downloadPoster, fileNameFrom, uploadImage, LANGS, currentProfileId } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
 import { AddCredits } from "@/components/poster/add-credits";
+import { CreditsShort } from "@/components/poster/credits-short";
 import { confirmSpend } from "@/components/poster/confirm-spend";
 import { VideoFeedback } from "@/components/poster/video-feedback";
 import { goBack } from "@/lib/nav-back";
@@ -628,6 +629,7 @@ export default function Reel() {
 
             {errBox}
             {needCredits !== null && <AddCredits need={needCredits} have={credits ?? 0} onDone={() => { setNeedCredits(null); setErr(""); refresh(); }} />}
+            {needCredits === null && <CreditsShort cost={cost} have={credits} hi={hi} onAdd={() => setNeedCredits(cost)} />}
             <button type="button" onClick={make} disabled={busy !== "" || making || drawingAny} className="grad-brand inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-4 text-lg font-bold text-white shadow-sm disabled:opacity-50">{busy === "create" ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <Clapperboard className="h-5 w-5" />} {busy === "create" ? (hi ? "शुरू कर रहे हैं…" : "Starting…") : drawingAny ? (hi ? "Pictures तैयार हो रही हैं…" : "Pictures are getting ready…") : making ? (hi ? "एक reel पहले से बन रही है" : "A reel is already being made") : `${hi ? "Reel बनाओ" : "Make my reel"} · ${cost}${nAuto ? `–${cost + nAuto}` : ""} credits`}</button>
             <p className="-mt-2 text-center text-[11px] text-muted">{hi ? `लगभग ${len} सेकंड की reel = ${reelCredits(len)} credits${nTalk ? ` + presenter ${PRESENTER_CREDITS}` : ""}${nAi ? ` + ${nAi} AI picture` : ""}${nAuto ? " · clip न मिले तो AI picture 1 credit, न लगे तो वापस" : ""}` : `A reel of about ${len} seconds = ${reelCredits(len)} credits${nTalk ? ` + presenter ${PRESENTER_CREDITS}` : ""}${nAi ? ` + ${nAi} AI picture${nAi > 1 ? "s" : ""}` : ""}${nAuto ? " · an AI picture (1 credit) only if no clip fits, else returned" : ""}`}</p>
           </div>

@@ -12,6 +12,7 @@ import { useWorkspace } from "@/components/orders/orders-common";
 import { grams, inr } from "@/lib/jewellery";
 import { b2bCsv, dayCloseText, dayCsv, hsnCsv, istDate, salesCsv, type Report } from "@/lib/jewellery-reports";
 import { PageHelp } from "@/components/jewellery/page-help";
+import { StockValueCard } from "@/components/jewellery/stock-value";
 
 type Ans = { report: Report; today: string; shop: string; stateCode: string; gstin: string; due: { count: number; paise: number }; capped: boolean; error?: string };
 
@@ -113,6 +114,9 @@ export default function Reports() {
                 <tbody>{r.byPurity.map((p) => <tr key={p.purity} className="border-t border-border"><td className={td}>{p.label}</td><td className={td}>{p.pieces}</td><td className={td}>{grams(p.netMg)}</td><td className={td}>{grams(p.fineMg)}</td><td className={td}>{inr(p.amount)}</td></tr>)}</tbody></table>
             </section>
           )}
+
+          {/* The stock's worth at the saved rate, and (owner) the profit on tagged pieces sold in these days. */}
+          <StockValueCard q={ws.q} from={r.range.from} to={r.range.to} hi={hi} />
 
           <section className={card}>
             <h2 className="mb-1 text-sm font-bold">GST {d.gstin ? `· ${d.gstin}` : ""}</h2>

@@ -43,3 +43,17 @@ test("the customer's answer to the estimate: counts only for the estimate it was
   assert.ok(m.estimateAnswerText(true, 150000).includes("₹1,500"));
   assert.equal(m.canAnswerEstimate({ status: "repairing", est_paise: 100 }), true); assert.equal(m.canAnswerEstimate({ status: "ready", est_paise: 100 }), false); assert.equal(m.canAnswerEstimate({ status: "received", est_paise: 0 }), false);
 });
+
+test("urgent jobs on top while in the shop; promised for today", async () => {
+  const R = await jiti.import("./mobile-repair.ts");
+  const jobs = [
+    { id: "a", status: "received" }, { id: "b", status: "repairing", urgent: true }, { id: "c", status: "delivered", urgent: true }, { id: "d", status: "ready", urgent: true },
+  ];
+  assert.deepEqual(R.urgentJobsFirst(jobs).map((j) => j.id), ["b", "d", "a", "c"]);
+  assert.deepEqual(R.urgentJobsFirst([{ id: "x", status: "received" }, { id: "y", status: "ready" }]).map((j) => j.id), ["x", "y"]);   // no mark: nothing moves
+  assert.ok(R.jobUrgent({ status: "waiting", urgent: true })); assert.ok(!R.jobUrgent({ status: "cancelled", urgent: true })); assert.ok(!R.jobUrgent({ status: "waiting" }));
+  assert.ok(R.jobDueToday({ status: "repairing", due_date: "2026-12-31" }, "2026-12-31"));
+  assert.ok(!R.jobDueToday({ status: "ready", due_date: "2026-12-31" }, "2026-12-31"));
+  assert.ok(!R.jobDueToday({ status: "repairing", due_date: "2027-01-01" }, "2026-12-31"));
+  assert.ok(R.JOB_COLS_MORE.endsWith(",urgent") && R.JOB_COLS_MORE.startsWith(R.JOB_COLS));
+});

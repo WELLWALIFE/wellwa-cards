@@ -218,3 +218,23 @@ stock correction with a reason (needs a new column).
 - Not done: one drawer for the whole shop (a login tied to a branch cannot close); cash put in the bank is not written in
   the CA books as an entry; supplier payments noted before the migration have no mode and count for nothing; the old
   "Should be in drawer" tile on Expenses is unchanged (it links to Day close). Nothing of it was seen live.
+
+## The rest of part B in one batch (31 Dec 2026): migrations 0160 + 0161
+Built together, one deploy. Not built is listed at the end.
+- **Shop (B6, B9, B11, migration 0160):** a wholesale price on an item (`ms_items.price2_paise`) and a "Wholesale rates" tick on the new bill;
+  a reason with every corrected count, kept in `ms_stock_log` and listed under the count box; delete an item that was never used
+  (`DELETE /api/mobile/items`; an item on a bill, purchase, paper, transfer or with IMEIs stays); udhaar with only a name, listed on the khaata
+  page under "Udhaar without a mobile number". Ready probe `moreReady()`.
+- **Download my data (B17):** four Excel files (customers, bills, items, expenses) on the delete-account page; `GET /api/account/export`, owner only.
+- **CRM (B12 to B15):** delete many leads (`POST /api/crm/lead/delete`, 200 a call), where a lead came from when added by hand, Excel import
+  with column choosing and "Undo this import" (two hours), a count before a message to many and "Send a test to myself first", team lines in the month report.
+- **Job cards (B27, migration 0161):** tailor: urgent, trial date, how the advance was paid, a day report (`/poster/orders/report`), wages by the
+  piece per karigar. Repair: urgent, "Bank" as a mode, the customer's GSTIN on the delivery bill.
+- **Jeweller (B26, A11):** old customer shown by mobile on bill and order, stock value and profit cards on Reports, undo of the last girvi payment or
+  scheme instalment (owner, same day, with a reason), interest figures per loan, stock-take by tag (`/poster/jewellery/stock/take`, changes no stock),
+  the customer's own gold on an order. No migration.
+- **Others:** "You need N more credits" before the tap on idea, jingle, photoshoot and reel (B25); "Money by payment mode" on the shop's Reports (B8).
+  Website photos (B20) already had Replace and Remove.
+- **Not built, on purpose:** GST invoice of the plan (16: numbering is the CA's and owner's call), password reset by mobile (19: needs OTP sending),
+  own-domain line (21: owner's rule awaited), posting or scheduling offer and festival posters (22), delete in library and history (24), one-tap backup,
+  "rate + GST", old-gold purchase voucher, scheme by weight, GST bill from a tailor job, day report and wages for repair, bulk send above 200.
