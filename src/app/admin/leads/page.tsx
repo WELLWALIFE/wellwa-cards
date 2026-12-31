@@ -2,6 +2,7 @@
 // Super Admin → Leads: every lead from the platform's own website — "Contact / Start a project" form and the free Google check —
 // with a WhatsApp / call / email button and a status (New → Contacted → Closed).
 import { useCallback, useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Loader2, MessageCircle, Phone, Mail, Trash2 } from "lucide-react";
 import { adminHeaders } from "@/lib/admin-client";
 
@@ -26,7 +27,7 @@ export default function AdminLeads() {
     await fetch("/api/admin/leads", { method: "PATCH", headers: await adminHeaders(), body: JSON.stringify({ id, status }) });
   }
   async function remove(l: Lead) {
-    if (!window.confirm(`Delete the lead "${l.name}" for good? This cannot be undone.`)) return;
+    if (!(await confirmSheet({ title: `Delete the lead "${l.name}" for good?`, body: "This cannot be undone.", ok: "Delete", danger: true, hi: false }))) return;
     const r = await fetch(`/api/admin/leads?id=${l.id}`, { method: "DELETE", headers: await adminHeaders() });
     if (r.ok) setList((x) => (x ?? []).filter((y) => y.id !== l.id));
   }

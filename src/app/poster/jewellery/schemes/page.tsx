@@ -82,7 +82,11 @@ export default function Schemes() {
       </div>
       <label className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3"><Search className="h-4 w-4 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Name, mobile or number", "नाम, मोबाइल या नंबर")} className="w-full bg-transparent py-2.5 text-sm outline-none" /></label>
       {!d ? <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div> : d.schemes.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted">{d.plans.length ? T("No members here yet.", "यहाँ अभी कोई मेंबर नहीं।") : T("Add a plan in Settings first.", "पहले Settings में प्लान जोड़ें।")}</p>
+        <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted">{!d.plans.length ? <>{T("First add a plan (how much every month, for how many months). ", "पहले एक प्लान जोड़ें (हर महीने कितना, कितने महीने)। ")}<Link href={`/poster/jewellery/settings${asQ}`} className="font-semibold text-brand-ink underline">{T("Open Settings", "Settings खोलें")}</Link></>
+          : q ? T("Nothing matches. Clear the search to see every member.", "कुछ नहीं मिला। सब मेंबर देखने के लिए search हटाएँ।")
+          : view === "active" ? T("No members yet. Tap “New member” above and take the first instalment.", "अभी कोई मेंबर नहीं। ऊपर “नया मेंबर” दबाएँ और पहली किस्त लें।")
+          : view === "redeemed" ? T("No scheme is used on a bill yet. Open a member in “Running” and tap “Use on a bill”.", "अभी कोई स्कीम बिल में नहीं लगी। “चालू” से मेंबर खोलें और “बिल में लगाएँ” दबाएँ।")
+          : T("No scheme is closed.", "कोई स्कीम बंद नहीं हुई।")}</p>
       ) : (
         <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
           {d.schemes.map((s) => (

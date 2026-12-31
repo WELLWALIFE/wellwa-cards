@@ -11,6 +11,7 @@ import { useT } from "@/lib/poster-i18n";
 import { MGR_TALK } from "@/lib/manager-place";
 import { ownKey } from "@/lib/local-reset";
 import { MANAGER, useManagerName } from "@/components/poster/manager-name";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { DONE_KEY, changeLine, doneToday, nowOf, reviewLine, withDone, type Fest, type PlanFacts, type PlanState, type Review, type Span } from "@/lib/gm-plan";
 import type { GoalRow } from "@/lib/gm-server";
 
@@ -256,7 +257,7 @@ export default function ManagerPlanPage() {
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={!!busy} onClick={() => setEdit(true)} className={ghost}>{T("Change my answers and make it again", "जवाब बदलकर दोबारा बनाओ")}</button>
               <button type="button" disabled={!!busy} onClick={() => void act("make", {})} className={ghost}>{busy === "make" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}{T("Make it again", "दोबारा बनाओ")}</button>
-              <button type="button" disabled={!!busy} onClick={() => { if (window.confirm(T("Remove this plan and its targets? Your answers stay.", "यह योजना और इसके लक्ष्य हटा दें? आपके जवाब रहेंगे।"))) void act("drop", {}); }} className={`${ghost} text-danger`}>{T("Remove the plan", "योजना हटाएँ")}</button>
+              <button type="button" disabled={!!busy} onClick={async () => { if (await confirmSheet({ title: T("Remove this plan and its targets?", "यह योजना और इसके लक्ष्य हटा दें?"), body: T("Your answers stay.", "आपके जवाब रहेंगे।"), ok: T("Remove the plan", "योजना हटाएँ"), danger: true, hi })) void act("drop", {}); }} className={`${ghost} text-danger`}>{T("Remove the plan", "योजना हटाएँ")}</button>
             </div>
             <p className="text-xs text-muted">{T(`Made on ${p.made}. The month and the quarter move on by themselves; the targets also show under "Your goals".`, `${p.made} को बनी। महीना और तिमाही अपने आप आगे बढ़ते हैं; लक्ष्य "आपके लक्ष्य" में भी दिखते हैं।`)}</p>
           </>

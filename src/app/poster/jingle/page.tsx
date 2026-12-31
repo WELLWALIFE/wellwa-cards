@@ -7,13 +7,14 @@ import Link from "next/link";
 import { VideoAbout } from "@/components/poster/video-about";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, LoaderCircle, Download, Sparkles, Play, Pause, Music, Film } from "lucide-react";
-import { api } from "@/lib/poster-client";
+import { api, shareFile, downloadPoster } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { Guide } from "@/components/poster/guide";
 import { AddCredits } from "@/components/poster/add-credits";
 import { CreditsShort } from "@/components/poster/credits-short";
 import { confirmSpend } from "@/components/poster/confirm-spend";
 import { goBack } from "@/lib/nav-back";
+import { DoneButtons } from "@/components/poster/done-buttons";
 
 type Data = { credits: number; have: number | null; brand: { name: string; lang: string; category: string }; lines: string[]; aiWrote: boolean; voices: { key: string; hi: string; en: string }[]; music: { key: string; name: string; url: string }[]; jingles: { id: string; url: string; at: string }[]; error?: string; code?: string };
 type Made = { ok: true; id: string; url: string; seconds?: number; waiting?: true; cost: number };
@@ -32,6 +33,8 @@ export default function JinglePage() {
   const [made, setMade] = useState<Made | null>(null);
   const [noProfile, setNoProfile] = useState(false);
   const [playing, setPlaying] = useState("");
+  const [acting, setActing] = useState<"" | "share" | "save">("");   // the newest jingle's Share / Save
+  const [fileMsg, setFileMsg] = useState("");
   const audio = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
@@ -69,6 +72,7 @@ export default function JinglePage() {
     setMade(r.data); try { localStorage.removeItem(DRAFT); } catch { /* fine */ }
     if (r.data.url) { setD((x) => (x ? { ...x, have: typeof x.have === "number" ? x.have - r.data.cost : x.have, jingles: [{ id: r.data.id, url: r.data.url, at: new Date().toISOString() }, ...x.jingles] } : x)); hear(`j-${r.data.id}`, r.data.url); }
   }
+  const mp3Name = `${(d?.brand.name || "shubhora").replace(/[^\w\u0900-\u097F]+/g, "-")}-jingle.mp3`;
   const date = (s: string) => { const t = new Date(s); return isNaN(+t) ? "" : t.toLocaleDateString(hi ? "hi-IN" : "en-IN", { day: "numeric", month: "short" }); };
 
   return (
@@ -113,10 +117,19 @@ export default function JinglePage() {
             <section className="space-y-2">
               <p className="text-sm font-semibold">{hi ? "मेरे jingles" : "My jingles"}</p>
               {d.jingles.map((j, i) => (
-                <div key={j.id} className="flex items-center gap-2 rounded-xl border border-border bg-surface p-2.5">
+                <div key={j.id} className="space-y-2 rounded-xl border border-border bg-surface p-2.5">
+                <div className="flex items-center gap-2">
                   <button type="button" onClick={() => hear(`j-${j.id}`, j.url)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full grad-brand text-white" aria-label={hi ? "सुनें" : "Play"}>{playing === `j-${j.id}` ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</button>
                   <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{d.brand.name} jingle{i === 0 ? (hi ? " · नया" : " · newest") : ""}</p><p className="text-[11px] text-muted">{date(j.at)}</p></div>
-                  <a href={j.url} download={`${(d.brand.name || "shubhora").replace(/[^\w\u0900-\u097F]+/g, "-")}-jingle.mp3`} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold"><Download className="h-3.5 w-3.5" /> {hi ? "Ringtone" : "Ringtone"}</a>
+                  {i > 0 && <a href={j.url} download={mp3Name} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold"><Download className="h-3.5 w-3.5" /> {hi ? "Ringtone" : "Ringtone"}</a>}
+                </div>
+                {/* The newest jingle: the same buttons as after every maker (final review D9). A tune cannot be posted on
+                    Facebook / Instagram by itself, so "Post now" is left out here; Save gives the mp3 (ringtone, caller tune). */}
+                {i === 0 && <DoneButtons hi={hi}
+                  share={{ busy: acting === "share", onClick: async () => { setActing("share"); setFileMsg(""); const r = await shareFile(j.url, `${d.brand.name} jingle`, mp3Name, "audio/mpeg"); setFileMsg(r === "failed" ? (hi ? "Share नहीं हुआ। फिर से दबाएँ, या Save करें दबाएँ।" : "Not shared. Tap it again, or tap Save.") : r === "downloaded" ? (hi ? "Phone में save हो गया" : "Saved to your phone") : ""); setActing(""); } }}
+                  save={{ busy: acting === "save", onClick: async () => { setActing("save"); setFileMsg(""); const ok = await downloadPoster(j.url, mp3Name); setFileMsg(ok ? (hi ? "Phone में save हो गया" : "Saved to your phone") : (hi ? "Save नहीं हुआ — फिर try करें" : "Could not save — try again")); setActing(""); } }}>
+                  {fileMsg && <p className="text-[11px] text-muted">{fileMsg}</p>}
+                </DoneButtons>}
                 </div>
               ))}
               <div className="rounded-2xl border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.7)_inset,0_14px_34px_-14px_rgba(24,40,110,0.35)] p-3 text-sm">

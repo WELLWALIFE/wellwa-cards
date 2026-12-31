@@ -5,6 +5,7 @@
 // polls until they're done.
 
 import { AiPageGate } from "@/lib/ai-access";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Clapperboard, Coins, Download, Image as ImageIcon, Loader2, Pencil, Play, Plus, Sparkles, Video, Volume2, Wand2, X } from "lucide-react";
 import { VOICE_OPTIONS } from "@/lib/media/voices";
@@ -180,7 +181,7 @@ function StudioPageInner() {
   // Same promise as the phone's Stop button: a render that has already bought its clips
   // refunds only the unspent share, so this must not say "your credits will be returned".
   async function cancelJob(id: string) {
-    if (!confirm("Stop this job? The credits we have not used yet come back to you.")) return;
+    if (!(await confirmSheet({ title: "Stop this job?", body: "The credits we have not used yet come back to you.", ok: "Stop", hi: false }))) return;
     setNote("");
     try {
       const r = await fetch(`/api/media/jobs?id=${id}`, { method: "DELETE" });

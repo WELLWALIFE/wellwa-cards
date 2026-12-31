@@ -55,7 +55,10 @@ export default function Girvi() {
       </div>
       <label className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3"><Search className="h-4 w-4 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Name, mobile or number", "नाम, मोबाइल या नंबर")} className="w-full bg-transparent py-2.5 text-sm outline-none" /></label>
       {!d ? <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div> : rows.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted">{T("Nothing here.", "यहाँ कुछ नहीं।")}</p>
+        <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted">{q ? T("Nothing matches. Clear the search to see every loan.", "कुछ नहीं मिला। सब लोन देखने के लिए search हटाएँ।")
+          : view === "open" ? <>{T("No loan is open. A customer keeping gold for money? ", "कोई लोन चालू नहीं। ग्राहक सोना रखकर पैसे ले रहा है? ")}<Link href={`/poster/jewellery/girvi/new${asQ}`} className="font-semibold text-brand-ink underline">{T("Tap New loan", "नया लोन दबाएँ")}</Link></>
+          : view === "closed" ? T("No loan is released yet. A loan comes here when the customer pays and takes the pieces back.", "अभी कोई लोन छुड़ाया नहीं गया। ग्राहक पैसे देकर सामान ले जाए तो लोन यहाँ आएगा।")
+          : T("Nothing is auctioned. A loan comes here only when you record its auction.", "कुछ नीलाम नहीं हुआ। लोन यहाँ तभी आएगा जब आप उसकी नीलामी लिखेंगे।")}</p>
       ) : (
         <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
           {rows.map((g) => (

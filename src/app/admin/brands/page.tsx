@@ -1,5 +1,6 @@
 "use client";
 import { SITE_HOST, SITE_URL } from "@/lib/site-url";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 
 // Super Admin → White label. A reseller (Wellwa Life, say) runs the platform
 // under their own domain and name: they add one wildcard DNS record, and every
@@ -64,7 +65,7 @@ export default function AdminBrands() {
   }
 
   async function remove(b: Brand) {
-    if (!confirm(`Remove ${b.name}? Their members' cards stay live on ${SITE_HOST} links.`)) return;
+    if (!(await confirmSheet({ title: `Remove ${b.name}?`, body: `Their members' cards stay live on ${SITE_HOST} links.`, ok: "Remove", danger: true, hi: false }))) return;
     await fetch(`/api/admin/brands?id=${b.id}`, { method: "DELETE", headers: await adminHeaders() });
     load();
   }

@@ -2,8 +2,8 @@
 // The books of Bills & accounts, at a glance (docs/ca-books.md): what still has to be put right, cash and banks, who owes what, the year so
 // far. Every figure opens the account behind it. The sums are in lib/books.ts and lib/books-view.ts.
 import Link from "next/link";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Lock, MessageCircleQuestion, NotebookPen, TriangleAlert } from "lucide-react";
-import { BOOKS, BooksShell, LineLink, listBox, S, useBooks, type BooksBase } from "@/components/mobile/books-parts";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronDown, Lock, MessageCircleQuestion, NotebookPen, TriangleAlert } from "lucide-react";
+import { BOOKS, BooksShell, LineLink, listBox, S, useBooks, useCaFold, type BooksBase } from "@/components/mobile/books-parts";
 import { dayOf, money, plainBtn } from "@/components/mobile/gst-parts";
 import { FieldTip } from "@/components/field-tip";
 import { fyName } from "@/lib/books-assets";
@@ -12,6 +12,8 @@ import { WARN_SAY } from "@/lib/books-words";
 
 export default function BooksHome() {
   const x = useBooks<BooksBase & { home: HomeView; /** questions that wait for the one who looks */ asks: number }>(""), { d, ui } = x, { T, hi, q, amp, lang } = ui;
+  // The shopkeeper sees cash, bank and dues first; the journal and the year's figures open with "For your CA" (open by itself for a CA).
+  const fold = useCaFold("home", d);
   const led = (acc: string, more = "") => `${BOOKS}/ledger?acc=${encodeURIComponent(acc)}${more}${amp}`;
   const fixLine = (f: Fix): { label: string; sub: string; href: string } => {
     switch (f.key) {
@@ -27,7 +29,7 @@ export default function BooksHome() {
   };
   const act = `${plainBtn} justify-center`;
   return (
-    <BooksShell at="home" help="books" x={x}>
+    <BooksShell at="home" help="books" x={x} fold={fold}>
       {d && (
         <>
           {!d.saved && d.write && <Link href={`${BOOKS}/setup${q}`} className="block rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900"><b>{T("Start here: how much cash and bank balance was there on the first day?", "यहाँ से शुरू करें: पहले दिन कितना नक़द और bank में कितना था?")}</b> <span className="underline">{T("Fill it in", "भरें")} →</span></Link>}
@@ -46,7 +48,7 @@ export default function BooksHome() {
               <Link href={`${BOOKS}/entry?new=receipt${amp}`} className={act}><ArrowDownLeft className="h-4 w-4" aria-hidden /> {T("Money in", "पैसा आया")}</Link>
               <Link href={`${BOOKS}/entry?new=payment${amp}`} className={act}><ArrowUpRight className="h-4 w-4" aria-hidden /> {T("Money out", "पैसा गया")}</Link>
               <Link href={`${BOOKS}/entry?new=contra${amp}`} className={act}><ArrowLeftRight className="h-4 w-4" aria-hidden /> {T("Cash ↔ bank", "नक़द ↔ bank")}</Link>
-              <Link href={`${BOOKS}/entry?new=journal${amp}`} className={act}><NotebookPen className="h-4 w-4" aria-hidden /> Journal</Link>
+              {fold.open && <Link href={`${BOOKS}/entry?new=journal${amp}`} className={act}><NotebookPen className="h-4 w-4" aria-hidden /> Journal</Link>}
             </div>
           )}
           <section className={listBox}>
@@ -60,13 +62,14 @@ export default function BooksHome() {
             {(d.home.staff.owe > 0 || d.home.staff.adv > 0) && <LineLink href={led("salary_pay")} label={T("Salary to pay", "देने की salary")} sub={d.home.staff.adv ? T(`Advance with staff: ${money(d.home.staff.adv)}`, `Staff के पास advance: ${money(d.home.staff.adv)}`) : undefined} value={money(d.home.staff.owe)} />}
             {d.home.gst !== 0 && <LineLink href={`/poster/mobile/gst${q}`} label={d.home.gst > 0 ? T("GST to pay", "देने का GST") : T("GST credit left with you", "आपके पास बचा GST credit")} value={money(Math.abs(d.home.gst))} />}
           </section>
-          <section className={listBox}>
+          {!fold.open && <button type="button" data-fold="ca-body" aria-expanded={false} onClick={() => fold.set(true)} className="flex min-h-12 w-full items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 text-left text-sm"><span className="min-w-0 flex-1"><span className="block font-semibold">{T("For your CA", "CA के लिए")}</span><span className="block text-[12px] text-muted">{T("Profit of the year, journal, reports, TDS, year end and the settings of the books. Tap to open.", "साल का मुनाफ़ा, journal, reports, TDS, साल का अंत और बही-खाते की settings। खोलने के लिए दबाएँ।")}</span></span><ChevronDown className="h-4 w-4 shrink-0 text-muted" aria-hidden /></button>}
+          {fold.open && <section className={listBox}>
             <h2 className="px-3 pt-3 text-sm font-bold">{T(`Year ${fyName(d.home.year)} so far`, `साल ${fyName(d.home.year)} अब तक`)}<FieldTip lang={lang} en="Profit by the books: sales without GST, minus the goods sold at cost, minus expenses. The stock is counted from your item list at cost." hi="हिसाब का मुनाफ़ा: GST के बिना बिक्री, घटा बिके माल की लागत, घटा ख़र्चे। Stock आपकी items list से लागत पर गिना है।" /></h2>
             <LineLink href={led("sales")} label={T("Sales without GST", "बिक्री, GST के बिना")} value={money(d.home.sales)} />
             <LineLink href={led("stock")} label={T("Goods in the shop, at cost", "दुकान का माल, लागत पर")} value={money(d.home.stock)} />
             <p className="flex min-h-12 items-center justify-between gap-3 px-3 py-2 text-sm"><span className="font-semibold">{T("Gross profit", "Gross profit (माल पर मुनाफ़ा)")}</span><b className="tabular-nums">{money(d.home.gross)}</b></p>
             <p className="flex min-h-12 items-center justify-between gap-3 px-3 py-2 text-sm"><span className="font-semibold">{T("Net profit after expenses", "ख़र्चे निकालकर मुनाफ़ा")}</span><b className={`tabular-nums ${d.home.net < 0 ? "text-danger" : "text-good"}`}>{money(d.home.net)}</b></p>
-          </section>
+          </section>}
         </>
       )}
     </BooksShell>

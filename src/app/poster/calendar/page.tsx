@@ -5,8 +5,9 @@
 // for another idea (with a hint in their words) or skips a day. The 4 AM auto-post and the app's own posting follow it.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
+import { DoneButtons } from "@/components/poster/done-buttons";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, ChevronLeft, ChevronRight, Sparkles, Check, Tag, Trash2, X, List, LayoutGrid, Palette, RefreshCw, Eye, Wand2, Copy, Clapperboard, Download, Share2, ImagePlus, TriangleAlert, Link2, GalleryHorizontal, Plus } from "lucide-react";
+import { LoaderCircle, ChevronLeft, ChevronRight, Sparkles, Check, Tag, Trash2, X, List, LayoutGrid, Palette, RefreshCw, Eye, Wand2, Copy, Clapperboard, Download, ImagePlus, TriangleAlert, Link2, GalleryHorizontal, Plus } from "lucide-react";
 import Link from "next/link";
 import { STYLE_LIST } from "@/lib/poster-categories";
 import { api, isLoggedIn, currentProfileId, uploadImage, downloadPoster, shareFile, type Profile } from "@/lib/poster-client";
@@ -440,10 +441,9 @@ export default function CalendarPage() {
             </div>}
             {shot?.slides && !shot.busy && <button type="button" onClick={() => void (async () => { for (const [i, u] of shot.slides!.entries()) { await downloadPoster(u, posterName(s.date).replace(/\.jpg$/, `-${i + 1}.jpg`)); await new Promise((r) => setTimeout(r, 400)); } })()} className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-border py-2 text-xs font-semibold"><Download className="h-3.5 w-3.5" /> {hi ? "सारी slides download करें" : "Download all slides"}</button>}
             {!shot?.slides && (shot?.url || posterOf[s.date]) && !shot?.busy && (() => { const u = (shot?.url || posterOf[s.date])!; return (
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => void downloadPoster(u, posterName(s.date))} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border py-2 text-xs font-semibold"><Download className="h-3.5 w-3.5" /> {hi ? "Download" : "Download"}</button>
-                <button type="button" onClick={() => void shareFile(u, fullCaption, posterName(s.date), "image/jpeg")} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#25D366] py-2 text-xs font-semibold text-white"><Share2 className="h-3.5 w-3.5" /> {hi ? "Share" : "Share"}</button>
-              </div>
+              /* The same buttons as after every maker (final review D9). This is the look of a day that posts by itself on
+                 its date; there is no "post this day now" today, so "Post now" is left out here. */
+              <DoneButtons small hi={hi} share={{ onClick: () => void shareFile(u, fullCaption, posterName(s.date), "image/jpeg") }} save={{ onClick: () => void downloadPoster(u, posterName(s.date)) }} />
             ); })()}
             {s.kind !== "skip" && canPost && <button type="button" onClick={() => seePoster(s.date)} disabled={shot?.busy} className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-brand py-2 text-sm font-semibold text-brand-ink disabled:opacity-60"><Eye className="h-4 w-4" /> {shot?.url ? (hi ? "फिर से बनाएँ" : "Make again") : isCarousel(se?.brief) ? (hi ? "Slides देखें" : "See the slides") : (hi ? "Poster देखें" : "See the poster")}</button>}
             {/* The same idea as a Reel (voice, music, the product's photos) — the reel screen opens with this day filled in. */}

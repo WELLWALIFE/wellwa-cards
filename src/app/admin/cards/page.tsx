@@ -6,6 +6,8 @@
 // here stops it everywhere within a few minutes, not just on this screen.
 
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "@/components/admin/ui";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
 import { displayLogin } from "@/lib/phone";
 import { BadgeCheck, Ban, CircleCheck, ExternalLink, LoaderCircle, Search } from "lucide-react";
@@ -26,7 +28,7 @@ export default function AdminCards() {
     setBusyId(ownerId);
     const r = await fetch("/api/admin/users", { method: "POST", headers: await adminHeaders(), body: JSON.stringify({ action: "login_as", id: ownerId }) });
     const j = await r.json().catch(() => ({})); setBusyId("");
-    if (!r.ok) { alert(j.error || "Failed"); return; }
+    if (!r.ok) { toast(j.error || "Failed", "err"); return; }
     setLoginInfo({ ...j, name });
   }
 
@@ -59,7 +61,7 @@ export default function AdminCards() {
 
   async function toggleActive(c: AdminCardRow) {
     const next = !c.active;
-    if (next === false && !confirm(`Block "/${c.username}"?\n\nIska public page, lead capture aur WhatsApp bot turant band ho jayenge.`)) return;
+    if (next === false && !(await confirmSheet({ title: `Block "/${c.username}"?`, body: "Iska public page, lead capture aur WhatsApp bot turant band ho jayenge.", ok: "Block", danger: true, hi: false }))) return;
     setBusyId(c.id);
     setCards((cs) => cs.map((x) => (x.id === c.id ? { ...x, active: next } : x)));
     try {
@@ -70,7 +72,7 @@ export default function AdminCards() {
       if (!r.ok) throw new Error();
     } catch {
       setCards((cs) => cs.map((x) => (x.id === c.id ? { ...x, active: !next } : x))); // revert on failure
-      alert("Save nahi ho paya — dobara try karein.");
+      toast("Save nahi ho paya — dobara try karein.", "err");
     }
     setBusyId("");
   }
@@ -87,7 +89,7 @@ export default function AdminCards() {
       if (!r.ok) throw new Error();
     } catch {
       setCards((cs) => cs.map((x) => (x.id === c.id ? { ...x, verified: !next } : x)));
-      alert("Save nahi ho paya — dobara try karein.");
+      toast("Save nahi ho paya — dobara try karein.", "err");
     }
     setBusyId("");
   }

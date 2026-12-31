@@ -4,6 +4,7 @@
 // sign out everywhere, see every task they did and every login. Passwords are never readable (stored encrypted);
 // a reset shows the new one once, to hand over. Owner's call, 24 Sep 2026.
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import {
   UserCog, RefreshCw, LoaderCircle, KeyRound, Power, History, Copy, Check, X, ShieldCheck, ShieldOff, LogOut, Plus, AlertTriangle, Crown, ExternalLink,
 } from "lucide-react";
@@ -128,7 +129,7 @@ export default function StaffPage() {
                     <td className="px-4 py-3">
                       {owner ? <span className="font-semibold">Owner</span> : (
                         <select value={s.role} disabled={busy === s.id}
-                          onChange={(e) => { const role = e.target.value; if (confirm(`Change ${s.name}'s duty to ${ROLE_TITLE[role]}? They will be signed out and get the new duty at the next login.`)) void run(s, () => call("update", { id: s.id, role }), `${s.name} is now ${ROLE_TITLE[role]}.`); }}
+                          onChange={async (e) => { const role = e.target.value; if (await confirmSheet({ title: `Change ${s.name}'s duty to ${ROLE_TITLE[role]}?`, body: "They will be signed out and get the new duty at the next login.", ok: "Change duty", hi: false })) void run(s, () => call("update", { id: s.id, role }), `${s.name} is now ${ROLE_TITLE[role]}.`); }}
                           className="ed-input py-1 text-xs">
                           {ROLES.map((r) => <option key={r.role} value={r.role}>{r.title}</option>)}
                         </select>
@@ -146,10 +147,10 @@ export default function StaffPage() {
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
                       <Btn onClick={() => setViewing(s)} icon={History} label="Work & logins" />
-                      <Btn disabled={busy === s.id} onClick={() => { if (confirm(`Reset ${s.name}'s password? The old one stops working and they are signed out.`)) void (async () => { setBusy(s.id); setErr(""); try { const j = await call("reset", { id: s.id }); setSecret({ username: j.username, password: j.password }); } catch (e) { setErr((e as Error).message); } setBusy(0); })(); }} icon={KeyRound} label="Reset password" />
-                      {s.twoStep && <Btn disabled={busy === s.id} onClick={() => { if (confirm(`Turn off two-step login for ${s.name}? (Use when they lost their phone.)`)) void run(s, () => call("reset2fa", { id: s.id }), "Two-step login turned off — ask them to set it again."); }} icon={ShieldOff} label="Reset 2-step" />}
+                      <Btn disabled={busy === s.id} onClick={async () => { if (await confirmSheet({ title: `Reset ${s.name}'s password?`, body: "The old one stops working and they are signed out.", ok: "Reset password", hi: false })) void (async () => { setBusy(s.id); setErr(""); try { const j = await call("reset", { id: s.id }); setSecret({ username: j.username, password: j.password }); } catch (e) { setErr((e as Error).message); } setBusy(0); })(); }} icon={KeyRound} label="Reset password" />
+                      {s.twoStep && <Btn disabled={busy === s.id} onClick={async () => { if (await confirmSheet({ title: `Turn off two-step login for ${s.name}?`, body: "Use when they lost their phone.", ok: "Turn off", danger: true, hi: false })) void run(s, () => call("reset2fa", { id: s.id }), "Two-step login turned off — ask them to set it again."); }} icon={ShieldOff} label="Reset 2-step" />}
                       {s.online && <Btn disabled={busy === s.id} onClick={() => void run(s, () => call("logout", { id: s.id }), `${s.name} signed out everywhere.`)} icon={LogOut} label="Sign out" />}
-                      {!owner && <Btn danger={s.active} disabled={busy === s.id} onClick={() => { if (confirm(s.active ? `Disable ${s.name}? They are signed out and cannot log in.` : `Enable ${s.name} again?`)) void run(s, () => call("update", { id: s.id, active: !s.active }), s.active ? `${s.name} disabled.` : `${s.name} enabled.`); }} icon={Power} label={s.active ? "Disable" : "Enable"} />}
+                      {!owner && <Btn danger={s.active} disabled={busy === s.id} onClick={async () => { if (await confirmSheet(s.active ? { title: `Disable ${s.name}?`, body: "They are signed out and cannot log in.", ok: "Disable", danger: true, hi: false } : { title: `Enable ${s.name} again?`, ok: "Enable", hi: false })) void run(s, () => call("update", { id: s.id, active: !s.active }), s.active ? `${s.name} disabled.` : `${s.name} enabled.`); }} icon={Power} label={s.active ? "Disable" : "Enable"} />}
                     </td>
                   </tr>
                 );

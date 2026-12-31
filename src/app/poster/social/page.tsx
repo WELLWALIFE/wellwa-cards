@@ -227,7 +227,7 @@ function SocialTabInner() {
               <VideoPost en={en} current={active.id} onPosted={load}
                 accounts={(list ?? []).filter((a): a is Acct & { provider: "facebook" | "instagram" } => a.is_active && (a.provider === "facebook" || a.provider === "instagram")).map((a): VideoAccount => ({ id: a.id, provider: a.provider, name: a.name, status: a.status }))} />
               {/* Ads live in one place, the Ads tool (final review C10): this was a second, smaller ad maker. */}
-              {active.provider === "facebook" && <Link href="/poster/ads" className="flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold">🚀 {!en ? "Ad चलवाना है? Ads Boost खोलें →" : "Want to run an ad? Open Ads Boost →"}</Link>}
+              {active.provider === "facebook" && <Link href="/poster/ads" className="flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold">🚀 {!en ? "Ad चलवाना है? \"Ad चलाएँ\" खोलें →" : "Want to run an ad? Open \"Run an ad\" →"}</Link>}
             </Sec>
           )}
         </>

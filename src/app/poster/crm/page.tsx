@@ -144,7 +144,7 @@ function CrmPage() {
               {!callList && (section === "today" || section === "customers") && <UnloggedCalls />}
               {callList ? <CallList items={callList} onExit={() => setCallList(null)} />
                 : section === "today" ? <TodayScreen key={tab ?? ""} firstName={firstName} startTab={tab} onCallList={setCallList} onAdd={canAdd ? () => setAdding(true) : undefined} />
-                : section === "customers" ? <CustomersList key={tag} onCallThese={callThese} />
+                : section === "customers" ? <CustomersList key={tag} onCallThese={callThese} onAdd={canAdd ? () => setAdding(true) : undefined} />
                 : section === "calendar" ? <CalendarSection />
                 : section === "reports" ? <ReportsSection />
                 : <SettingsSection onChanged={loadWs} />}

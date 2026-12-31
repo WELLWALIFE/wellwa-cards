@@ -55,6 +55,7 @@ import { homeSections, sectionLabel, trustFacts, isEmptyBlock } from "@/lib/site
 import { photoSlotTarget, textSlotTarget, withTyped, type TappedPhoto, type TypedWords } from "@/lib/slot-target";
 import { HeaderPanel } from "@/components/poster/header-panel";
 import { EditorStart, START_PARTS } from "@/components/poster/editor-start";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { BannerPageBar, BannerPanel, PageBannerPanel } from "@/components/poster/banner-panel";
 import { CatalogPanel } from "@/components/poster/catalog-panel";
 import { editorSearch } from "@/lib/editor-search";
@@ -1658,7 +1659,7 @@ export default function WebsiteEditPage() {
   async function aiHeroPhoto() {
     if (!s?.hasCard) return;
     if (!access.active) { setUnlock(true); return; }
-    if (!confirm(`Make a new AI photo for the top of your website for ${SITE_PHOTO_CREDITS} credits?`)) return;
+    if (!(await confirmSheet({ title: hi ? `Website के ऊपर की नई AI photo बनाएँ? ${SITE_PHOTO_CREDITS} credits लगेंगे` : `Make a new AI photo for the top of your website for ${SITE_PHOTO_CREDITS} credits?`, ok: hi ? "बनाएँ" : "Make it", hi }))) return;
     setBusy("aiphoto"); setNote(null);
     try {
       const r = await api<{ ok?: boolean; url?: string; error?: string }>("/api/site/photo", { method: "POST", json: { card_id: s.cardId, slot: "hero" } });
@@ -1818,9 +1819,9 @@ export default function WebsiteEditPage() {
   /** The row of pages on top of the Banner panel (Home · About · …): one panel for every page's banner. */
   const pageBar = canPages && card ? <BannerPageBar hi={hi} pages={visiblePages.map((p) => ({ slug: p.slug, label: p.label || p.slug }))} current={curSlug} onPick={openBanner} /> : undefined;
   /** "Use this look on all pages": every other page takes this page's shape, position, size and height (lib/site-banner.ts). */
-  const lookOnAll = () => {
+  const lookOnAll = async () => {
     if (!card) return;
-    if (!window.confirm(hi ? "बाकी सभी pages इस page का रूप, शब्दों की जगह, size और ऊँचाई ले लेंगे। उनके नाम, photo और बटन वैसे ही रहेंगे। करें?" : "Every other page takes this page's shape, word position, size and height. Their names, photos and buttons stay. Go ahead?")) return;
+    if (!(await confirmSheet({ title: hi ? "बाकी सभी pages को इस page जैसा करें?" : "Make every other page look like this one?", body: hi ? "बाकी सभी pages इस page का रूप, शब्दों की जगह, size और ऊँचाई ले लेंगे। उनके नाम, photo और बटन वैसे ही रहेंगे। करें?" : "Every other page takes this page's shape, word position, size and height. Their names, photos and buttons stay. Go ahead?", hi }))) return;
     const next = spreadHeadLook(card.pages, curSlug, homeSlugOf(card));
     next.forEach((p, i) => { if (p !== card.pages[i]) touched.current.add(`head:${p.slug}`); });
     setNote((n) => (n?.k === "save" ? null : n)); setCard({ ...card, pages: next }); setDirty(true);
@@ -1853,18 +1854,18 @@ export default function WebsiteEditPage() {
     }
     return null;
   }
-  const toList = () => {
-    if (embedDirty && !window.confirm(hi ? "बदलाव save नहीं हुआ। बिना save किए वापस जाएँ?" : "Your change is not saved. Go back without saving?")) return;
+  const toList = async () => {
+    if (embedDirty && !(await confirmSheet({ title: hi ? "बदलाव save नहीं हुआ" : "Your change is not saved", body: hi ? "बिना save किए वापस जाएँ?" : "Go back without saving?", ok: hi ? "बिना save छोड़ें" : "Leave without saving", cancel: hi ? "यहीं रहें" : "Stay here", hi }))) return;
     setEmbedDirty(false); setEmbedView(null); setOpen(false); pin.current = null; window.scrollTo({ top: 0 });
   };
   /** A step of "Contact" (CONTACT_STEPS), or back to the list after the last one. */
-  const contactGo = (k?: Tab) => { if (k) openPart(k); else toList(); };
+  const contactGo = (k?: Tab) => { if (k) openPart(k); else void toList(); };
   const unsaved = dirty || embedDirty;
   /** The tab that holds what is open (a part's own screen, a section's sheet), else the one picked. */
   const curTab: RTab = open ? ({ content: "sections", design: "design", contact: "info", settings: "settings" } as Record<string, RTab>)[group] ?? rtab : sheetOn ? "sections" : rtab;
-  const goTab = (k: RTab) => {
+  const goTab = async (k: RTab) => {
     if (open) {
-      if (embedDirty && !window.confirm("Your change is not saved. Go back without saving?")) return;
+      if (embedDirty && !(await confirmSheet({ title: hi ? "बदलाव save नहीं हुआ" : "Your change is not saved", body: hi ? "बिना save किए वापस जाएँ?" : "Go back without saving?", ok: hi ? "बिना save छोड़ें" : "Leave without saving", cancel: hi ? "यहीं रहें" : "Stay here", hi }))) return;
       setEmbedDirty(false); setEmbedView(null); setOpen(false); pin.current = null;
     }
     if (sheet) { sheetFocus.current = null; setSheet(null); }
@@ -1874,15 +1875,15 @@ export default function WebsiteEditPage() {
   const simple = !open && !sheetOn && !more;
   const liveUrl = `${s.url}?view=site`;
   const doSave = () => { if (embedDirty) { setNote(null); ownAfter.current = dirty; setSaveTick((n) => n + 1); } else if (dirty) void save(); };
-  const doBack = () => {
-    if (open) { toList(); return; }
+  const doBack = async () => {
+    if (open) { void toList(); return; }
     if (sheetOn) { sheetClose(); return; }
-    if (unsaved && !window.confirm("Your changes are not saved. Leave without saving?")) return;
+    if (unsaved && !(await confirmSheet({ title: hi ? "बदलाव save नहीं हुआ" : "Your change is not saved", body: hi ? "बिना save किए यहाँ से जाएँ?" : "Leave without saving?", ok: hi ? "बिना save छोड़ें" : "Leave without saving", cancel: hi ? "यहीं रहें" : "Stay here", hi }))) return;
     goBack(router, "/poster/site");
   };
-  const doSwitch = (to: "card" | "site") => {
+  const doSwitch = async (to: "card" | "site") => {
     if (to === "site") return;
-    if (unsaved && !window.confirm("Your changes are not saved. Leave them?")) return;
+    if (unsaved && !(await confirmSheet({ title: hi ? "बदलाव save नहीं हुआ" : "Your change is not saved", body: hi ? "बिना save किए Card पर जाएँ?" : "Go to the Card without saving?", ok: hi ? "बिना save छोड़ें" : "Leave without saving", cancel: hi ? "यहीं रहें" : "Stay here", hi }))) return;
     rememberEdit(to); router.replace(editHref(to, open ? tab : ""));
   };
   return (
@@ -1980,7 +1981,7 @@ export default function WebsiteEditPage() {
             first thing of this column instead. */}
         <div className={`${simple ? "" : "mb-2"} hidden lg:block`}><EditorFind hi={hi} parts={findParts} onPick={(k) => { openPart(k); }} /></div>
         {!simple && <div role="tablist" aria-label="Editor" className="flex rounded-xl bg-surface2 p-1">
-          {RTABS.map(([k, en, hin]) => { const l = hi ? hin : en; return <button key={k} type="button" role="tab" aria-selected={curTab === k} onClick={() => goTab(k)} className={`flex-1 rounded-lg px-1 py-2 text-[12.5px] font-semibold transition ${curTab === k ? "bg-brand text-white shadow-[0_2px_6px_rgba(16,24,40,0.25)]" : "text-muted hover:text-ink"}`}>{k === "info" && !hi ? <><span className="sm:hidden">Info</span><span className="hidden sm:inline">{l}</span></> : l}</button>; })}
+          {RTABS.map(([k, en, hin]) => { const l = hi ? hin : en; return <button key={k} type="button" role="tab" aria-selected={curTab === k} onClick={() => { void goTab(k); }} className={`flex-1 rounded-lg px-1 py-2 text-[12.5px] font-semibold transition ${curTab === k ? "bg-brand text-white shadow-[0_2px_6px_rgba(16,24,40,0.25)]" : "text-muted hover:text-ink"}`}>{k === "info" && !hi ? <><span className="sm:hidden">Info</span><span className="hidden sm:inline">{l}</span></> : l}</button>; })}
         </div>}
       </div>
       {s.cards.length > 1 && (
@@ -2146,7 +2147,7 @@ export default function WebsiteEditPage() {
         </section>); })()}
 
       {/* ---- The first screen: the ten names of the owner's list (22 Dec 2026); the full list below is behind "Add a section" and "Settings" ---- */}
-      {simple && <EditorStart hi={hi} names={{ products: allTabs.find((t) => t.key === "products")?.label }} state={(k) => (k === "you" ? (CONTACT_STEPS.slice(0, 2).some((x) => partState(card, x.key) === "empty") ? "empty" : "ok") : k === "about" ? (ABOUT_STEPS.some((x) => partState(card, x.key) === "empty") ? "empty" : "ok") : partState(card, k as Tab))} onPick={(k) => { if (openPart(k) && k === "look") setLookMode("style"); }} onSections={() => goTab("sections")} onSettings={() => goTab("settings")} />}
+      {simple && <EditorStart hi={hi} names={{ products: allTabs.find((t) => t.key === "products")?.label }} state={(k) => (k === "you" ? (CONTACT_STEPS.slice(0, 2).some((x) => partState(card, x.key) === "empty") ? "empty" : "ok") : k === "about" ? (ABOUT_STEPS.some((x) => partState(card, x.key) === "empty") ? "empty" : "ok") : partState(card, k as Tab))} onPick={(k) => { if (openPart(k) && k === "look") setLookMode("style"); }} onSections={() => { void goTab("sections"); }} onPages={() => { openPart("pages"); }} onSettings={() => { void goTab("settings"); }} />}
       {/* ---- The list: the health line, then four tabs — every job in exactly one of them ---- */}
       {!open && !sheetOn && (<>
         {more && <button type="button" onClick={() => { setMore(false); window.scrollTo({ top: 0 }); }} className="flex items-center gap-1 px-1 text-[13px] font-semibold text-brand-ink hover:underline"><ChevronLeft className="h-4 w-4" /> {hi ? "छोटी screen पर वापस" : "Back to the short screen"}</button>}

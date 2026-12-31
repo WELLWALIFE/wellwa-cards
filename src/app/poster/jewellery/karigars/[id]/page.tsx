@@ -140,7 +140,7 @@ function Ledger() {
 
       <section className="rounded-2xl border border-border bg-surface">
         <h2 className="border-b border-border px-3 py-2 text-sm font-bold">{T("Ledger", "खाता")}</h2>
-        {d.txns.length === 0 && <p className="p-4 text-center text-sm text-muted">{T("No entries yet.", "अभी कोई entry नहीं।")}</p>}
+        {d.txns.length === 0 && <p className="p-4 text-center text-sm text-muted">{T("No entries yet. Above, choose what happened (Gold given, Work received, Labour, Money paid), fill it and save: the first line comes here.", "अभी कोई entry नहीं। ऊपर चुनें क्या हुआ (सोना दिया, माल आया, मज़दूरी, पैसे दिए), भरें और save करें: पहली line यहाँ आएगी।")}</p>}
         <ul className="divide-y divide-border">
           {d.txns.map((t) => {
             const kk = TXN_KINDS.find((x) => x.key === t.kind);

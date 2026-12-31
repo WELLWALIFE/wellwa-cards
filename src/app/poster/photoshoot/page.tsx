@@ -5,7 +5,7 @@
 import { AiPageGate } from "@/lib/ai-access";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, Camera, Images, ChevronLeft, Sparkles, Download, Share2 } from "lucide-react";
+import { LoaderCircle, Camera, Images, ChevronLeft, Sparkles } from "lucide-react";
 import { api, isLoggedIn, uploadImage, shareFile, downloadPoster } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
 import { useT } from "@/lib/poster-i18n";
@@ -13,6 +13,7 @@ import { Guide } from "@/components/poster/guide";
 import { AddCredits } from "@/components/poster/add-credits";
 import { CreditsShort } from "@/components/poster/credits-short";
 import { confirmSpend } from "@/components/poster/confirm-spend";
+import { DoneButtons } from "@/components/poster/done-buttons";
 import { goBack } from "@/lib/nav-back";
 
 type MyProduct = { id: string; name: string; photo_url: string | null; photos?: { url: string; role?: string }[]; benefits?: string[] };
@@ -142,7 +143,7 @@ function PhotoshootPageInner() {
   async function share(url: string) {
     setBusyAction(url); clearShotMsg(url);
     const r = await shareFile(url, product, fileName(url), "image/png");
-    setShotMsg((m) => ({ ...m, [url]: r === "shared" ? { t: hi ? "भेज दी" : "Sent", ok: true } : r === "downloaded" ? { t: hi ? "फ़ोन में save हो गई" : "Saved to your phone", ok: true } : { t: hi ? "Share नहीं हुआ। फिर से Share दबाएँ, या Download दबाएँ।" : "Not shared. Tap Share to try again, or tap Download.", ok: false, neutral: true } }));
+    setShotMsg((m) => ({ ...m, [url]: r === "shared" ? { t: hi ? "भेज दी" : "Sent", ok: true } : r === "downloaded" ? { t: hi ? "फ़ोन में save हो गई" : "Saved to your phone", ok: true } : { t: hi ? "Share नहीं हुआ। फिर से दबाएँ, या Save करें दबाएँ।" : "Not shared. Tap it again, or tap Save.", ok: false, neutral: true } }));
     setBusyAction("");
   }
   /** A photo sized for the marketplaces (a content app sells a "marketplace photo pack"): the shot centred on white, 1:1 (2000×2000 —
@@ -302,10 +303,9 @@ function PhotoshootPageInner() {
               <img src={s.url} alt={shotName(s.key, s.label)} className="w-full aspect-square object-cover cursor-zoom-in" onClick={() => setZoom(s.url)} />
               <div className="p-2 space-y-1.5">
                 {s.group && <p className="text-[10px] font-semibold text-brand truncate">{s.group}</p>}<p className="text-xs font-semibold">{shotName(s.key, s.label)}</p>
-                <div className="flex gap-1.5">
-                  <button type="button" onClick={() => share(s.url)} disabled={busyAction === s.url} className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-[#25D366] px-2 py-1.5 text-[11px] font-semibold text-white disabled:opacity-60">{busyAction === s.url ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Share2 className="h-3.5 w-3.5" />} Share</button>
-                  <button type="button" onClick={() => download(s.url)} disabled={busyAction === s.url + "dl"} className="rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-60">{busyAction === s.url + "dl" ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}</button>
-                </div>
+                {/* The same buttons after every maker (final review D9). A product photo has no post screen of its own
+                    (it is not a poster), so "Post now" is left out here. */}
+                <DoneButtons small hi={hi} share={{ onClick: () => void share(s.url), busy: busyAction === s.url }} save={{ onClick: () => void download(s.url), busy: busyAction === s.url + "dl" }} />
                 <div className="flex gap-1.5">
                   {(["square", "portrait"] as const).map((sh) => <button key={sh} type="button" onClick={() => void fitDownload(s.url, sh)} disabled={!!busyAction} className="flex-1 rounded-lg border border-border px-2 py-1 text-[11px] font-semibold disabled:opacity-60">{busyAction === s.url + sh ? <LoaderCircle className="mx-auto h-3.5 w-3.5 animate-spin" /> : sh === "square" ? "1:1" : "3:4"}</button>)}
                 </div>

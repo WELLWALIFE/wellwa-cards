@@ -5,6 +5,7 @@
 // and a direct link) → we keep checking DNS and, the moment it points here, fit the security certificate and switch
 // the site live. The owner can close the page: a background job finishes it and sends a notification.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Check, Copy, ExternalLink, Globe, LoaderCircle, Lock, MessageCircle, RefreshCw, Trash2, X } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { usePlan } from "@/lib/plan";
@@ -94,7 +95,7 @@ export function DomainConnect({ cardId, username, initialDomain, onChange }: { c
   }
 
   async function remove() {
-    if (!status || !confirm(`Disconnect ${status.domain}? Your ${username} link keeps working.`)) return;
+    if (!status || !(await confirmSheet({ title: `Disconnect ${status.domain}?`, body: `Your ${username} link keeps working.`, ok: "Disconnect", danger: true, hi: false }))) return;
     setBusy("remove"); setRmErr("");
     const d = await call("DELETE", `/api/domains?domain=${encodeURIComponent(status.domain)}`);
     if (!d.ok) { setBusy(""); setRmErr("Could not disconnect. Please try again."); return; }

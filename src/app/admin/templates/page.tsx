@@ -5,6 +5,7 @@
 // here is stored in the database and overrides a built-in of the same key.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
 import {
   LayoutTemplate, Plus, Pencil, Trash2, X, Search, Eye, LoaderCircle, Check, Copy,
@@ -30,7 +31,7 @@ export default function AdminTemplates() {
 
   async function remove(t: Row) {
     if (!t.custom) { setErr(`"${t.name}" is built into the app and can't be deleted — edit it instead to override.`); return; }
-    if (!confirm(`Delete the "${t.name}" template?`)) return;
+    if (!(await confirmSheet({ title: `Delete the "${t.name}" template?`, ok: "Delete", danger: true, hi: false }))) return;
     await fetch("/api/templates", { method: "DELETE", headers: await adminHeaders(), body: JSON.stringify({ key: t.key }) });
     load();
   }

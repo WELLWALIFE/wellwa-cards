@@ -2,6 +2,8 @@
 // Super Admin → one user: complete profile (login identity, plan, cards, leads,
 // poster profiles, payments, credits, connected services) + Login as / Edit.
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "@/components/admin/ui";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ExternalLink, KeyRound, LoaderCircle, RefreshCw } from "lucide-react";
@@ -66,7 +68,7 @@ export default function AdminUserProfile() {
     setBusy("login");
     const r = await fetch("/api/admin/users", { method: "POST", headers: await adminHeaders(), body: JSON.stringify({ action: "login_as", id }) });
     const j = await r.json().catch(() => ({})); setBusy("");
-    if (!r.ok) { alert(j.error || "Failed"); return; }
+    if (!r.ok) { toast(j.error || "Failed", "err"); return; }
     setLoginInfo(j);
   }
   const isMobileLogin = /@phone\./.test(data?.auth.email ?? "");
@@ -78,17 +80,17 @@ export default function AdminUserProfile() {
     if (newMobile && newMobile !== currentMobile) {
       const rm = await fetch("/api/admin/users", { method: "PATCH", headers: await adminHeaders(), body: JSON.stringify({ id, mobile: newMobile }) });
       const jm = await rm.json().catch(() => ({}));
-      if (!rm.ok) { setBusy(""); alert(jm.error || "Could not change the mobile"); return; }
+      if (!rm.ok) { setBusy(""); toast(jm.error || "Could not change the mobile", "err"); return; }
     }
     const body: Row = { id }; if (!isMobileLogin && email && email !== data?.auth.email) body.email = email; if (password) body.password = password; if (plan !== String(data?.profile?.plan ?? "free")) { body.plan = plan; body.months = months; }
     if (pkg !== String(data?.profile?.package ?? "")) { body.package = pkg; body.packageMonths = pkgMonths; body.packageNote = "Given by Super Admin"; }
     const r = Object.keys(body).length > 1 ? await fetch("/api/admin/users", { method: "PATCH", headers: await adminHeaders(), body: JSON.stringify(body) }) : null;
     const j = r ? await r.json().catch(() => ({})) : {}; setBusy("");
-    if (r && !r.ok) { alert(j.error || "Failed"); return; }
+    if (r && !r.ok) { toast(j.error || "Failed", "err"); return; }
     setPassword(""); setEdit(false); void load();
   }
   async function suspend(v: boolean) {
-    if (!confirm(v ? "Suspend every card of this user?" : "Reinstate this user's cards?")) return;
+    if (!(await confirmSheet(v ? { title: "Suspend every card of this user?", ok: "Suspend", danger: true, hi: false } : { title: "Reinstate this user's cards?", ok: "Reinstate", hi: false }))) return;
     setBusy("susp");
     await fetch("/api/admin/users", { method: "PATCH", headers: await adminHeaders(), body: JSON.stringify({ id, suspend: v }) });
     setBusy(""); void load();
@@ -104,7 +106,7 @@ export default function AdminUserProfile() {
     setBusy(mode === "fresh" ? "fresh" : "clear");
     const r = await fetch("/api/admin/reset", { method: "POST", headers: await adminHeaders(), body: JSON.stringify({ id, confirm: typed, mode }) });
     const j = await r.json().catch(() => ({})); setBusy("");
-    if (!r.ok && r.status !== 207) { alert(j.error || "Failed"); return; }
+    if (!r.ok && r.status !== 207) { toast(j.error || "Failed", "err"); return; }
     const parts = Object.entries((j.cleared ?? {}) as Record<string, unknown>).map(([k, v]) => `${k}: ${v}`);
     setNote(mode === "fresh"
       ? `${r.status === 207 ? "Partly done" : "Fresh start ready"} — ${parts.join(", ") || "nothing was there"}. Next time the user opens the app, they review every detail (filled in) and then make the website.`
@@ -114,11 +116,11 @@ export default function AdminUserProfile() {
   /** Demo account on / off: the app shows this login a "Reset demo" pill that wipes everything back to fresh. */
   async function toggleDemo() {
     const on = !data?.auth.is_demo;
-    if (!confirm(on ? "Mark this account as the DEMO account?\n\nA red \"Reset demo\" button appears in the app for this login; one tap deletes its website only (filled data, login, plan and partner ID stay)." : "Remove the demo mark? The Reset button disappears from the app.")) return;
+    if (!(await confirmSheet(on ? { title: "Mark this account as the DEMO account?", body: "A red \"Reset demo\" button appears in the app for this login; one tap deletes its website only (filled data, login, plan and partner ID stay).", ok: "Mark as demo", hi: false } : { title: "Remove the demo mark?", body: "The Reset button disappears from the app.", ok: "Remove the mark", hi: false }))) return;
     setBusy("demo");
     const r = await fetch("/api/admin/users", { method: "PATCH", headers: await adminHeaders(), body: JSON.stringify({ id, demo: on }) });
     const j = await r.json().catch(() => ({})); setBusy("");
-    if (!r.ok) { alert(j.error || "Failed"); return; }
+    if (!r.ok) { toast(j.error || "Failed", "err"); return; }
     setNote(on ? "Demo account: the Reset demo button is now in the app for this login." : "Demo mark removed.");
     void load();
   }
@@ -128,24 +130,24 @@ export default function AdminUserProfile() {
     setBusy("official");
     const r = await fetch("/api/admin/users", { method: "PATCH", headers: await adminHeaders(), body: JSON.stringify({ id, official: on }) });
     const j = await r.json().catch(() => ({})); setBusy("");
-    if (!r.ok) { alert(j.error || "Failed"); return; }
+    if (!r.ok) { toast(j.error || "Failed", "err"); return; }
     setNote(on ? "Shubhora Official: this login's Shubhora website is now the company's own (make or re-make the website from the set-up)." : "Official mark removed.");
     void load();
   }
   /** One more V-Card year by hand (a ₹1,499 renewal paid in cash / offline) — from the later of today and the current end. */
   async function addCardYear() {
-    if (!confirm("Add 1 year to this user's V-Card? (Use this when the ₹1,499 renewal was paid outside the app.)")) return;
+    if (!(await confirmSheet({ title: "Add 1 year to this user's V-Card?", body: "Use this when the ₹1,499 renewal was paid outside the app.", ok: "Add 1 year", hi: false }))) return;
     setBusy("card");
     const r = await fetch("/api/admin/users", { method: "PATCH", headers: await adminHeaders(), body: JSON.stringify({ id, cardYears: 1 }) });
     const j = await r.json().catch(() => ({})); setBusy("");
-    if (!r.ok) { alert(j.error || "Failed"); return; }
+    if (!r.ok) { toast(j.error || "Failed", "err"); return; }
     setNote(`V-Card extended — now valid till ${d(j.cardUntil)}.`);
     void load();
   }
   async function giveCredits() {
     const raw = prompt("Credits to add (negative to deduct):", "500"); const amount = Math.trunc(Number(raw)); if (!amount) return;
     const r = await fetch("/api/admin/credits", { method: "POST", headers: await adminHeaders(), body: JSON.stringify({ userId: id, amount }) });
-    if (!r.ok) alert("Failed"); void load();
+    if (!r.ok) toast("Failed", "err"); void load();
   }
 
   if (err) return <div className="p-6"><Link href="/admin/users" className="text-sm text-muted">← Users</Link><p className="mt-4 text-danger">{err}</p></div>;

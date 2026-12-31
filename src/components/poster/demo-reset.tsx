@@ -3,6 +3,7 @@
 // the account back to fresh — cards, products, connections, setup — and opens the congratulations page, so the next
 // demo starts from the very beginning with the same login. Shown only on an account Super Admin marked as demo.
 import { useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
@@ -19,10 +20,11 @@ export function DemoReset() {
   }, []);
   if (!demo) return null;
   async function reset() {
-    if (!confirm(T(
-      "Reset the demo website?\n\nOnly the website is deleted. Everything filled in stays — business details, products, reviews, posters, connections. Then make the website again.",
-      "Demo website reset करें?\n\nसिर्फ़ website हटेगी। भरी हुई सारी जानकारी रहेगी — business details, products, reviews, posters, connections। फिर website दोबारा बनाएँ।",
-    ))) return;
+    if (!(await confirmSheet({
+      title: T("Reset the demo website?", "Demo website reset करें?"),
+      body: T("Only the website is deleted. Everything filled in stays — business details, products, reviews, posters, connections. Then make the website again.", "सिर्फ़ website हटेगी। भरी हुई सारी जानकारी रहेगी — business details, products, reviews, posters, connections। फिर website दोबारा बनाएँ।"),
+      ok: T("Reset", "Reset करें"), danger: true, hi: lang === "hi",
+    }))) return;
     setBusy(true); setNote("");
     try {
       const r = await api<{ ok?: boolean; error?: string }>("/api/demo/reset", { method: "POST", json: {} });

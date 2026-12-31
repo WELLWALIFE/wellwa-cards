@@ -261,3 +261,19 @@ Built together, one deploy. Not built is listed at the end.
 - **C11:** the phone app's tab says "Earn" like everywhere else.
 - **Left for later:** second copies inside `components/editor/card-editor.tsx` (bot, own address, Google panel), `TeamSheet` add-agent box in the CRM,
   `CrmInbox` without a caller, trade reports behind the Reports door, raising the 60-video limit of the library route.
+
+## Part D, easier (31 Dec 2026): all eleven. Nothing removed; rarely used boxes are one tap behind.
+- **D1 Bills home:** four headings (Sell, Money, Stock, Reports and CA), same tiles and rights.
+- **D2 Bill screen:** items, payment, total, customer, then "More" (GSTIN, state, bill date, due date, note; opens by itself when one is filled), then Save.
+  Tab skips the − / + steppers and the "?" tips (`components/field-tip.tsx`). Customer boxes now come AFTER the total.
+- **D3 Item form:** name, price, count, unit first; thirteen boxes under "More" (open for a phone or when one is filled). CSV and website products under "Bring in items".
+- **D4 Jewellery bill line:** Purity, Rate, Gross wt, Wastage, Making first; seven under "More". Column names in Settings NOT built (`cleanJwSetup` drops unknown keys).
+- **D5 Website editor:** the ten names, then one closed "Advanced" (Sections, Pages). Two unsaved-change asks in the editor are still the browser's box.
+- **D6:** the AI Manager talk (`/poster/hello`) no longer asks the language again; Welcome has one Start button; login's first box is "Mobile number".
+- **D7:** about ninety browser confirms and alerts are the app's sheet now (shop, jewellery, orders, CRM, ads, admin, old dashboard). Left: 15 admin `prompt()` boxes
+  that ask for text, the two editor asks above. Admin alerts became toasts (they go away by themselves).
+- **D8:** ads tool = "Run an ad" (the menu's name), AI logo page = "Logo and tagline maker", long video = 1 to 10 minutes everywhere.
+- **D9:** `components/poster/done-buttons.tsx`: Post now, Share on WhatsApp, Save after reel, product video, poster, long video, words video. No "Post now" on jingle,
+  photoshoot, idea post, calendar poster (no way to post those today). On the poster card the Facebook / Instagram buttons are one tap behind "Post now".
+- **D10:** empty lists say what to tap: CRM customers, sales tab, biz lists, WhatsApp templates, six jewellery screens, items, repairs.
+- **D11 Books:** Overview, Bank, Dues; the rest behind "For your CA" (open for a CA login).

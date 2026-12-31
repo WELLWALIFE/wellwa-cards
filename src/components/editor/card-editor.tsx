@@ -1,5 +1,6 @@
 "use client";
 import { authHeaders } from "@/lib/auth-headers";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { isEmptyBlock } from "@/lib/site-home";
 import { isShubhoraCard } from "../../../bridge/shubhora-kb.mjs";
 import { SHUBHORA_PAGE_SLUG, hasShubhoraPage } from "@/lib/shubhora-page";
@@ -252,7 +253,7 @@ export function CardEditor({ id }: { id: string }) {
     Promise.all([authHeaders().then((headers) => fetch("/api/templates", { headers })).then((r) => r.json()), loadOwnDetails().catch(() => null)])
       .then(([d, mine]: [{ templates: CardTemplateDef[] }, OwnDetails | null]) => {
         const tpl = d.templates?.find((x) => x.key === key);
-        if (tpl) { applyTemplate(tpl, id !== "new", mine ?? undefined); setPendingDraft(null); }
+        if (tpl) { void applyTemplate(tpl, id !== "new", mine ?? undefined); setPendingDraft(null); }
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -281,8 +282,9 @@ export function CardEditor({ id }: { id: string }) {
     if (id !== "new" && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("pick") === "1") setPicking(true);
   }, [id]);
 
-  function applyTemplate(tpl: CardTemplateDef, silent = false, details = own) {
-    if (id !== "new" && !silent && !confirm("Use this design? Your card's pages will be replaced by this design's pages, filled with your details. Tap Save only when you are happy.")) return;
+  // Asks first on a card that exists. With `silent` nothing is awaited, so the design is on the card before this returns.
+  async function applyTemplate(tpl: CardTemplateDef, silent = false, details = own) {
+    if (id !== "new" && !silent && !(await confirmSheet({ title: L("Use this design?", "यह design लगाएँ?"), body: L("Your card's pages will be replaced by this design's pages, filled with your details. Tap Save only when you are happy.", "आपके card के pages इस design के pages से बदल जाएँगे, आपकी जानकारी भरकर। Save तभी दबाएँ जब पसंद आए।"), ok: L("Use it", "लगाएँ"), cancel: L("Cancel", "रहने दें") }))) return;
     const data = tpl.key === "ai" ? tpl.data : personalize(tpl.data, details, { keepSamples: !!tpl.brand || !!tpl.keepContent, identityOnly: !!tpl.keepContent });
     setCard((c) => ({
       ...c,
@@ -714,7 +716,7 @@ export function CardEditor({ id }: { id: string }) {
     return (
       <TemplatePicker
         onCancel={id !== "new" ? () => setPicking(false) : undefined}
-        onPick={(tpl) => { setPendingDraft(null); applyTemplate(tpl); }}
+        onPick={(tpl) => { setPendingDraft(null); void applyTemplate(tpl); }}
         draft={pendingDraft}
         onResumeDraft={() => {
           if (!pendingDraft) return;
@@ -1037,7 +1039,7 @@ export function CardEditor({ id }: { id: string }) {
                     )}
                   </div>
                 ))}
-                {card.links.length === 0 && <p className="text-sm text-faint">No buttons yet.</p>}
+                {card.links.length === 0 && <p className="text-sm text-faint">{L("No buttons yet. Tap “Add button” above to add the first one.", "अभी कोई button नहीं। पहला जोड़ने के लिए ऊपर “Button जोड़ें” दबाएँ।")}</p>}
               </div>
             </Panel>
           )}
@@ -1238,7 +1240,7 @@ function PageSections({ page, index, total, L, onRename, onMove, onRemove, onBlo
           <div className="flex flex-wrap gap-2">
             <button type="button" className={PAGE_BTN} onClick={() => onMove(-1)} disabled={index === 0}><ChevronUp className="h-4 w-4" /> {L("Move page up", "Page ऊपर करें")}</button>
             <button type="button" className={PAGE_BTN} onClick={() => onMove(1)} disabled={index === total - 1}><ChevronDown className="h-4 w-4" /> {L("Move page down", "Page नीचे करें")}</button>
-            <button type="button" className={`${PAGE_BTN} hover:text-danger`} onClick={() => { if (total > 1 && confirm(L(`Remove the page "${page.label}" and everything on it?`, `"${page.label}" page और उसका सारा सामान हटा दें?`))) onRemove(); }} disabled={total <= 1}><Trash2 className="h-4 w-4" /> {L("Remove page", "Page हटाएँ")}</button>
+            <button type="button" className={`${PAGE_BTN} hover:text-danger`} onClick={async () => { if (total > 1 && (await confirmSheet({ title: L(`Remove the page "${page.label}"?`, `"${page.label}" page हटा दें?`), body: L("Everything on it goes too.", "उसका सारा सामान भी हट जाएगा।"), ok: L("Remove page", "Page हटाएँ"), cancel: L("Cancel", "रहने दें"), danger: true }))) onRemove(); }} disabled={total <= 1}><Trash2 className="h-4 w-4" /> {L("Remove page", "Page हटाएँ")}</button>
           </div>
         </div>}
       </div>

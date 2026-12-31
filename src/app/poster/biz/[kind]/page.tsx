@@ -244,7 +244,7 @@ export default function BizKind() {
           {app.statuses.length > 1 && <select className="rounded-xl border border-border bg-surface px-3 py-2 text-sm font-semibold" value={only} onChange={(e) => setOnly(e.target.value)}><option value="">{T("All", "सब")}</option>{app.statuses.map((s) => <option key={s[0]} value={s[0]}>{hi ? s[2] : s[1]}</option>)}</select>}
         </div>
       )}
-      {!d.records.length && !edit && <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted print:hidden">{T("Nothing here yet.", "अभी यहाँ कुछ नहीं।")}</p>}
+      {!d.records.length && !edit && <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted print:hidden">{T(`Nothing here yet. Tap "Add ${app.oneEn}" above to write the first one.`, `अभी यहाँ कुछ नहीं। पहला लिखने के लिए ऊपर "${app.oneHi} जोड़ें" दबाएँ।`)}</p>}
 
       {d.records.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-[13px] print:hidden">

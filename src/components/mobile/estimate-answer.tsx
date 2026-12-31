@@ -1,13 +1,17 @@
 "use client";
 // On the customer's repair link: "Approve the estimate" or "Do not repair". The shop is told; the answer shows here afterwards.
 import { useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 
 export function EstimateAnswer({ id, t, amount, answer, open }: { id: string; t: string; amount: string; answer: "yes" | "no" | ""; open: boolean }) {
   const [ans, setAns] = useState(answer);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   async function send(ok: boolean) {
-    if (!window.confirm(ok ? `${amount} का अंदाज़ मंज़ूर करें? / Approve the estimate of ${amount}?` : "रिपेयर न करवाएँ? दुकान को बता दिया जाएगा। / Do not repair? The shop will be told.")) return;
+    // The app's own sheet, not the browser's box. This page speaks both languages at once, so the words carry both.
+    if (!(await confirmSheet(ok
+      ? { title: `${amount} का अंदाज़ मंज़ूर करें? / Approve the estimate of ${amount}?`, body: "दुकान को बता दिया जाएगा। / The shop will be told.", ok: "हाँ / Yes", cancel: "रहने दें / Cancel" }
+      : { title: "रिपेयर न करवाएँ? / Do not repair?", body: "दुकान को बता दिया जाएगा। / The shop will be told.", ok: "रिपेयर न करें / Do not repair", cancel: "रहने दें / Cancel" }))) return;
     setBusy(true); setErr("");
     try {
       const r = await fetch("/api/mr/answer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, t, ok }) });

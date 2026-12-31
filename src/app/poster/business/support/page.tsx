@@ -50,7 +50,7 @@ export default function SupportPage() {
               <>
                 <p className="text-sm text-muted">{en ? "Ask anything about your ID, income or payments." : "अपनी ID, कमाई या payment के बारे में कुछ भी पूछें।"}</p>
                 <button type="button" onClick={() => { setComposing(true); setDone(""); }} className="flex w-full items-center justify-center gap-2 rounded-xl grad-brand px-4 py-3 text-sm font-semibold text-white"><Plus className="h-4 w-4" />{en ? "New message" : "नया संदेश"}</button>
-                {data.tickets.length === 0 && <p className={`${CARD} text-center text-sm text-muted`}>{en ? "No messages yet." : "अभी कोई संदेश नहीं।"}</p>}
+                {data.tickets.length === 0 && <p className={`${CARD} text-center text-sm text-muted`}>{en ? "No messages yet. Tap “New message” above to ask your first question." : "अभी कोई संदेश नहीं। पहला सवाल पूछने के लिए ऊपर “नया संदेश” दबाएँ।"}</p>}
                 {data.tickets.map((t) => (
                   <button key={t.id} type="button" onClick={() => { setOpen(t.id); setDone(""); }} className={`${CARD} flex w-full items-center gap-2 text-left`}>
                     <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{t.subject}</p><p className="text-xs text-muted">#{t.id} · {dayOf(t.updatedAt)} · {STATUS[t.status] ? STATUS[t.status][en ? 0 : 1] : t.status}</p></div>

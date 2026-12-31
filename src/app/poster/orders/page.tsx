@@ -2,6 +2,7 @@
 // Orders & job cards (owner, 30 Oct 2026 — a saree showroom: fall-pico, blouse stitching, alterations by karigars and
 // tailors; every garment's status at a glance). The list ("My work" for staff), the filters and "New order".
 import { useCallback, useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BarChart3, CalendarDays, Check, ChevronRight, LoaderCircle, MessageCircle, Pencil, Plus, Printer, Ruler, Search, Settings2, Shirt, Trash2, UserCog, UserRound, Users, X } from "lucide-react";
@@ -324,7 +325,7 @@ function NewOrder({ hi, q, data, onClose, onSaved }: { hi: boolean; q: string; d
     <div className="space-y-3 rounded-3xl border border-brand/30 bg-brand-soft/20 p-3">
       <div className="flex items-center justify-between px-1">
         <h2 className="text-base font-bold">{T("New order", "नया order")}</h2>
-        <button type="button" onClick={() => { if ((!name && items.every((x) => !x.item)) || confirm(T("Close without saving?", "बिना सेव किए बंद करें?"))) onClose(); }} aria-label="Close" className="text-muted"><X className="h-5 w-5" /></button>
+        <button type="button" onClick={async () => { if ((!name && items.every((x) => !x.item)) || (await confirmSheet({ title: T("Close without saving?", "बिना सेव किए बंद करें?"), body: T("What you typed for this order is not kept.", "इस order में जो लिखा है वह नहीं रहेगा।"), ok: T("Close", "बंद करें"), cancel: T("Keep writing", "लिखते रहें"), danger: true, hi }))) onClose(); }} aria-label="Close" className="text-muted"><X className="h-5 w-5" /></button>
       </div>
 
       {/* 1 · Customer */}
@@ -504,7 +505,7 @@ function NewOrder({ hi, q, data, onClose, onSaved }: { hi: boolean; q: string; d
               {err && <p className="text-sm font-semibold text-danger">{err}</p>}
             </div>
             <div className="grid grid-cols-3 gap-2 border-t border-border p-3">
-              <button type="button" onClick={() => { if (confirm(T("Cancel this order? Nothing will be saved.", "यह order रद्द करें? कुछ सेव नहीं होगा।"))) onClose(); }} className="rounded-xl border border-border px-2 py-3 text-sm font-semibold text-danger">{T("Cancel", "रद्द करें")}</button>
+              <button type="button" onClick={async () => { if (await confirmSheet({ title: T("Cancel this order?", "यह order रद्द करें?"), body: T("Nothing will be saved.", "कुछ सेव नहीं होगा।"), ok: T("Cancel the order", "Order रद्द करें"), cancel: T("Keep writing", "लिखते रहें"), danger: true, hi })) onClose(); }} className="rounded-xl border border-border px-2 py-3 text-sm font-semibold text-danger">{T("Cancel", "रद्द करें")}</button>
               <button type="button" onClick={() => setReviewing(false)} className="inline-flex items-center justify-center gap-1 rounded-xl border border-border px-2 py-3 text-sm font-semibold"><Pencil className="h-4 w-4" />{T("Edit", "बदलें")}</button>
               <button type="button" onClick={() => void save()} disabled={busy} className="inline-flex items-center justify-center gap-1 rounded-xl grad-brand px-2 py-3 text-sm font-bold text-white disabled:opacity-50">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}{T("Save", "पक्का करें")}</button>
             </div>

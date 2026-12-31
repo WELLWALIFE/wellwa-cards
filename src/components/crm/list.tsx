@@ -5,7 +5,7 @@
 // switched on there shows as a chip too. "Add" is beside the page's title.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Search, X, Columns3, List, LoaderCircle, PhoneCall, SlidersHorizontal, CheckSquare, Square, Pin } from "lucide-react";
+import { Search, X, Columns3, List, LoaderCircle, PhoneCall, SlidersHorizontal, CheckSquare, Square, Pin, UserPlus } from "lucide-react";
 import { api } from "@/lib/poster-client";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Pipeline } from "@/components/crm/crm";
@@ -18,7 +18,7 @@ type Q = { q: string; stage: string; kind: string; assigned: string; due: string
 const EMPTY: Q = { q: "", stage: "", kind: "", assigned: "", due: "", idle: 0, sort: "", tag: "", stars: 0 };
 type Opt = { id: string; group: "look" | "work" | "stage" | "kind" | "who"; label: string; k: keyof Q; v: string | number; /** always in sight */ main?: boolean };
 
-export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[]) => void }) {
+export function CustomersList({ onCallThese, onAdd }: { onCallThese: (leads: LeadPro[]) => void; /** opens the page's own "Add customer" sheet (an empty list offers it) */ onAdd?: () => void }) {
   const { L, ctx, ws, as, openCustomer, startCall, version } = useShell();
   // Saved filters (owner, 18 Nov 2026): the filter of the moment kept under a name; the owner saves, the team uses them.
   const [segs, setSegs] = useState<CrmSegment[]>(ws.prefs.segments ?? []);
@@ -34,7 +34,7 @@ export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[])
   // The pipeline: a customer moved to another stage. "Converted" sends the thank-you with the review link (as it does from
   // the customer's own screen), so that one asks first.
   async function moveStage(id: string, to: string) {
-    if (to === "converted" && !window.confirm(L.hi ? "ग्राहक को धन्यवाद और review का लिंक WhatsApp पर जाएगा। आगे बढ़ें?" : "The customer will get a thank-you with your review link on WhatsApp. Go on?")) return;
+    if (to === "converted" && !(await confirmSheet({ title: L.hi ? "Converted करें?" : "Mark as Converted?", body: L.hi ? "ग्राहक को धन्यवाद और review का लिंक WhatsApp पर जाएगा।" : "The customer gets a thank-you with your review link on WhatsApp.", ok: L.hi ? "हाँ" : "Yes", hi: L.hi }))) return;
     const r = await api<{ lead?: LeadPro; error?: string }>("/api/crm/lead", { method: "PATCH", json: { id, status: to, ...(as ? { as } : {}) } }).catch(() => null);
     if (r?.ok && r.data.lead) { const fresh = r.data.lead; setLeads((xs) => (xs ?? []).map((x) => (x.id === id ? { ...x, ...fresh } : x))); setErr(""); }
     else setErr(r?.data?.error || L.failed);
@@ -156,7 +156,7 @@ export function CustomersList({ onCallThese }: { onCallThese: (leads: LeadPro[])
       )}
       {err && <p className="text-xs text-danger">{err}</p>}
       {leads === null ? <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>
-        : leads.length === 0 ? <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted">{active || qy.q ? L.nothing : L.noLeads}</div>
+        : leads.length === 0 ? <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted">{active || qy.q ? L.nothing : <>{L.noLeads}{onAdd && <button type="button" onClick={onAdd} className="mx-auto mt-4 flex min-h-11 items-center gap-1.5 rounded-xl grad-brand px-4 text-sm font-semibold text-white"><UserPlus className="h-4 w-4" /> {T("Add your first customer", "पहला ग्राहक जोड़ें")}</button>}</>}</div>
         : view === "pipeline" ? <Pipeline leads={leads} onOpen={openCustomer} onMove={(id, to) => void moveStage(id, to)} />
         : (
           <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-card">

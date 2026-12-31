@@ -1,6 +1,6 @@
 "use client";
 // The first screen after sign-up, kept simple (owner's call, 7 Oct 2026: "ye form simple banao"): congratulations,
-// your registration is done, and two buttons. Start opens the set-up; Later opens the app's home — a minimal
+// your registration is done, and one main button (Start; since 31 Dec 2026 the form and Later are quiet links). Later opens the app's home — a minimal
 // profile is made on the way (the app needs one), and the "Finish your setup" bar brings them back any time.
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -53,13 +53,16 @@ export default function WelcomePage() {
           <Sparkles className="h-5 w-5" /> {hi ? "शुरू करें / Start" : "Start / शुरू करें"}
         </Link>}
         {!resume && <p className="text-xs text-muted">{hi ? "AI Manager 2-3 छोटे सवाल पूछेगा। बोलकर भी बता सकते हैं, हिंदी या English में।" : "The AI Manager asks 2 or 3 short questions. You can also speak, in Hindi or English."}</p>}
-        <Link href={resume || PROFILE_STEPS[0].href} className={resume ? "inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand py-4 text-base font-semibold text-white" : "inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-border bg-surface py-3.5 text-sm font-semibold"}>
-          {/* Owner, 13 Nov 2026: the button says what happens next — a few details are asked — not "Make my card now". */}
-          {resume ? (hi ? "जहाँ छोड़ा था वहीं से आगे बढ़ें" : "Continue where you left off") : hi ? "फ़ॉर्म से details भरें" : "Fill in a form instead"} <ArrowRight className="h-5 w-5" />
-        </Link>
-        <Link href="/poster/onboard?skip=1" className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-border bg-surface py-3.5 text-sm font-semibold text-muted">
-          <Clock className="h-4 w-4" /> {hi ? "बाद में" : "Later"}
-        </Link>
+        {/* Part D of the final review (31 Dec 2026): ONE main button on this screen. With a set-up in the middle it is "Continue"; the form
+            and "Later" are quiet links under it, still one tap away. */}
+        {resume && <Link href={resume} className="inline-flex w-full items-center justify-center gap-2 rounded-2xl grad-brand py-4 text-base font-semibold text-white">
+          {hi ? "जहाँ छोड़ा था वहीं से आगे बढ़ें" : "Continue where you left off"} <ArrowRight className="h-5 w-5" />
+        </Link>}
+        <p className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 pt-1 text-sm">
+          {/* Owner, 13 Nov 2026: the words say what happens next — a few details are asked — not "Make my card now". */}
+          {!resume && <Link href={PROFILE_STEPS[0].href} className="inline-flex min-h-11 items-center gap-1 font-semibold text-brand-ink underline underline-offset-2">{hi ? "फ़ॉर्म से details भरें" : "Fill in a form instead"}</Link>}
+          <Link href="/poster/onboard?skip=1" className="inline-flex min-h-11 items-center gap-1 font-semibold text-muted underline underline-offset-2"><Clock className="h-4 w-4" /> {hi ? "बाद में" : "Later"}</Link>
+        </p>
         <p className="text-[11px] text-muted">{hi ? "बाद में चुनें तो home खुलेगा — वहाँ से कभी भी शुरू कर सकते हैं।" : "Later opens the home screen — you can start from there any time."}</p>
       </div>
     </div>

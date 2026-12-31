@@ -3,6 +3,7 @@
 // Super Admin → Notifications. One master switch, one switch per channel (browser push, WhatsApp) and one per
 // notification type and channel. Every switch saves immediately.
 import { useCallback, useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Bell, CheckCircle2, LoaderCircle, Megaphone, MessageCircle, Send, TriangleAlert } from "lucide-react";
 import { adminHeaders } from "@/lib/admin-client";
 
@@ -153,7 +154,7 @@ export default function NotificationsAdmin() {
         </form>
 
         <form className="rounded-xl border border-border bg-surface p-4 space-y-3" onSubmit={async (e) => {
-          e.preventDefault(); if (!confirm("Send this to every user who turned on browser notifications?")) return;
+          e.preventDefault(); if (!(await confirmSheet({ title: "Send this to every user who turned on browser notifications?", ok: "Send", hi: false }))) return;
           setAnn((a) => ({ ...a, busy: true, msg: "" }));
           const { ok, j } = await post({ action: "announce", title: ann.title, body: ann.body });
           setAnn((a) => ({ ...a, busy: false, msg: ok ? `Sent to ${j.sent} of ${j.users} users.` : j.error || "Could not send." }));

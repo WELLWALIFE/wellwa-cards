@@ -26,6 +26,7 @@ import { EmbedPane, type EmbedLive } from "@/components/poster/embed-pane";
 import { EditMenu, PartHead, type Scope } from "@/components/poster/edit-parts";
 import { SitePhotos } from "@/components/poster/site-photos";
 import { NoticeBox } from "@/components/poster/notice-box";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 
 type Tab = "look" | "text" | "buttons" | "photos" | "gallery" | "products" | "about" | "details" | "reviews" | "you" | "where" | "links" | "offer" | "trade";
 type Group = "design" | "content" | "contact" | "settings";
@@ -182,14 +183,14 @@ export default function CardEditPage() {
 
   /** Back to the list of parts (asks first when the open part has a change not saved). */
   /** Open one part (from the list or a ✏️ in the preview). */
-  const openPart = (key: string, blockId = "") => {
+  const openPart = async (key: string, blockId = "") => {
     const g = GROUPS.find((x) => x.tabs.some((t) => t.key === key));
     if (!g) return;
-    if (embedDirty && key !== tab && !window.confirm(T("Your change is not saved. Leave it?", "बदलाव save नहीं हुआ। छोड़ दें?"))) return;
+    if (embedDirty && key !== tab && !(await confirmSheet({ title: T("Your change is not saved.", "बदलाव save नहीं हुआ।"), body: T("Leave it?", "छोड़ दें?"), ok: T("Leave it", "छोड़ दें"), cancel: T("Stay", "यहीं रहें"), hi }))) return;
     setEmbedDirty(false); setAtBlock(blockId); setGroup(g.key); pick(key as Tab); setOpen(true); window.scrollTo({ top: 0 });
   };
-  const toList = () => {
-    if (embedDirty && !window.confirm(T("Your change is not saved. Go back without saving?", "बदलाव save नहीं हुआ। बिना save किए वापस जाएँ?"))) return;
+  const toList = async () => {
+    if (embedDirty && !(await confirmSheet({ title: T("Your change is not saved.", "बदलाव save नहीं हुआ।"), body: T("Go back without saving?", "बिना save किए वापस जाएँ?"), ok: T("Go back", "वापस जाएँ"), cancel: T("Stay", "यहीं रहें"), hi }))) return;
     setEmbedDirty(false); setEmbedView(null); setOpen(false); window.scrollTo({ top: 0 });
   };
   return (
@@ -197,16 +198,16 @@ export default function CardEditPage() {
     <div className="space-y-3 pb-4 lg:grid lg:grid-cols-[minmax(0,1fr)_440px] lg:items-start lg:gap-6 lg:space-y-0">
       <EditFocus />
 
-      <LiveWindow side card={shown} k="card-edit-live" view="card" onEditTarget={(t) => { const p = partFor(shown, t, false); openPart(p.key, p.blockId); }} focus={!open ? (embedView?.focus ?? { top: true }) : tab === "look" ? { body: true } : { ...(sync ? { text: sync.text, quiet: true } : embedView?.focus && !embedView.focus.top ? embedView.focus : {}), part: tab }} hi={hi}
-        bar={{ onBack: () => {
-            if (open) { toList(); return; }
-            if ((dirty || embedDirty) && !window.confirm(T("Your change is not saved. Leave without saving?", "बदलाव save नहीं हुआ। बिना save किए निकलें?"))) return;
+      <LiveWindow side card={shown} k="card-edit-live" view="card" onEditTarget={(t) => { const p = partFor(shown, t, false); void openPart(p.key, p.blockId); }} focus={!open ? (embedView?.focus ?? { top: true }) : tab === "look" ? { body: true } : { ...(sync ? { text: sync.text, quiet: true } : embedView?.focus && !embedView.focus.top ? embedView.focus : {}), part: tab }} hi={hi}
+        bar={{ onBack: async () => {
+            if (open) { void toList(); return; }
+            if ((dirty || embedDirty) && !(await confirmSheet({ title: T("Your change is not saved.", "बदलाव save नहीं हुआ।"), body: T("Leave without saving?", "बिना save किए निकलें?"), ok: T("Leave", "निकलें"), cancel: T("Stay", "यहीं रहें"), hi }))) return;
             goBack(router, "/poster/site");
           },
           see: <CardLink href={withView(link, "card")} title={T("My card", "मेरा card")} className={seeCls} aria-label={T("See card", "Card देखें")}><ExternalLink className="h-4 w-4" /></CardLink>,
           history,
-          switcher: { at: "card", site: !!card.site?.enabled, onSwitch: (to) => {
-            if ((dirty || embedDirty) && !window.confirm(T("Your change is not saved. Leave it?", "बदलाव save नहीं हुआ। छोड़ दें?"))) return;
+          switcher: { at: "card", site: !!card.site?.enabled, onSwitch: async (to) => {
+            if ((dirty || embedDirty) && !(await confirmSheet({ title: T("Your change is not saved.", "बदलाव save नहीं हुआ।"), body: T("Leave it?", "छोड़ दें?"), ok: T("Leave it", "छोड़ दें"), cancel: T("Stay", "यहीं रहें"), hi }))) return;
             rememberEdit(to); router.replace(editHref(to, open ? tab : ""));
           } },
           save: { show: (open && tab === "look") || dirty || embedDirty, dirty: dirty || embedDirty, busy: busy, note: note, onSave: () => { if (embedDirty) { setNote(null); ownAfter.current = dirty; setSaveTick((n) => n + 1); } else void save(); }, undo: undo ? () => void save(undo) : undefined } }} />
@@ -214,8 +215,8 @@ export default function CardEditPage() {
 
       <div className="space-y-3 lg:col-start-2 lg:min-w-0">
       {!open
-        ? <EditMenu groups={GROUPS} hi={hi} what="card" state={(k) => partState(card, k)} onPick={(_g, k) => openPart(k)} />
-        : (() => { const d = TABS.find((x) => x.key === tab); return d ? <PartHead part={d} group={group} hi={hi} onBack={toList} /> : null; })()}
+        ? <EditMenu groups={GROUPS} hi={hi} what="card" state={(k) => partState(card, k)} onPick={(_g, k) => void openPart(k)} />
+        : (() => { const d = TABS.find((x) => x.key === tab); return d ? <PartHead part={d} group={group} hi={hi} onBack={() => void toList()} /> : null; })()}
       {open && (<>
       {savedTab && savedTab === tab && <p role="status" className="flex items-center gap-2 rounded-xl border border-good/40 bg-good/10 px-3 py-2 text-sm font-semibold text-good"><Check className="h-4 w-4" /> {T("Saved — it is live on your card", "Save हो गया — card पर live है")}</p>}
 

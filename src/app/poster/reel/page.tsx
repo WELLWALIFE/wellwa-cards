@@ -4,15 +4,15 @@
 //   2. See the words BEFORE anything is made: every line can be tapped and changed, or rewritten; "और बदलें" holds
 //      length and music; each scene's picture is changed on the scene itself (25 Dec 2026). No second "Advanced" page and nothing asked twice.
 //   3. Making: the worker's stages (voice → clips → join → ready); the screen may be closed.
-//   4. Ready: the reel big, with WhatsApp / Download / Boost / caption copy / make another.
+//   4. Ready: the reel big, with Post now / Share on WhatsApp / Save, then Boost / caption copy / make another.
 // "मेरी reels" is its own tab. ?edit=<jobId> opens a made reel's words at step 2 (Change & make again).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { confirmSheet } from "@/components/poster/confirm-sheet";
-import { MadeVideoPost } from "@/components/poster/made-video-post";
+import { VideoDoneButtons } from "@/components/poster/done-buttons";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { VideoAbout } from "@/components/poster/video-about";
-import { LoaderCircle, ChevronLeft, Download, Share2, Clapperboard, Trash2, Check, Copy, ChevronDown, Pencil, RotateCw, ImagePlus, Plus, ArrowRight, Play, Pause } from "lucide-react";
+import { LoaderCircle, ChevronLeft, Clapperboard, Trash2, Check, Copy, ChevronDown, Pencil, RotateCw, ImagePlus, Plus, ArrowRight, Play, Pause } from "lucide-react";
 import { api, isLoggedIn, shareFile, downloadPoster, fileNameFrom, uploadImage, LANGS, currentProfileId } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
 import { AddCredits } from "@/components/poster/add-credits";
@@ -407,7 +407,7 @@ export default function Reel() {
     try { const r = await fetch(`/api/media/jobs?id=${j.id}`, { method: "DELETE" }); if (!r.ok) { setRowMsg((m) => ({ ...m, [j.id]: { t: hi ? "नहीं हो पाया। फिर try करें।" : "Could not do that. Please try again.", ok: false } })); return; } if (stop) { refresh(); if (j.id === trackId) setStage("review"); } else setJobs((l) => l.filter((x) => x.id !== j.id)); }
     finally { setActing(""); }
   }
-  async function share(j: Job) { setActing(j.id); const s = await shareFile(j.output_url!, j.input?.caption ?? "", `reel-${j.id.slice(0, 8)}.mp4`, "video/mp4"); setRowMsg((m) => ({ ...m, [j.id]: s === "failed" ? { t: hi ? "Share नहीं हुआ — Download करें।" : "Not shared — try Download.", ok: false } : { t: s === "shared" ? (hi ? "भेज दिया" : "Sent") : (hi ? "Phone में save हो गई" : "Saved to your phone"), ok: true } })); setActing(""); }
+  async function share(j: Job) { setActing(j.id); const s = await shareFile(j.output_url!, j.input?.caption ?? "", `reel-${j.id.slice(0, 8)}.mp4`, "video/mp4"); setRowMsg((m) => ({ ...m, [j.id]: s === "failed" ? { t: hi ? "Share नहीं हुआ — Save करें दबाएँ।" : "Not shared — try Save.", ok: false } : { t: s === "shared" ? (hi ? "भेज दिया" : "Sent") : (hi ? "Phone में save हो गई" : "Saved to your phone"), ok: true } })); setActing(""); }
   async function download(j: Job) { setActing(j.id + "d"); const ok = await downloadPoster(j.output_url!, fileNameFrom(j.input?.product, "reel")); setRowMsg((m) => ({ ...m, [j.id]: ok ? { t: hi ? "Phone में save हो गई" : "Saved to your phone", ok: true } : { t: hi ? "Save नहीं हुई — फिर try करें" : "Could not save — try again", ok: false } })); setActing(""); }
   async function copyCaption(j: Job) { try { await navigator.clipboard.writeText(j.input?.caption ?? ""); setCopied(j.id); setTimeout(() => setCopied(""), 1500); } catch { /* ignore */ } }
 
@@ -462,14 +462,11 @@ export default function Reel() {
       {j.status === "failed" && <p className="text-sm text-danger">{failLine(j.error, hi)}</p>}
       {j.status === "done" && j.output_url && (<>
         <video src={j.output_url} controls controlsList="nodownload" playsInline preload={big ? "auto" : "metadata"} className={`mx-auto aspect-[9/16] rounded-xl bg-black ${big ? "max-h-[70dvh]" : "max-h-[55dvh]"}`} />
-        <div className="flex gap-2">
-          <button type="button" onClick={() => share(j)} disabled={acting === j.id} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3 py-3 text-sm font-bold text-white"><Share2 className="h-4 w-4" /> WhatsApp / Share</button>
-          <button type="button" onClick={() => download(j)} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-3 text-sm font-semibold"><Download className="h-4 w-4" /> Download</button>
-        </div>
+        {/* The same three buttons after every maker (final review D9): Post now, Share on WhatsApp, Save. "Post now" only opens
+            the post box (launch plan F3); the video goes out on the tap inside it. */}
+        <VideoDoneButtons key={j.output_url} url={j.output_url} caption={j.input?.caption} hi={hi} share={{ onClick: () => void share(j), busy: acting === j.id }} save={{ onClick: () => void download(j), busy: acting === j.id + "d" }} />
         <VideoFeedback jobId={j.id} hi={hi} />
-        {/* Made → post it (launch plan F3). Opens only on a tap; posts only on the second tap inside. */}
-        <MadeVideoPost key={j.output_url} url={j.output_url} caption={j.input?.caption} hi={hi} />
-        {/* Make → run (owner, 27 Oct 2026): this video straight into Ads Boost, already chosen. */}
+        {/* Make → run (owner, 27 Oct 2026): this video straight into "Run an ad", already chosen. */}
         <Link href={`/poster/ads?job=${j.id}`} className="flex items-center justify-center gap-2 rounded-xl border border-ai/30 bg-ai-soft/40 px-3 py-2.5 text-sm font-semibold text-ai">🚀 {hi ? "Boost करें — Facebook / Instagram पर ज़्यादा लोगों तक" : "Boost — show it to more people on Facebook / Instagram"}</Link>
         {j.input?.caption && <div className="rounded-lg bg-surface2 p-2">
           <div className="mb-1 flex items-center justify-between"><span className="text-[11px] font-semibold text-muted">{hi ? "Post के साथ लिखने के लिए" : "Caption for your post"}</span><button type="button" onClick={() => copyCaption(j)} className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-ink">{copied === j.id ? <><Check className="h-3 w-3" /> {hi ? "Copy हो गया" : "Copied"}</> : <><Copy className="h-3 w-3" /> Copy</>}</button></div>

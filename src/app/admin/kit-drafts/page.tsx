@@ -8,6 +8,7 @@
 // Round 3: each draft says which page it stands on, how many websites carry it and whether a build put it on one website "as new"
 // (✕ then takes it off that website); "Draft this month's ideas now" runs the monthly drafting (lib/kit-monthly-server.ts).
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { CalendarPlus, Check, Monitor, ScanSearch, Smartphone, Sparkles, TriangleAlert, X } from "lucide-react";
 import { adminApi, fmtDate, useAdminMe } from "@/lib/admin-client";
 import { can } from "@/lib/admin-rights";
@@ -155,12 +156,12 @@ export default function KitDraftsPage() {
   async function decide(d: Draft, action: "approve" | "reject") {
     let override = false;
     if (action === "reject" && d.onOne && d.status !== "approved" && (d.cards ?? 0) > 0) {
-      if (!window.confirm(`“${d.recipeId}” is on ${d.cards === 1 ? "one website" : `${d.cards} websites`} as new${d.cardNames?.length ? ` (${d.cardNames.join(", ")})` : ""}.\n\nRejecting it takes the section off ${d.cards === 1 ? "that website" : "those websites"}. Go on?`)) return;
+      if (!(await confirmSheet({ title: `“${d.recipeId}” is on ${d.cards === 1 ? "one website" : `${d.cards} websites`} as new${d.cardNames?.length ? ` (${d.cardNames.join(", ")})` : ""}.`, body: `Rejecting it takes the section off ${d.cards === 1 ? "that website" : "those websites"}. Go on?`, ok: "Reject", danger: true, hi: false }))) return;
     }
     if (action === "approve") {
       const may = approveCheck(d.status, d.bench);
       if (!may.ok) {
-        if (!window.confirm(`${may.warning}\n\nApprove “${d.recipeId}” anyway? It will be offered to shops without a bench pass, and this is written in the audit log.`)) return;
+        if (!(await confirmSheet({ title: `Approve “${d.recipeId}” anyway?`, body: `${may.warning}\n\nIt will be offered to shops without a bench pass, and this is written in the audit log.`, ok: "Approve anyway", danger: true, hi: false }))) return;
         override = true;
       }
     }
@@ -182,7 +183,7 @@ export default function KitDraftsPage() {
   }
   /** "Draft this month's ideas now": the monthly drafting, whatever its switch says. It calls the AI a few times — asked once more. */
   async function draftMonth() {
-    if (!window.confirm(`Ask the AI for up to ${switches?.monthlyMax ?? 6} new sections now, for the trades where the kit is thin?\n\nThey are filed here as New; nothing reaches a website before the bench and your ✓.`)) return;
+    if (!(await confirmSheet({ title: `Ask the AI for up to ${switches?.monthlyMax ?? 6} new sections now, for the trades where the kit is thin?`, body: "They are filed here as New; nothing reaches a website before the bench and your ✓.", ok: "Ask the AI", hi: false }))) return;
     setBusy("monthly");
     const r = await adminApi<{ asked: number; made: number; refused: number }>("/api/admin/v2/kit-drafts", { method: "POST", json: { action: "monthly" } });
     setBusy("");

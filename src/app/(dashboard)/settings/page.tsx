@@ -4,6 +4,7 @@
 // and account deletion. Everything here is about THIS user, loaded live.
 
 import { useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useRouter } from "next/navigation";
 import { Bell, Check, LogOut, KeyRound, User, CreditCard, TriangleAlert, LoaderCircle } from "lucide-react";
 import { PushSetting } from "@/components/push-toggle";
@@ -178,7 +179,7 @@ export default function SettingsPage() {
         </p>
         <button
           onClick={async () => {
-            if (!confirm("Delete your account and all your cards permanently?")) return;
+            if (!(await confirmSheet({ title: "Delete your account and all your cards permanently?", ok: "Delete", danger: true, hi: false }))) return;
             setMsg("To delete your account, please email support — we'll confirm it's you first.");
           }}
           className="mt-3 rounded-lg border border-danger/40 px-4 py-2 text-sm font-medium text-danger hover:bg-danger hover:text-white transition-colors"

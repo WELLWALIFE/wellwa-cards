@@ -76,7 +76,7 @@ function StockList() {
       </div>
       {err && <p className="text-sm font-semibold text-danger">{err}</p>}
       {!d ? <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div> : d.items.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted">{status === "sellable" && !q ? T("No stock yet. “Add stock” gives every piece a tag and a barcode label.", "अभी स्टॉक नहीं। “स्टॉक चढ़ाएँ” से हर पीस को टैग और बारकोड लेबल मिलेगा।") : T("Nothing here.", "यहाँ कुछ नहीं।")}</p>
+        <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted">{status === "sellable" && !q ? T("No stock yet. “Add stock” gives every piece a tag and a barcode label.", "अभी स्टॉक नहीं। “स्टॉक चढ़ाएँ” से हर पीस को टैग और बारकोड लेबल मिलेगा।") : q || type ? T("Nothing matches. Clear the search and choose “All items”.", "कुछ नहीं मिला। search हटाएँ और “सब item” चुनें।") : T("No piece is in this list. Open a piece in “In stock” to mark it on approval, melted or returned; a sold piece comes here from its bill.", "इस list में कोई पीस नहीं। “स्टॉक में” से पीस खोलकर उसे पसंद पर, गलाया या वापस लिखें; बिका पीस अपने बिल से यहाँ आता है।")}</p>
       ) : (
         <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
           {d.items.map((s) => (

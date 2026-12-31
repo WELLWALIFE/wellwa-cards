@@ -89,7 +89,7 @@ export function GstMatch({ d, hi, T, q, save, onMonth }: TabProps & { onMonth: (
           <div className="flex flex-wrap gap-2">{STATES.map((s) => <button key={s.key} type="button" aria-pressed={at === s.key} onClick={() => { setPick(s.key); setAll(false); }} className={chipOf(at === s.key)}>{hi ? s.hi : s.en} {count(s.key)}</button>)}</div>
           <p className="text-[13px] text-muted">{hi ? state.note[1] : state.note[0]}</p>
           {at === "fill" && mine.length > 1 && <button type="button" disabled={!!busy} onClick={() => void fill("all", mine)} className={mainBtn}>{busy === "all" && <LoaderCircle className="h-4 w-4 animate-spin" />}{T(`Take the GST of all ${Math.min(100, mine.length)} from the file`, `सभी ${Math.min(100, mine.length)} का GST file से लें`)}</button>}
-          {!mine.length && <p className="rounded-2xl border border-border bg-surface p-4 text-center text-sm text-muted">{T("Nothing here.", "यहाँ कुछ नहीं।")}</p>}
+          {!mine.length && <p className="rounded-2xl border border-border bg-surface p-4 text-center text-sm text-muted">{T("Nothing in this group. Tap another group above.", "इस हिस्से में कुछ नहीं है। ऊपर से दूसरा हिस्सा चुनें।")}</p>}
           {list.map((r, i) => {
             const { doc, book } = r, mineTax = book?.gst?.kind === "tax" ? gstSums(book.gst) : null;
             return (

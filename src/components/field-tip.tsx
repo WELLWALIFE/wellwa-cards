@@ -14,7 +14,7 @@ export function FieldTip({ en, hi, lang }: { en: string; hi: string; lang: "hi" 
   }, [open]);
   return (
     <span ref={ref} className="relative ml-1 inline-flex align-middle">
-      <button type="button" aria-label={lang === "en" ? "How to fill this" : "इसे कैसे भरें"} aria-expanded={open}
+      <button type="button" tabIndex={-1} aria-label={lang === "en" ? "How to fill this" : "इसे कैसे भरें"} aria-expanded={open}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((v) => !v); }}
         className={`grid h-4 w-4 place-items-center rounded-full border text-[10px] font-bold leading-none ${open ? "border-brand bg-brand text-white" : "border-border bg-surface text-muted"}`}>?</button>
       {open && (

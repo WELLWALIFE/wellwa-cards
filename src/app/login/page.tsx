@@ -125,9 +125,12 @@ export default function LoginPage() {
 
           <div className="mt-5 space-y-4">
             <label className="block">
-              <span className="text-sm font-medium mb-1.5 block">{T("Username, mobile number or email", "Username, mobile number या email")}</span>
+              {/* Part D of the final review (31 Dec 2026): the box is named "Mobile number", what nearly everyone signs up with. A username
+                  or an email is taken exactly as before (/api/login works out which one was typed): the small line under the box says so. */}
+              <span className="text-sm font-medium mb-1.5 block">{T("Mobile number", "Mobile number")}</span>
               <input type="text" inputMode="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required value={ident} onChange={(e) => setIdent(e.target.value)}
-                placeholder={T("Username, mobile or email", "Username, mobile या email")} className={field} />
+                placeholder={T("10-digit mobile number", "10 अंक का mobile number")} className={field} />
+              <span className="mt-1.5 block text-xs text-muted">{T("Your username or email works here too.", "Username या email भी यहीं लिख सकते हैं।")}</span>
             </label>
             <label className="block">
               <span className="text-sm font-medium mb-1.5 block">Password</span>

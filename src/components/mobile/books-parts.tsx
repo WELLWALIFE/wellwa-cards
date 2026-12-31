@@ -5,7 +5,7 @@ import { noLoad } from "@/lib/say";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowLeft, ChevronRight, LoaderCircle } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, LoaderCircle } from "lucide-react";
 import { shopLabel, useGeneral } from "@/components/mobile/general";
 import { chipOf, dayOf, money, small, type Words } from "@/components/mobile/gst-parts";
 import { MsHelp } from "@/components/mobile/page-help";
@@ -17,6 +17,7 @@ import type { AccMap, RowView } from "@/lib/books-view";
 import { entryTitle, WARN_SAY } from "@/lib/books-words";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
+import { BOOKS_OWN, caFoldAuto, foldOpen } from "@/lib/shop-easy";
 
 export type BooksBase = { ready: boolean; today: string; begin: string; entity: Entity; /** has the owner said how the books begin? */ saved: boolean; owner: boolean; /** may write, not only look */ write: boolean; /** the CA's login: sees all, writes journal entries, asks, ticks and locks */ ca: boolean; /** the last day that is locked, "" = none */ locked: string; /** the first day something can be written on */ free: string; name: string };
 export type Ui = { hi: boolean; lang: string; T: Words; /** "?as=…" of the shop that is open, or "" */ q: string; /** the same after another "?" */ amp: string };
@@ -33,7 +34,7 @@ export function useBooks<D extends { ready: boolean }>(path: string, query = "")
     try {
       const r = await api<D & Answer>(url, { fresh: true });
       if (!r.ok) { setBad({ url, err: (hi && r.data?.hi) || r.data?.error || noLoad() }); return; }
-      const kind = (r.data as Partial<BooksBase>).entity; if (kind) seen.entity = kind; setBad(null); setGot({ url, d: r.data });
+      const kind = (r.data as Partial<BooksBase>).entity; if (kind) { seen.entity = kind; seen.ca = !!(r.data as Partial<BooksBase>).ca; } setBad(null); setGot({ url, d: r.data });
     } catch { setBad({ url, err: hi ? "इंटरनेट नहीं है।" : "No internet." }); }
   }, [url, hi]);
   useEffect(() => { (async () => { if (navigator.onLine && !(await isLoggedIn())) router.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`); })(); }, [router]);
@@ -56,11 +57,22 @@ const MENU: { at: At; href: string; en: string; hi: string }[] = [
 export const BOOKS = "/poster/mobile/books";
 const COLS: Record<number, string> = { 5: "grid-cols-5", 6: "grid-cols-3", 9: "grid-cols-5" };
 /** What kind of business was open last: the menu of a company keeps its extra line while the next page loads. Set when an answer comes. */
-const seen: { entity: Entity | null } = { entity: null };
+const seen: { entity: Entity | null; ca: boolean } = { entity: null, ca: false };
+/** The shopkeeper's own part of the books (final review D11): cash, bank and dues. The rest of the menu is the CA's work and stands
+ *  under the fold "For your CA": closed for the owner, open for a CA's login and on a page that is itself under the fold. */
+const OWN: readonly string[] = BOOKS_OWN;
+export type CaFold = { open: boolean; set: (open: boolean) => void };
+/** Whether "For your CA" is open. Kept only while the page is open: nothing is written on the device. */
+export function useCaFold(at: At, d: { ca?: boolean } | null): CaFold {
+  const [chosen, set] = useState<boolean | null>(null);
+  return { open: foldOpen(chosen, caFoldAuto(d ? !!d.ca : seen.ca, at)), set };
+}
 
 /** The frame of every page of the books. The parts below stand only when the answer is there. */
-export function BooksShell({ at, title, help, x, children }: { at: At; title?: Say; help: string; x: Pick<BooksApi, "ui" | "ws" | "err" | "load"> & { d: { ready: boolean; ca?: boolean; entity?: Entity } | null }; children: ReactNode }) {
+export function BooksShell({ at, title, help, x, fold, children }: { at: At; title?: Say; help: string; x: Pick<BooksApi, "ui" | "ws" | "err" | "load"> & { d: { ready: boolean; ca?: boolean; entity?: Entity } | null }; /** the page's own "For your CA" fold, when its body folds with the menu */ fold?: CaFold; children: ReactNode }) {
   const { ui, ws, d, err, load } = x, { T, hi, q } = ui, g = useGeneral(), company = at === "company" || (d ? d.entity : seen.entity) === "company", menu = MENU.filter((m) => m.at !== "company" || company);
+  const own = useCaFold(at, d), ca = fold ?? own, top = menu.filter((m) => OWN.includes(m.at)), rest = menu.filter((m) => !OWN.includes(m.at));
+  const item = (m: (typeof MENU)[number]) => <Link key={m.at} href={`${BOOKS}${m.href}${q}`} aria-current={m.at === at ? "page" : undefined} className={`inline-flex min-h-11 items-center justify-center rounded-xl px-1 text-center text-[13px] font-semibold leading-tight sm:whitespace-nowrap sm:px-4 sm:text-sm ${m.at === at ? "bg-brand-soft text-brand-ink" : "text-muted"}`}>{hi ? m.hi : m.en}</Link>;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
@@ -69,8 +81,12 @@ export function BooksShell({ at, title, help, x, children }: { at: At; title?: S
         <WorkspaceSwitch as={ws.as} setAs={ws.setAs} teams={ws.teams} hi={hi} />
       </div>
       <h1 className="text-lg font-bold print:hidden">{title ? S(title, hi) : T("Books for your CA", "बही-खाता (CA के लिए)")} <span className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-bold text-amber-800">{T("NEW — check with your CA", "नया — CA से जँचवाएँ")}</span></h1>
-      <nav aria-label={T("Parts of the books", "बही-खाता के हिस्से")} className={`grid ${COLS[menu.length] ?? "grid-cols-4"} gap-1 rounded-2xl border border-border bg-surface p-1 print:hidden sm:flex sm:flex-wrap`}>
-        {menu.map((m) => <Link key={m.at} href={`${BOOKS}${m.href}${q}`} aria-current={m.at === at ? "page" : undefined} className={`inline-flex min-h-11 items-center justify-center rounded-xl px-1 text-center text-[13px] font-semibold leading-tight sm:whitespace-nowrap sm:px-4 sm:text-sm ${m.at === at ? "bg-brand-soft text-brand-ink" : "text-muted"}`}>{hi ? m.hi : m.en}</Link>)}
+      <nav aria-label={T("Parts of the books", "बही-खाता के हिस्से")} className="space-y-1 rounded-2xl border border-border bg-surface p-1 print:hidden">
+        <div className="grid grid-cols-4 gap-1 sm:flex sm:flex-wrap">
+          {top.map(item)}
+          <button type="button" data-fold="ca" aria-expanded={ca.open} aria-controls="books-ca-menu" onClick={() => ca.set(!ca.open)} className={`inline-flex min-h-11 items-center justify-center gap-0.5 rounded-xl px-1 text-center text-[13px] font-semibold leading-tight sm:whitespace-nowrap sm:px-4 sm:text-sm ${!ca.open && !OWN.includes(at) ? "bg-brand-soft text-brand-ink" : "text-muted"}`}>{d?.ca ? T("CA's work", "CA का काम") : T("For your CA", "CA के लिए")}<ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${ca.open ? "rotate-180" : ""}`} aria-hidden /></button>
+        </div>
+        {ca.open && <div id="books-ca-menu" className={`grid ${COLS[rest.length] ?? "grid-cols-3"} gap-1 border-t border-border pt-1 sm:flex sm:flex-wrap`}>{rest.map(item)}</div>}
       </nav>
       <MsHelp k={help} />
       {err ? <ErrNote err={err} again={() => void load()} tight /> : !d ? <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>

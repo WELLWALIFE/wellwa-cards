@@ -54,7 +54,10 @@ function BillsList() {
       {!bills ? <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div> : (
         <>
           <p className="text-sm"><b>{live.length}</b> {tab === "due" ? (live.length === 1 ? T("customer owes", "ग्राहक पर बाकी") : T("customers owe", "ग्राहकों पर बाकी")) : T("shown, total", "दिख रहे, कुल")} <b className="tabular-nums">{inr(sum)}</b></p>
-          {bills.length === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("Nothing here.", "यहाँ कुछ नहीं।")}</p>}
+          {bills.length === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{q || from || to ? T("Nothing matches. Clear the search or the dates to see every one.", "कुछ नहीं मिला। सब देखने के लिए search या तारीख़ हटाएँ।")
+            : tab === "due" ? T("Nobody owes you money. 👍 A bill saved with a balance comes here.", "किसी पर पैसे बाकी नहीं। 👍 जिस बिल में बाकी रहेगा वह यहाँ आएगा।")
+            : tab === "estimate" ? <>{T("No estimates yet. ", "अभी कोई estimate नहीं। ")}<Link href={`/poster/jewellery/bill${asQ ? `${asQ}&` : "?"}kind=estimate`} className="font-semibold text-brand-ink underline">{T("Make the first estimate", "पहला estimate बनाएँ")}</Link></>
+            : <>{T("No bills yet. ", "अभी कोई बिल नहीं। ")}<Link href={`/poster/jewellery/bill${asQ}`} className="font-semibold text-brand-ink underline">{T("Make the first bill", "पहला बिल बनाएँ")}</Link></>}</p>}
           <div className="space-y-2">{bills.map((b) => <BillRowLink key={b.id} b={b} hi={hi} q={asQ} />)}</div>
         </>
       )}

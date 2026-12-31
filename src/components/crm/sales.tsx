@@ -214,7 +214,7 @@ export function SalesTab({ lead, onChanged }: { lead: LeadPro; onChanged: () => 
               </div>
             </div>
           ))}
-          {!sales.length && !quotes.length && <p className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted">{hi ? "अभी कोई बिक्री या कोटेशन नहीं।" : "No sales or quotations yet."}</p>}
+          {!sales.length && !quotes.length && <p className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted">{hi ? "अभी कोई बिक्री या कोटेशन नहीं। पहली लिखने के लिए ऊपर \"नई बिक्री\" या \"कोटेशन\" दबाएँ।" : "No sales or quotations yet. Tap \"New sale\" or \"Quotation\" above to write the first one."}</p>}
         </>
       )}
       {sheet === "sale" && <SaleSheet leadId={lead.id} onClose={() => setSheet("")} onSaved={changed} />}

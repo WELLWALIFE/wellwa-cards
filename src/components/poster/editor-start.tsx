@@ -3,7 +3,11 @@
 // day: "haan, yahi pakki"). Ten names in two groups: the parts of the website in the order a visitor sees them, top to bottom, and the
 // three jobs that belong to the whole website. One line under the parts opens the full list (add a section, change the order, hide),
 // where every other option still is, exactly as before; the search box on top finds all of it either way.
-import { ChevronRight, Image as ImageIcon, Images, Megaphone, Menu, Package, Palette, Phone, Plus, Settings, Star, BookUser, Check } from "lucide-react";
+// Part D of the final review (31 Dec 2026, "Easier"): that line, "Pages" and so the show / hide switches of the parts are under one
+// "Advanced" fold at the foot, closed until it is tapped (for everyone: the editor has no clean sign of a first visit, and no new key is
+// kept on the phone for it). The ten names, their order and their words are untouched; nothing is removed, each is one tap further.
+import { useState } from "react";
+import { ChevronDown, ChevronRight, Files, Image as ImageIcon, Images, ListOrdered, Megaphone, Menu, Package, Palette, Phone, Plus, Settings, Star, BookUser, Check } from "lucide-react";
 
 type Part = { key: string; Icon: typeof Menu; en: string; hi: string; subEn: string; subHi: string };
 /** The parts of the website, top to bottom. `key` is the editor's part (its Tab). */
@@ -23,7 +27,7 @@ export const START_SITE: readonly Part[] = [
   { key: "settings", Icon: Settings, en: "Settings", hi: "Settings", subEn: "Name, Google search, domain, on / off", subHi: "नाम, Google search, domain, चालू / बंद" },
 ];
 
-export function EditorStart({ hi, names, state, onPick, onSections, onSettings }: {
+export function EditorStart({ hi, names, state, onPick, onSections, onPages, onSettings }: {
   hi: boolean;
   /** The business's own word for a part ("Courses" for Products). */
   names?: Partial<Record<string, string>>;
@@ -32,8 +36,11 @@ export function EditorStart({ hi, names, state, onPick, onSections, onSettings }
   onPick: (key: string) => void;
   /** The full list of sections: add one, change the order, hide. */
   onSections: () => void;
+  /** Which pages show on the website. Without it the fold holds the sections line only. */
+  onPages?: () => void;
   onSettings: () => void;
 }) {
+  const [adv, setAdv] = useState(false);
   const row = (p: Part, n: number) => {
     const st = p.key === "settings" ? undefined : state(p.key);
     return (
@@ -49,6 +56,7 @@ export function EditorStart({ hi, names, state, onPick, onSections, onSettings }
     );
   };
   const BOX = "divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.06),0_12px_28px_-10px_rgba(16,24,40,0.18)]";
+  const ADV = "flex min-h-[56px] w-full items-center gap-3 px-3.5 py-2.5 text-left transition hover:bg-brand-soft/30";
   const HEAD = "px-1 text-[11px] font-semibold uppercase tracking-wide text-muted";
   return (
     <section className="space-y-3">
@@ -58,11 +66,26 @@ export function EditorStart({ hi, names, state, onPick, onSections, onSettings }
       </div>
       <p className={HEAD}>{hi ? "Website के हिस्से · ऊपर से नीचे" : "Parts of the website · top to bottom"}</p>
       <div className={BOX}>{START_PARTS.map((p, i) => row(p, i + 1))}</div>
-      <button type="button" onClick={onSections} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border py-3 text-sm font-semibold text-brand-ink hover:bg-surface2">
-        <Plus className="h-4 w-4" /> {hi ? "नया हिस्सा जोड़ें · क्रम बदलें · छिपाएँ" : "Add a section · change the order · hide"}
-      </button>
       <p className={`${HEAD} pt-1`}>{hi ? "पूरी website" : "The whole website"}</p>
       <div className={BOX}>{START_SITE.map((p, i) => row(p, START_PARTS.length + i + 1))}</div>
+      <div data-ed-advanced={adv ? "open" : "closed"} className="pt-1">
+        <button type="button" onClick={() => setAdv((o) => !o)} aria-expanded={adv} aria-controls="ed-advanced" className="flex min-h-11 w-full items-center gap-2 rounded-2xl px-3.5 py-2 text-left hover:bg-surface2">
+          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-ink">{hi ? "Advanced (और विकल्प)" : "Advanced"}</span><span className="block truncate text-[12px] text-muted">{hi ? "नया हिस्सा, क्रम, दिखाएँ / छिपाएँ, pages" : "Add a section, order, show / hide, pages"}</span></span>
+          <ChevronDown className={`h-4 w-4 shrink-0 text-muted transition-transform ${adv ? "rotate-180" : ""}`} aria-hidden="true" />
+        </button>
+        {adv && <div id="ed-advanced" className={`${BOX} mt-2`}>
+          <button type="button" onClick={onSections} className={ADV}>
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><ListOrdered className="h-[18px] w-[18px]" /></span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-ink">{hi ? "हिस्से" : "Sections"}</span><span className="block truncate text-[12px] text-muted">{hi ? "नया हिस्सा जोड़ें · क्रम बदलें · छिपाएँ" : "Add a section · change the order · hide"}</span></span>
+            <Plus className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+          </button>
+          {onPages && <button type="button" onClick={onPages} className={ADV}>
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><Files className="h-[18px] w-[18px]" /></span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-ink">Pages</span><span className="block truncate text-[12px] text-muted">{hi ? "Website पर कौन से pages दिखें" : "Which pages show on the website"}</span></span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+          </button>}
+        </div>}
+      </div>
     </section>
   );
 }

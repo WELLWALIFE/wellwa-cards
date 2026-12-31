@@ -10,6 +10,7 @@
 // once, and say so: a new page, and the announcement line (its own box, components/poster/notice-box.tsx).
 // The rules live in lib/site-header.ts (menuDraft / menuOps); this file only draws them.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { ChevronDown, HelpCircle, ListOrdered, Plus } from "lucide-react";
 import { HEADER_PICKER, HEADER_LIMITS, drawnLayout, menuDraft, menuUrl, type NewPageKind, type HeaderCta, type HeaderCtaKind, type HeaderLayout, type HeaderMenuItem, type SiteHeader } from "@/lib/site-header";
 import { MenuList, type HomePart } from "@/components/poster/menu-list";
@@ -306,7 +307,7 @@ export function HeaderPanel(p: HeaderPanelProps) {
             <input type="checkbox" className="h-5 w-5 shrink-0" checked={header?.fold === true} onChange={(e) => put({ fold: e.target.checked ? true : undefined })} />
           </label>
         )}
-        {header?.menu && <button type="button" className="text-[12px] font-semibold text-muted underline" onClick={() => { if (window.confirm(T("Remove your menu order, names, links and pages under pages? The pages stay.", "Menu का क्रम, नाम, links और नीचे लगे pages हटा दें? Pages बने रहेंगे।"))) put({ menu: undefined }); }}>{T("Start the menu again (automatic)", "Menu फिर से शुरू करें (अपने-आप)")}</button>}
+        {header?.menu && <button type="button" className="text-[12px] font-semibold text-muted underline" onClick={async () => { if (await confirmSheet({ title: T("Remove your menu order, names, links and pages under pages?", "Menu का क्रम, नाम, links और नीचे लगे pages हटा दें?"), body: T("The pages stay.", "Pages बने रहेंगे।"), ok: T("Remove", "हटाएँ"), danger: true, hi })) put({ menu: undefined }); }}>{T("Start the menu again (automatic)", "Menu फिर से शुरू करें (अपने-आप)")}</button>}
       </div>
     ),
     line: (

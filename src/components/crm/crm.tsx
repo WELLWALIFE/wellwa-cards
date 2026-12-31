@@ -1262,7 +1262,7 @@ export function IntegrationsSheet({ onClose }: { onClose: () => void }) {
   async function save() { setBusy(true); setMsg(""); const r = await api<{ ok: boolean; error?: string }>("/api/crm/integrations", { method: "PUT", json: f }); setBusy(false); setMsg(r.ok ? "Saved." : r.data.error || "Could not save."); load(); }
   async function test() { setBusy(true); const r = await api<{ ok: boolean; note?: string; error?: string }>("/api/crm/integrations", { method: "POST", json: { test: true } }); setBusy(false); setMsg(r.ok ? r.data.note || "Test queued." : r.data.error || "Failed."); setTimeout(load, 65000); }
   async function regen() {
-    if (!confirm("Old incoming URL will stop working. Continue?")) return;
+    if (!(await confirmSheet({ title: "Make a new incoming URL?", body: "The old incoming URL will stop working.", ok: "Continue", danger: true, hi: false }))) return;
     setRegenErr("");
     const r = await api<{ error?: string }>("/api/crm/integrations", { method: "PUT", json: { regenerate: true } });
     if (!r.ok) { setRegenErr(r.data.error || "Could not make a new URL. The old one still works. Please try again."); return; }

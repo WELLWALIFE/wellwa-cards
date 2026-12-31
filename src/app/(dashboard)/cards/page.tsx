@@ -5,6 +5,7 @@
 // only offered when there is none yet.
 
 import { authHeaders } from "@/lib/auth-headers";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -25,6 +26,7 @@ export default function CardsPage() {
   const [demo, setDemo] = useState(false);
   const { plan } = usePlan();
   const [askUpgrade, setAskUpgrade] = useState(false);
+  const [delErr, setDelErr] = useState(""); // a delete that failed, said on the page
 
   const load = useCallback(async () => {
     const sb = getBrowserSupabase();
@@ -41,9 +43,10 @@ export default function CardsPage() {
   }, []);
 
   async function remove(c: Card) {
-    if (!confirm(`Delete "${c.name}" (/${c.username})?\n\nThis removes the card and its public link.`)) return;
+    if (!(await confirmSheet({ title: `Delete "${c.name}" (/${c.username})?`, body: "This removes the card and its public link.", ok: "Delete", danger: true, hi: false }))) return;
+    setDelErr("");
     const ok = await deleteMyCard(c.id);
-    if (!ok) { alert("Could not delete the card. Please try again in a moment."); return; }
+    if (!ok) { setDelErr("Could not delete the card. Please try again in a moment."); return; }
     load();
   }
 
@@ -69,6 +72,7 @@ export default function CardsPage() {
             <p className="text-muted mt-1">
               One account, one link, one card — edit it, share it, or give it a new look below.
             </p>
+            {delErr && <p role="alert" className="mt-2 text-sm font-medium text-danger">{delErr}</p>}
           </div>
         </div>
 

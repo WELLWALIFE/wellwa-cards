@@ -1,5 +1,5 @@
 "use client";
-// Brand Kit: AI logo options + taglines + palette + voice + keywords, applied
+// Logo and tagline maker (one name per thing, final review D8; the menu's "Logo and brand" is /poster/brand/setup): AI logo options + taglines + palette + voice + keywords, applied
 // to the user's poster profile(s) in one tap.
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -83,7 +83,7 @@ export default function BrandKitPage() {
   // Opened by address only (the logo studio is parked): Back = the screen the owner was just on; opened fresh, the Brand door of Create.
   // Drawn while loading too (this page is in BackBar's OWN_BACK list, so a slow or offline phone would have no Back at all).
   const backBtn = <button type="button" onClick={() => goBack(router, "/poster/create")} className="text-muted" aria-label={hi ? "पीछे" : "Back"}><ChevronLeft className="h-5 w-5" /></button>;
-  if (profiles === null) return <div className="space-y-4"><div className="flex items-center gap-2">{backBtn}<h1 className="text-lg font-bold flex-1">Brand Kit</h1></div><div className="py-24 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div></div>;
+  if (profiles === null) return <div className="space-y-4"><div className="flex items-center gap-2">{backBtn}<h1 className="text-lg font-bold flex-1">{hi ? "Logo और tagline maker" : "Logo and tagline maker"}</h1></div><div className="py-24 grid place-items-center"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div></div>;
   const selectedProfile = profiles.find((p) => p.id === profileId) ?? profiles.find((p) => p.is_default) ?? profiles[0];
   const hasExistingLogo = !!selectedProfile?.logo_url;
   const inp = "w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-sm outline-none focus:border-brand";
@@ -96,7 +96,7 @@ export default function BrandKitPage() {
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         {backBtn}
-        <h1 className="text-lg font-bold flex-1">{hi ? "Brand Kit" : "Brand Kit"}</h1>
+        <h1 className="text-lg font-bold flex-1">{hi ? "Logo और tagline maker" : "Logo and tagline maker"}</h1>
       </div>
       <p className="text-xs text-muted">{hi ? "4 अच्छे logo (एक निशान + आपका नाम साफ़ अक्षरों में), नाम के नीचे की छोटी लाइनें, रंग, और आपके business की बोली — पहला set free, अगला 2 credits का। पसंद का logo चुनें और अपनी profile पर लगाएँ।" : "4 good logos (a small picture plus your name in clear letters), short lines for under your name, colours, and a style for how your business talks. The first set is free. Each set after that is 2 credits. Pick a logo and put it on your profile."}</p>
 
@@ -132,7 +132,7 @@ export default function BrandKitPage() {
           <input className={`${inp} mt-1`} placeholder={hi ? "जैसे: नीला और सुनहरा" : "e.g. blue and gold"} value={colors} onChange={(e) => setColors(e.target.value)} maxLength={80} />
         </label>
         <button type="button" onClick={generate} disabled={busy || !business.trim()} className="w-full rounded-xl grad-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
-          {busy ? <span className="inline-flex items-center gap-2"><LoaderCircle className="h-4 w-4 animate-spin" /> {hi ? "बन रहा है… (लगभग 30 सेकंड)" : "Making… (about 30 seconds)"}</span> : cost > 0 ? (hi ? `✨ नया logo set बनाओ (${cost} credits)` : `✨ Make a new logo set (${cost} credits)`) : hi ? "✨ Brand Kit बनाओ (पहला मुफ़्त)" : "✨ Make my Brand Kit (the first one is free)"}
+          {busy ? <span className="inline-flex items-center gap-2"><LoaderCircle className="h-4 w-4 animate-spin" /> {hi ? "बन रहा है… (लगभग 30 सेकंड)" : "Making… (about 30 seconds)"}</span> : cost > 0 ? (hi ? `✨ नया logo set बनाओ (${cost} credits)` : `✨ Make a new logo set (${cost} credits)`) : hi ? "✨ Logo और tagline बनाओ (पहला मुफ़्त)" : "✨ Make my logo and tagline (the first one is free)"}
         </button>
         {/* Why the button is dimmed (E3), then what went wrong when it ran — both right under it. */}
         {!business.trim() && !busy && <p className="text-xs font-semibold text-danger">{hi ? "पहले बिज़नेस का नाम लिखें।" : "Write your business name first."}</p>}

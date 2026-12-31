@@ -3,6 +3,7 @@
 // "Create with AI" on the new-card screen: the owner describes the business in their own words, the AI writes the
 // whole card. Credits every time (shown before anything is spent); the result opens in the editor to check and publish.
 import { useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Coins, LoaderCircle, Sparkles } from "lucide-react";
 import { UnlockDialog, useAiAccess } from "@/lib/ai-access";
 import { CARD_TEXT_CREDITS, cardAiCost } from "@/lib/site-pricing";
@@ -26,7 +27,7 @@ export function AiCardForm({ onReady }: { onReady: (t: CardTemplateDef) => void 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr("");
     if (balance !== null && balance < cost) { setUnlock(true); return; }
-    if (!confirm(`Make your card with AI for ${cost} credits? Each new AI card uses credits again.`)) return;
+    if (!(await confirmSheet({ title: `Make your card with AI for ${cost} credits?`, body: "Each new AI card uses credits again.", ok: "Make it", hi: false }))) return;
     setBusy(true);
     const r = await fetch("/api/card/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...f }) });
     const j = await r.json().catch(() => ({}));

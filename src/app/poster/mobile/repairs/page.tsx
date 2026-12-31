@@ -52,7 +52,7 @@ function Jobs() {
       <div className="relative"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" /><input className="w-full rounded-xl border border-border bg-surface py-2.5 pl-9 pr-3 text-sm" value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Name, mobile, job no., model or IMEI", "नाम, मोबाइल, job नंबर, model या IMEI")} /></div>
       {err && <ErrNote err={err} tight />}
       {!err && !d && <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>}
-      {!err && d && d.jobs.length === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("Nothing here.", "यहाँ कुछ नहीं है।")}</p>}
+      {!err && d && d.jobs.length === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{q.trim() ? T("No job matches. Clear the search box to see the list again.", "कोई job नहीं मिला। सूची फिर देखने के लिए खोज का box ख़ाली करें।") : view === "open" ? T("No repair job in the shop. Tap “New job” on top when a repair comes in.", "दुकान में कोई रिपेयर job नहीं है। रिपेयर का काम आए तो ऊपर “नया job” दबाएँ।") : T("No job in this list. Tap “In the shop” to see the open jobs.", "इस सूची में कोई job नहीं है। खुले jobs देखने के लिए “दुकान में” दबाएँ।")}</p>}
       <div className="space-y-2">
         {(d?.jobs ?? []).map((j) => { const st = jobStatus(j.status); const t = jobTotals(j); return (
           <Link key={j.id} href={`/poster/mobile/repair/${j.id}${asQ}`} className="flex items-center justify-between gap-2 rounded-2xl border border-border bg-surface px-3 py-2.5">

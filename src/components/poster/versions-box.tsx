@@ -2,6 +2,7 @@
 // "पुराने versions" under the day's poster (owner, 20 Dec 2026): every picture made for this day — tap one to make it the
 // day's poster again (free; /api/poster/remake "versions" + "keep"). Paid plans only (the editor is paid).
 import { useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { ChevronDown, LoaderCircle, Check, History } from "lucide-react";
 import { api } from "@/lib/poster-client";
 
@@ -19,7 +20,7 @@ export function VersionsBox({ profileId, date, hi, onKept }: { profileId: string
   }
   async function toggle() { const n = !open; setOpen(n); if (n) await load(); }
   async function keep(v: V) {
-    if (!window.confirm(hi ? "यही version आज का poster बना दें?" : "Make this version the day's poster?")) return;
+    if (!(await confirmSheet({ title: hi ? "यही version आज का poster बना दें?" : "Make this version the day's poster?", hi }))) return;
     setBusy(v.url); setMsg("");
     const r = await api<{ poster?: unknown; error?: string }>("/api/poster/remake", { method: "POST", json: { action: "keep", profile: profileId, date, url: v.url } }).catch(() => null);
     setBusy("");

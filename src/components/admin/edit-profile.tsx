@@ -2,6 +2,7 @@
 // Super Admin → user → "Edit profile": name, username, mobile, email, photo, date of birth, gender and the business
 // details, saved to the login, the profile, the poster profile and the partner ID in one go (/api/admin/profile).
 import { useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { LoaderCircle, X } from "lucide-react";
 
 type Business = { name?: string; role?: string; reach?: string; category?: string; city?: string; address?: string; about?: string; website?: string; map?: string; gstin?: string };
@@ -47,7 +48,7 @@ export function EditProfile({ id, headers, onClose, onSaved }: { id: string; hea
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (usernameChanged && !confirm(`Change username to "${f.username}"?\n\nTheir referral (join) links and the name their team sees change too. Links already shared with the old username stop working.`)) return;
+    if (usernameChanged && !(await confirmSheet({ title: `Change username to "${f.username}"?`, body: "Their referral (join) links and the name their team sees change too. Links already shared with the old username stop working.", ok: "Change username", hi: false }))) return;
     setBusy(true); setErr("");
     const body: Record<string, unknown> = { id, name: f.name, phone: f.phone, photoUrl: f.photoUrl, dob: f.dob, gender: f.gender, business: biz, partner: syncPartner, posterProfile: syncPoster };
     if (f.email || data?.mobileLogin) body.email = f.email;   // a mobile sign-up may also clear its contact email

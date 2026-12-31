@@ -8,7 +8,7 @@ import { Storyboard } from "@/components/poster/storyboard";
 import { ProductCheckSheet } from "@/components/poster/product-check-sheet";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, Camera, Images, ChevronLeft, ChevronRight, Play, Pause, Download, Share2, Check, Sparkles, RefreshCw, Pencil, AlertTriangle } from "lucide-react";
+import { LoaderCircle, Camera, Images, ChevronLeft, ChevronRight, Play, Pause, Check, Sparkles, RefreshCw, Pencil, AlertTriangle } from "lucide-react";
 import { compressImageFile } from "@/lib/image-utils";
 import { isLoggedIn, shareFile, downloadPoster, api } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
@@ -16,6 +16,8 @@ import { VOICE_OPTIONS } from "@/lib/media/voices";
 import { adCredits, AD_LENGTHS, REALISTIC_MAX_LENGTH } from "@/lib/media/ad-pricing";
 import { AddCredits } from "@/components/poster/add-credits";
 import { confirmSpend } from "@/components/poster/confirm-spend";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
+import { DoneButtons } from "@/components/poster/done-buttons";
 import { Guide } from "@/components/poster/guide";
 import { goBack } from "@/lib/nav-back";
 import { VideoSteps } from "@/components/poster/video-steps";
@@ -279,7 +281,7 @@ function VideoTabInner() {
   async function generate() {
     if (!plan || busy || submitted) return;
     const free = storyboardFree && f.tier === "realistic" && !!productId;
-    if (free ? !window.confirm(hi ? "आपका storyboard बनाएँ? यह free है — credits तभी लगेंगे जब आप Animate दबाएँगे।" : "Make your storyboard? It is free. Credits are used only when you tap Animate.") : !(await confirmSpend({ cost: total, have: credits, hi, what: hi ? `यह video बनाएँ? ${f.length} सेकंड` : `Make this video? ${f.length} seconds` }))) return;
+    if (free ? !(await confirmSheet({ title: hi ? "आपका storyboard बनाएँ?" : "Make your storyboard?", body: hi ? "यह free है — credits तभी लगेंगे जब आप Animate दबाएँगे।" : "It is free. Credits are used only when you tap Animate.", ok: hi ? "बनाएँ" : "Make it", hi })) : !(await confirmSpend({ cost: total, have: credits, hi, what: hi ? `यह video बनाएँ? ${f.length} सेकंड` : `Make this video? ${f.length} seconds` }))) return;
     setBusy(true); setGenErr(""); setNeedCredits(null);
     if (!idem.current) newIdem();
     try {
@@ -331,7 +333,7 @@ function VideoTabInner() {
   async function share(url: string, name: string) {
     setBusyAction(url); setFileMsg((m) => { const n = { ...m }; delete n[url]; return n; });
     const r = await shareFile(url, plan?.caption ?? f.product, name, "video/mp4");
-    setFileMsg((m) => ({ ...m, [url]: r === "shared" ? { t: hi ? "भेज दी" : "Sent", ok: true } : r === "downloaded" ? { t: hi ? "फ़ोन में save हो गई" : "Saved to your phone", ok: true } : { t: hi ? "Share नहीं हुआ। फिर से Share दबाएँ, या Download दबाएँ।" : "Not shared. Tap Share to try again, or tap Download.", ok: false, neutral: true } }));
+    setFileMsg((m) => ({ ...m, [url]: r === "shared" ? { t: hi ? "भेज दी" : "Sent", ok: true } : r === "downloaded" ? { t: hi ? "फ़ोन में save हो गई" : "Saved to your phone", ok: true } : { t: hi ? "Share नहीं हुआ। फिर से दबाएँ, या Save करें दबाएँ।" : "Not shared. Tap it again, or tap Save.", ok: false, neutral: true } }));
     setBusyAction("");
   }
   async function download(url: string, name: string) {
@@ -343,7 +345,7 @@ function VideoTabInner() {
   // The only way out on a phone. /api/media/jobs DELETE already exists; until now nothing in this shell called it.
   async function stopJob(j: Job) {
     const cost = Number(j.cost ?? 0);
-    if (!window.confirm(hi ? "यह video रोक दें? जो credits इस्तेमाल नहीं हुए, वे वापस मिल जाएँगे।" : "Stop this video? The credits we have not used yet come back to you.")) return;
+    if (!(await confirmSheet({ title: hi ? "यह video रोक दें?" : "Stop this video?", body: hi ? "जो credits इस्तेमाल नहीं हुए, वे वापस मिल जाएँगे।" : "The credits we have not used yet come back to you.", ok: hi ? "रोक दें" : "Stop", hi }))) return;
     setStopping(j.id); setRowMsg((m) => { const n = { ...m }; delete n[j.id]; return n; });
     try {
       const r = await fetch(`/api/media/jobs?id=${j.id}`, { method: "DELETE" });
@@ -700,12 +702,11 @@ function VideoTabInner() {
                 <div className="space-y-2">
                   <video src={j.input.outputs.reel ?? j.output_url ?? ""} controls controlsList="nodownload" playsInline preload={jobIdx === 0 ? "auto" : "metadata"} className="w-full rounded-lg bg-black max-h-80" />
                   {Object.entries(j.input.outputs).map(([k, u]) => (
-                    <div key={k} className="space-y-0.5">
-                      <div className="flex items-center gap-2 text-sm">
-                        <span className="flex-1">{FMT.find((x) => x.k === k.split("-v")[0])?.l ?? k}{k.includes("-v") ? ` · version ${k.split("-v")[1]}` : ""}</span>
-                        <button type="button" onClick={() => share(u, `shubhora-${k}.mp4`)} disabled={busyAction === u} className="inline-flex items-center gap-1 rounded-lg bg-[#25D366] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60">{busyAction === u ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Share2 className="h-3.5 w-3.5" />} {hi ? "Share" : "Share"}</button>
-                        <button type="button" onClick={() => download(u, `shubhora-${k}.mp4`)} disabled={busyAction === u + "dl"} className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold disabled:opacity-60">{busyAction === u + "dl" ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}</button>
-                      </div>
+                    <div key={k} className="space-y-1">
+                      <p className="text-sm">{FMT.find((x) => x.k === k.split("-v")[0])?.l ?? k}{k.includes("-v") ? ` · version ${k.split("-v")[1]}` : ""}</p>
+                      {/* The same three buttons after every maker (final review D9). This older maker never posted by itself:
+                          "Post now" opens the Social page, where a video is posted ("Post your own video"). */}
+                      <DoneButtons small hi={hi} post={{ href: "/poster/social" }} share={{ onClick: () => void share(u, `shubhora-${k}.mp4`), busy: busyAction === u }} save={{ onClick: () => void download(u, `shubhora-${k}.mp4`), busy: busyAction === u + "dl" }} />
                       {fileMsg[u] && <p className={`text-[11px] ${fileMsg[u].ok ? "text-good" : fileMsg[u].neutral ? "text-muted" : "font-semibold text-danger"}`}>{fileMsg[u].t}</p>}
                     </div>
                   ))}

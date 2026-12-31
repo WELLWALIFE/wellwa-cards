@@ -2,6 +2,7 @@
 // One franchise, in full (Admin v2): overview and profile, its users, its account (ledger), payouts and logins.
 // The same component serves the admin (/admin/franchises/[id]) and the franchise itself (/admin/earnings, `mine`).
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import Link from "next/link";
 import { Activity, FileCheck2, Upload, ArrowDownLeft, ArrowUpRight, Banknote, Download, Eye, KeyRound, Link2, MessageCircle, Network, Pencil, Plus, Save, Search, Trash2, UserPlus, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -229,7 +230,7 @@ function UsersTab({ d, canManage, act }: { d: Detail; canManage: boolean; act: (
             <td className={td}><Badge tone={planOf(u) === "free" ? "neutral" : "good"}>{planOf(u)}</Badge></td>
             <td className={`${td} text-xs text-muted`}>{fmtDate(u.created_at)}</td>
             <td className={`${td} text-xs text-muted`}>{fmtDate(u.franchise_joined_at ?? u.created_at)}</td>
-            <td className={`${td} text-right`}>{canManage && <Btn size="sm" variant="ghost" onClick={() => { if (confirm("Take this user out of the franchise? Past earnings stay.")) void act({ op: "remove_user", user_id: u.id }, "Removed from the franchise."); }}>Remove</Btn>}</td>
+            <td className={`${td} text-right`}>{canManage && <Btn size="sm" variant="ghost" onClick={async () => { if (await confirmSheet({ title: "Take this user out of the franchise?", body: "Past earnings stay.", ok: "Remove", hi: false })) void act({ op: "remove_user", user_id: u.id }, "Removed from the franchise."); }}>Remove</Btn>}</td>
           </tr>
         ))}
       </Table>

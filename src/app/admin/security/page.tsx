@@ -2,6 +2,7 @@
 // Security (Admin v2): the person's own password and 2-step verification (an authenticator app), and "log out everywhere".
 // Also where the shell sends someone who must first set a password (a new login) or enter / set up 2-step.
 import { Suspense, useCallback, useEffect, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useRouter, useSearchParams } from "next/navigation";
 import { KeyRound, LogOut, ShieldCheck, ShieldOff, Smartphone } from "lucide-react";
 import { getAdminSupabase } from "@/lib/supabase/admin-browser";
@@ -66,7 +67,7 @@ function SecurityInner() {
     setCode(""); await load(); done();
   }
   async function removeMfa() {
-    if (!confirm("Switch 2-step off for your login? You can set it up again any time.")) return;
+    if (!(await confirmSheet({ title: "Switch 2-step off for your login?", body: "You can set it up again any time.", ok: "Switch off", danger: true, hi: false }))) return;
     setBusy("remove");
     const sb = getAdminSupabase()!;
     for (const f of factors ?? []) { const { error } = await sb.auth.mfa.unenroll({ factorId: f.id }); if (error) { setBusy(""); setErr(error.message.includes("AAL2") || error.message.includes("aal2") ? "Enter your current code first (below), then remove." : error.message); return; } }
@@ -83,7 +84,7 @@ function SecurityInner() {
     setBusy(""); setPw({ a: "", b: "" }); toast("Password changed."); done();
   }
   async function logoutEverywhere() {
-    if (!confirm("Log out of every device and browser (this one too)?")) return;
+    if (!(await confirmSheet({ title: "Log out of every device and browser (this one too)?", ok: "Log out", hi: false }))) return;
     await getAdminSupabase()!.auth.signOut({ scope: "global" });
     router.replace("/admin/login");
   }

@@ -54,6 +54,8 @@ export default function MobileHome() {
   const q = ws.q ? `?${ws.q}` : "";
   const amp = ws.q ? `?${ws.q}&` : "?";
   const tile = "rounded-2xl border border-border bg-surface p-3";
+  // Four named groups in place of one wall of equal tiles (final review D1): the same tiles, links and rights, under small headings.
+  const head = "text-[12px] font-bold uppercase tracking-wide text-muted", grid = "grid grid-cols-2 gap-3 sm:grid-cols-3";
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -68,6 +70,8 @@ export default function MobileHome() {
       {access.owner && <MobileStartList general={g} hi={hi} q={ws.q ?? ""} auto={[!!(d.setup.shopName && d.setup.phone && d.setup.address), d.items > 0, d.recent.some((b) => b.kind === "sale"), (!!d.jobs && d.jobs.open > 0) || d.recent.some((b) => /^Repair job/.test(b.notes ?? "")), false, false, false]} />}
       {d.items === 0 && can("stock") && <Link href={`/poster/mobile/items${q}`} className="block rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-900">{T("Start here: add the items you sell (name and price) →", "यहाँ से शुरू करें: जो बेचते हैं वो items जोड़ें (नाम और दाम) →")}</Link>}
 
+      <section className="space-y-3" data-group="sell" aria-labelledby="ms-g-sell">
+        <h2 id="ms-g-sell" className={head}>{T("Sell", "बेचना")}</h2>
       <div className="grid grid-cols-2 gap-3">
         <Link href={`/poster/mobile/bill${q}`} className="flex flex-col items-center gap-1 rounded-2xl grad-brand px-4 py-5 text-white shadow-card"><ReceiptText className="h-6 w-6" /><span className="text-base font-bold">{T("New bill", "नया बिल")}</span><span className="text-[12px] opacity-90">{T("Search or scan", "खोजें या scan करें")}</span></Link>
         <Link href={`/poster/mobile/bill${amp}kind=estimate`} className="flex flex-col items-center gap-1 rounded-2xl border-2 border-brand/40 bg-surface px-4 py-5 shadow-card"><FileText className="h-6 w-6 text-brand" /><span className="text-base font-bold">Estimate</span><span className="text-[12px] text-muted">{T("Price for the customer", "ग्राहक के लिए दाम")}</span></Link>
@@ -88,32 +92,47 @@ export default function MobileHome() {
           <div className="mt-1 h-2 overflow-hidden rounded-full bg-bg"><div className="h-full grad-brand" style={{ width: `${Math.min(100, Math.max(0, (d.month.sale * 100) / d.month.target))}%` }} /></div>
         </div>
       )}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className={grid}>
         <div className={tile}><p className="text-[12px] text-muted">{T("Today's sale", "आज की बिक्री")}<FieldTip lang={lang} en="The total of today's bills, after anything returned today. Cancelled bills are not counted." hi="आज के बिलों का जोड़, आज की वापसी घटाकर। रद्द बिल नहीं गिने जाते।" /></p><p className="text-lg font-bold tabular-nums">{inr(close.sale)}</p><p className="text-[12px] text-muted">{close.bills} {close.bills === 1 ? T("bill", "बिल") : T("bills", "बिल")} · {close.qty} {T("pcs", "पीस")}</p></div>
+        <Link href={`/poster/mobile/bills${q}`} className={`${tile} flex items-center justify-between`}><span><p className="text-[12px] text-muted">{T("All bills", "सारे बिल")}</p><p className="text-sm font-bold">{T("Search, print, send", "खोजें, print, भेजें")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>
+        {(can("bill") || can("stock")) && <Link href={`/poster/mobile/papers${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><Files className="h-3 w-3" /> {T("Challan, order, PO", "चालान, order, PO")}</p><p className="text-sm font-bold">{T("Receipts and other papers", "रसीद और बाक़ी काग़ज़")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
+        {can("bill") && <Link href={`/poster/mobile/recurring${q}`} className={`${tile} flex items-center justify-between`}><span><p className="text-[12px] text-muted">{T("Recurring bills", "हर बार वाले बिल")}</p><p className="text-sm font-bold">{T("Fees, rent — by itself", "Fees, किराया — अपने आप")}</p></span></Link>}
+      </div>
+      </section>
+
+      <section className="space-y-3" data-group="money" aria-labelledby="ms-g-money">
+        <h2 id="ms-g-money" className={head}>{T("Money", "पैसा")}</h2>
+      <div className={grid}>
         <div className={tile}><p className="text-[12px] text-muted">{T("Money in today", "आज आए पैसे")}<FieldTip lang={lang} en="Money that really came today: on today's bills, old udhaar paid today, and repair advances. Udhaar not yet paid is not here." hi="आज सच में आया पैसा: आज के बिलों का, पुराना उधार जो आज चुका, और रिपेयर के advance। जो उधार अभी नहीं आया वो इसमें नहीं है।" /></p><p className="text-lg font-bold tabular-nums text-good">{inr(close.moneyTotal)}</p><p className="text-[12px] text-muted">Cash {inr(close.money.cash)} · UPI {inr(close.money.upi)}{close.money.card ? ` · Card ${inr(close.money.card)}` : ""}{close.money.other ? ` · EMI/Other ${inr(close.money.other)}` : ""}</p></div>
         {can("cost") && <div className={tile}><p className="text-[12px] text-muted">{T("Today's profit", "आज का मुनाफ़ा")}<FieldTip lang={lang} en="Sale minus what the goods cost you. It is right only if you typed the cost on your items. Only you see it." hi="बिक्री में से माल की लागत घटाकर। ये तभी सही है जब items पर लागत लिखी हो। ये सिर्फ़ आपको दिखता है।" /></p><p className="text-lg font-bold tabular-nums">{inr(close.profit)}</p><p className="text-[12px] text-muted">{T("sale − cost of goods", "बिक्री − माल की लागत")}</p></div>}
         {can("reports") && <Link href={`/poster/mobile/ledger${q}`} className={tile}><p className="flex items-center gap-1 text-[12px] text-muted"><IndianRupee className="h-3 w-3" /> {T("Udhaar", "उधार")}<FieldTip lang={lang} en="All the money customers still owe you, on every bill. Tap to see who owes, whom to ask today, to remind on WhatsApp and to open a customer's account." hi="ग्राहकों पर आपका कुल बाकी पैसा, सारे बिलों का। दबाएँ: किस पर कितना है, आज किससे लेना है, WhatsApp पर याद दिलाना और ग्राहक का खाता।" /></p><p className="text-lg font-bold tabular-nums text-danger">{inr(d.due.paise)}</p><p className="text-[12px] text-muted">{d.due.count} {T("bills", "बिल")} · {T("remind, khaata", "याद दिलाएँ, खाता")} →</p></Link>}
+        {d.expenses !== null && d.expenses !== undefined && <Link href={`/poster/mobile/expenses${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><Wallet className="h-3 w-3" /> {T("Expenses & cash book", "ख़र्चे और रोकड़")}</p><p className="text-sm font-bold">{d.expenses > 0 ? `${T("Today", "आज")} ${inr(d.expenses)}` : T("Rent, tea, salary…", "किराया, चाय, तनख़्वाह…")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
+      </div>
       </section>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {(can("stock") || d.low.length > 0) && <section className="space-y-3" data-group="stock" aria-labelledby="ms-g-stock">
+        <h2 id="ms-g-stock" className={head}>{T("Stock", "स्टॉक")}</h2>
+      {can("stock") && <div className={grid}>
         {can("stock") && <Link href={`/poster/mobile/items${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><Boxes className="h-3 w-3" /> {T("Items & stock", "Items और स्टॉक")}</p><p className="text-sm font-bold">{d.items} {T("items", "items")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
         {can("stock") && <Link href={`/poster/mobile/purchase${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><PackagePlus className="h-3 w-3" /> {T("Purchase", "ख़रीद")}</p><p className="text-sm font-bold">{T("Stock came in", "माल आया")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
-        {(can("bill") || can("stock")) && <Link href={`/poster/mobile/papers${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><Files className="h-3 w-3" /> {T("Challan, order, PO", "चालान, order, PO")}</p><p className="text-sm font-bold">{T("Receipts and other papers", "रसीद और बाक़ी काग़ज़")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
-        {can("bill") && <Link href={`/poster/mobile/recurring${q}`} className={`${tile} flex items-center justify-between`}><span><p className="text-[12px] text-muted">{T("Recurring bills", "हर बार वाले बिल")}</p><p className="text-sm font-bold">{T("Fees, rent — by itself", "Fees, किराया — अपने आप")}</p></span></Link>}
-        {can("reports") && <Link href={`/poster/mobile/reports${q}`} className={`${tile} flex items-center justify-between`}><span><p className="text-[12px] text-muted">{T("Reports", "रिपोर्ट")}</p><p className="text-sm font-bold">{T("Month, GST, Excel", "महीना, GST, Excel")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
-        {d.setup.gstOn && can("reports") && can("cost") && <Link href={`/poster/mobile/gst${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><Landmark className="h-3 w-3" /> GST</p><p className="text-sm font-bold">{T("To pay, credit, 2B match", "कितना भरना है, credit, मिलान")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
-        {can("reports") && can("cost") && <Link href={`/poster/mobile/books${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><NotebookText className="h-3 w-3" /> {T("Books for your CA", "बही-खाता (CA के लिए)")}</p><p className={`text-sm font-bold ${d.asks ? "text-amber-800" : ""}`}>{d.asks ? T(`Your CA asks: ${d.asks} to answer`, `CA ने पूछा है: ${d.asks} जवाब बाक़ी`) : T("Cash, bank, who owes what", "नक़द, bank, लेना-देना")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
-        <Link href={`/poster/mobile/bills${q}`} className={`${tile} flex items-center justify-between`}><span><p className="text-[12px] text-muted">{T("All bills", "सारे बिल")}</p><p className="text-sm font-bold">{T("Search, print, send", "खोजें, print, भेजें")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>
-        {d.expenses !== null && d.expenses !== undefined && <Link href={`/poster/mobile/expenses${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><Wallet className="h-3 w-3" /> {T("Expenses & cash book", "ख़र्चे और रोकड़")}</p><p className="text-sm font-bold">{d.expenses > 0 ? `${T("Today", "आज")} ${inr(d.expenses)}` : T("Rent, tea, salary…", "किराया, चाय, तनख़्वाह…")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
         {!!d.stores && can("stock") && <Link href={`/poster/mobile/transfer${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><ArrowLeftRight className="h-3 w-3" /> {T("Stock transfer", "स्टॉक ट्रांसफ़र")}</p><p className="text-sm font-bold">{T("Between branches", "ब्रांचों के बीच")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
-      </div>
-
+      </div>}
       {d.low.length > 0 && (
         <section className="rounded-2xl border border-amber-300 bg-amber-50/60 p-3">
           <p className="flex items-center gap-1.5 text-sm font-bold text-amber-900"><AlertTriangle className="h-4 w-4" /> {T(`Low stock (${d.low.length})`, `कम स्टॉक (${d.low.length})`)}<FieldTip lang={lang} en="Items that reached the 'Low stock at' number you set on them. Order these." hi="जो items आपके लिखे 'कम स्टॉक' नंबर तक पहुँच गए। इन्हें मँगवाएँ।" /></p>
           <ul className="mt-1 grid gap-x-4 text-[13px] sm:grid-cols-2">{d.low.slice(0, 12).map((l) => <li key={l.id} className="flex justify-between"><span className="truncate">{[l.brand, l.name, l.variant].filter(Boolean).join(" ")}</span><b className="tabular-nums">{l.stock}</b></li>)}</ul>
         </section>
       )}
+      </section>}
+
+      {can("reports") && <section className="space-y-3" data-group="reports" aria-labelledby="ms-g-reports">
+        <h2 id="ms-g-reports" className={head}>{T("Reports and CA", "रिपोर्ट और CA")}</h2>
+      <div className={grid}>
+        {can("reports") && <Link href={`/poster/mobile/reports${q}`} className={`${tile} flex items-center justify-between`}><span><p className="text-[12px] text-muted">{T("Reports", "रिपोर्ट")}</p><p className="text-sm font-bold">{T("Month, GST, Excel", "महीना, GST, Excel")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
+        {d.setup.gstOn && can("reports") && can("cost") && <Link href={`/poster/mobile/gst${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><Landmark className="h-3 w-3" /> GST</p><p className="text-sm font-bold">{T("To pay, credit, 2B match", "कितना भरना है, credit, मिलान")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
+        {can("reports") && can("cost") && <Link href={`/poster/mobile/books${q}`} className={`${tile} flex items-center justify-between`}><span><p className="flex items-center gap-1 text-[12px] text-muted"><NotebookText className="h-3 w-3" /> {T("Books for your CA", "बही-खाता (CA के लिए)")}</p><p className={`text-sm font-bold ${d.asks ? "text-amber-800" : ""}`}>{d.asks ? T(`Your CA asks: ${d.asks} to answer`, `CA ने पूछा है: ${d.asks} जवाब बाक़ी`) : T("Cash, bank, who owes what", "नक़द, bank, लेना-देना")}</p></span><ChevronRight className="h-4 w-4 text-muted" /></Link>}
+      </div>
+      </section>}
 
       <section className="space-y-2">
         <h2 className="text-sm font-bold">{T("Latest", "हाल के")}</h2>

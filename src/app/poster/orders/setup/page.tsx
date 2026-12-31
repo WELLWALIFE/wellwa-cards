@@ -170,7 +170,7 @@ export default function OrdersSetupPage() {
         </div>
       </Fold>
 
-      <button type="button" onClick={() => { if (confirm(T("Go back to the starting lists and flow? Staff rights stay.", "शुरू वाली list और flow पर वापस जाएँ? Staff के rights रहेंगे।"))) change({ ...DEFAULT_SETUP, staff: s.staff }); }} className="inline-flex items-center gap-1 text-xs text-muted underline"><RotateCcw className="h-3.5 w-3.5" /> {T("Back to the starting setup", "शुरू वाले setup पर वापस")}</button>
+      <button type="button" onClick={async () => { if (await confirmSheet({ title: T("Go back to the starting lists and flow?", "शुरू वाली list और flow पर वापस जाएँ?"), body: T("Your own items, measurements and steps are replaced by the starting ones. Staff rights stay.", "आपके अपने item, नाप और step की जगह शुरू वाले आ जाएँगे। Staff के rights रहेंगे।"), ok: T("Go back", "वापस जाएँ"), danger: true, hi })) change({ ...DEFAULT_SETUP, staff: s.staff }); }} className="inline-flex items-center gap-1 text-xs text-muted underline"><RotateCcw className="h-3.5 w-3.5" /> {T("Back to the starting setup", "शुरू वाले setup पर वापस")}</button>
 
       <div className="fixed inset-x-0 bottom-16 z-20 mx-auto max-w-lg px-4">
         {msg && <p className="mb-2 rounded-xl bg-surface px-3 py-2 text-center text-xs font-semibold shadow-card">{msg}</p>}

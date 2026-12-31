@@ -1,6 +1,7 @@
 "use client";
 // Screen C — "Your storyboard": QC-checked stills the owner approves BEFORE any credits are spent.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { LoaderCircle, X, RefreshCw, Play, Square, Pencil, ImagePlus } from "lucide-react";
 import { uploadImage } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
@@ -132,7 +133,7 @@ export function Storyboard({ jobId, animateCost, onClose, onNeedCredits }: { job
           {!allOk && <p className="text-[11px] text-muted">Animate opens when every picture shows “Checked”. Pictures still being drawn, or marked “Needs your choice”, must be done first.</p>}
           {allOk && hasSafe && !ack && <p className="text-[11px] text-muted">Tick the box above to continue.</p>}
           <div className="flex gap-2">
-            <button type="button" onClick={() => confirm("Discard this storyboard? Nothing is charged.") && act("discard")} disabled={!!busy} className="rounded-xl border border-border px-3 py-2.5 text-sm">Discard</button>
+            <button type="button" onClick={async () => { if (await confirmSheet({ title: "Discard this storyboard?", body: "Nothing is charged.", ok: "Discard", danger: true, hi: false })) void act("discard"); }} disabled={!!busy} className="rounded-xl border border-border px-3 py-2.5 text-sm">Discard</button>
             <button type="button" onClick={() => act("approve", { ack_no_in_use: ack })} disabled={!!busy || !allOk || (hasSafe && !ack)} className="grad-brand flex-1 rounded-xl py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy === "approve" ? <LoaderCircle className="mx-auto h-5 w-5 animate-spin" /> : job.cost > 0 ? "Animate the new scene (already paid)" : `Animate · ${animateCost} credits`}</button>
           </div>
         </div>
@@ -141,7 +142,7 @@ export function Storyboard({ jobId, animateCost, onClose, onNeedCredits }: { job
         <div className="space-y-2 rounded-xl border border-danger/40 bg-danger/5 p-3 text-sm">
           <p><b>The video could not be finished.</b> Your credits are safe. Retry is free and reuses the clips already made.</p>
           {err && <p role="alert" className="text-xs font-semibold text-danger">{err}</p>}
-          <div className="flex gap-2"><button type="button" onClick={() => confirm("Discard and get a full refund?") && act("discard")} disabled={!!busy} className="rounded-xl border border-border px-3 py-2.5 text-sm">Discard · full refund</button><button type="button" onClick={() => act("retry-render")} disabled={!!busy} className="grad-brand flex-1 rounded-xl py-2.5 text-sm font-semibold text-white">Retry render (free)</button></div>
+          <div className="flex gap-2"><button type="button" onClick={async () => { if (await confirmSheet({ title: "Discard and get a full refund?", ok: "Discard", danger: true, hi: false })) void act("discard"); }} disabled={!!busy} className="rounded-xl border border-border px-3 py-2.5 text-sm">Discard · full refund</button><button type="button" onClick={() => act("retry-render")} disabled={!!busy} className="grad-brand flex-1 rounded-xl py-2.5 text-sm font-semibold text-white">Retry render (free)</button></div>
         </div>
       )}
 

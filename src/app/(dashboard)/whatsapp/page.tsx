@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import {
   MessageCircle, Smartphone, Building2, LogOut, Check, Plus, X, Bot, Send, LoaderCircle,
   CalendarClock, Sparkles,
@@ -281,7 +282,7 @@ function BusinessNumber({ linked, onPicked, onUnlinkFor }: { linked: string; onP
           <p>The linked WhatsApp is <b className="mono">+{linked}</b>, but customers are sent to <b className="mono">{num}</b>.</p>
           <div className="mt-1.5 flex flex-wrap gap-2">
             <button type="button" disabled={busy} onClick={() => save(linked)} className="rounded-lg grad-brand px-2.5 py-1 font-semibold text-white disabled:opacity-50">Use +{linked} on my card</button>
-            {onUnlinkFor && <button type="button" disabled={busy} onClick={async () => { if (!confirm(`Unlink +${linked} and link ${num} instead?`)) return; setBusy(true); await onUnlinkFor(); setBusy(false); }} className="rounded-lg border border-border px-2.5 py-1 font-semibold text-danger">Link {num} instead</button>}
+            {onUnlinkFor && <button type="button" disabled={busy} onClick={async () => { if (!(await confirmSheet({ title: `Unlink +${linked} and link ${num} instead?`, ok: "Unlink", danger: true, hi: false }))) return; setBusy(true); await onUnlinkFor(); setBusy(false); }} className="rounded-lg border border-border px-2.5 py-1 font-semibold text-danger">Link {num} instead</button>}
           </div>
         </div>
       )}

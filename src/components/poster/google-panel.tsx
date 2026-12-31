@@ -205,7 +205,7 @@ export function GooglePanel({ onReviews }: { onReviews?: () => void }) {
               </div>
             )}
             <button type="button" onClick={onReviews} className="block w-full text-left text-sm text-brand-ink">{T("See & answer Google reviews →", "Google reviews देखें और जवाब दें →")}</button>
-            {s.own_client && <button type="button" onClick={() => { if (confirm("Forget your own OAuth client? (platform client will be used)")) patch({ forget_client: true }, "forget"); }} className="text-[11px] text-faint">{"Forget my own OAuth client"}</button>}
+            {s.own_client && <button type="button" onClick={async () => { if (await confirmSheet({ title: "Forget your own OAuth client?", body: "The platform client will be used.", ok: "Forget", hi: false })) patch({ forget_client: true }, "forget"); }} className="text-[11px] text-faint">{"Forget my own OAuth client"}</button>}
             {here("forget")}
           </Sec>
 

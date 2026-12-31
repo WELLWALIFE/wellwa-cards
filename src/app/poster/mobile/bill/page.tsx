@@ -9,7 +9,7 @@ import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, LoaderCircle, MessageCircle, Minus, Plus, Printer, ScanLine, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, LoaderCircle, MessageCircle, Minus, Plus, Printer, ScanLine, Search, Trash2 } from "lucide-react";
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { ErrNote } from "@/components/poster/err-note";
@@ -20,6 +20,7 @@ import { isLoose, priceFor, q3, qtyText, unitWord, buyerState, holdBill, overLim
 import { UpiQr } from "@/components/mobile/upi-qr";
 import type { MsAccess } from "@/lib/mobile-types";
 import { MsHelp } from "@/components/mobile/page-help";
+import { billMoreFilled, foldOpen } from "@/lib/shop-easy";
 import { OfflineBar } from "@/components/mobile/offline-bar";
 import { Receipt, STATES } from "@/components/mobile/receipt";
 import { gstinLooksWrong } from "@/lib/gst";
@@ -70,6 +71,8 @@ function NewBill() {
   // Of this customer only: emptied with the bill (held, or kept without internet), or the next customer's bill carried the last one's GSTIN.
   const [more, setMore] = useState(NO_MORE);
   const toState = buyerState(more.gstin, more.state);
+  // The "More" fold of the bill: what the counter chose (null = not touched, then it is open when one of its boxes has a value).
+  const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
   const [mode, setMode] = useState<PayMode>("cash");
   const [part, setPart] = useState({ amount: "", mode: "cash" as Payment["mode"], amount2: "", mode2: "upi" as Payment["mode"], two: false });
   const [disc, setDisc] = useState("");
@@ -93,6 +96,8 @@ function NewBill() {
   const [ptsAuto, setPtsAuto] = useState(true);
   const clientId = useRef(newClientId());
   const box = useRef<HTMLInputElement>(null);
+  // The one mobile box of the bill: a save that needs the number brings the counter back to it and does not ask a second time.
+  const phoneBox = useRef<HTMLInputElement>(null);
   // The batches of the tracked items in the cart, loaded once per item (null = loading). "" on a line = auto, FEFO.
   const [batches, setBatches] = useState<Record<string, { today: string; list: BatchRow[] } | null>>({});
   useEffect(() => {
@@ -189,7 +194,7 @@ function NewBill() {
     const noName = lines.find((l) => !l.name); if (noName) { setNote(T("A line has no name.", "एक line में नाम नहीं है।")); return; }
     const noImei = cart.find((c) => c.serial && !cleanCode(c.imei, 20)); if (noImei) { setNote(T(`Scan or type the IMEI of ${noImei.name}.`, `${noImei.name} का IMEI scan करें या लिखें।`)); return; }
     const phone = cust.phone.replace(/\D/g, "").slice(-10);
-    if (cust.phone.trim() && phone.length !== 10) { setNote(T("The mobile number needs 10 digits.", "मोबाइल नंबर 10 अंकों का चाहिए।")); return; }
+    if (cust.phone.trim() && phone.length !== 10) { setNote(T("The mobile number needs 10 digits.", "मोबाइल नंबर 10 अंकों का चाहिए।")); phoneBox.current?.focus(); return; }
     if (more.gstin && more.gstin.length !== 15) { setNote(T("The customer's GSTIN needs 15 letters and digits. Correct it or leave it empty.", "ग्राहक का GSTIN 15 अक्षर-अंकों का होता है। ठीक करें या ख़ाली छोड़ें।")); return; }
     const exPaise = kind === "sale" && ex.open ? paiseOf(ex.value) : 0;
     if (kind === "sale" && ex.open && (!ex.model.trim() || !exPaise)) { setNote(T("For the exchange, type the old phone's model and its value (or close the exchange box).", "Exchange के लिए पुराने फ़ोन का model और उसकी क़ीमत लिखें (या exchange box बंद करें)।")); return; }
@@ -202,7 +207,7 @@ function NewBill() {
     if (paid > toPay) { setNote(T("The money received is more than the bill.", "मिले पैसे बिल से ज़्यादा हैं।")); return; }
     // Udhaar needs somebody to ask: a mobile, or at least a name (the khaata page lists udhaar without a number by name).
     if (kind === "sale" && paid < toPay && phone.length !== 10 && !cust.name.trim()) { setNote(T("For udhaar (money left), type the customer's name or mobile.", "उधार (बाकी पैसे) के लिए ग्राहक का नाम या मोबाइल लिखें।")); return; }
-    if (send && phone.length !== 10) { setNote(T("To send on WhatsApp, type the customer's mobile.", "WhatsApp पर भेजने के लिए ग्राहक का मोबाइल लिखें।")); return; }
+    if (send && phone.length !== 10) { setNote(T("To send on WhatsApp, type the customer's mobile.", "WhatsApp पर भेजने के लिए ग्राहक का मोबाइल लिखें।")); phoneBox.current?.focus(); return; }
     const body = { as: ws.as || undefined, kind, client_id: clientId.current, lines, payments, customer_name: cust.name.trim(), customer_phone: phone, customer_gstin: more.gstin.trim().toUpperCase() || undefined, customer_state: toState || undefined, due_date: more.due || undefined, bill_day: more.day || undefined, discount_paise: discPaise, notes: notes.trim(), send, store: setup.stores.length ? (d.access.store || store) : undefined, points: pts || undefined, exchange: exPaise ? { model: ex.model.trim(), imei: ex.imei.trim(), paise: exPaise } : undefined };
     setBusy(send ? "send" : "save");
     try {
@@ -239,7 +244,7 @@ function NewBill() {
   }, !!d && !!setup);
   function fresh() {
     clientId.current = newClientId();
-    setCart([]); setCust({ name: "", phone: "" }); setMore(NO_MORE); setKnown(null); setUsePts(""); setMode("cash"); setEmi(""); setEx({ open: false, model: "", imei: "", value: "" }); setPart({ amount: "", mode: "cash", amount2: "", mode2: "upi", two: false }); setDisc(""); setNotes(""); setNote(""); setOfflineBill(null);
+    setCart([]); setCust({ name: "", phone: "" }); setMore(NO_MORE); setMoreOpen(null); setKnown(null); setUsePts(""); setMode("cash"); setEmi(""); setEx({ open: false, model: "", imei: "", value: "" }); setPart({ amount: "", mode: "cash", amount2: "", mode2: "upi", two: false }); setDisc(""); setNotes(""); setNote(""); setOfflineBill(null);
   }
 
   if (err) return <div className="py-6 text-center"><ErrNote err={err} tight /><Link href={`/poster/mobile${asQ}`} className="text-sm font-semibold text-brand-ink">← {shopLabel(g, hi)}</Link></div>;
@@ -247,6 +252,8 @@ function NewBill() {
   const inp = "w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm";
   const small = "rounded-lg border border-border bg-surface px-2 py-1.5 text-sm";
   const chip = (on: boolean) => `rounded-xl border px-3 py-2 text-sm font-semibold ${on ? "border-brand bg-brand text-white" : "border-border bg-surface"}`;
+
+  const hasMore = billMoreFilled(more, notes), moreShown = foldOpen(moreOpen, hasMore);
 
   if (offlineBill) return (
     <div className="space-y-3">
@@ -268,9 +275,9 @@ function NewBill() {
       <div className="flex items-center justify-between gap-2"><h1 className="text-lg font-bold">{kind === "estimate" ? "Estimate" : T("New bill", "नया बिल")}</h1><ShortcutsHint /></div>
       {kind === "sale" && (cart.length > 0 || held.length > 0) && (
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
-          {cart.length > 0 && <button type="button" onClick={() => { keepHeld(holdBill(held, { cart, cust, disc, notes, more }, cust.name || cust.phone || `${cart.length} item`, Date.now())); setCart([]); setCust({ name: "", phone: "" }); setMore(NO_MORE); setDisc(""); setNotes(""); }} className="rounded-full border border-border bg-surface px-3 py-1.5 font-semibold">⏸ {T("Hold this bill, serve the next customer", "ये बिल रोकें, अगला ग्राहक देखें")}</button>}
+          {cart.length > 0 && <button type="button" onClick={() => { keepHeld(holdBill(held, { cart, cust, disc, notes, more }, cust.name || cust.phone || `${cart.length} item`, Date.now())); setCart([]); setCust({ name: "", phone: "" }); setMore(NO_MORE); setMoreOpen(null); setDisc(""); setNotes(""); }} className="rounded-full border border-border bg-surface px-3 py-1.5 font-semibold">⏸ {T("Hold this bill, serve the next customer", "ये बिल रोकें, अगला ग्राहक देखें")}</button>}
           {held.map((h) => <span key={h.id} className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 py-1 pl-3 pr-1 font-semibold text-amber-900">
-            <button type="button" disabled={cart.length > 0} title={cart.length > 0 ? T("Finish or hold the open bill first", "पहले खुला बिल पूरा करें या रोकें") : undefined} onClick={() => { setCart(h.data.cart); setCust(h.data.cust); setMore({ ...NO_MORE, ...h.data.more }); setDisc(h.data.disc); setNotes(h.data.notes); keepHeld(held.filter((x) => x.id !== h.id)); }} className="disabled:opacity-50">▶ {h.label} · {new Date(h.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</button>
+            <button type="button" disabled={cart.length > 0} title={cart.length > 0 ? T("Finish or hold the open bill first", "पहले खुला बिल पूरा करें या रोकें") : undefined} onClick={() => { setCart(h.data.cart); setCust(h.data.cust); setMore({ ...NO_MORE, ...h.data.more }); setMoreOpen(null); setDisc(h.data.disc); setNotes(h.data.notes); keepHeld(held.filter((x) => x.id !== h.id)); }} className="disabled:opacity-50">▶ {h.label} · {new Date(h.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</button>
             <button type="button" aria-label={T("Remove", "हटाएँ")} onClick={() => { void confirmSheet({ title: T("Throw away this held bill?", "ये रोका हुआ बिल हटा दें?"), body: T("Its items are kept only here. It cannot be brought back.", "इसके item सिर्फ़ यहीं रखे हैं। यह वापस नहीं आएगा।"), ok: T("Throw away", "हटाएँ"), danger: true, hi }).then((yes) => { if (yes) keepHeld(held.filter((x) => x.id !== h.id)); }); }} className="rounded-full px-1.5 text-amber-700">✕</button>
           </span>)}
         </div>
@@ -309,19 +316,19 @@ function NewBill() {
       <section className="space-y-2">
         {cart.length === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{T("Search or scan to add items.", "item जोड़ने के लिए खोजें या scan करें।")}</p>}
         {cart.map((c) => (
-          <div key={c.key} className="space-y-1.5 rounded-2xl border border-border bg-surface p-2.5">
-            <div className="flex items-start justify-between gap-2">
+          <div key={c.key} className="relative flex flex-col gap-1.5 rounded-2xl border border-border bg-surface p-2.5">
+            {/* Tab goes box to box: the bin is the last thing of the line (on the screen it keeps its corner), and − / + are for a finger or a mouse. */}
+            <div className="flex min-h-8 items-start pr-10">
               {c.itemId ? <p className="text-sm font-semibold">{c.name}</p> : <input className={`${small} flex-1`} value={c.name} onChange={(e) => change(c.key, { name: e.target.value })} placeholder={T("Item / work", "item / काम")} />}
-              <button type="button" aria-label="Remove" onClick={() => setCart((x) => x.filter((y) => y.key !== c.key))} className="grid h-10 w-10 shrink-0 place-items-center text-muted"><Trash2 className="h-4 w-4" /></button>
             </div>
             {c.serial && <label className="block text-[12px] text-muted">IMEI<FieldTip lang={lang} en="The IMEI of the exact phone you are handing over. Scan it from the box, or dial *#06# on the phone. It must be one that is in your stock." hi="जो फ़ोन आप दे रहे हैं ठीक उसी का IMEI। डिब्बे से scan करें, या फ़ोन पर *#06# दबाएँ। ये आपके स्टॉक में होना चाहिए।" /><input className={`${small} mt-0.5 w-full font-mono`} value={c.imei} onChange={(e) => change(c.key, { imei: e.target.value })} placeholder="IMEI" inputMode="numeric" /></label>}
             <div className="flex flex-wrap items-center gap-2">
               {!c.serial && <span className="inline-flex items-center rounded-lg border border-border">
-                <button type="button" aria-label="Less" onClick={() => change(c.key, { qty: c.qty > 1 ? q3(c.qty - 1) : c.qty, qs: undefined })} className="grid h-10 w-10 shrink-0 place-items-center"><Minus className="h-3.5 w-3.5" /></button>
+                <button type="button" tabIndex={-1} aria-label="Less" onClick={() => change(c.key, { qty: c.qty > 1 ? q3(c.qty - 1) : c.qty, qs: undefined })} className="grid h-10 w-10 shrink-0 place-items-center"><Minus className="h-3.5 w-3.5" /></button>
                 {isLoose(c.unit)
                   ? <input className="w-14 bg-transparent text-center text-sm font-bold" inputMode="decimal" aria-label={T("Quantity", "मात्रा")} value={c.qs ?? String(c.qty)} onChange={(e) => { const s = e.target.value.replace(/[^0-9.]/g, "").slice(0, 9), n = q3(Number(s)); change(c.key, { qs: s, qty: n > 0 ? Math.min(99999, n) : c.qty }); }} onBlur={() => change(c.key, { qs: undefined })} />
                   : <input className="w-10 bg-transparent text-center text-sm font-bold" inputMode="numeric" value={c.qty} onChange={(e) => change(c.key, { qty: Math.max(1, Math.min(9999, Math.round(Number(e.target.value)) || 1)) })} />}
-                <button type="button" aria-label="More" onClick={() => change(c.key, { qty: q3(c.qty + 1), qs: undefined })} className="grid h-10 w-10 shrink-0 place-items-center"><Plus className="h-3.5 w-3.5" /></button>
+                <button type="button" tabIndex={-1} aria-label="More" onClick={() => change(c.key, { qty: q3(c.qty + 1), qs: undefined })} className="grid h-10 w-10 shrink-0 place-items-center"><Plus className="h-3.5 w-3.5" /></button>
               </span>}
               {c.unit && <span className="text-[12px] font-semibold text-muted">{unitWord(c.unit, lang !== "en")}</span>}
               <label className="flex items-center gap-1 text-[12px] text-muted">₹{c.unit ? ` / ${unitWord(c.unit, lang !== "en")}` : ""} <input className={`${small} w-24`} inputMode="decimal" value={c.price} onChange={(e) => change(c.key, { price: e.target.value })} /></label>
@@ -344,6 +351,7 @@ function NewBill() {
                 {picked && picked.expiry_date && fefoOrder([picked], got.today).length === 0 && <p className="font-semibold text-danger">{T("This batch has expired.", "इस batch की expiry निकल चुकी है।")}</p>}
               </div>;
             })()}
+            <button type="button" aria-label="Remove" onClick={() => setCart((x) => x.filter((y) => y.key !== c.key))} className="absolute right-1 top-1 grid h-10 w-10 place-items-center text-muted"><Trash2 className="h-4 w-4" /></button>
           </div>
         ))}
         {again && cart.length > 0 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">{T("The old bill is cancelled. Correct this one and save it: it gets the next bill number.", "पुराना बिल रद्द हो गया। इसे ठीक करके save करें: इसे अगला बिल नंबर मिलेगा।")}</p>}
@@ -359,30 +367,8 @@ function NewBill() {
 
       {cart.length > 0 && (
         <>
-          <section className="grid gap-2 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-2">
-            <label className="text-[12px] font-semibold text-muted">{T("Customer name", "ग्राहक का नाम")} <span className="font-normal">(optional)</span><input className={`${inp} mt-1`} value={cust.name} onChange={(e) => setCust({ ...cust, name: e.target.value })} /></label>
-            <label className="text-[12px] font-semibold text-muted">{T("Mobile", "मोबाइल")}<FieldTip lang={lang} en="Needed for udhaar and to send the bill on WhatsApp. The customer is also saved in your Customers list." hi="उधार और WhatsApp पर बिल भेजने के लिए ज़रूरी। ग्राहक आपकी Customers list में भी जुड़ जाता है।" /><input className={`${inp} mt-1`} inputMode="numeric" value={cust.phone} onChange={(e) => setCust({ ...cust, phone: e.target.value })} placeholder="10 digits" /></label>
-            <label className="text-[12px] font-semibold text-muted">{T("Customer's GSTIN", "ग्राहक का GSTIN")} <span className="font-normal">({T("only for a business buyer", "सिर्फ़ कारोबारी ग्राहक के लिए")})</span><input className={`${inp} font-mono uppercase`} maxLength={15} value={more.gstin} onChange={(e) => { const v = e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ""); setMore({ ...more, gstin: v, state: stateAfterGstin(more, v) }); }} />
-              {more.gstin.length === 15 && gstinLooksWrong(more.gstin) && <span role="alert" className="mt-1 block text-danger">{T("A letter or digit in this GSTIN looks wrong. Check it.", "इस GSTIN का कोई अक्षर या अंक ग़लत लगता है। जाँच लें।")}</span>}</label>
-            {setup.gstOn && <label className="text-[12px] font-semibold text-muted">{T("State", "राज्य")} <span className="font-normal">({T("if the goods go to another state", "माल दूसरे राज्य में जाए तो")})</span><FieldTip lang={lang} en="Another state than yours means IGST in place of CGST and SGST. A GSTIN fills it by itself. For a room, a meal, a salon, a gym or a treatment choose your own state." hi="आपसे अलग राज्य हो तो CGST-SGST की जगह IGST लगता है। GSTIN लिखने पर अपने-आप भर जाता है। कमरा, खाना, salon, gym या इलाज के बिल में अपना राज्य चुनें।" /><select className={inp} value={toState} onChange={(e) => setMore({ ...more, state: e.target.value })}><option value="">—</option>{Object.entries(STATES).map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></label>}
-            <label className="text-[12px] font-semibold text-muted">{T("Bill date", "बिल की तारीख़")} <span className="font-normal">({T("empty = today", "खाली = आज")})</span><FieldTip lang={lang} en="For a bill of an earlier day, like yesterday's paper bill. Up to 60 days back. The bill number is still the next one, and the money is counted on that day." hi="पहले के दिन के बिल के लिए, जैसे कल का काग़ज़ वाला बिल। 60 दिन पीछे तक। बिल नंबर फिर भी अगला ही आएगा, और पैसा उसी दिन में गिना जाएगा।" /><input type="date" className={inp} value={more.day} onChange={(e) => setMore({ ...more, day: e.target.value })} /></label>
-            {kind === "sale" && <label className="text-[12px] font-semibold text-muted">{T("Udhaar to be paid by", "उधार कब तक देना है")} <span className="font-normal">(optional)</span><input type="date" className={inp} value={more.due} onChange={(e) => setMore({ ...more, due: e.target.value })} /></label>}
-            {known && overLimit(setup.creditLimit, known.due.paise) && <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-[13px] font-bold text-red-800 sm:col-span-2">⚠ {T(`This customer already owes ${inr(known.due.paise)} — over your udhaar limit of ${inr(setup.creditLimit)}. Take payment before giving more on udhaar.`, `इस ग्राहक पर पहले से ${inr(known.due.paise)} उधार है — आपकी उधार की सीमा ${inr(setup.creditLimit)} से ज़्यादा। और उधार देने से पहले पैसा ले लें।`)}</p>}
-            {known && (known.due.paise > 0 || known.points) && (
-              <div className="space-y-1.5 rounded-xl bg-bg px-3 py-2 text-[13px] sm:col-span-2">
-                {known.due.paise > 0 && <p className="font-semibold text-danger">{T(`Old udhaar: ${inr(known.due.paise)} on ${known.due.count} bill(s)`, `पुराना उधार: ${inr(known.due.paise)} (${known.due.count} बिल)`)}</p>}
-                {known.points && kind === "sale" && <div className="flex flex-wrap items-center gap-2"><span>⭐ {T("Points", "Points")}: <b>{known.points.balance}</b> <span className="text-muted">({T("worth", "क़ीमत")} {inr(known.points.balance * known.points.worth)})</span></span>
-                  {known.points.balance >= known.points.min && known.points.balance > 0 ? <>
-                    <input className="w-20 rounded-lg border border-border bg-surface px-2 py-1 text-sm" inputMode="numeric" value={usePts} onChange={(e) => { setPtsAuto(false); setUsePts(e.target.value); }} placeholder="0" />
-                    <button type="button" onClick={() => { setPtsAuto(false); setUsePts(String(Math.min(known.points!.balance, Math.floor(totals.total / known.points!.worth)))); }} className="text-xs font-semibold text-brand-ink">{T("Use all", "सारे लगाएँ")}</button>
-                    {pts > 0 && <span className="font-semibold text-good">− {inr(ptsPaise)}</span>}</>
-                    : <span className="text-[12px] text-muted">{T(`Can be used from ${known.points.min} points.`, `${known.points.min} points होने पर इस्तेमाल होंगे।`)}</span>}</div>}
-              </div>
-            )}
-            <label className="text-[12px] font-semibold text-muted">{T("Discount on the bill ₹", "पूरे बिल पर छूट ₹")}<FieldTip lang={lang} en="A round-off or bargain on the whole bill. Staff can give up to the limit set in Settings." hi="पूरे बिल पर मोल-भाव या round-off की छूट। Staff Settings में तय limit तक ही दे सकता है।" /><span className="mt-1 flex gap-1.5"><input className={`${inp} min-w-0 flex-1`} inputMode="decimal" value={disc.replace("%", "")} onChange={(e) => setDisc(e.target.value.replace("%", "") + (disc.endsWith("%") ? "%" : ""))} /><button type="button" aria-label={T("Rupees or percent", "रुपये या प्रतिशत")} onClick={() => setDisc(disc.endsWith("%") ? disc.replace("%", "") : `${disc}%`)} className="shrink-0 rounded-xl border border-border bg-surface px-3 text-sm font-bold">{disc.endsWith("%") ? "%" : "₹"}</button></span>{disc.endsWith("%") && discPaise > 0 && <span className="mt-0.5 block text-[11px] font-normal">= {inr(discPaise)}</span>}</label>
-            <label className="text-[12px] font-semibold text-muted">{T("Note on the bill", "बिल पर नोट")} <span className="font-normal">(optional)</span><input className={`${inp} mt-1`} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
-          </section>
-
+          {/* The order of the counter (final review D2): what is sold, how it is paid, the total, who the customer is. What a bill needs only
+              now and then stands under "More"; it opens by itself when one of its boxes is filled (a held bill, a bill made again). */}
           {kind === "sale" && (ex.open ? (
             <section className="space-y-2 rounded-2xl border border-border bg-surface p-3">
               <p className="flex items-center justify-between text-[12px] font-semibold text-muted"><span>{T("Old phone taken in exchange", "Exchange में लिया पुराना फ़ोन")}<FieldTip lang={lang} en="Its value comes off what the customer pays. The old phone goes into your stock as 'Used <model>' at this value — sell it later like any phone." hi="इसकी क़ीमत ग्राहक के देने वाले पैसों से घटती है। पुराना फ़ोन इसी क़ीमत पर 'Used <model>' नाम से आपके स्टॉक में आ जाता है — बाद में किसी भी फ़ोन की तरह बेचें।" /></span><button type="button" onClick={() => setEx({ open: false, model: "", imei: "", value: "" })} className="text-xs font-semibold text-muted">{T("Remove", "हटाएँ")}</button></p>
@@ -427,8 +413,39 @@ function NewBill() {
             {combo.off > 0 && <p className="flex justify-between text-sm font-semibold text-good"><span>🎁 {T("Combo offer", "Combo offer")}: {combo.names.join(", ")}</span><span>− {inr(combo.off)}</span></p>}
             {(totals.lineDiscount + totals.billDiscount > 0) && <p className="flex justify-between text-sm text-muted"><span>{T("Discount", "छूट")}{combo.off > 0 ? ` (${T("with combo", "combo मिलाकर")})` : ""}</span><span>− {inr(totals.lineDiscount + totals.billDiscount)}</span></p>}
             {setup.gstOn && <p className="flex justify-between text-[12px] text-muted"><span>{T("GST inside the price", "दाम में शामिल GST")}{totals.igst > 0 ? " (IGST)" : ""}</span><span>{inr(totals.gst, true)}</span></p>}
+            <label className="block text-[12px] font-semibold text-muted">{T("Discount on the bill ₹", "पूरे बिल पर छूट ₹")}<FieldTip lang={lang} en="A round-off or bargain on the whole bill. Staff can give up to the limit set in Settings." hi="पूरे बिल पर मोल-भाव या round-off की छूट। Staff Settings में तय limit तक ही दे सकता है।" /><span className="mt-1 flex gap-1.5"><input className={`${inp} min-w-0 flex-1`} inputMode="decimal" value={disc.replace("%", "")} onChange={(e) => setDisc(e.target.value.replace("%", "") + (disc.endsWith("%") ? "%" : ""))} /><button type="button" aria-label={T("Rupees or percent", "रुपये या प्रतिशत")} onClick={() => setDisc(disc.endsWith("%") ? disc.replace("%", "") : `${disc}%`)} className="shrink-0 rounded-xl border border-border bg-surface px-3 text-sm font-bold">{disc.endsWith("%") ? "%" : "₹"}</button></span>{disc.endsWith("%") && discPaise > 0 && <span className="mt-0.5 block text-[11px] font-normal">= {inr(discPaise)}</span>}</label>
             <p className="flex items-baseline justify-between"><span className="text-sm font-semibold">{T("Total", "कुल")} · {cart.some((c) => c.unit) ? `${cart.length} ${T(cart.length === 1 ? "item" : "items", "item")}` : `${totals.qty} ${T("pcs", "पीस")}`}</span><span className="text-2xl font-bold tabular-nums">{inr(totals.total)}</span></p>
             {kind === "sale" && ((ex.open && paiseOf(ex.value) > 0) || pts > 0) && <p className="flex justify-between text-sm"><span>{ex.open && paiseOf(ex.value) > 0 ? `${T("Old phone", "पुराना फ़ोन")} − ${inr(paiseOf(ex.value))} ` : ""}{pts > 0 ? `· Points − ${inr(ptsPaise)}` : ""}</span><span className="font-bold">{T("Customer pays", "ग्राहक देगा")} {inr(Math.max(0, totals.total - (ex.open ? paiseOf(ex.value) : 0) - ptsPaise))}</span></p>}
+          </section>
+
+          <section className="grid gap-2 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-2">
+            <label className="text-[12px] font-semibold text-muted">{T("Customer name", "ग्राहक का नाम")} <span className="font-normal">(optional)</span><input className={`${inp} mt-1`} value={cust.name} onChange={(e) => setCust({ ...cust, name: e.target.value })} /></label>
+            <label className="text-[12px] font-semibold text-muted">{T("Mobile", "मोबाइल")}<FieldTip lang={lang} en="Needed for udhaar and to send the bill on WhatsApp. The customer is also saved in your Customers list." hi="उधार और WhatsApp पर बिल भेजने के लिए ज़रूरी। ग्राहक आपकी Customers list में भी जुड़ जाता है।" /><input ref={phoneBox} className={`${inp} mt-1`} inputMode="numeric" value={cust.phone} onChange={(e) => setCust({ ...cust, phone: e.target.value })} placeholder="10 digits" /></label>
+            {known && overLimit(setup.creditLimit, known.due.paise) && <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-[13px] font-bold text-red-800 sm:col-span-2">⚠ {T(`This customer already owes ${inr(known.due.paise)} — over your udhaar limit of ${inr(setup.creditLimit)}. Take payment before giving more on udhaar.`, `इस ग्राहक पर पहले से ${inr(known.due.paise)} उधार है — आपकी उधार की सीमा ${inr(setup.creditLimit)} से ज़्यादा। और उधार देने से पहले पैसा ले लें।`)}</p>}
+            {known && (known.due.paise > 0 || known.points) && (
+              <div className="space-y-1.5 rounded-xl bg-bg px-3 py-2 text-[13px] sm:col-span-2">
+                {known.due.paise > 0 && <p className="font-semibold text-danger">{T(`Old udhaar: ${inr(known.due.paise)} on ${known.due.count} bill(s)`, `पुराना उधार: ${inr(known.due.paise)} (${known.due.count} बिल)`)}</p>}
+                {known.points && kind === "sale" && <div className="flex flex-wrap items-center gap-2"><span>⭐ {T("Points", "Points")}: <b>{known.points.balance}</b> <span className="text-muted">({T("worth", "क़ीमत")} {inr(known.points.balance * known.points.worth)})</span></span>
+                  {known.points.balance >= known.points.min && known.points.balance > 0 ? <>
+                    <input className="w-20 rounded-lg border border-border bg-surface px-2 py-1 text-sm" inputMode="numeric" value={usePts} onChange={(e) => { setPtsAuto(false); setUsePts(e.target.value); }} placeholder="0" />
+                    <button type="button" onClick={() => { setPtsAuto(false); setUsePts(String(Math.min(known.points!.balance, Math.floor(totals.total / known.points!.worth)))); }} className="text-xs font-semibold text-brand-ink">{T("Use all", "सारे लगाएँ")}</button>
+                    {pts > 0 && <span className="font-semibold text-good">− {inr(ptsPaise)}</span>}</>
+                    : <span className="text-[12px] text-muted">{T(`Can be used from ${known.points.min} points.`, `${known.points.min} points होने पर इस्तेमाल होंगे।`)}</span>}</div>}
+              </div>
+            )}
+          </section>
+
+          <button type="button" data-fold="bill-more" aria-expanded={moreShown} aria-controls="bill-more" onClick={() => setMoreOpen(!moreShown)} className="flex min-h-11 w-full items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 text-left text-sm"><span className="min-w-0 flex-1"><span className="block font-semibold">{T("More", "और जानकारी")}{!moreShown && hasMore ? ` · ${T("filled", "भरा है")}` : ""}</span><span className="block truncate text-[12px] text-muted">{[T("Customer's GSTIN", "ग्राहक का GSTIN"), ...(setup.gstOn ? [T("state", "राज्य")] : []), T("bill date", "बिल की तारीख़"), ...(kind === "sale" ? [T("udhaar by", "उधार कब तक")] : []), T("note", "नोट")].join(", ")}</span></span><ChevronDown className={`h-4 w-4 shrink-0 text-muted transition-transform ${moreShown ? "rotate-180" : ""}`} aria-hidden /></button>
+          {moreShown && <section id="bill-more" onFocusCapture={() => setMoreOpen(true)} className="grid gap-2 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-2">
+            <label className="text-[12px] font-semibold text-muted">{T("Customer's GSTIN", "ग्राहक का GSTIN")} <span className="font-normal">({T("only for a business buyer", "सिर्फ़ कारोबारी ग्राहक के लिए")})</span><input className={`${inp} font-mono uppercase`} maxLength={15} value={more.gstin} onChange={(e) => { const v = e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, ""); setMore({ ...more, gstin: v, state: stateAfterGstin(more, v) }); }} />
+              {more.gstin.length === 15 && gstinLooksWrong(more.gstin) && <span role="alert" className="mt-1 block text-danger">{T("A letter or digit in this GSTIN looks wrong. Check it.", "इस GSTIN का कोई अक्षर या अंक ग़लत लगता है। जाँच लें।")}</span>}</label>
+            {setup.gstOn && <label className="text-[12px] font-semibold text-muted">{T("State", "राज्य")} <span className="font-normal">({T("if the goods go to another state", "माल दूसरे राज्य में जाए तो")})</span><FieldTip lang={lang} en="Another state than yours means IGST in place of CGST and SGST. A GSTIN fills it by itself. For a room, a meal, a salon, a gym or a treatment choose your own state." hi="आपसे अलग राज्य हो तो CGST-SGST की जगह IGST लगता है। GSTIN लिखने पर अपने-आप भर जाता है। कमरा, खाना, salon, gym या इलाज के बिल में अपना राज्य चुनें।" /><select className={inp} value={toState} onChange={(e) => setMore({ ...more, state: e.target.value })}><option value="">—</option>{Object.entries(STATES).map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></label>}
+            <label className="text-[12px] font-semibold text-muted">{T("Bill date", "बिल की तारीख़")} <span className="font-normal">({T("empty = today", "खाली = आज")})</span><FieldTip lang={lang} en="For a bill of an earlier day, like yesterday's paper bill. Up to 60 days back. The bill number is still the next one, and the money is counted on that day." hi="पहले के दिन के बिल के लिए, जैसे कल का काग़ज़ वाला बिल। 60 दिन पीछे तक। बिल नंबर फिर भी अगला ही आएगा, और पैसा उसी दिन में गिना जाएगा।" /><input type="date" className={inp} value={more.day} onChange={(e) => setMore({ ...more, day: e.target.value })} /></label>
+            {kind === "sale" && <label className="text-[12px] font-semibold text-muted">{T("Udhaar to be paid by", "उधार कब तक देना है")} <span className="font-normal">(optional)</span><input type="date" className={inp} value={more.due} onChange={(e) => setMore({ ...more, due: e.target.value })} /></label>}
+            <label className="text-[12px] font-semibold text-muted">{T("Note on the bill", "बिल पर नोट")} <span className="font-normal">(optional)</span><input className={`${inp} mt-1`} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+          </section>}
+
+          <section className="space-y-2 rounded-2xl border-2 border-brand/40 bg-surface p-3">
             {note && <p className="text-sm font-semibold text-danger">{note}</p>}
             <p className="text-[12px] text-muted">{T("Save or Save & WhatsApp?", "Save या Save & WhatsApp?")}<FieldTip lang={lang} en="Save = the bill is made; print it on the next screen. Save & WhatsApp = it is also sent to the customer's mobile (type the mobile above). The stock reduces either way." hi="Save = बिल बन जाता है; अगली screen पर print करें। Save & WhatsApp = साथ में ग्राहक के मोबाइल पर भी जाता है (ऊपर मोबाइल लिखें)। दोनों में स्टॉक घटता है।" /></p>
             <div className="grid grid-cols-2 gap-2">

@@ -152,7 +152,7 @@ const DEFS: Def[] = [
     href: (f) => (f.card?.real ? `/poster/onboard?step=trade&back=${HERE}` : "/poster/onboard?step=kind"),
     state: (f) => (!f.business ? "unknown" : f.business.name && f.business.kind ? "on" : f.business.name || f.business.kind ? "unfinished" : "off") },
   { key: "logo", emoji: "🎯", en: "Logo and brand", hi: "Logo और brand", subEn: "On your posters, bills and website", subHi: "Poster, बिल और website पर", 
-    whyEn: "Posters, bills and the website look like one business.", whyHi: "Poster, बिल और website एक ही business के लगते हैं।", haveEn: "A photo of your logo or signboard. None? The Logo maker makes one.", haveHi: "Logo या बोर्ड की photo। नहीं है तो Logo maker बना देगा।", askEn: "How do I add my logo?", askHi: "अपना logo कैसे लगाऊँ?", min: 2,
+    whyEn: "Posters, bills and the website look like one business.", whyHi: "Poster, बिल और website एक ही business के लगते हैं।", haveEn: "A photo of your logo or signboard. None? The Logo and tagline maker makes one.", haveHi: "Logo या बोर्ड की photo। नहीं है तो Logo और tagline maker बना देगा।", askEn: "How do I add my logo?", askHi: "अपना logo कैसे लगाऊँ?", min: 2,
     kind: "task", owner: true,
     href: () => "/poster/brand/setup",
     state: (f) => (f.logo === null ? "unknown" : f.logo ? "on" : "off") },

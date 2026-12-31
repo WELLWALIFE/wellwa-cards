@@ -3,13 +3,14 @@
 // business's own logo, name and number, plus a ready caption. Extra to the daily plan; it lands in "All my work".
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, ChevronLeft, Sparkles, Download, Share2, Copy, ImagePlus, X, Check } from "lucide-react";
+import { LoaderCircle, ChevronLeft, Sparkles, Copy, ImagePlus, X, Check } from "lucide-react";
 import { api, isLoggedIn, currentProfileId, uploadImage, shareFile, downloadPoster, type Profile } from "@/lib/poster-client";
 import { compressToFile } from "@/lib/image-utils";
 import { useT } from "@/lib/poster-i18n";
 import { AddCredits } from "@/components/poster/add-credits";
 import { CreditsShort } from "@/components/poster/credits-short";
 import { confirmSpend } from "@/components/poster/confirm-spend";
+import { DoneButtons } from "@/components/poster/done-buttons";
 import { goBack } from "@/lib/nav-back";
 
 type MyProduct = { id: string; name: string; photo_url: string | null };
@@ -118,11 +119,11 @@ export default function IdeaPostPage() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={x.url} alt="" className="mx-auto w-full max-w-sm rounded-lg border border-border" />
           {x.caption && <p className="whitespace-pre-line rounded-lg bg-surface2 p-2.5 text-sm">{fullText(x)}</p>}
-          <div className="grid grid-cols-3 gap-2">
-            <button type="button" onClick={() => void shareFile(x.url, fullText(x), `post-${i + 1}.jpg`, "image/jpeg")} className="inline-flex items-center justify-center gap-1.5 rounded-xl grad-brand px-3 py-2.5 text-sm font-semibold text-white"><Share2 className="h-4 w-4" />{hi ? "Share" : "Share"}</button>
-            <button type="button" onClick={() => void downloadPoster(x.url, `post-${i + 1}.jpg`)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border px-3 py-2.5 text-sm font-semibold"><Download className="h-4 w-4" />{hi ? "Save" : "Save"}</button>
-            <button type="button" onClick={() => void copy(x)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border px-3 py-2.5 text-sm font-semibold">{copied === x.url ? <Check className="h-4 w-4 text-good" /> : <Copy className="h-4 w-4" />}{hi ? "Caption" : "Caption"}</button>
-          </div>
+          {/* The same buttons after every maker (final review D9). This post is a picture with its words, not a poster of
+              the day: it has no post screen of its own today, so "Post now" is left out here. */}
+          <DoneButtons hi={hi} share={{ onClick: () => void shareFile(x.url, fullText(x), `post-${i + 1}.jpg`, "image/jpeg") }} save={{ onClick: () => void downloadPoster(x.url, `post-${i + 1}.jpg`) }}>
+            <button type="button" onClick={() => void copy(x)} className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-border px-3 py-2.5 text-sm font-semibold">{copied === x.url ? <Check className="h-4 w-4 text-good" /> : <Copy className="h-4 w-4" />}{hi ? "Caption copy करें" : "Copy the caption"}</button>
+          </DoneButtons>
           {i === 0 && <p className="text-center text-[11px] text-muted">{hi ? "पसंद नहीं आया? idea थोड़ा बदलकर फिर बनाइए। यह \"मेरा सारा काम\" में भी रहेगा।" : "Not right? Change the idea a little and make it again. It also stays in \"All my work\"."}</p>}
         </div>
       ))}

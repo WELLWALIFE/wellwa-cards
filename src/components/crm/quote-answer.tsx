@@ -1,13 +1,14 @@
 "use client";
 // On the customer's quotation link: "Accept" or "No, thank you". The shop is told; the answer shows here afterwards.
 import { useState } from "react";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 
 export function QuoteAnswer({ id, k, amount, answer, open }: { id: string; k: string; amount: string; answer: "yes" | "no" | ""; open: boolean }) {
   const [ans, setAns] = useState(answer);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   async function send(ok: boolean) {
-    if (!window.confirm(ok ? `${amount} का कोटेशन मंज़ूर करें? / Accept this quotation of ${amount}?` : "मना करें? दुकान को बता दिया जाएगा। / Say no? The shop will be told.")) return;
+    if (!(await confirmSheet(ok ? { title: `${amount} का कोटेशन मंज़ूर करें? / Accept this quotation of ${amount}?`, ok: "हाँ / Yes", cancel: "रहने दें / Cancel" } : { title: "मना करें? / Say no?", body: "दुकान को बता दिया जाएगा। / The shop will be told.", ok: "हाँ / Yes", cancel: "रहने दें / Cancel" }))) return;
     setBusy(true); setErr("");
     try {
       const r = await fetch("/api/q/answer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, k, ok }) });

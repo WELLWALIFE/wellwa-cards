@@ -3,6 +3,7 @@
 // integrations, import, export). Reports = the existing analytics sheet, inline, plus a calls line.
 // Four headings of thin lines since 27 Dec 2026 (components/crm/settings-parts.tsx); before, twelve cards and a wall of buttons.
 import { STAGE_KEYS } from "@/lib/crm-forecast";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { STAGE_BASE, STAGE_LABEL, applyStageNames } from "@/components/crm/i18n";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -302,7 +303,7 @@ export function StageRules() {
   async function save() {
     setNote("");
     const withText = STAGE_KEYS.filter((k) => at(k).text.trim());
-    if (withText.length && !window.confirm(T(`A WhatsApp message will go to the customer from your number each time a customer is moved to: ${withText.map((k) => STAGE_LABEL[k].en).join(", ")}. Save?`, `जब भी कोई ग्राहक इन stage में जाएगा, आपके नंबर से उसे WhatsApp संदेश जाएगा: ${withText.map((k) => STAGE_LABEL[k].hi).join(", ")}। Save करें?`))) return;
+    if (withText.length && !(await confirmSheet({ title: T("Save these rules?", "ये नियम Save करें?"), body: T(`A WhatsApp message will go to the customer from your number each time a customer is moved to: ${withText.map((k) => STAGE_LABEL[k].en).join(", ")}.`, `जब भी कोई ग्राहक इन stage में जाएगा, आपके नंबर से उसे WhatsApp संदेश जाएगा: ${withText.map((k) => STAGE_LABEL[k].hi).join(", ")}।`), ok: T("Save", "Save करें"), hi: L.hi }))) return;
     const r = await api<{ prefs?: { stage_rules?: Record<string, { text: string; task: string; days: number }> }; error?: string }>("/api/crm/automations", { method: "PUT", json: { stage_rules: v } }).catch(() => null);
     if (!r?.ok) { setNote(r?.data?.error || L.failed); return; }
     setV(r.data.prefs?.stage_rules ?? {}); setNote(T("✅ Saved.", "✅ Save हो गया।")); reload();

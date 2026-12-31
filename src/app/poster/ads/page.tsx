@@ -14,6 +14,7 @@ import { Guide } from "@/components/poster/guide";
 import { HelpTip } from "@/components/poster/field-help";
 import { HELP_ADS } from "@/lib/help-texts";
 import { goBack } from "@/lib/nav-back";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { usePlan } from "@/lib/plan";
 import { ownKey } from "@/lib/local-reset";
 import { AccountPic } from "@/components/poster/social-connect";
@@ -237,7 +238,8 @@ export default function AdsPage() {
     if (!creative || creating.current) return;
     const total = daily * days;
     const when = startDate && startDate > todayIst() ? (hi ? `${dayText(`${startDate}T10:00:00+05:30`)} सुबह 10 बजे से` : `from ${dayText(`${startDate}T10:00:00+05:30`)}, 10 am`) : (hi ? "अभी" : "now");
-    if (startNow && !confirm(hi ? `Ad ${when} शुरू होगी। Facebook आपके ad account से रोज़ ${inr(daily)} तक लेगा, ${days} दिन में ज़्यादा से ज़्यादा ${inr(total)}। शुरू करें?` : `The ad starts ${when}. Facebook will take up to ${inr(daily)} a day from your ad account, at most ${inr(total)} in ${days} days. Start?`)) return;
+    if (startNow && !(await confirmSheet({ title: hi ? `Ad ${when} शुरू करें?` : `Start the ad ${when}?`, body: hi ? `Facebook आपके ad account से रोज़ ${inr(daily)} तक लेगा, ${days} दिन में ज़्यादा से ज़्यादा ${inr(total)}।` : `Facebook will take up to ${inr(daily)} a day from your ad account, at most ${inr(total)} in ${days} days.`, ok: hi ? "शुरू करें" : "Start", hi }))) return;
+    if (creating.current) return;
     creating.current = true; setBusy("create"); setCreateErr(""); setStErr(null);
     // the error lands right above the Save / Start buttons; the preview above them is long, so bring it into view
     const fail = (t: string) => { setCreateErr(t); window.setTimeout(() => createErrRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }), 60); };
@@ -325,7 +327,7 @@ export default function AdsPage() {
   const header = (
     <div className="flex items-center gap-2">
       <button type="button" onClick={back} aria-label={hi ? "पीछे" : "Back"} className="text-muted"><ChevronLeft className="h-5 w-5" /></button>
-      <h1 className="text-lg font-bold flex-1">Ads Boost <span className="text-sm font-medium text-muted">· Facebook / Instagram</span></h1>
+      <h1 className="text-lg font-bold flex-1">{hi ? "Ad चलाएँ" : "Run an ad"} <span className="text-sm font-medium text-muted">· Facebook / Instagram</span></h1>
       <div className="flex rounded-full border border-border p-0.5 text-xs font-semibold">
         {(["new", "mine"] as Tab[]).map((k) => <button key={k} type="button" onClick={() => { if (k === "new" && done) reset(); setTab(k); if (k === "mine") loadMine(); }} className={`rounded-full px-3 py-1.5 ${tab === k ? "grad-brand text-white" : "text-muted"}`}>{k === "new" ? (hi ? "नई ad" : "New ad") : (hi ? "मेरी ads" : "My ads")}</button>)}
       </div>
@@ -462,7 +464,7 @@ export default function AdsPage() {
                       <button type="button" onClick={() => runAgain(c)} className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl grad-brand px-3 py-2.5 text-sm font-semibold text-white"><RotateCcw className="h-4 w-4" /> {hi ? "फिर से चलाएँ" : "Run again"}</button>
                     ) : switchedOn
                       ? <button type="button" disabled={busy === `st-${c.id}`} onClick={() => setStatus(c.id, "PAUSED")} className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl border border-border px-3 py-2.5 text-sm font-semibold disabled:opacity-60"><Pause className="h-4 w-4" /> {hi ? "रोकें" : "Pause"}</button>
-                      : <button type="button" disabled={busy === `st-${c.id}`} onClick={() => { if (confirm(hi ? `Ad शुरू करें? Facebook रोज़ ${inr((l?.dailyPaise ?? c.daily_paise) / 100)} तक लेगा।` : `Start this ad? Facebook will take up to ${inr((l?.dailyPaise ?? c.daily_paise) / 100)} a day.`)) setStatus(c.id, "ACTIVE"); }} className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl grad-brand px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-60"><Play className="h-4 w-4" /> {hi ? "शुरू करें" : "Start"}</button>}
+                      : <button type="button" disabled={busy === `st-${c.id}`} onClick={async () => { if (await confirmSheet({ title: hi ? "Ad शुरू करें?" : "Start this ad?", body: hi ? `Facebook रोज़ ${inr((l?.dailyPaise ?? c.daily_paise) / 100)} तक लेगा।` : `Facebook will take up to ${inr((l?.dailyPaise ?? c.daily_paise) / 100)} a day.`, ok: hi ? "शुरू करें" : "Start", hi })) setStatus(c.id, "ACTIVE"); }} className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl grad-brand px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-60"><Play className="h-4 w-4" /> {hi ? "शुरू करें" : "Start"}</button>}
                     {!ended && state !== "rejected" && <button type="button" onClick={() => { setEditErr(""); setEditing(isEditing ? null : { id: c.id, daily: Math.round((l?.dailyPaise ?? c.daily_paise) / 100), extend: 0 }); }} className={`inline-flex items-center gap-1 rounded-xl border px-3 py-2.5 text-sm font-semibold ${isEditing ? "border-brand bg-brand-soft text-brand-ink" : "border-border"}`}><SlidersHorizontal className="h-4 w-4" /> {hi ? "पैसे / दिन" : "Money / days"}</button>}
                     {!ended && <button type="button" onClick={() => runAgain(c)} title={hi ? "इसी जैसी नई ad" : "A new ad like this one"} className="inline-flex items-center gap-1 rounded-xl border border-border px-3 py-2.5 text-sm font-semibold"><RotateCcw className="h-4 w-4" /></button>}
                     <a href={managerUrl(c.ad_account, c.campaign_id)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-xl border border-border px-3 py-2.5 text-sm font-semibold" title="Ads Manager"><ExternalLink className="h-3.5 w-3.5" /></a>
@@ -504,7 +506,7 @@ export default function AdsPage() {
           ? (hi ? "Facebook पहले इसे जाँचेगा (आम तौर पर 24 घंटे में), फिर ad दिखनी शुरू होगी। 'मेरी ads' में खर्च और नतीजे देखें।" : "Facebook will check it first (usually within 24 hours). Then it starts showing. See what you spent and the results in 'My ads'.")
           : (hi ? "अभी कोई पैसा नहीं लगेगा। जब चाहें, 'मेरी ads' में Start दबाएँ।" : "Nothing is charged yet. Tap Start under 'My ads' whenever you are ready.")}</p>
         <div className="flex flex-wrap justify-center gap-2">
-          {done.status !== "ACTIVE" && done.id && <button type="button" disabled={busy.startsWith("st-")} onClick={() => { if (confirm(hi ? `Ad शुरू करें? Facebook रोज़ ${inr(daily)} तक लेगा, ${days} दिन।` : `Start now? Facebook will take up to ${inr(daily)} a day for ${days} days.`)) setStatus(done.id!, "ACTIVE").then((ok) => { if (ok) setDone({ ...done, status: "ACTIVE" }); }); }} className="inline-flex items-center gap-1 rounded-xl grad-brand px-4 py-3 text-sm font-semibold text-white"><Play className="h-4 w-4" /> {hi ? "अभी शुरू करें" : "Start now"}</button>}
+          {done.status !== "ACTIVE" && done.id && <button type="button" disabled={busy.startsWith("st-")} onClick={async () => { if (await confirmSheet({ title: hi ? "Ad अभी शुरू करें?" : "Start the ad now?", body: hi ? `Facebook रोज़ ${inr(daily)} तक लेगा, ${days} दिन।` : `Facebook will take up to ${inr(daily)} a day for ${days} days.`, ok: hi ? "शुरू करें" : "Start", hi })) setStatus(done.id!, "ACTIVE").then((ok) => { if (ok) setDone({ ...done, status: "ACTIVE" }); }); }} className="inline-flex items-center gap-1 rounded-xl grad-brand px-4 py-3 text-sm font-semibold text-white"><Play className="h-4 w-4" /> {hi ? "अभी शुरू करें" : "Start now"}</button>}
           <button type="button" onClick={() => { setTab("mine"); reset(); }} className="rounded-xl border border-border px-4 py-3 text-sm font-semibold">{hi ? "मेरी ads" : "My ads"}</button>
           <button type="button" onClick={reset} className="rounded-xl border border-border px-4 py-3 text-sm font-semibold">{hi ? "एक और ad" : "Another ad"}</button>
         </div>

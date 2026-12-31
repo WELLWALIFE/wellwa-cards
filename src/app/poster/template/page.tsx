@@ -10,6 +10,7 @@ import { ArrowLeft, Check, ExternalLink, FileText, LoaderCircle, Palette } from 
 import { api, isLoggedIn } from "@/lib/poster-client";
 import { loadOwnDetails } from "@/lib/card-personalize";
 import { useT } from "@/lib/poster-i18n";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 
 type Info = { name: string; picture: string; can: boolean; card: { id: string; name: string; siteOn: boolean } | null; error?: string };
 
@@ -41,7 +42,7 @@ function TakeTemplate() {
 
   const design = async () => {
     if (!d?.card) return;
-    if (d.card.siteOn && !window.confirm(T("Your live website changes to this design now. Your words, photos and prices stay. Go on?", "आपकी live website अभी इस design में बदल जाएगी। आपका लिखा, photos और दाम वही रहेंगे। बदलें?"))) return;
+    if (d.card.siteOn && !(await confirmSheet({ title: T("Your live website changes to this design now. Go on?", "आपकी live website अभी इस design में बदल जाएगी। बदलें?"), body: T("Your words, photos and prices stay.", "आपका लिखा, photos और दाम वही रहेंगे।"), ok: T("Change", "बदलें"), hi }))) return;
     setBusy(true); setErr("");
     const r = await api<{ status?: { url?: string }; error?: string }>("/api/site/template", { method: "POST", body: JSON.stringify({ key, card_id: d.card.id }) }).catch(() => null);
     setBusy(false);

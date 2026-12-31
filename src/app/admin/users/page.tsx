@@ -1,5 +1,7 @@
 "use client";
 import { PARTNER_URL } from "@/lib/site-url";
+import { toast } from "@/components/admin/ui";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 
 // Super Admin → Users. EVERY account: app accounts from Supabase Auth, each joined to its partner ID, plus the partner
 // IDs that have no app account, newest first (owner's calls, 24 and 27 Sep 2026: "show every user, even the root ID",
@@ -136,7 +138,7 @@ export default function AdminUsers() {
   }, [load]);
 
   async function remove(u: User) {
-    if (!confirm(`Permanently delete "${who(u)}"?\n\nTheir cards and leads will be removed too.`)) return;
+    if (!(await confirmSheet({ title: `Permanently delete "${who(u)}"?`, body: "Their cards and leads will be removed too.", ok: "Delete", danger: true, hi: false }))) return;
     await fetch("/api/admin/users", {
       method: "DELETE",
       headers: await adminHeaders(),
@@ -157,7 +159,7 @@ export default function AdminUsers() {
     });
     const d = await r.json().catch(() => ({}));
     if (r.ok) setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, credits: d.balance } : x)));
-    alert(r.ok ? `Ho gaya — naya balance: ${d.balance} credits` : `Failed: ${d.error ?? r.status}`);
+    toast(r.ok ? `Ho gaya — naya balance: ${d.balance} credits` : `Failed: ${d.error ?? r.status}`, r.ok ? "ok" : "err");
   }
 
   const [busyLogin, setBusyLogin] = useState("");
@@ -167,7 +169,7 @@ export default function AdminUsers() {
     const r = await fetch("/api/admin/users", { method: "POST", headers: await adminHeaders(), body: JSON.stringify({ action: "login_as", id: u.id }) });
     const j = await r.json().catch(() => ({}));
     setBusyLogin("");
-    if (!r.ok) { alert(j.error || "Failed"); return; }
+    if (!r.ok) { toast(j.error || "Failed", "err"); return; }
     setLoginInfo({ user: u, ...j });
   }
   async function setPlan(u: User, plan: string) {
@@ -187,7 +189,7 @@ export default function AdminUsers() {
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
       setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, plan: before } : x)));
-      alert(j.error || `Could not change the plan (${r.status}).`);
+      toast(j.error || `Could not change the plan (${r.status}).`, "err");
       return;
     }
     void load();
@@ -195,9 +197,9 @@ export default function AdminUsers() {
 
   /** Back to Free: the package and the plan both go (Shubhora only). */
   async function makeFree(u: User) {
-    if (!confirm(`${who(u)} ko Free par le jaayein? Website package aur Growth dono hat jayenge (data rahega).`)) return;
+    if (!(await confirmSheet({ title: `${who(u)} ko Free par le jaayein?`, body: "Website package aur Growth dono hat jayenge (data rahega).", ok: "Free par le jaayein", danger: true, hi: false }))) return;
     const r = await fetch("/api/admin/users", { method: "PATCH", headers: await adminHeaders(), body: JSON.stringify({ id: u.id, plan: "free", package: "", packageNote: u.packageNote ?? "" }) });
-    if (!r.ok) { const j = await r.json().catch(() => ({})); alert(j.error || `Could not change the plan (${r.status}).`); return; }
+    if (!r.ok) { const j = await r.json().catch(() => ({})); toast(j.error || `Could not change the plan (${r.status}).`, "err"); return; }
     void load();
   }
 
@@ -208,28 +210,28 @@ export default function AdminUsers() {
       const m = prompt(`${who(u)} — ${PKG_LABEL[pkg] ?? pkg} kitne mahine ke liye? (website + V-Card live rahenge${pkg === "site_premium" ? "; Growth features 1 mahina free" : ""})`, "12");
       if (m === null) return; months = Math.min(meFr ? 12 : 24, Math.max(1, Math.trunc(Number(m)) || 12));
       const n = prompt("Note (optional): payment kaise/kab aayega, kya custom banana hai…", note); if (n === null) return; note = n;
-    } else if (!confirm(`${who(u)} ka package hata dein? (plan jaisa hai waisa rahega)`)) return;
+    } else if (!(await confirmSheet({ title: `${who(u)} ka package hata dein?`, body: "Plan jaisa hai waisa rahega.", ok: "Package hata dein", danger: true, hi: false }))) return;
     const before = { package: u.package, packageUntil: u.packageUntil, packageNote: u.packageNote };
     setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, package: pkg, packageNote: note } : x)));
     const r = await fetch("/api/admin/users", { method: "PATCH", headers: await adminHeaders(), body: JSON.stringify({ id: u.id, package: pkg, packageMonths: months, packageNote: note }) });
-    if (!r.ok) { const j = await r.json().catch(() => ({})); setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, ...before } : x))); alert(j.error || `Could not set the package (${r.status}).`); return; }
+    if (!r.ok) { const j = await r.json().catch(() => ({})); setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, ...before } : x))); toast(j.error || `Could not set the package (${r.status}).`, "err"); return; }
     void load();
   }
 
   /** Advanced feature (owner, 30 Oct 2026): switched on only after the customisation is paid. */
   async function toggleAddon(u: User, key: string, label: string) {
     const on = !(u.addons ?? []).includes(key);
-    if (!confirm(on ? `Switch ON "${label}" for ${who(u)}?\n\nDo this after the customisation is paid. Their team (tailors) gets it too.` : `Switch OFF "${label}" for ${who(u)}? Their data stays; the screens close.`)) return;
+    if (!(await confirmSheet(on ? { title: `Switch ON "${label}" for ${who(u)}?`, body: "Do this after the customisation is paid. Their team (tailors) gets it too.", ok: "Switch on", hi: false } : { title: `Switch OFF "${label}" for ${who(u)}?`, body: "Their data stays; the screens close.", ok: "Switch off", hi: false }))) return;
     const r = await fetch("/api/admin/users/addons", { method: "POST", headers: await adminHeaders(), body: JSON.stringify({ id: u.id, key, on }) });
-    if (!r.ok) { alert((await r.json().catch(() => ({}))).error || "Failed"); return; }
+    if (!r.ok) { toast((await r.json().catch(() => ({}))).error || "Failed", "err"); return; }
     setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, addons: on ? [...(x.addons ?? []), key] : (x.addons ?? []).filter((k) => k !== key) } : x)));
   }
 
   async function toggleSuspend(u: User) {
     const suspend = u.status !== "suspended";
-    if (!confirm(suspend
-      ? `Block "${who(u)}"?\n\nUnki card(s) turant band ho jayengi — public page, WhatsApp bot aur naye leads sab ruk jayenge.`
-      : `Unblock "${who(u)}"? Unki card(s) wapas live ho jayengi.`)) return;
+    if (!(await confirmSheet(suspend
+      ? { title: `Block "${who(u)}"?`, body: "Unki card(s) turant band ho jayengi — public page, WhatsApp bot aur naye leads sab ruk jayenge.", ok: "Block", danger: true, hi: false }
+      : { title: `Unblock "${who(u)}"?`, body: "Unki card(s) wapas live ho jayengi.", ok: "Unblock", hi: false }))) return;
     setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, status: suspend ? "suspended" : "active" } : x)));
     await fetch("/api/admin/users", {
       method: "PATCH",
@@ -263,8 +265,8 @@ export default function AdminUsers() {
     setLinkNote(r.ok ? (typeof d.code === "string" ? `${ok} ${d.code}.` : ok) : `Not done: ${d.error ?? r.status}`);
     if (r.ok) load();
   }
-  function makeConsumer(u: User) {
-    if (!confirm(`Make ${who(u)} a consumer?\n\nThey keep using the app (card, website, posters, plan) but have no partner ID and never see the partner side. You can make them a partner later.`)) return;
+  async function makeConsumer(u: User) {
+    if (!(await confirmSheet({ title: `Make ${who(u)} a consumer?`, body: "They keep using the app (card, website, posters, plan) but have no partner ID and never see the partner side. You can make them a partner later.", ok: "Make consumer", hi: false }))) return;
     void kindCall({ op: "consumer", id: u.id }, `${who(u)} is a consumer.`);
   }
   function makePartner(u: User) {
@@ -277,9 +279,9 @@ export default function AdminUsers() {
     const c = (d.changes as { email: string; from: string; to: string }[]) ?? [];
     return c.length ? `Fixed ${c.length}: ${c.map((x) => `${x.email} ${x.from || "none"} → ${x.to || "none"}`).join(" · ")}` : "All links were already correct.";
   });
-  function unlinkId(u: User) {
+  async function unlinkId(u: User) {
     const code = u.partner?.code; if (!code) return;
-    if (!confirm(`Unlink ${code} from the app account ${who(u)}?\n\nThe ID stays as it is (team, wallet, income). Only the app login is detached — link it again to the right account afterwards.`)) return;
+    if (!(await confirmSheet({ title: `Unlink ${code} from the app account ${who(u)}?`, body: "The ID stays as it is (team, wallet, income). Only the app login is detached — link it again to the right account afterwards.", ok: "Unlink", danger: true, hi: false }))) return;
     void links({ op: "unlink", code }, () => `${code} unlinked from ${who(u)}.`);
   }
   function linkId(u: User) {
@@ -299,7 +301,7 @@ export default function AdminUsers() {
   /** An app account for the ID: mobile login like a mobile sign-up, name / username / email copied, tied to the ID. */
   async function createLogin(u: User, quiet = false): Promise<boolean> {
     const code = u.partner?.code; if (!code) return false;
-    if (!quiet && !confirm(`Create an app login for ${u.name} (${code})?\n\nLogin = their mobile ${u.phone || "(none on file)"}; name, username and email are copied from the ID. Set the password with "Edit login", or use "Login as" for a temporary one.`)) return false;
+    if (!quiet && !(await confirmSheet({ title: `Create an app login for ${u.name} (${code})?`, body: `Login = their mobile ${u.phone || "(none on file)"}; name, username and email are copied from the ID. Set the password with "Edit login", or use "Login as" for a temporary one.`, ok: "Create login", hi: false }))) return false;
     setCreating(code); if (!quiet) setLinkNote("Working…");
     const r = await fetch("/api/admin/users/partner-only", { method: "POST", headers: await adminHeaders(), body: JSON.stringify({ op: "create_login", code }) });
     const d = await r.json().catch(() => ({}));
@@ -310,7 +312,7 @@ export default function AdminUsers() {
   /** A partner ID made by mistake, removed from the tree for good. The partner panel refuses an ID that paid or has anyone under it. */
   async function deleteId(u: User) {
     const code = u.partner?.code; if (!code) return;
-    if (!confirm(`Remove partner ID ${code} (${u.name}) from the tree for good?\n\nThis cannot be undone. It works only for an ID that never paid and has nobody under it.`)) return;
+    if (!(await confirmSheet({ title: `Remove partner ID ${code} (${u.name}) from the tree for good?`, body: "This cannot be undone. It works only for an ID that never paid and has nobody under it.", ok: "Remove", danger: true, hi: false }))) return;
     setLinkNote("Working…");
     const r = await fetch("/api/admin/users/partner-only", { method: "DELETE", headers: await adminHeaders(), body: JSON.stringify({ code }) });
     const d = await r.json().catch(() => ({}));
@@ -321,7 +323,7 @@ export default function AdminUsers() {
   async function createAllLogins() {
     const list = users.filter((u) => !isAccount(u) && u.partner && !u.partner.isRoot);
     if (!list.length) { setLinkNote("Every partner ID already has an app login."); return; }
-    if (!confirm(`Create app logins for ${list.length} partner ID${list.length === 1 ? "" : "s"} without one?\n\nEach gets a mobile login (its mobile on file). IDs without a valid mobile are skipped and listed.`)) return;
+    if (!(await confirmSheet({ title: `Create app logins for ${list.length} partner ID${list.length === 1 ? "" : "s"} without one?`, body: "Each gets a mobile login (its mobile on file). IDs without a valid mobile are skipped and listed.", ok: "Create logins", hi: false }))) return;
     const done: string[] = [], failed: string[] = [];
     for (const u of list) {
       setLinkNote(`Creating ${done.length + failed.length + 1} of ${list.length}: ${u.partner!.code}…`);

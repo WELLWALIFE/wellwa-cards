@@ -61,7 +61,11 @@ function OrdersList() {
       {err && <p className="text-sm font-semibold text-danger">{err}</p>}
       {!d ? <div className="grid place-items-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div> : (
         <div className="space-y-2">
-          {d.orders.length === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{tab === "late" ? T("Nothing late. 👍", "कुछ भी देर से नहीं। 👍") : T("Nothing here yet.", "अभी यहाँ कुछ नहीं।")}</p>}
+          {d.orders.length === 0 && <p className="rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted">{q || kind ? T("Nothing matches. Clear the search and choose “All”.", "कुछ नहीं मिला। search हटाएँ और “सब” चुनें।")
+            : tab === "late" ? T("Nothing late. 👍", "कुछ भी देर से नहीं। 👍")
+            : tab === "open" ? <>{T("No order in the shop. A customer wants a piece made or repaired? ", "दुकान में कोई ऑर्डर नहीं। ग्राहक को पीस बनवाना या रिपेयर कराना है? ")}<Link href={`/poster/jewellery/order${asQ}`} className="font-semibold text-brand-ink underline">{T("Tap New order", "नया ऑर्डर दबाएँ")}</Link></>
+            : tab === "ready" ? T("Nothing is ready yet. Open an order in “In the shop” and mark it ready when the piece comes back.", "अभी कुछ तैयार नहीं। “दुकान में” से ऑर्डर खोलें और पीस आने पर उसे तैयार लिखें।")
+            : T("Nothing delivered yet. An order comes here when it is handed over to the customer.", "अभी कुछ दिया नहीं गया। ऑर्डर ग्राहक को देते ही यहाँ आएगा।")}</p>}
           {d.orders.map((o) => <OrderRowLink key={o.id} o={o} hi={hi} q={asQ} today={d.today} karigar={o.karigar_id ? names[o.karigar_id] : undefined} />)}
         </div>
       )}

@@ -81,7 +81,14 @@ export default function HelloPage() {
     setPerson(r?.ok ? r.data.name ?? "" : ""); setFacts(f);
     if (missingOf(f)[0] === "kind") setNear(tradeChoices(f.trade ?? "", f.business ?? "").choices);
     // Back in the middle of a talk: the language was chosen then, it goes on in it.
-    if (Object.keys(mine).length) { setMsgs([{ role: "assistant", text: hello(r?.ok ? r.data.name ?? "" : "", f, hi) }]); setStage("talk"); } else setStage("lang");
+    if (Object.keys(mine).length) { setMsgs([{ role: "assistant", text: hello(r?.ok ? r.data.name ?? "" : "", f, hi) }]); setStage("talk"); return; }
+    // Asked once (part D of the final review, 31 Dec 2026): a person who chose the language on sign-up or login (the switch at the top
+    // of both, the app's own stored choice) is not asked again here; the talk opens in it. Nobody chose yet: the two big buttons, as
+    // before. It can be changed any time on the Set-up page and in the menu.
+    let chosen: UiLang | "" = "";
+    try { const v = localStorage.getItem("akp-ui-lang"); if (v === "hi" || v === "en") chosen = v; } catch { /* storage off */ }
+    if (chosen) { mic.pick(chosen === "hi" ? "hi-IN" : "en-IN"); setMsgs([{ role: "assistant", text: hello(r?.ok ? r.data.name ?? "" : "", f, chosen === "hi") }]); setStage("talk"); }
+    else setStage("lang");
   })(); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // "nearest": the box to answer in and the choices stay in sight, the page does not jump past them.

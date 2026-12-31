@@ -8,8 +8,11 @@ import { ArrowRight, LoaderCircle, Send } from "lucide-react";
 import { fetchSocialAccounts } from "@/components/poster/social-connect";
 import { VideoPost, type VideoAccount } from "@/components/poster/video-post";
 
-export function MadeVideoPost({ url, caption, hi }: { url: string; caption?: string; hi: boolean }) {
-  const [accounts, setAccounts] = useState<VideoAccount[] | null>(null);   // null = the row is still closed
+/** The same thing in two parts, for the three buttons of a finished video (done-buttons.tsx): `open` is what "Post now" does
+ *  (it only reads the connected accounts), `panel` is what then stands under the buttons. Nothing is posted until the
+ *  person taps "Post the video" inside the box. */
+export function useMadeVideoPost({ url, caption, hi }: { url: string; caption?: string; hi: boolean }) {
+  const [accounts, setAccounts] = useState<VideoAccount[] | null>(null);   // null = still closed
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const row = "flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm font-semibold disabled:opacity-60";
@@ -24,15 +27,20 @@ export function MadeVideoPost({ url, caption, hi }: { url: string; caption?: str
     finally { setBusy(false); }
   }
 
-  if (accounts === null) return (
+  const ready = (accounts ?? []).filter((a) => a.status === "ok");
+  const panel = accounts === null ? (err ? <p role="alert" className="text-xs font-semibold text-danger">{err}</p> : null)
+    : !ready.length ? <Link href="/poster/social" className={row}>{hi ? "पहले Facebook / Instagram जोड़ें, फिर यहाँ से post होगा" : "Connect Facebook / Instagram first, then post from here"} <ArrowRight className="h-4 w-4 shrink-0" aria-hidden /></Link>
+    : <VideoPost en={!hi} accounts={accounts} current={ready[0].id} made={{ url, caption }} />;
+  return { open, busy, opened: accounts !== null, panel, row };
+}
+
+export function MadeVideoPost({ url, caption, hi }: { url: string; caption?: string; hi: boolean }) {
+  const p = useMadeVideoPost({ url, caption, hi });
+  if (!p.opened) return (
     <>
-      <button type="button" onClick={() => void open()} disabled={busy} className={row}>{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4 text-brand" />} {hi ? "Facebook / Instagram पर post करें" : "Post it on Facebook / Instagram"}</button>
-      {err && <p role="alert" className="text-xs font-semibold text-danger">{err}</p>}
+      <button type="button" onClick={() => void p.open()} disabled={p.busy} className={p.row}>{p.busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4 text-brand" />} {hi ? "Facebook / Instagram पर post करें" : "Post it on Facebook / Instagram"}</button>
+      {p.panel}
     </>
   );
-  const ready = accounts.filter((a) => a.status === "ok");
-  if (!ready.length) return (
-    <Link href="/poster/social" className={row}>{hi ? "पहले Facebook / Instagram जोड़ें, फिर यहाँ से post होगा" : "Connect Facebook / Instagram first, then post from here"} <ArrowRight className="h-4 w-4 shrink-0" aria-hidden /></Link>
-  );
-  return <VideoPost en={!hi} accounts={accounts} current={ready[0].id} made={{ url, caption }} />;
+  return p.panel;
 }

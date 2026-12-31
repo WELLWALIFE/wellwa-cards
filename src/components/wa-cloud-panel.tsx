@@ -3,6 +3,7 @@
 // credentials, then gets templates, broadcasts and the green-tick checklist.
 // Bearer routes under /api/wa-cloud/* (works inside the Shubhora shell and the dashboard).
 import { noLoad } from "@/lib/say";
+import { confirmSheet } from "@/components/poster/confirm-sheet";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, Copy, Check, RefreshCw, Send, Plus, Trash2, BadgeCheck, Megaphone, FileText, Plug, X } from "lucide-react";
 import { api } from "@/lib/poster-client";
@@ -163,7 +164,7 @@ function Connect({ acc, hook, onChange }: { acc: Account | null; hook: { url: st
     onChange();
   }
   async function disconnect() {
-    if (!confirm("Disconnect the Cloud API number? Replies and broadcasts will stop.")) return;
+    if (!(await confirmSheet({ title: "Disconnect the Cloud API number?", body: "Replies and broadcasts will stop.", ok: "Disconnect", danger: true, hi: false }))) return;
     setCtlErr("");
     const r = await api<{ error?: string }>("/api/wa-cloud/account", { method: "DELETE" });
     if (!r.ok) { setCtlErr(r.data?.error || "Could not disconnect. Please try again."); return; }
@@ -259,7 +260,7 @@ function Templates({ acc }: { acc: Account }) {
     setCreating(false); setF({ name: "", category: "MARKETING", language: "en", header_text: "", body: "", footer: "", buttons: [], examples: "" }); load();
   }
   async function remove(name: string) {
-    if (!confirm(`Delete template "${name}" in Meta?`)) return;
+    if (!(await confirmSheet({ title: `Delete template "${name}" in Meta?`, ok: "Delete", danger: true, hi: false }))) return;
     setRowErr(null);
     const r = await api<{ error?: string }>(`/api/wa-cloud/templates?name=${encodeURIComponent(name)}`, { method: "DELETE" });
     if (!r.ok) { setRowErr({ name, text: r.data?.error || "Could not delete this template. Please try again." }); return; }
@@ -332,7 +333,7 @@ function Templates({ acc }: { acc: Account }) {
       ) : (
         <div className="flex gap-2"><button type="button" disabled={!acc.waba_id} onClick={() => setCreating(true)} className="grad-brand inline-flex items-center gap-1 rounded-xl px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><Plus className="h-4 w-4" /> New template</button><button type="button" onClick={load} className="rounded-xl border border-border px-3 py-2 text-xs text-muted" aria-label="Refresh"><RefreshCw className="h-4 w-4" /></button></div>
       )}
-      {tpls === null ? <LoaderCircle className="h-5 w-5 animate-spin text-muted" /> : tpls.length === 0 ? <p className="text-xs text-faint">No templates yet.</p> : (
+      {tpls === null ? <LoaderCircle className="h-5 w-5 animate-spin text-muted" /> : tpls.length === 0 ? <p className="text-xs text-faint">No templates yet. Tap “New template” above to make the first one.</p> : (
         <div className="grid gap-2 md:grid-cols-2">
           {tpls.map((t) => (
             <div key={t.id} className="rounded-xl border border-border bg-surface p-3 text-sm">
@@ -370,7 +371,7 @@ function Broadcast({ acc }: { acc: Account }) {
   useEffect(() => { setF((x) => ({ ...x, params: Array.from({ length: nVars }, (_, i) => x.params[i] ?? { source: i === 0 ? "name" : "custom", value: "" }) })); }, [nVars]);
   useEffect(() => { (async () => { setCount(null); const q = new URLSearchParams({ preview: "1", all: audience.all ? "1" : "0", stages: audience.stages.join(","), tags: audience.tags.join(","), city: audience.city, bought: audience.bought, udhaar: audience.udhaar ? "1" : "0" }); const r = await api<{ count: number }>(`/api/wa-cloud/broadcast?${q}`); setCount(r.ok ? r.data.count : null); })(); }, [audience]);
   async function send() {
-    if (!tpl) return; if (!confirm(`Send "${tpl.name}" to ${count} customers${f.scheduled_at ? " at the scheduled time" : " now"}?`)) return;
+    if (!tpl) return; if (!(await confirmSheet({ title: `Send "${tpl.name}" to ${count} customers${f.scheduled_at ? " at the scheduled time" : " now"}?`, ok: "Send", hi: false }))) return;
     setBusy(true); setMsg("");
     const r = await api<{ ok: boolean; total: number; error?: string }>("/api/wa-cloud/broadcast", { method: "POST", json: { name: f.name || tpl.name, template_name: tpl.name, template_lang: tpl.language, params: f.params, header_image: hasImageHeader ? f.header_image : "", audience, scheduled_at: f.scheduled_at ? new Date(f.scheduled_at).toISOString() : undefined } });
     setBusy(false); setMsg(r.ok ? `Queued for ${r.data.total} customers — sending starts within a minute.` : r.data.error || "Failed."); if (r.ok) { setF({ ...f, name: "" }); load(); }
@@ -389,7 +390,7 @@ function Broadcast({ acc }: { acc: Account }) {
   }
   /** Only on the owner's press, per campaign: the numbers Meta did not take go again tomorrow at 10:00 IST. */
   async function retry(id: string, n: number) {
-    if (!confirm(`Send again to the ${n} numbers that failed, tomorrow at 10:00 am? Customers who said no are never included.`)) return;
+    if (!(await confirmSheet({ title: `Send again to the ${n} numbers that failed, tomorrow at 10:00 am?`, body: "Customers who said no are never included.", ok: "Send again", hi: false }))) return;
     const r = await api<{ ok?: boolean; retry?: number; error?: string }>("/api/wa-cloud/broadcast", { method: "PATCH", json: { id, action: "retry" } });
     setReport((x) => (x && x.id === id ? { ...x, note: r.ok ? `✓ ${r.data.retry} numbers queued for tomorrow 10:00 am.` : "", err: r.ok ? "" : r.data?.error || "Could not queue the retry." } : x));
     if (r.ok) load();
@@ -435,7 +436,7 @@ function Broadcast({ acc }: { acc: Account }) {
       <section className="space-y-2">
         <h3 className="text-sm font-semibold">Campaigns</h3>
         {listErr && <p role="alert" className="text-xs text-danger">{listErr} <button type="button" onClick={load} className="font-semibold underline">Try again</button></p>}
-        {list === null ? <LoaderCircle className="h-5 w-5 animate-spin text-muted" /> : list.length === 0 ? <p className="text-xs text-faint">No campaigns yet.</p> : list.map((b) => {
+        {list === null ? <LoaderCircle className="h-5 w-5 animate-spin text-muted" /> : list.length === 0 ? <p className="text-xs text-faint">No campaigns yet. Send the first one from “New campaign” above.</p> : list.map((b) => {
           const pct = b.total ? Math.round(((b.sent + b.failed) / b.total) * 100) : 0;
           return (
             <div key={b.id} className="rounded-xl border border-border bg-surface p-3 text-sm">

@@ -19,6 +19,7 @@ import { CustomerLookup } from "@/components/jewellery/customer-lookup";
 import { lookupPhone } from "@/lib/jewellery-customer";
 import { ownFineMg, ownGoldIn } from "@/lib/jewellery-own-gold";
 import { PageHelp } from "@/components/jewellery/page-help";
+import { lineHasMore } from "@/lib/jewellery-easy";
 import {
   billTotals, fineBuyRate, grams, inr, mgOf, paiseOf, sellRate,
   type BillLine, type BillRow, type MakingKind, type Metal, type OldGoldLine, type Payment, type JwSetup, type RateBook,
@@ -26,7 +27,9 @@ import {
 
 type Home = { setup: JwSetup; rate: RateBook | null; today: string; error?: string };
 /** A line as typed: weights in grams, money in rupees, percentages as numbers — turned into paise / mg for the maths. */
-type LineDraft = { itemType: string; desc: string; purity: string; pieces: string; gross: string; stone: string; net: string; rate: string; wastage: string; making: MakingKind; makingValue: string; stoneRs: string; otherRs: string; huid: string; tag: string };
+type LineDraft = { itemType: string; desc: string; purity: string; pieces: string; gross: string; stone: string; net: string; rate: string; wastage: string; making: MakingKind; makingValue: string; stoneRs: string; otherRs: string; huid: string; tag: string;
+  /** Screen only, never saved: the counter opened "More" on this line. A hidden box with a value opens it by itself (lineHasMore). */
+  more?: boolean };
 type OldDraft = { desc: string; metal: Metal; gross: string; less: string; touch: string; rate: string };
 type PayDraft = { mode: Payment["mode"]; amount: string; ref: string };
 
@@ -181,6 +184,8 @@ function BillBuilder() {
     setScan("");
   }
   const setL = (i: number, p: Partial<LineDraft>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...p } : l)));
+  // A box under "More": typing in it keeps "More" open, so emptying the box to type again does not fold it away.
+  const setM = (i: number, p: Partial<LineDraft>) => setL(i, { ...p, more: true });
   const setO = (i: number, p: Partial<OldDraft>) => setOlds((ls) => ls.map((l, k) => (k === i ? { ...l, ...p } : l)));
   const noRate = !rate || rate.day !== h.today;
 
@@ -229,6 +234,8 @@ function BillBuilder() {
       {/* Items */}
       {lines.map((l, i) => {
         const a = t.lines[i];
+        // "More" is open when the counter opened it, or when a box inside it already has something (a tagged piece, an order's piece).
+        const open = l.more ?? lineHasMore(l);
         return (
           <section key={i} className="space-y-2 rounded-2xl border border-border bg-surface p-3 shadow-card">
             <div className="flex items-center justify-between">
@@ -241,29 +248,35 @@ function BillBuilder() {
                   className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${l.itemType === it.key ? "border-brand bg-brand-soft text-brand-ink" : "border-border"}`}>{hi ? it.hi : it.en}</button>
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {/* The five boxes a counter fills on every piece; the rest is under "More" (D4). */}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
               <label><span className={lab}>{T("Purity", "शुद्धता")}<JwTip k="Purity" /></span>
                 <select className={inp} value={l.purity} onChange={(e) => { const r = sellRate(rate, setup, e.target.value); setL(i, { purity: e.target.value, rate: r ? String(Math.round((r * 10) / 100)) : l.rate }); }}>
                   {purities.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
                 </select></label>
               <label><span className={lab}>{T("Rate ₹ / 10 g", "रेट ₹ / 10 ग्राम")}<JwTip k="Rate ₹ / 10 g" /></span><input className={inp} inputMode="decimal" value={l.rate} onChange={(e) => setL(i, { rate: e.target.value })} /></label>
               <label><span className={lab}>{T("Gross wt (g)", "कुल वज़न (g)")}<JwTip k="Gross wt (g)" /></span><input className={`${inp} font-bold`} inputMode="decimal" value={l.gross} onChange={(e) => setL(i, { gross: e.target.value })} placeholder="0.000" /></label>
-              <label><span className={lab}>{T("Stone wt (g)", "नग वज़न (g)")}<JwTip k="Stone wt (g)" /></span><input className={inp} inputMode="decimal" value={l.stone} onChange={(e) => setL(i, { stone: e.target.value })} placeholder="0.000" /></label>
-              <label><span className={lab}>{T("Net wt (g)", "शुद्ध वज़न (g)")}<JwTip k="Net wt (g)" /></span><input className={inp} inputMode="decimal" value={l.net} onChange={(e) => setL(i, { net: e.target.value })} placeholder={(a.netMg / 1000).toFixed(3)} /></label>
-              <label><span className={lab}>{T("Making", "मेकिंग")}<JwTip k="Making" /></span>
+              <label><span className={lab}>{T("Wastage / VA %", "वेस्टेज / VA %")}<JwTip k="Wastage / VA %" /></span><input className={inp} inputMode="decimal" value={l.wastage} onChange={(e) => setL(i, { wastage: e.target.value })} /></label>
+              <label className="col-span-2"><span className={lab}>{T("Making", "मेकिंग")}<JwTip k="Making" /></span>
                 <span className="flex gap-1">
                   <select className={`${inp} !w-auto`} value={l.making} onChange={(e) => setL(i, { making: e.target.value as MakingKind })}>
                     <option value="per_g">₹/g</option><option value="pct">%</option><option value="piece">₹/pc</option>
                   </select>
                   <input className={inp} inputMode="decimal" value={l.makingValue} onChange={(e) => setL(i, { makingValue: e.target.value })} />
                 </span></label>
-              <label><span className={lab}>{T("Wastage / VA %", "वेस्टेज / VA %")}<JwTip k="Wastage / VA %" /></span><input className={inp} inputMode="decimal" value={l.wastage} onChange={(e) => setL(i, { wastage: e.target.value })} /></label>
-              <label><span className={lab}>{T("Stone ₹", "नग ₹")}<JwTip k="Stone ₹" /></span><input className={inp} inputMode="decimal" value={l.stoneRs} onChange={(e) => setL(i, { stoneRs: e.target.value })} /></label>
-              <label><span className={lab}>{T("Other charges ₹", "दूसरे चार्ज ₹")}</span><input className={inp} inputMode="decimal" placeholder={T("e.g. hallmarking", "जैसे hallmarking")} value={l.otherRs} onChange={(e) => setL(i, { otherRs: e.target.value })} /></label>
-              <label><span className={lab}>HUID<JwTip k="HUID" /></span><input className={inp} maxLength={6} value={l.huid} onChange={(e) => setL(i, { huid: e.target.value.toUpperCase() })} placeholder="AB12CD" /></label>
-              <label><span className={lab}>{T("Pieces", "नग")}<JwTip k="Pieces" /></span><input className={inp} inputMode="numeric" value={l.pieces} onChange={(e) => setL(i, { pieces: e.target.value })} /></label>
-              <label className="col-span-2"><span className={lab}>{T("Description (optional)", "विवरण (चाहें तो)")}<JwTip k="Description (optional)" /></span><input className={inp} value={l.desc} onChange={(e) => setL(i, { desc: e.target.value })} placeholder={T("e.g. Ladies ring with stone", "जैसे लेडीज़ अंगूठी नग वाली")} /></label>
             </div>
+            <button type="button" aria-expanded={open} onClick={() => setL(i, { more: !open })} className="text-xs font-semibold text-brand-ink">{open ? "−" : "+"} {T("More: stone, net weight, HUID, pieces, description", "और: नग, शुद्ध वज़न, HUID, नग संख्या, विवरण")}</button>
+            {open && (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <label><span className={lab}>{T("Stone wt (g)", "नग वज़न (g)")}<JwTip k="Stone wt (g)" /></span><input className={inp} inputMode="decimal" value={l.stone} onChange={(e) => setM(i, { stone: e.target.value })} placeholder="0.000" /></label>
+                <label><span className={lab}>{T("Net wt (g)", "शुद्ध वज़न (g)")}<JwTip k="Net wt (g)" /></span><input className={inp} inputMode="decimal" value={l.net} onChange={(e) => setM(i, { net: e.target.value })} placeholder={(a.netMg / 1000).toFixed(3)} /></label>
+                <label><span className={lab}>{T("Stone ₹", "नग ₹")}<JwTip k="Stone ₹" /></span><input className={inp} inputMode="decimal" value={l.stoneRs} onChange={(e) => setM(i, { stoneRs: e.target.value })} /></label>
+                <label><span className={lab}>{T("Other charges ₹", "दूसरे चार्ज ₹")}</span><input className={inp} inputMode="decimal" placeholder={T("e.g. hallmarking", "जैसे hallmarking")} value={l.otherRs} onChange={(e) => setM(i, { otherRs: e.target.value })} /></label>
+                <label><span className={lab}>HUID<JwTip k="HUID" /></span><input className={inp} maxLength={6} value={l.huid} onChange={(e) => setM(i, { huid: e.target.value.toUpperCase() })} placeholder="AB12CD" /></label>
+                <label><span className={lab}>{T("Pieces", "नग")}<JwTip k="Pieces" /></span><input className={inp} inputMode="numeric" value={l.pieces} onChange={(e) => setM(i, { pieces: e.target.value })} /></label>
+                <label className="col-span-2"><span className={lab}>{T("Description (optional)", "विवरण (चाहें तो)")}<JwTip k="Description (optional)" /></span><input className={inp} value={l.desc} onChange={(e) => setM(i, { desc: e.target.value })} placeholder={T("e.g. Ladies ring with stone", "जैसे लेडीज़ अंगूठी नग वाली")} /></label>
+              </div>
+            )}
             <p className="rounded-lg bg-surface2/70 px-2 py-1.5 text-xs tabular-nums">
               {grams(a.netMg)} × {inr(Math.round(paiseOf(l.rate) / 10), true)}/g = <b>{inr(a.metal)}</b>{a.wastage ? ` + VA ${inr(a.wastage)}` : ""} + {T("making", "मेकिंग")} <b>{inr(a.making)}</b>{a.stone ? ` + ${T("stone", "नग")} ${inr(a.stone)}` : ""} = <b>{inr(a.total)}</b>
             </p>
