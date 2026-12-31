@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, LoaderCircle, Trash2 } from "lucide-react";
-import { api, isLoggedIn } from "@/lib/poster-client";
+import { api, authHeaders, isLoggedIn } from "@/lib/poster-client";
 import { useT } from "@/lib/poster-i18n";
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 import { endPartnerSession } from "@/lib/logout";
@@ -78,6 +78,17 @@ export default function DeleteAccountPage() {
     window.location.replace("/poster/account/deleted");
   }
 
+  /** One list as an Excel file: asked with the login key (a plain link would not carry it), then saved. */
+  async function getFile(what: string) {
+    setErr("");
+    try {
+      const r = await fetch(`/api/account/export?what=${what}`, { headers: await authHeaders() });
+      if (!r.ok) { setErr(T("This file could not be made. Please try again.", "यह file नहीं बन पाई। दोबारा try करें।")); return; }
+      const url = URL.createObjectURL(await r.blob()), el = document.createElement("a");
+      el.href = url; el.download = `shubhora-${what}.csv`; el.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch { setErr(T("No internet.", "Internet नहीं है।")); }
+  }
   const support = waLink(T("Hello, I need help with deleting my Shubhora account.", "नमस्ते, मुझे अपना Shubhora account delete करने में मदद चाहिए।"));
   if (loadErr) return <div className="space-y-3 py-10 text-center"><p className="text-sm text-danger">{T("We could not open this page. Check your internet and try again.", "यह page नहीं खुल पाया। Internet देखकर दोबारा try करें।")}</p><button type="button" onClick={() => window.location.reload()} className="grad-brand rounded-xl px-5 py-2.5 text-sm font-semibold text-white">{T("Try again", "दोबारा try करें")}</button></div>;
   if (!look) return <div className="grid place-items-center py-24"><LoaderCircle className="h-6 w-6 animate-spin text-muted" /></div>;
@@ -113,7 +124,7 @@ export default function DeleteAccountPage() {
           <div className="space-y-2 rounded-2xl border border-border p-4 text-sm">
             <p className="font-bold text-ink">{T("First, download your data", "पहले अपना data download कर लें")}</p>
             <p className="text-muted">{T("Each file opens in Excel. After deleting, these cannot be made any more.", "हर file Excel में खुलती है। Delete के बाद ये नहीं बन सकतीं।")}</p>
-            <div className="flex flex-wrap gap-2">{([["customers", T("Customers", "ग्राहक")], ["bills", T("Bills", "बिल")], ["items", T("Items and stock", "Item और stock")], ["expenses", T("Expenses", "ख़र्चे")]] as const).map(([k, t]) => <a key={k} href={`/api/account/export?what=${k}`} download className="rounded-full border border-border px-3 py-1.5 text-[13px] font-semibold text-ink">{t}</a>)}</div>
+            <div className="flex flex-wrap gap-2">{([["customers", T("Customers", "ग्राहक")], ["bills", T("Bills", "बिल")], ["items", T("Items and stock", "Item और stock")], ["expenses", T("Expenses", "ख़र्चे")]] as const).map(([k, t]) => <button key={k} type="button" onClick={() => void getFile(k)} className="rounded-full border border-border px-3 py-1.5 text-[13px] font-semibold text-ink">{t}</button>)}</div>
           </div>
 
           <div className="space-y-2 rounded-2xl border border-border p-4 text-sm text-muted">
