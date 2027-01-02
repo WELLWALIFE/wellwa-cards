@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "postbuild": "node scripts/check-prod-login.mjs",
     "start": "NODE_OPTIONS=--max-http-header-size=65536 next start",
     "lint": "eslint",
     "wa": "node bridge/manager.mjs",

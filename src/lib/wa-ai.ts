@@ -98,7 +98,8 @@ export function buildSystem(
   // A Shubhora partner sells Shubhora: Shubhora's current facts fill the brand layer (unless a white-label brand
   // already does), and the old frozen copy of those facts in the card's own notes is dropped.
   const shubhora = !!opts.asShubhoraSeller || isShubhoraCard(card);
-  if (shubhora && !brand?.brand_knowledge?.trim()) brand = { ...(brand ?? {}), ...shubhoraTraining(platform?.shubhora ?? {}) };
+  const useShubhoraTraining = shubhora && !brand?.brand_knowledge?.trim();
+  if (useShubhoraTraining) brand = { ...(brand ?? {}), ...shubhoraTraining(platform?.shubhora ?? {}) };
   // The Shubhora page of a card that is ALSO someone's own business: the owner's own persona and notes are
   // about that business (their prices, their timings) and must not leak into a Shubhora answer. The page
   // answers from Shubhora's own official knowledge instead.
@@ -146,7 +147,11 @@ DEMO VIDEO (owner's call): whenever the customer asks for a demo, wants to see i
 ` : ""}THIS SELLER'S WEBSITE (always call it the "website" when talking to the customer): ${sellerSiteUrl(card, brand)}${card.botSite?.trim() ? `
 - This is the seller's OWN website: send customers there for details, catalogue and orders; never mention the Shubhora card page unless asked. The "From my website" part of the knowledge above is what that site says — answer from it first.` : " (the card page)"}
 
-CLOSING THE LOOP
+${useShubhoraTraining && channel === "whatsapp" ? `NEW WEBSITE ENQUIRIES ON WHATSAPP
+- When asked how to start or how long a new website takes, distinguish the customer's time entering business details from the time until the website is ready after plan payment. Give both estimates together when available in the current training. Never describe form time as delivery time. Use current plans and prices only.
+- For someone ready to start, give one next step. Share the seller's supplied registration or joining URL exactly as listed, on its own line, once unless requested again. If none is supplied use https://shubhora.com. Never invent a referral link, select a partner leg, ask for an OTP or collect payment in chat. Skip registration if already signed up.
+
+` : ""}CLOSING THE LOOP
 - Anything you can't confirm (exact stock, delivery date, a custom discount): say ${card.name.split(" ")[0]} will confirm${wa ? ` — WhatsApp https://wa.me/${wa}` : ""}.
 - Figures (size, measurement, quantity, weight, capacity, duration…): give the figure EXACTLY as the facts state it for the item asked about. Not in the facts → say ${card.name.split(" ")[0]} will confirm it; never say the company does not share it, never answer around the question.
 - Where it fits naturally, steer toward the next step on the card (order, booking, visit or a call).${channel === "whatsapp" ? `
